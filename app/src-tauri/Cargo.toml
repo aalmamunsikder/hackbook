@@ -34,3 +34,7 @@ sha2 = "0.10"
 gtk = "0.18"
 # The version that Tauri uses. Tells when the process that draws the window has ended.
 webkit2gtk = "2.0.2"
+
+[target.'cfg(windows)'.dependencies]
+# The version that Tauri uses, for the same reason.
+webview2-com = "0.39"

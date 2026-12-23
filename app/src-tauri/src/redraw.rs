@@ -1,4 +1,4 @@
-//! WebKit draws the window in a process of its own. If that process ends by a fault,
+//! WebKit, or WebView2 on Windows, draws the window in a process of its own. If that process ends by a fault,
 //! nothing draws our frameless window any more: it disappears, and Hackbook runs on unseen.
 //! So the page is loaded again, and the person is told. After several faults in a short
 //! time that does not help, so a plain dialog says so and Hackbook ends.
@@ -62,9 +62,66 @@ pub fn prepare(app: &tauri::App) -> tauri::Result<()> {
     })
 }
 
-#[cfg(not(target_os = "linux"))]
+/// The same with WebView2. It shows a page of its own about the fault, and that one can't be used without a frame.
+#[cfg(windows)]
+pub fn prepare(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::Manager;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+    };
+    use webview2_com::ProcessFailedEventHandler;
+
+    let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
+    let handle = app.handle().clone();
+    window.with_webview(move |view| {
+        let faults = std::cell::RefCell::new(Faults::default());
+        let heard = ProcessFailedEventHandler::create(Box::new(move |view, event| {
+            let (Some(view), Some(event)) = (view, event) else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            // SAFETY: the event is alive as long as we are asked, and the place for the answer is ours.
+            unsafe { event.ProcessFailedKind(&mut kind)? };
+            let all = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+            // WebView2 starts its other helpers again without us.
+            if !all && kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                return Ok(());
+            }
+            handle.state::<crate::commands::Jobs>().end();
+            // Without the main process there is nothing left that could load a page.
+            if !all && faults.borrow_mut().try_again(Instant::now()) {
+                handle.state::<Redrawn>().0.store(true, Ordering::SeqCst);
+                // SAFETY: we are on the thread of the window, where WebView2 calls us.
+                unsafe { view.Reload()? };
+            } else {
+                give_up(&handle);
+            }
+            Ok(())
+        }));
+        // Without this Hackbook works all the same. Only a fault would not be repaired.
+        // SAFETY: this runs on the thread of the window, and WebView2 keeps what it was given.
+        let _ = unsafe {
+            view.controller().CoreWebView2().and_then(|core| core.add_ProcessFailed(&heard, &mut Default::default()))
+        };
+    })
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn prepare(_app: &tauri::App) -> tauri::Result<()> {
     Ok(())
+}
+
+#[cfg(any(target_os = "linux", windows))]
+const TITLE: &str = "Hackbook can't draw its window";
+#[cfg(any(target_os = "linux", windows))]
+const WORDS: &str = "This happened several times in a row, so Hackbook closes now. Files that were finished are still there. If a USB stick was being made, make it again. Restart the computer and open Hackbook again.";
+
+/// A window of Windows itself, which needs no page.
+#[cfg(windows)]
+fn give_up(app: &tauri::AppHandle) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+    let words = WORDS.replace("This happened several times in a row, so", "The part of Windows that draws it has stopped, so");
+    let end = app.clone();
+    app.dialog().message(words).title(TITLE).kind(MessageDialogKind::Error).show(move |_| end.exit(1));
 }
 
 #[cfg(target_os = "linux")]
@@ -75,11 +132,9 @@ fn give_up(app: &tauri::AppHandle) {
         gtk::DialogFlags::MODAL,
         gtk::MessageType::Error,
         gtk::ButtonsType::Close,
-        "Hackbook can't draw its window",
+        TITLE,
     );
-    dialog.set_secondary_text(Some(
-        "This happened several times in a row, so Hackbook closes now. Files that were finished are still there. If a USB stick was being made, make it again. Restart the computer and open Hackbook again.",
-    ));
+    dialog.set_secondary_text(Some(WORDS));
     let app = app.clone();
     dialog.connect_response(move |dialog, _| {
         dialog.close();

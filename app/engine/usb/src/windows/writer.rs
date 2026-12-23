@@ -16,7 +16,7 @@ use super::facts::{self, reading};
 use super::pipe::{Answer, Ask, ARGUMENT, LONGEST, PIPE};
 use super::system::{self, meaning, Closed, Handle};
 use crate::drive::{Drive, DriveError, Hardware};
-use crate::fat32::Fat32;
+use crate::fat32::{Fat32, PIECE};
 use crate::rules::{partition_size, verdict, Allowed, Block, Verdict, LABEL, PART_KIND, PART_START};
 use crate::sticks::random_uuid;
 
@@ -183,9 +183,12 @@ impl Work {
         let table = facts::one_partition(&empty, PART_START, size, PART_KIND, uuid).ok_or(DriveError::Failed)?;
 
         // First the file system, while no volume is there that Windows would protect. So Windows finds it complete.
+        let mut buffer = Aligned::new(PIECE);
         files.write(|at, bytes| {
             handle.seek(PART_START.saturating_add(at)).map_err(meaning)?;
-            (&handle).write_all(bytes).map_err(|_| DriveError::Failed)
+            let piece = buffer.first(bytes.len()).ok_or(DriveError::Failed)?;
+            piece.copy_from_slice(bytes);
+            (&handle).write_all(piece).map_err(|_| DriveError::Failed)
         })?;
         handle.flush_all().map_err(meaning)?;
         again(|| handle.ask(IOCTL_DISK_SET_DRIVE_LAYOUT_EX, &table, 0)).map_err(meaning)?;
@@ -222,10 +225,32 @@ fn open_volume(name: &str) -> Result<Handle, DriveError> {
 }
 
 fn first_bytes(disk: &Handle, at: u64) -> Result<Vec<u8>, DriveError> {
-    let mut bytes = vec![0; 4096];
+    let mut buffer = Aligned::new(4096);
+    let bytes = buffer.first(4096).ok_or(DriveError::Refused)?;
     disk.seek(at).map_err(meaning)?;
     let mut disk = disk;
     // Nothing was changed yet, and a drive that can't be read is not a good one.
-    disk.read_exact(&mut bytes).map_err(|_| DriveError::Refused)?;
-    Ok(bytes)
+    disk.read_exact(bytes).map_err(|_| DriveError::Refused)?;
+    Ok(bytes.to_vec())
+}
+
+/// Whole drives accept only memory that starts at certain addresses. Which ones depends on the driver, and the start of a
+/// page is right for all of them.
+struct Aligned {
+    bytes: Vec<u8>,
+    start: usize,
+}
+
+impl Aligned {
+    const PAGE: usize = 4096;
+
+    fn new(size: usize) -> Self {
+        let bytes = vec![0_u8; size.saturating_add(Self::PAGE)];
+        let start = bytes.as_ptr().align_offset(Self::PAGE);
+        Aligned { bytes, start }
+    }
+
+    fn first(&mut self, length: usize) -> Option<&mut [u8]> {
+        self.bytes.get_mut(self.start..self.start.checked_add(length)?)
+    }
 }

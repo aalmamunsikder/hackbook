@@ -12,7 +12,7 @@ const LEAST_RESERVED: u64 = 32;
 const LEAST_CLUSTERS: u64 = 65_525;
 const MOST_CLUSTERS: u64 = 0x0fff_fff5 - 2;
 const END: u32 = 0x0fff_ffff;
-const PIECE: usize = 1 << 20;
+pub(crate) const PIECE: usize = 1 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Fat32 {
@@ -159,7 +159,7 @@ impl Sector {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use std::fs::{self, File};
     use std::io::{Seek, SeekFrom, Write};
@@ -169,7 +169,6 @@ mod tests {
 
     /// The checking program of Linux finds nothing wrong, also if something else was there before.
     #[test]
-    #[cfg(target_os = "linux")]
     fn the_system_accepts_it() {
         let Some(program) = ["/usr/sbin/fsck.fat", "/sbin/fsck.fat"].into_iter().find(|p| fs::metadata(p).is_ok()) else { return };
         let gib = 1_u64 << 30;
