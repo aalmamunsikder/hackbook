@@ -2,10 +2,10 @@
 
 ## Requirements
 
-- Linux. Windows code is there, but nobody has run it ([what is known](../app/engine/detect/WINDOWS.md)).
+- Linux or Windows. On Windows, only GitHub's test machines have run Hackbook so far ([what is known](../app/engine/detect/WINDOWS.md)).
 - [Rust](https://rustup.rs/), a current stable version. Built with 1.93.
-- A C compiler, GTK 3 and WebKitGTK 4.1 with their developer files
-- UDisks2 and polkit to write drives. Most desktops have them.
+- On Linux: a C compiler, GTK 3 and WebKitGTK 4.1 with their developer files. UDisks2 and polkit to write drives; most desktops have them.
+- On Windows: the "Desktop development with C++" part of the Visual Studio Build Tools. WebView2 is already in Windows 11 and in current Windows 10.
 
 Ubuntu and Debian:
 
@@ -25,6 +25,8 @@ cargo build --release -p hackbook -p hackbook-cli
 
 You get `target/release/hackbook` and `target/release/hackbook-cli`. Keep both in one folder, because the window looks for the other one there.
 
+GitHub builds every change for both systems. The packages are under "Artifacts" of each [run](https://github.com/aalmamunsikder/hackbook/actions), for people who are signed in there.
+
 ## Try it without risk
 
 ```bash
@@ -39,6 +41,7 @@ This is a made-up PC. Nothing is downloaded, built or written.
 |---|---|---|
 | The engine and the app | `cargo test --workspace` | |
 | A whole agent session | `python3 tests/agent.py --binary target/debug/hackbook-cli` | Internet the first time |
+| A whole drive on Windows | `cargo test -p hackbook-usb --test windows_drive` | Administrator rights, and `HACKBOOK_TEST_DISK` with a folder for a disk in a file |
 | The real window | `python3 tests/drive.py --jobs 4` | `Xvfb`, `WebKitWebDriver`, internet the first time |
 | One part of the window | `python3 tests/drive.py real-tower layout` | the same |
 

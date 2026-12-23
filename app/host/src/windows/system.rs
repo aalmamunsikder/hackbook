@@ -1,6 +1,6 @@
 //! Asks Windows for tables. Only reads, and decides nothing.
 //!
-//! **This code has never run.** It was only type-checked on Linux.
+//! **It has run only in a virtual machine**, see `engine/detect/WINDOWS.md`.
 
 use std::ptr::{null, null_mut};
 

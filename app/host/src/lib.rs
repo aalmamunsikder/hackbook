@@ -37,8 +37,8 @@
 //!
 //! Windows hands over most tables without administrator rights, so there is no helper and no
 //! password. It may keep some for itself. Then the reading ends with
-//! [`AdminError::Incomplete`], because files made from a part could be wrong. None of this ever ran
-//! on Windows: see `engine/detect/WINDOWS.md`.
+//! [`AdminError::Incomplete`], because files made from a part could be wrong. On Windows it
+//! ran only in a virtual machine: see `engine/detect/WINDOWS.md`.
 //!
 //! # Security
 //!
@@ -141,7 +141,7 @@ mod tests;
 
 pub use admin::{AdminError, AdminTables};
 pub use checker::{SettingsChecker, CAN_CHECK, Opinion};
-pub use folders::{Folders, FoldersError};
+pub use folders::{real_place, Folders, FoldersError};
 pub use helper::{is_administrator, run_helper_if_asked, HELPER_ARGUMENT};
 pub use identity::{fresh_random, IdentityStore, PcKey, StoreError};
 pub use stick_note::StickNote;

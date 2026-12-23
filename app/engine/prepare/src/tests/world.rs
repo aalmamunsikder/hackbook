@@ -32,7 +32,9 @@ pub struct TestFolder(pub PathBuf);
 
 impl TestFolder {
     pub fn new() -> Self {
+        // Windows writes such names with something in front that Hackbook never uses.
         let base = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let base = std::path::PathBuf::from(base.to_str().unwrap().trim_start_matches(r"\\?\"));
         let folder = base.join(format!("hackbook-prepare-{}-{:016x}", std::process::id(), RealHost.random()));
         fs::create_dir(&folder).unwrap();
         TestFolder(folder)

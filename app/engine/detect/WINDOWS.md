@@ -1,8 +1,8 @@
 # Reading a PC on Windows
 
-**Nothing of this has ever run on Windows.** It was written on Linux without a Windows
-compiler. What is tested are the pure parts, with made-up PCs. The two files that call Windows were
-only type-checked. "Documented" below means that we wrote it from what we know of Microsoft's
+**This has run on Windows only in GitHub's virtual machines, never on a real PC.** Every push runs all tests on
+Windows Server 2025 there. That machine has a processor, two drives and firmware tables, but no graphics card, no
+sound chip, no USB and no Bluetooth. "Documented" below means that we wrote it from what we know of Microsoft's
 documentation, not that we saw it work.
 
 ## How it is built
@@ -12,9 +12,9 @@ documentation, not that we saw it work.
 | `src/windows.rs` | `Snapshot` (what Windows says) and `detect_snapshot`, which makes a `Detection` of it | yes, `tests/windows.rs` |
 | `src/windows/raw.rs` | reads the answers that come as bytes | yes |
 | `src/windows/{nodes,devices,storage}.rs` | rules for PCI, USB, sound, network, input and drives | yes |
-| `src/windows/system.rs` | asks Windows and fills the snapshot | type check only |
+| `src/windows/system.rs` | asks Windows and fills the snapshot | type check. On GitHub: `core/tests/this_windows.rs` |
 | `host/src/windows.rs` | decides whether the hardware tables are complete | yes, `host/src/tests/windows.rs` |
-| `host/src/windows/system.rs` | asks Windows for the tables | type check only |
+| `host/src/windows/system.rs` | asks Windows for the tables | type check. On GitHub: `core/tests/this_windows.rs` |
 
 `detect_windows()` gives the same type as `detect_linux()`. On other systems it does not exist.
 
@@ -96,10 +96,10 @@ or a folder with a copy.
 
 ## Not verified
 
-1. That `cargo build` works for Windows at all.
-2. That `EnumSystemFirmwareTables` repeats equal names, and that it leaves out the DSDT. Both answers
-   are handled.
-3. That Windows hands over the DSDT and the XSDT by their name.
+1. That `EnumSystemFirmwareTables` repeats equal names, and that it leaves out the DSDT. Both answers
+   are handled. The virtual machine has no SSDT.
+2. That it all works without administrator rights. Programs on GitHub's machine have them.
+3. Any PC with several SSDTs, which is nearly every real one.
 4. The layout of `HKLM\HARDWARE\ACPI`, and that a normal user may read it.
 5. That a drive opened without rights answers all questions, and that the short answer of 36 bytes is
    accepted.
@@ -114,8 +114,7 @@ or a folder with a copy.
 
 ## To try on a real Windows PC
 
-1. Run `cargo test -p hackbook-detect -p hackbook-host` and `cargo build` there. `tests/linux.rs`
-   and the tests of `host` are left out there.
+1. Run `cargo test -p hackbook-core --test this_windows -- --nocapture` there as a normal user.
 2. Call `detect_windows()` as a normal user on Windows 10 and on Windows 11. Compare the result with
    the Device Manager, and with `detect_linux()` from a Linux stick on the same PC.
 3. Search the result for the serial number of the PC, the name of the user, the name of the PC and

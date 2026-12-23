@@ -1,8 +1,8 @@
 //! Asks Windows. The only file here that calls the system, and only with questions: no device
 //! or drive is opened for reading or writing its content.
 //!
-//! **This code has never run.** It was only type-checked on Linux, see `WINDOWS.md`. So
-//! it decides nothing: a question that fails gives `None`.
+//! **It has run only in a virtual machine**, see `WINDOWS.md`. So it decides nothing: a question that
+//! fails gives `None`.
 
 use std::ffi::c_void;
 use std::mem::{offset_of, size_of};

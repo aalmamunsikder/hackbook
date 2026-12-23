@@ -53,6 +53,6 @@ In the app, the check is a page of its own between the choice of macOS and the b
 
 ## 5. Not done
 
-- Windows. Needs `IOCTL_USB_GET_PORT_CONNECTOR_PROPERTIES` for the companions. Without it the general set-up stays.
+- Windows on a real PC. It is written (`engine/ports/src/windows`) and its rules are tested with made-up answers, but no real controller has ever answered. Not known: whether the port numbers of Windows are always those of macOS, whether hubs open without administrator rights, and what drivers say about companions and Type-C. A controller with gaps in its numbers gets no map.
 - Checking from inside macOS.
 - **No map from this has ever run in macOS.**

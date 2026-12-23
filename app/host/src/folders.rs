@@ -116,6 +116,11 @@ pub(crate) fn private_folder(folder: &Path) -> io::Result<PathBuf> {
     Ok(folder)
 }
 
+/// The folder without links on the way, or as it was given if nobody can tell.
+pub fn real_place(path: &Path) -> PathBuf {
+    path.canonicalize().map_or_else(|_| path.to_owned(), plain)
+}
+
 /// Windows gives real paths as `\\?\C:\...`, which many programs don't understand.
 pub(crate) fn plain(path: PathBuf) -> PathBuf {
     let short = path.to_str().and_then(|path| path.strip_prefix(r"\\?\"));

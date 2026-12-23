@@ -7,7 +7,7 @@
 //! many there must be. If anything does not fit, there is no result: files made from a part of the
 //! tables could be wrong without anybody noticing.
 //!
-//! **Nobody has tried this on Windows yet.** See `engine/detect/WINDOWS.md`.
+//! **Nobody has tried this on a real PC yet**, only in a virtual machine. See `engine/detect/WINDOWS.md`.
 
 #[cfg(any(windows, hackbook_check_windows))]
 mod system;

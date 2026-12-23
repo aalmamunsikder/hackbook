@@ -200,7 +200,7 @@ fn try_open(folder: &Path, known: Known) -> Result<Editor, OpenError> {
 
 fn open_any(folders: &Folders, known: Known, folder: &Path) -> Result<Open, OpenError> {
     // Links on the way would hide that it is one of our own folders.
-    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let real = hackbook_host::real_place;
     let editor = try_open(&real(folder), known.clone())?;
     let efi = &editor.spot.efi;
     // The files that were found count, not the folder that was chosen: it can be the one above.
@@ -531,7 +531,7 @@ fn open_picked(folders: &Folders, desk: &Desk, folder: &Path) -> Result<Opened, 
         Err(error) => error,
     };
     if matches!(error, OpenError::Damaged(_) | OpenError::NoConfig) {
-        if let Some(spot) = broken(&RealHost, &folder.canonicalize().unwrap_or_else(|_| folder.to_owned())) {
+        if let Some(spot) = broken(&RealHost, &hackbook_host::real_place(folder)) {
             let versions = copies_of(folders, &spot);
             if !versions.is_empty() {
                 *open(&desk.broken) = Some(spot);

@@ -1,7 +1,7 @@
 //! Asks Windows. The only file here that calls the system, and only with questions: nothing is
 //! switched, reset or written, and no administrator rights are needed.
 //!
-//! **This code has never run.** It was only type-checked on Linux, see `../detect/WINDOWS.md`.
+//! **No real controller has ever answered it.** GitHub's Windows has no USB, see `../detect/WINDOWS.md`.
 //! So it decides nothing: a question that fails gives `None`.
 
 use std::mem::{offset_of, size_of};

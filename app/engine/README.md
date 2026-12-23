@@ -87,11 +87,11 @@ cd app
 cargo test --offline -p hackbook-types
 ```
 
-The check on Windows has never run on Windows. What was tested, what is only a guess and what somebody has to try there is in `detect/WINDOWS.md`. This checks its types on Linux:
+GitHub runs all tests on Windows too, but no real PC with Windows has tried Hackbook yet. What was tested, what is only a guess and what somebody has to try there is in `detect/WINDOWS.md`. This checks the types of the Windows code on Linux:
 
 ```
 RUSTFLAGS="--cfg hackbook_check_windows" CARGO_TARGET_DIR=target/check-windows \
-    cargo check --offline -p hackbook-detect -p hackbook-host
+    cargo check --offline -p hackbook-detect -p hackbook-host -p hackbook-ports -p hackbook-usb
 ```
 
 The sound layouts belong to one version of AppleALC, the one in the catalogue. When that version changes, make the table again with `data/convert.py --apple-alc`. The tests of `hackbook-catalogue-tool` compare it with the real kext, if the downloads are on this computer.
