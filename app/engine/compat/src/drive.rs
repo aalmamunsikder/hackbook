@@ -24,8 +24,9 @@ const COMFORTABLE_BYTES: u64 = 120_000_000_000;
 /// Linux gives drives behind Intel VMD address segments from here up.
 const VMD_SEGMENTS: u32 = 0x10000;
 
-/// The number of the SK hynix PC711 and BC711, which crash macOS. The Gold P31 has it too.
-const PC711: PciId = PciId::new(0x1c5c, 0x174a);
+/// The numbers of the SK hynix PC711, BC711 and PC611, which stop macOS up to 15 without a driver of their
+/// own. The Gold P31 has the first one too. The driver starts with Big Sur, and macOS 26 knows them itself.
+const SK_HYNIX: [PciId; 2] = [PciId::new(0x1c5c, 0x174a), PciId::new(0x1c5c, 0x1639)];
 const INTEL_600P: PciId = PciId::new(0x8086, 0xf1a5);
 
 /// Which setting hides drives from macOS.
@@ -45,8 +46,8 @@ pub(crate) struct DriveView {
     pub cells: SupportMap,
     /// macOS starts every NVMe drive it finds. This one can crash it, target or not.
     pub dangerous: bool,
-    /// Dangerous only because it has the number of the PC711. Its name does not say which it is.
-    pub shares_number: bool,
+    /// Stops every macOS before Big Sur, target or not.
+    pub stops_older: bool,
     /// We could not tell a good drive from a bad one with the same id.
     pub unchecked: bool,
     /// It is or may be behind VMD or RAID, and the scan shows its name but not its id. A bad
@@ -78,7 +79,7 @@ impl DriveView {
             name: String::new(),
             cells: Cells::new("02.D6", Evidence::Uncertain, &[(ALL, NS)]).0,
             dangerous: false,
-            shares_number: false,
+            stops_older: false,
             unchecked: false,
             name_only: false,
             may_not_show: false,
@@ -203,6 +204,11 @@ pub(crate) fn check(profile: &HardwareProfile, data: &HardwareData, index: &Inde
             Drive { controller: Some(controller.key.clone()), ..Drive::new(controller.key.clone(), &controller.name) };
         drives.push(DriveView { listed: false, ..look_at(index, &drive, data, hiding) });
     }
+    if drives.iter().any(|view| view.stops_older && !view.external.is_yes()) {
+        for view in &mut drives {
+            view.cells.retain(|release, _| *release >= MacRelease::BigSur);
+        }
+    }
     drives.sort_by_cached_key(|view| (index.place(&view.key), view.name.clone()));
     drives.dedup_by(|a, b| a.key == b.key);
     Storage { drives, hiders }
@@ -292,10 +298,13 @@ fn look_at(index: &Index, drive: &Drive, data: &HardwareData, hiding: Hiding) ->
         None if on_usb => Tri::No,
         None => data.nvme_unsupported_name(model),
     };
+    let sk_hynix = !listed_bad.is_no() && id.or_else(|| data.nvme_named(model).filter(|_| !on_usb)).is_some_and(|id| SK_HYNIX.contains(&id));
     let (mut dangerous, mut unchecked, mut name_only) = (false, false, false);
     let mut notes = Vec::new();
     let cells = if matches!(mode, StorageMode::Emmc | StorageMode::SdCard) {
         Cells::none()
+    } else if sk_hynix {
+        Cells::new("04.STO-4", Evidence::Uncertain, &[(20..=24, KX), (25..=25, NX)]).need(20..=24, Need::SkHynixDrive)
     } else if listed_bad.is_yes() {
         dangerous = true;
         Cells::none()
@@ -333,7 +342,7 @@ fn look_at(index: &Index, drive: &Drive, data: &HardwareData, hiding: Hiding) ->
         name: pc::name(model, id.map(HwId::Pci)),
         cells: cells.0,
         dangerous,
-        shares_number: dangerous && id.or_else(|| data.nvme_named(model)) == Some(PC711) && !has(&["PC711", "BC711"]),
+        stops_older: sk_hynix,
         unchecked,
         name_only,
         may_not_show,

@@ -86,12 +86,12 @@ fn desktops_with_amd_processors() {
 fn laptops() {
     use CpuCodename as C;
     let haswell = laptop(C::HaswellUlt, GpuFamily::Haswell);
-    let plan = check(&haswell, &["EC", "PLUG", "PNLF", "ALS0", "XOSI"]);
-    assert_eq!(notice(&plan, "06.3.12"), Some("acpi.oldLaptopSound"));
+    let plan = check(&haswell, &["EC", "PLUG", "PNLF", "ALS0", "XOSI", "HPET"]);
+    assert_eq!(notice(&plan, "06.3.12"), None);
     assert_eq!((plan.hints.ec_has_wide_fields, plan.hints.i2c_hid_devices.len()), (Tri::Yes, 1));
     assert_eq!(plan.hints.igpu, Some("\\_SB.PCI0.GFX0".parse().unwrap()));
 
-    // The first two generations of Core laptops need the same correction, their desktops don't.
+    // The first two generations of Core laptops need it too, their desktops don't. These have no tables for it.
     for codename in [C::Clarksfield, C::Arrandale] {
         let plan = TestPc::laptop(codename, Vec::new()).plan();
         assert_eq!(notice(&plan, "06.3.12"), Some("acpi.oldLaptopSound"), "{codename:?}");
@@ -109,7 +109,7 @@ fn laptops() {
     assert!(plan.hints.rhub_disabled);
 
     let old = laptop(C::IvyBridge, GpuFamily::IvyBridge);
-    let plan = check(&old, &["EC", "PNLF", "ALS0", "XOSI"]);
+    let plan = check(&old, &["EC", "PNLF", "ALS0", "XOSI", "HPET"]);
     assert_eq!(notice(&plan, "06.R5.6"), Some("acpi.brightnessLimited"));
 }
 
@@ -124,8 +124,68 @@ fn every_release_gets_a_plan_and_older_ones_are_stricter() {
 }
 
 #[test]
-fn platforms_that_need_more_are_refused() {
-    let notice_for = |codename| notice(&desktop(codename, vec![clock()], processors(4)).plan(), "06.8.1").map(str::to_owned);
-    assert_eq!(notice_for(CpuCodename::SkylakeX).as_deref(), Some("acpi.highEndDesktop"));
-    assert_eq!(notice_for(CpuCodename::Unknown).as_deref(), Some("acpi.processorNotKnown"));
+fn an_unknown_processor_is_refused() {
+    let plan = desktop(CpuCodename::Unknown, vec![clock()], processors(4)).plan();
+    assert_eq!(notice(&plan, "06.8.1"), Some("acpi.processorNotKnown"));
+}
+
+/// A clock with these port ranges and interrupt 8.
+fn clock_with(ranges: &[(u8, u8)], more: Vec<u8>) -> Vec<u8> {
+    let range = |(start, length): &(u8, u8)| vec![0x47, 1, *start, 0, *start, 0, 1, *length];
+    let resources = [ranges.iter().flat_map(range).collect(), vec![0x22, 0, 1, 0x79, 0]].concat();
+    device(*b"RTC_", join([hid("PNP0B00"), name(*b"_CRS", buffer(&resources)), more]))
+}
+
+/// The bridges of processor sockets, and the variable behind them.
+fn sockets(more: Vec<u8>) -> Vec<u8> {
+    let bridge = device(*b"UNC0", join([hid("PNP0A03"), more]));
+    join([region(*b"PSYS", 0, 0x7B00_0000, &[(*b"PRBM", 32)]), scope(&p("\\_SB"), bridge)])
+}
+
+/// Boards with X99 and X299: macOS from Big Sur on needs every port of the clock.
+#[test]
+fn a_clock_with_a_gap_gets_a_whole_one() {
+    use CpuCodename::*;
+    let gap = || clock_with(&[(0x70, 2), (0x74, 4)], Vec::new());
+    let whole = || clock_with(&[(0x70, 8)], Vec::new());
+    let with = |codename, clock| desktop(codename, vec![clock], processors(8));
+    for codename in [HaswellE, BroadwellE] {
+        let plan = check(&with(codename, gap()), &["EC", "PLUG", "RTC0"]);
+        assert!(contains(bytes(&plan, "RTC0"), b"RTC_") && contains(bytes(&plan, "RTC0"), b"RTC0"));
+        assert!(plan.patches.is_empty());
+        check(&with(codename, whole()), &["EC", "PLUG"]);
+    }
+    for codename in [SkylakeX, CascadeLakeX, CascadeLakeW] {
+        check(&with(codename, gap()), &["EC", "USBX", "PLUG", "RTC0"]);
+        check(&with(codename, whole()), &["EC", "USBX", "PLUG"]);
+    }
+    // The two parts of a whole range may stand apart.
+    check(&with(SkylakeX, clock_with(&[(0x70, 4), (0x74, 4)], Vec::new())), &["EC", "USBX", "PLUG"]);
+    // Older releases don't mind, and other boards don't have the mistake.
+    check(&with(SkylakeX, gap()).target(MacRelease::Catalina), &["EC", "USBX", "PLUG"]);
+    check(&with(Skylake, gap()), &["EC", "USBX", "PLUG"]);
+    check(&with(SandyBridgeE, gap()).target(MacRelease::Monterey), &["EC"]);
+
+    // A status of its own stays for the other systems.
+    let own = method(*b"_STA", 0, give(int(15)));
+    let plan = check(&with(SkylakeX, clock_with(&[(0x70, 2)], own)), &["EC", "USBX", "PLUG", "RTC0"]);
+    assert_eq!(plan.patches.len(), 1);
+    assert!(contains(bytes(&plan, "RTC0"), b"XSTA"));
+    // Beside the new clock, the old one is off already.
+    let plan = check(&desktop(SkylakeX, two_clocks(), processors(8)), &["EC", "USBX", "PLUG", "RTC0"]);
+    assert!(plan.patches.is_empty());
+}
+
+#[test]
+fn sockets_that_are_not_there_are_hidden() {
+    use CpuCodename::*;
+    let with = |codename, more| desktop(codename, vec![clock_with(&[(0x70, 8)], Vec::new())], join([processors(8), sockets(more)]));
+    let plan = check(&with(HaswellE, Vec::new()), &["EC", "PLUG", "UNC"]);
+    assert!(contains(bytes(&plan, "UNC"), b"\\PRBM"));
+    check(&with(IvyBridgeE, Vec::new()), &["EC", "UNC"]);
+    check(&with(HaswellE, Vec::new()).target(MacRelease::Catalina), &["EC", "PLUG"]);
+    // A start routine of its own can't be replaced.
+    let plan = with(HaswellE, method(*b"_INI", 0, Vec::new())).plan();
+    assert!(plan.is_blocked());
+    assert_eq!(notice(&plan, "06.R5.14"), Some("acpi.sockets"));
 }

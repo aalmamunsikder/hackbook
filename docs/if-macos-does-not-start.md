@@ -24,7 +24,7 @@ OpenCore's log ends when macOS takes over. If the screen stops after that, take 
 | It stops while the text runs | USB ports, graphics or a driver. The photo tells which |
 | A black screen after the text | Graphics |
 
-Hackbook does not add CpuTscSync by itself for every PC that needs it yet. If you build new files, add it again.
+Hackbook adds CpuTscSync by itself where we know that a PC needs it, and that is not every one. If you added it by hand and then build new files, look whether it is still there.
 
 ## In a terminal
 

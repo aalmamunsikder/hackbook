@@ -1,6 +1,6 @@
 //! Gaps that the study of the reference found.
 
-use hackbook_compat::{texts, why_not};
+use hackbook_compat::{resolve, texts, why_not};
 use hackbook_types::CpuCodename as C;
 use hackbook_types::MacRelease::*;
 use hackbook_types::*;
@@ -392,29 +392,27 @@ fn a_drive_on_some_sata_ports_may_stay_invisible() {
     assert!(!has_warning(&on("8086-2822").assess(), "compat.driveMayNotShow"));
 }
 
+/// 04, STO-4: a driver of its own from Big Sur to Sequoia, nothing before, and macOS 26 knows it.
 #[test]
-fn a_drive_that_shares_its_number_is_not_called_bad() {
-    let with = |model| desktop().no_drives().nvme(2, "1C5C-174A", model);
-    for model in ["SHGP31-1000GM", "Example drive"] {
-        let alone = with(model).assess();
-        let device = device(&alone, &drive_key(2));
-        assert_eq!(device.message.key.as_str(), "compat.device.driveShared", "{model}");
-        let stop = why_not(&alone).unwrap();
-        assert_eq!(stop.key.as_str(), "compat.noUsableDriveShared");
-        let second = with(model).nvme(6, "15B7-5006", "Example SSD").assess();
-        assert_eq!(codes(&second), [BlockerCode::ProblemDrivePresent]);
-        for message in [&device.message, stop, why_not(&second).unwrap()] {
-            let text = words(message);
-            assert!(text.contains("same number") && text.contains("SK hynix PC711"), "{text}");
-            assert!(text.contains(model) && text.contains("slot"), "{text}");
+fn sk_hynix_drives_get_their_driver() {
+    for (id, model) in [("1C5C-174A", "PC711 NVMe SK hynix 1TB"), ("1C5C-174A", "SHGP31-1000GM"), ("1C5C-1639", "Example drive")] {
+        let pc = desktop().no_drives().nvme(2, id, model);
+        let report = pc.assess();
+        assert!(report.blockers.is_empty(), "{model}");
+        assert!(report.consents.iter().any(|request| request.consent == Consent::RiskyDrive));
+        assert_eq!(report.release(Catalina).unwrap().status, ReleaseStatus::NotPossible);
+        let needs = |release| resolve(&pc.0, &report, &choices(release, &EVERY_CONSENT), data()).unwrap().needs;
+        for (release, driver) in [(BigSur, true), (Sequoia, true), (Tahoe, false)] {
+            assert_eq!(needs(release).contains(&Need::SkHynixDrive), driver, "{model} {release}");
         }
     }
-    // Here the name says that it is the bad one.
-    for model in ["PC711 NVMe SK hynix 1TB", "BC711 NVMe SK hynix 512GB"] {
-        let report = with(model).assess();
-        assert_eq!(device(&report, &drive_key(2)).message.key.as_str(), "compat.device.driveNo");
-        assert_eq!(why_not(&report).unwrap().key.as_str(), "compat.noUsableDrive");
-    }
+    // macOS starts every drive, so it also counts beside a good one.
+    let second = desktop().nvme(6, "1C5C-174A", "Example second SSD");
+    let report = second.assess();
+    assert!(report.blockers.is_empty());
+    assert_eq!(report.release(Mojave).unwrap().status, ReleaseStatus::NotPossible);
+    let plan = resolve(&second.0, &report, &choices(Sequoia, &EVERY_CONSENT), data()).unwrap();
+    assert!(plan.needs.contains(&Need::SkHynixDrive));
     // Another bad drive has nothing to do with that number.
     let other = desktop().no_drives().nvme(2, "1344-5410", "Example drive").assess();
     assert_eq!(why_not(&other).unwrap().key.as_str(), "compat.noUsableDrive");

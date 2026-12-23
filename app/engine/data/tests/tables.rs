@@ -504,9 +504,10 @@ fn internet_in_the_installer_is_its_own_fact() {
     assert_eq!(both("10EC-8168", Sequoia), (Yes, Yes));
     assert_eq!(both("10EC-8125", Tahoe), (Yes, Yes));
     assert_eq!(both("8086-15BC", HighSierra), (Yes, Yes));
-    // No driver in this version: Aquantia and Intel X550.
-    assert_eq!(both("1D6A-07B1", Sequoia), (No, No));
-    assert_eq!(both("8086-1563", Sequoia), (No, No));
+    // Aquantia works from Monterey on, if the BIOS allows it. Nobody can promise that.
+    assert_eq!((both("1D6A-07B1", BigSur), both("1D6A-07B1", Sequoia)), ((No, No), (Unknown, Unknown)));
+    // Intel X550: from Catalina.
+    assert_eq!((both("8086-1563", Mojave), both("8086-1563", Sequoia)), ((No, No), (Yes, Yes)));
     // Not in any table: we don't know, and must not say no.
     assert_eq!(both("1234-5678", Sequoia), (Unknown, Unknown));
 

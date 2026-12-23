@@ -131,7 +131,9 @@ impl From {
 
     /// Always one fixed file. `Catalogue::parse` checks the address again.
     pub fn url(&self) -> Result<HttpsUrl, Stop> {
-        let one = |text: &str| !text.is_empty() && !text.contains('/') && !text.eq_ignore_ascii_case("latest");
+        let one = |text: &str| !matches!(text, "" | "." | "..") && !text.contains('/') && !text.eq_ignore_ascii_case("latest");
+        // Some projects have tags such as `Releases/v9.0`.
+        let fixed = |tag: &str| tag.split('/').all(one);
         let whole = match self {
             From::Release { .. } => true,
             From::Commit { commit, .. } | From::Dortania { commit, .. } => {
@@ -142,7 +144,7 @@ impl From {
             (From::Commit { repo, commit, path }, _) if whole => {
                 format!("https://raw.githubusercontent.com/{repo}/{commit}/{path}")
             }
-            (_, Some((repo, tag, asset))) if whole && one(&tag) && one(asset) => {
+            (_, Some((repo, tag, asset))) if whole && fixed(&tag) && one(asset) => {
                 format!("https://github.com/{repo}/releases/download/{tag}/{asset}")
             }
             _ => return Err(Stop("a fixed tag or a whole commit is needed, never \"latest\" or a branch".into())),

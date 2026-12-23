@@ -32,6 +32,8 @@ pub(crate) enum Screen {
     /// A model that expects Intel graphics to be off would leave the screen black.
     IntelBuiltIn,
     AmdBuiltIn,
+    /// Its driver comes from volunteers and works with any model.
+    XeBuiltIn,
 }
 
 /// What the ladder choice and the later checks need to know.
@@ -94,13 +96,15 @@ fn class(
     let (shape, shape_evidence) = known_shape.map_or_else(|| shape(profile), |known| Ok((known, Evidence::Uncertain)))?;
     // A laptop uses the device that its built-in screen hangs on. Other graphics do not count.
     let graphics = match (shape, screen) {
-        (Shape::Laptop, Screen::IntelBuiltIn) => Graphics::IntelOnly,
+        (Shape::Laptop, Screen::IntelBuiltIn | Screen::XeBuiltIn) => Graphics::IntelOnly,
         (Shape::Laptop, Screen::AmdBuiltIn) => Graphics::AmdBuiltIn,
-        (Shape::Laptop, Screen::Card) if switch_can_help(family, cpu) => return Err(SmbiosError::LaptopScreenOnCard),
-        (Shape::Laptop, Screen::Card) => return Err(SmbiosError::LaptopOnlyOnCard),
         _ => graphics,
     };
     let (ladder, evidence) = match (shape, graphics) {
+        // A card beside them stays off or without a screen, so the model follows the screen.
+        (Shape::Laptop, _) if screen == Screen::XeBuiltIn => (&l::X2, Evidence::Verified),
+        _ if screen == Screen::XeBuiltIn => (&l::X1, Evidence::Verified),
+        (Shape::Laptop, _) if screen == Screen::Card => (&l::L17, Evidence::Verified),
         (Shape::Laptop, Graphics::AmdBuiltIn) => (&l::L16, Evidence::Verified),
         (Shape::Laptop, _) => (laptop_ladder(family, cpu)?, Evidence::Verified),
         (Shape::Desktop, Graphics::IntelOnly) => (desktop_ladder(family, cpu)?, Evidence::Verified),
@@ -137,6 +141,7 @@ fn graphics(gpus: &[&Gpu], plan: &GpuPlan) -> Result<(Graphics, Screen), SmbiosE
         let kind = match (gpu.kind.or_unknown(), gpu.vendor()) {
             (GpuKind::Unknown, _) => return missing(GRAPHICS_KIND),
             (GpuKind::Discrete, _) => Screen::Card,
+            (GpuKind::Integrated, GpuVendor::Intel) if gpu.family.or_unknown() == GpuFamily::IntelXeLp => Screen::XeBuiltIn,
             (GpuKind::Integrated, GpuVendor::Intel) => Screen::IntelBuiltIn,
             (GpuKind::Integrated, GpuVendor::Amd) => Screen::AmdBuiltIn,
             (GpuKind::Integrated, _) => return Err(SmbiosError::ChipsetGraphics),
@@ -146,7 +151,8 @@ fn graphics(gpus: &[&Gpu], plan: &GpuPlan) -> Result<(Graphics, Screen), SmbiosE
             shows = Some(kind);
         }
     }
-    let graphics = match (kinds.contains(&Screen::IntelBuiltIn), kinds.contains(&Screen::Card)) {
+    let intel = |kind: &Screen| matches!(kind, Screen::IntelBuiltIn | Screen::XeBuiltIn);
+    let graphics = match (kinds.iter().any(intel), kinds.contains(&Screen::Card)) {
         (true, true) => Graphics::IntelAndCard,
         (true, false) => Graphics::IntelOnly,
         (false, true) => Graphics::CardOnly,
@@ -175,6 +181,8 @@ fn shape(profile: &HardwareProfile) -> Result<(Shape, Evidence), SmbiosError> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Family {
     Amd,
+    /// Nehalem and Westmere.
+    FirstCore,
     Sandy,
     Ivy,
     /// Sandy Bridge-E and Ivy Bridge-E.
@@ -208,7 +216,8 @@ impl Family {
         let big = cpu.is_hedt() == Tri::Yes;
         Ok(match generation {
             G::Unknown => return missing(PROCESSOR),
-            G::Penryn | G::Nehalem | G::Westmere => return Err(SmbiosError::GenerationUnsupported),
+            G::Penryn => return Err(SmbiosError::GenerationUnsupported),
+            G::Nehalem | G::Westmere => Family::FirstCore,
             G::SandyBridge | G::IvyBridge if big => Family::OldHedt,
             G::SandyBridge => Family::Sandy,
             G::IvyBridge => Family::Ivy,
@@ -283,6 +292,9 @@ fn is_old_card(family: GpuFamily) -> bool {
 
 /// Rows D1 to D4: a card and no running Intel graphics.
 fn card_ladder(family: Family, gpus: &[&Gpu]) -> Result<(&'static Ladder, Evidence), SmbiosError> {
+    if family == Family::FirstCore {
+        return Ok((&l::D0, Evidence::Verified));
+    }
     if matches!(family, Family::Sandy | Family::Ivy | Family::OldHedt) {
         return Ok((&l::D1, Evidence::Verified));
     }
@@ -322,8 +334,8 @@ fn paired_ladder(family: Family, cpu: &CpuInfo) -> Result<Option<&'static Ladder
 /// Why no Mac fits a processor that shows the picture with its own Intel graphics.
 fn no_ladder(family: Family, cpu: &CpuInfo) -> SmbiosError {
     match family {
-        Family::IceMobile => SmbiosError::IceLakeDesktop,
         Family::Atom => SmbiosError::AtomUnsupported,
+        Family::FirstCore => SmbiosError::GenerationUnsupported,
         // The big ones have no graphics of their own, so the scan contradicts itself.
         Family::OtherIntel if cpu.is_hedt() != Tri::Yes => SmbiosError::BuiltInGraphicsTooNew,
         _ => SmbiosError::NoRule,
@@ -341,6 +353,8 @@ fn desktop_ladder(family: Family, cpu: &CpuInfo) -> Result<&'static Ladder, Smbi
         Family::Coffee => &l::I7,
         Family::Comet if cores(cpu)? < 10 => &l::I8,
         Family::Comet => &l::I9,
+        // A processor for laptops in a desktop is built like a mini PC.
+        Family::IceMobile => &l::M8,
         _ => return Err(no_ladder(family, cpu)),
     })
 }
@@ -364,6 +378,8 @@ fn mini_ladder(family: Family, cpu: &CpuInfo) -> Result<&'static Ladder, SmbiosE
 fn laptop_ladder(family: Family, cpu: &CpuInfo) -> Result<&'static Ladder, SmbiosError> {
     let (low, high) = match family {
         Family::IceMobile => return Ok(&l::L15),
+        // Clarksfield has no graphics of its own.
+        Family::FirstCore if cpu.generation() == CpuGeneration::Westmere => return Ok(&l::L0),
         Family::Sandy => (&l::L1_LOW, &l::L1_HIGH),
         Family::Ivy => (&l::L2, &l::L3),
         Family::Haswell => (&l::L4, &l::L5),
@@ -373,21 +389,11 @@ fn laptop_ladder(family: Family, cpu: &CpuInfo) -> Result<&'static Ladder, Smbio
         Family::Coffee if !is_ninth_gen(cpu) => (&l::L11, &l::L12),
         // Ninth generation Coffee Lake, and Comet Lake.
         Family::Coffee | Family::Comet => (&l::L13, &l::L14),
-        Family::Amd | Family::OldHedt | Family::ModernHedt | Family::Atom | Family::OtherIntel => {
+        Family::Amd | Family::FirstCore | Family::OldHedt | Family::ModernHedt | Family::Atom | Family::OtherIntel => {
             return Err(no_ladder(family, cpu));
         }
     };
     Ok(if is_high_tier(cpu, family)? { high } else { low })
-}
-
-/// Whether a Mac could fit this laptop if its screen used the graphics inside the processor.
-fn switch_can_help(family: Family, cpu: &CpuInfo) -> bool {
-    use CpuGeneration as G;
-    match family {
-        // Newer ones have graphics that no driver knows.
-        Family::Amd => !matches!(cpu.codename.or_unknown().generation(), G::Zen3Plus | G::Zen4 | G::Zen5),
-        _ => !laptop_ladder(family, cpu).is_err_and(|error| error.no_model().is_some()),
-    }
 }
 
 /// Coffee Lake sold as 9th generation. If the number is missing, the answer is "no",

@@ -59,11 +59,11 @@ pub fn one_change() -> Report {
 /// The graphics card has no macOS driver.
 pub fn blocked() -> Report {
     let mut r = ready();
-    r.summary = "Core i5, RTX 3060".into();
-    r.graphics = Graphics { model: "GeForce RTX 3060".into(), oldest: None };
+    r.summary = "Core i5, RX 7600".into();
+    r.graphics = Graphics { model: "Radeon RX 7600".into(), oldest: None };
     r.parts[0].model = "Intel Core i5-10400F".into();
-    r.parts[1] = part(PartKind::Gpu, "Graphics", "NVIDIA GeForce RTX 3060", "No macOS driver", Tone::Bad,
-        ("A different card would fix this", "macOS has no driver for this card. An AMD Radeon RX 6600 works, but check the exact name: the RX 6500 XT and RX 7600 do not. Tahoe is the last macOS for PCs, so think before you buy."));
+    r.parts[1] = part(PartKind::Gpu, "Graphics", "AMD Radeon RX 7600", "No macOS driver", Tone::Bad,
+        ("A different card would fix this", "macOS has no driver for this card. An AMD Radeon RX 6600 works, but check the exact name: the RX 6500 XT does not. Tahoe is the last macOS for PCs, so think before you buy."));
     r.parts[3].note.body = "Sound works in Sequoia and older versions. Tahoe needs a USB sound adapter.".into();
     r.parts[5].note.title = "Wi-Fi has limits".into();
     r

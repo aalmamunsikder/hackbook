@@ -93,6 +93,8 @@ pub struct Papers {
     pub guide: Option<Vec<u8>>,
     /// `Start without the stick.command`, a program for macOS.
     pub copy: Option<Vec<u8>>,
+    /// `Set up the graphics.command`, another one. Only for graphics that need a driver from others.
+    pub graphics: Option<Vec<u8>>,
     /// Name and text of each licence, for the folder `Licences`.
     pub licences: BTreeMap<RelPath, Vec<u8>>,
 }
@@ -198,7 +200,14 @@ pub(crate) fn complete(
     let identity = identity_fields(&mac, input.identity)?;
 
     let (sound, variants) = sound_and_others(input.extras);
-    let kext_choices = KextChoices { audio_layout: sound.or(input.extras.kexts.audio_layout), ..input.extras.kexts.clone() };
+    let mut kext_choices = KextChoices { audio_layout: sound.or(input.extras.kexts.audio_layout), ..input.extras.kexts.clone() };
+    // A driver to try is a choice of the kext plan. The settings only check that it fits.
+    for id in &variants {
+        if let VariantId::Driver(extra) = id {
+            kext_choices.add.insert(extra.kext());
+            kext_choices.experimental.insert(extra.kext());
+        }
+    }
 
     let (kext_facts, kexts) = run.step(Step::Kexts, |_| {
         check_published(catalogue)?;
@@ -400,8 +409,11 @@ fn papers(input: &PlanInput<'_>, resolved: &ResolvedPlan) -> Result<Vec<FilePlac
         }
         BuildProfile::Daily => {}
     }
-    if let Some(copy) = &input.papers.copy {
-        files.push(made(path(hackbook_build::COPY_FILE)?, copy.clone()));
+    let programs = [(hackbook_build::COPY_FILE, &input.papers.copy), (hackbook_build::GRAPHICS_FILE, &input.papers.graphics)];
+    for (name, program) in programs {
+        if let Some(program) = program {
+            files.push(made(path(name)?, program.clone()));
+        }
     }
     for (name, text) in &input.papers.licences {
         files.push(made(path(&format!("{LICENCES}/{name}"))?, text.clone()));

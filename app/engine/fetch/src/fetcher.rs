@@ -190,7 +190,7 @@ impl<'a> Fetcher<'a> {
             Payload::ZipArchive { extract, .. } => {
                 unpack(&mut file, extract, own, UnpackLimits::default(), cancel, &mut count)
             }
-            Payload::SingleFile { output } | Payload::PatchPlist { output } => {
+            Payload::SingleFile { output, .. } | Payload::PatchPlist { output } => {
                 copy(&mut file, &own.join(output.as_str()), item, cancel, &mut count).and_then(|()| {
                     let entry = TreeEntry { path: output.clone(), size: item.size, sha256: item.sha256 };
                     TreeManifest::new(vec![entry]).map_err(|_| UnpackProblem::SameName.into())

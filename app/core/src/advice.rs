@@ -1,6 +1,7 @@
 //! What the person has to know and do once the startup files are ready: on the last page and
 //! in `START HERE.html`. The engine decides; this file puts its answers in order.
 
+use crate::graphics::Driver;
 use crate::guide::{how_to_open, line, Line};
 use crate::install::{SATA, SATA_OR_VMD, VMD};
 use crate::pc::{Pc, CAN_MAKE_STICKS};
@@ -129,6 +130,10 @@ fn bios(pc: &Pc, summary: &Summary, used: &[VariantId]) -> Bios {
         BootMode::Uefi => check.push(line("CSM or Legacy mode", "An old way of starting up that macOS can't use. Many newer PCs don't have this setting.", OFF)),
         BootMode::Legacy | BootMode::Unknown => must.push(line("CSM or Legacy mode", "macOS needs the newer way of starting up, called UEFI.", OFF)),
     }
+    let driver = Driver::of(&summary.resolved.needs, summary.resolved.target.release);
+    if driver == Some(Driver::WhateverXe) {
+        check.push(line("DVMT Pre-Allocated", "Gives the graphics the memory that their driver needs. Many PCs don't have this setting.", Some("Set to 96 MB")));
+    }
     if has(summary, "config.networkNeedsVtd") {
         must.push(line("VT-d", "Your network adapter works in macOS only with it.", ON));
     }
@@ -144,7 +149,7 @@ fn bios(pc: &Pc, summary: &Summary, used: &[VariantId]) -> Bios {
         let maker = pc.maker().to_lowercase();
         let careful = amd && ["gigabyte", "asrock"].iter().any(|name| maker.contains(name));
         let undo = if careful { " If the network or Windows has trouble afterwards, turn it off again. Then make new files with the change Another place for the parts in memory." } else { "" };
-        let list = if amd { &mut must } else { &mut check };
+        let list = if amd || driver == Some(Driver::NullMoth) { &mut must } else { &mut check };
         list.push(line("Above 4G Decoding", format!("{why}{undo}"), ON));
     }
     if has(summary, "config.turnOffResizableBar") {

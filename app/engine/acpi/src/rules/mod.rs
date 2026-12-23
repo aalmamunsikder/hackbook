@@ -8,9 +8,12 @@ pub(crate) mod firmware;
 pub(crate) mod hide_nvme;
 pub(crate) mod hints;
 pub(crate) mod imei;
+pub(crate) mod interrupts;
 pub(crate) mod old_cpu;
 pub(crate) mod plug;
 pub(crate) mod pmc;
+pub(crate) mod surface;
+pub(crate) mod uncore;
 pub(crate) mod usb_hub;
 pub(crate) mod usbx;
 pub(crate) mod xosi;
@@ -24,7 +27,7 @@ use crate::aml::writer::table;
 use crate::aml::Path;
 use crate::pc::Pc;
 
-/// A patch that gives one name another name of the same length.
+/// A patch that gives one name another name of the same length, or takes interrupts away.
 #[derive(Clone, Debug)]
 pub(crate) struct Rename {
     pub patch: AcpiPatch,
@@ -34,6 +37,8 @@ pub(crate) struct Rename {
     pub order: u8,
     /// Something in the tables or in our own table must have this path afterwards.
     pub replacement: Option<Path>,
+    /// The four bytes are an interrupt item of a resource list and the byte after it.
+    pub interrupts: bool,
 }
 
 /// The result of one rule with everything that belongs to it.
@@ -103,6 +108,26 @@ impl Part {
         });
         self
     }
+}
+
+/// The items of a resource list: the first byte of each, and where its contents are. A damaged
+/// list ends where the damage starts.
+fn resources(data: &[u8]) -> Vec<(u8, std::ops::Range<usize>)> {
+    let (mut found, mut at) = (Vec::new(), 0);
+    while let Some(tag) = data.get(at).copied().filter(|tag| *tag >= 0x80 || *tag >> 3 != 0x0f) {
+        // Small items say their length in the first byte, large ones in the next two.
+        let (start, length) = match data.get(at + 1..at + 3) {
+            Some(&[low, high]) if tag >= 0x80 => (at + 3, usize::from(u16::from_le_bytes([low, high]))),
+            _ if tag >= 0x80 => break,
+            _ => (at + 1, usize::from(tag & 7)),
+        };
+        if data.len() < start + length {
+            break;
+        }
+        found.push((tag, start..start + length));
+        at = start + length;
+    }
+    found
 }
 
 /// `path`, or the root if there is no such place, for a table that needs a parent.

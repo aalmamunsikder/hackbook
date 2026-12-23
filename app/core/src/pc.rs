@@ -402,7 +402,7 @@ impl Pc {
         let message = self.stopped_by().filter(|_| self.wrong_pc().is_none() && self.held_back().is_none())?;
         if let Some(reason) = message.args.get("reason") {
             return match reason.strip_prefix("smbios.noModel.")? {
-                "firstGeneration" | "smallProcessor" | "iceLakeDesktop" => Some((PartKind::Cpu, false)),
+                "firstGeneration" | "smallProcessor" => Some((PartKind::Cpu, false)),
                 "partsDoNotFit" | "macosTooNew" | "macosTooOld" => None,
                 _ => Some((PartKind::Gpu, false)),
             };
@@ -534,9 +534,7 @@ impl Pc {
             let blocker = self.compat.blockers.iter().find(|b| b.message == *message)?;
             return gpus.iter().find(|g| blocker.devices.contains(&g.key));
         };
-        let on_card = ["smbios.noModel.laptopScreenOnCard", "smbios.noModel.laptopOnlyOnCard"].contains(&reason.as_str());
-        let kind = if on_card { GpuKind::Discrete } else { GpuKind::Integrated };
-        gpus.iter().find(|g| g.kind.or_unknown() == kind)
+        reason.starts_with("smbios.").then(|| gpus.iter().find(|g| g.kind.or_unknown() == GpuKind::Integrated)).flatten()
     }
 
     fn gpu_name(&self, main: Option<Release>) -> String {

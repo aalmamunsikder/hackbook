@@ -133,13 +133,13 @@ const askErase = (app, look, answer, drop) => app.sheet({
 });
 
 const makeStick = single(async (app) => {
-  const { state } = app, id = state.stick, { external } = chosen(app);
+  const { state } = app, id = state.stick, { external, ssd } = chosen(app);
   let look, gone = false, close = null;
   const drop = (fn) => { close = fn; };
   state.stickLost = () => { gone = true; close?.("gone"); };
   app.setBusy(true);
   try {
-    look = { ...await core.lookAtStick(id), external };
+    look = { ...await core.lookAtStick(id), external, ssd };
   } catch (failure) {
     if (failure?.kind === "by_hand") {
       state.refused = failure;

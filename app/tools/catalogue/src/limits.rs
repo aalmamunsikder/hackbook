@@ -1,7 +1,7 @@
 //! The lowest macOS of each kext. On an older one it stays off without a word, so the table
 //! of the planner must not name it there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use hackbook_fetch::KextInfo;
 use hackbook_kexts::plist::Plist;
@@ -13,7 +13,11 @@ use crate::{Naming, Stop};
 
 /// The first kernel that the planner's table allows, for each kext of each download.
 #[derive(Debug)]
-pub struct Limits(BTreeMap<(String, String), DarwinVersion>);
+pub struct Limits {
+    first: BTreeMap<(String, String), DarwinVersion>,
+    /// Parts of a kext that no plan ever loads.
+    never: BTreeSet<(String, String)>,
+}
 
 /// The parts of `kexts.json` that matter here.
 #[derive(Deserialize)]
@@ -39,6 +43,8 @@ struct Build {
 #[derive(Deserialize)]
 struct Bundle {
     path: String,
+    #[serde(rename = "use")]
+    used: Option<String>,
 }
 
 impl Limits {
@@ -48,21 +54,32 @@ impl Limits {
 
     pub fn read(json: &str) -> Result<Limits, Stop> {
         let table: Table = serde_json::from_str(json).named("kexts.json")?;
-        let mut limits = BTreeMap::new();
+        let mut limits = Limits { first: BTreeMap::new(), never: BTreeSet::new() };
         for row in table.kexts {
             for build in row.builds {
                 let Some(component) = build.component else { continue };
                 let first = DarwinVersion::new(MacRelease::HighSierra.darwin_major(), 0, 0);
                 let first = row.kernel.intersect(&build.kernel).min.map_or(first, |min| min.max(first));
-                limits.extend(build.bundles.into_iter().map(|bundle| ((component.clone(), bundle.path), first)));
+                for bundle in build.bundles {
+                    let place = (component.clone(), bundle.path);
+                    if bundle.used.as_deref() == Some("never") {
+                        limits.never.insert(place.clone());
+                    }
+                    limits.first.insert(place, first);
+                }
             }
         }
-        Ok(Limits(limits))
+        Ok(limits)
+    }
+
+    /// What such a kext needs does not matter, because macOS never loads it.
+    pub fn is_never_used(&self, id: &ComponentId, kext: &KextInfo) -> bool {
+        self.never.contains(&(id.to_string(), kext.path.to_string()))
     }
 
     /// A kext that the table does not have can't get into a plan.
     pub fn check(&self, id: &ComponentId, kext: &KextInfo) -> Result<(), Stop> {
-        let first = self.0.get(&(id.to_string(), kext.path.to_string()));
+        let first = self.first.get(&(id.to_string(), kext.path.to_string()));
         match (first, kext.lowest_kernel) {
             (Some(first), Some(lowest)) if *first < lowest => {
                 Err(Stop(format!("{}: needs kernel {lowest}, and kexts.json has it from {first} on", kext.path)))

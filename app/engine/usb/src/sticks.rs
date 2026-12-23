@@ -16,7 +16,7 @@ use crate::contents::{look, Look};
 use crate::drive::{clean, Drive, Drives, Hardware, Identity, Reading};
 use crate::error::{block_words, Problem, UsbError};
 use crate::marker::Marker;
-use crate::rules::{is_enough, is_external, size_text, smallest_stick, verdict, Allowed, Block, Contents, Hide, Needed, Room, Verdict};
+use crate::rules::{is_enough, is_external, is_ssd, size_text, smallest_stick, verdict, Allowed, Block, Contents, Hide, Needed, Room, Verdict};
 use crate::write::find_drive;
 
 /// So long after it was plugged in, a stick may be used.
@@ -87,6 +87,8 @@ pub struct StickView {
     pub volumes: Vec<VolumeView>,
     /// A hard drive, an SSD or a very large stick. Only with [`Allowed::ExternalToo`].
     pub external: bool,
+    /// An external drive without turning disks, as far as it says so. Only for its picture.
+    pub ssd: bool,
     /// Only after [`Sticks::look`].
     pub contents: Option<Contents>,
     /// The macOS on a stick that we made. Only after [`Sticks::look`].
@@ -455,6 +457,7 @@ impl Sticks {
             verdict,
             message: self.why(verdict),
             external: is_external(&drive.facts),
+            ssd: is_external(&drive.facts) && is_ssd(&drive.facts, &drive.identity.hardware.name()),
             volumes: volumes.collect(),
             contents: looked.map(|look| look.contents),
             made_for: looked.and_then(|look| look.marker.as_ref()).map(|marker| marker.release),

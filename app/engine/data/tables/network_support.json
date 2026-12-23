@@ -63,15 +63,18 @@
    {"from": "highSierra", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "AtherosE2200Ethernet", "evidence": "verified"},
    {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "AtherosE2200Ethernet", "evidence": "uncertain"}]},
   {"rule": "ethAquantia", "groups": {"pci": ["ethernetAquantia"]}, "releases": [
-   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
-   "note": "Apple has a driver, but PCs need kernel patches and BIOS settings for it. 05 leaves Aquantia out of version 1."},
+   {"from": "highSierra", "to": "bigSur", "installer": "no", "macos": "no", "evidence": "uncertain"},
+   {"from": "monterey", "to": "tahoe", "installer": "unknown", "macos": "unknown", "evidence": "uncertain"}],
+   "note": "Apple has a driver. From Monterey on, OpenCore's setting ForceAquantiaEthernet lets it work in PCs, if VT-d is on in the BIOS. The patches for older versions have no licence."},
   {"rule": "ethIntelX500", "groups": {"pci": ["ethernetIntelX500"]}, "releases": [
-   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
-   "note": "The driver IntelLucy needs more testing before we use it."},
+   {"from": "highSierra", "to": "mojave", "installer": "no", "macos": "no", "evidence": "verified"},
+   {"from": "catalina", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "IntelLucy", "evidence": "uncertain"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "IntelLucy", "evidence": "uncertain"}],
+   "note": "IntelLucy asks for macOS 10.15 in its own Info.plist. It is young, so nothing here is better than uncertain."},
   {"rule": "ethBroadcom57xx", "groups": {"pci": ["ethernetBroadcom57xx"]}, "releases": [
    {"from": "highSierra", "to": "catalina", "installer": "unknown", "macos": "unknown", "evidence": "uncertain"},
-   {"from": "bigSur", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
-   "note": "Some of these chips are in old Macs, so older releases may know them. CatalinaBCM5701Ethernet needs more testing."},
+   {"from": "bigSur", "to": "tahoe", "installer": "unknown", "macos": "unknown", "driver": "CatalinaBCM5701Ethernet", "evidence": "uncertain"}],
+   "note": "Some of these chips are in old Macs, so older releases may know them. Apple's driver of Catalina brings them back, with a kernel patch. We know no report about PCs."},
 
   {"rule": "wifiIntel", "groups": {"pci": ["wifiIntel"]}, "releases": [
    {"from": "highSierra", "to": "catalina", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "uncertain"},
@@ -106,14 +109,22 @@
 
   {"rule": "wifiAtherosHighSierra", "groups": {"pci": ["wifiAtherosHighSierra"]}, "releases": [
    {"from": "highSierra", "to": "highSierra", "installer": "yes", "macos": "yes", "evidence": "verified"},
-   {"from": "mojave", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "verified"}],
-   "note": "Apple removed Atheros Wi-Fi after High Sierra."},
+   {"from": "mojave", "to": "tahoe", "installer": "no", "macos": "unknown", "evidence": "uncertain"}],
+   "note": "Apple removed Atheros Wi-Fi after High Sierra. IO80211ElCap brings it back as an experiment, so it is only offered."},
   {"rule": "wifiAtherosOther", "ids": {"pci": ["168C-0032", "168C-0033", "168C-0034", "168C-0036", "168C-0037"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
    "note": "Needs ATH9KFixup, which we do not use."},
-  {"rule": "wifiRealtek", "groups": {"pci": ["wifiRtw88", "wifiRtw89"], "usb": ["wifiRtw88", "wifiRtw89"]}, "releases": [
+  {"rule": "wifiRealtek88", "groups": {"pci": ["wifiRtw88"]}, "releases": [
+   {"from": "highSierra", "to": "catalina", "installer": "no", "macos": "no", "evidence": "uncertain"},
+   {"from": "bigSur", "to": "tahoe", "installer": "no", "macos": "unknown", "evidence": "uncertain"}],
+   "note": "The driver Feixiao was tried on one chip only, so it is only offered."},
+  {"rule": "wifiRealtek89", "groups": {"pci": ["wifiRtw89"]}, "releases": [
+   {"from": "highSierra", "to": "ventura", "installer": "no", "macos": "no", "evidence": "uncertain"},
+   {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "unknown", "evidence": "uncertain"}],
+   "note": "The driver AirPort_RTW89 is a preview, so it is only offered."},
+  {"rule": "wifiRealtekUsb", "groups": {"usb": ["wifiRtw88", "wifiRtw89"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
-   "note": "The drivers are previews or were tried on one chip only. We do not use them yet."},
+   "note": "The drivers above know only cards inside the PC."},
   {"rule": "wifiUsbSticks", "groups": {"usb": ["wifiOther"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
    "note": "We only recognise these sticks. No driver is known to us."}

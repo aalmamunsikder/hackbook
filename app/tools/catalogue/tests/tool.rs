@@ -355,6 +355,9 @@ fn what_people_may_not_write_into_the_sources() {
         assert_eq!(*world.net.asked.lock().unwrap(), [""; 0], "{error}");
     };
     refused(&|all| all[1]["from"]["tag"] = json!("latest"));
+    for tag in ["Releases/latest", "Releases/", "../1.0"] {
+        refused(&|all| all[1]["from"]["tag"] = json!(tag));
+    }
     refused(&|all| all[2]["from"]["commit"] = json!("main"));
     refused(&|all| all[1]["sha256"] = json!(sha(b"x")));
     refused(&|all| all[1]["from"]["repo"] = json!("example/../x"));

@@ -81,6 +81,7 @@ pub(crate) enum Group {
     IntelBtPatch,
     CardReader,
     Tsc,
+    I2cHid,
 }
 
 /// One reason to add the kext.
@@ -122,13 +123,19 @@ pub(crate) enum When {
     IntelBigPlatform,
     /// Its BIOS changes the clocks of the cores.
     AsusIceLakeLaptop,
+    SandyBridge,
+    SandyOrIvyBridge,
+    /// Fast and slow cores together, and many of them.
+    HybridIntel,
     CpuNameNeeded,
     /// The Mac model shows false warnings about memory and cards.
     MacProWarnings,
     TouchIdModel,
     SoundChip,
     NvmeDrive,
+    /// Any but a Surface.
     Laptop,
+    Surface,
     WideEcFields,
     UsbMap,
     NoUsbMap,
@@ -137,12 +144,30 @@ pub(crate) enum When {
     SynapticsOverI2c,
     SynapticsOverSmbus,
     ElanOverSmbus,
+    AlpsTouchpad,
+    AsusLaptop,
+    DellLaptop,
+    /// The tables of the PC describe the special keys of a Lenovo laptop.
+    LenovoKeys,
+    LightSensor,
+    /// USB controllers of some AMD laptops, by the maker of the laptop.
+    AmdLaptopUsb,
+    /// A SATA controller that newer versions of macOS don't know, not in RAID mode.
+    SataOnList,
+    /// Never by itself, only because another kext requires it.
+    WithOthers,
+    /// The person asked for this other kext.
+    Asked(KextId),
     /// A device in a group of `hackbook-data`.
     Pci(PciGroup),
     Usb(UsbGroup),
+    /// A network device in a group of `hackbook-data`, whatever the network table says.
+    NetworkPci(PciGroup),
     /// The network table of `hackbook-data` names this driver for the device. It is the
     /// same table that `compat` uses, so both give the same answer (00, B06).
     Network(KextId),
+    /// The plan of `compat` needs it.
+    Need(hackbook_types::Need),
 }
 
 #[derive(Debug, Deserialize)]
@@ -189,6 +214,7 @@ pub(crate) enum Policy {
     WithoutVoodooSmbus,
     WithSynapticsI2c,
     WithSynapticsSmbus,
+    BeforeTahoe,
 }
 
 impl Table {
@@ -235,7 +261,10 @@ impl Table {
             if row.builds.iter().any(|build| build.bundles.is_empty() || build.kernel.is_empty()) {
                 return Some(format!("{id}: a build is empty"));
             }
-            let mut drivers = row.rules.iter().filter_map(|rule| if let When::Network(kext) = &rule.when { Some(kext) } else { None });
+            let mut drivers = row.rules.iter().filter_map(|rule| match &rule.when {
+                When::Network(kext) | When::Asked(kext) => Some(kext),
+                _ => None,
+            });
             if let Some(missing) = drivers.find(|kext| self.row(kext).is_none()) {
                 return Some(format!("{id}: the driver {missing} is missing"));
             }

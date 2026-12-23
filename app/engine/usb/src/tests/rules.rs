@@ -8,6 +8,7 @@ use zbus::zvariant::Value;
 
 use super::fake::*;
 use super::rig::*;
+use crate::rules::is_ssd;
 use crate::*;
 
 fn good() -> Facts {
@@ -22,6 +23,7 @@ fn good() -> Facts {
         sector: Some(512),
         encrypted: Tri::No,
         important: Tri::No,
+        spins: Tri::Unknown,
         shared: Tri::No,
     }
 }
@@ -572,4 +574,14 @@ fn a_removal_is_heard() {
     rig.fake.plug(Spec { serial: "S9", ..stick("sdc", vec![fat(&[])]) });
     rig.fake.world().pull("sdb");
     assert_eq!(gone(), [true, true]);
+}
+
+#[test]
+fn an_ssd_is_told_from_a_hard_drive_by_its_name_or_by_a_clear_no() {
+    let drive = Facts { removable: Tri::No, ..good() };
+    assert!(!is_ssd(&drive, "Seagate Expansion"));
+    assert!(is_ssd(&drive, "Samsung PSSD T7"));
+    assert!(is_ssd(&drive, "SanDisk Extreme SSD"));
+    assert!(!is_ssd(&drive, "Passdrive"), "a part of a word says nothing");
+    assert!(is_ssd(&Facts { spins: Tri::No, ..drive }, ""));
 }

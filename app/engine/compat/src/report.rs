@@ -333,8 +333,6 @@ fn blockers(pc: &Analysis) -> Vec<Blocker> {
             no_usable_drive = true;
             let message = if internal.is_empty() {
                 Message::blocker("compat.noInternalDrive")
-            } else if internal.iter().all(|drive| drive.shares_number) {
-                Message::blocker("compat.noUsableDriveShared").with("drives", names(&internal))
             } else {
                 Message::blocker("compat.noUsableDrive").with("drives", names(&internal))
             };
@@ -346,9 +344,7 @@ fn blockers(pc: &Analysis) -> Vec<Blocker> {
     // If no other drive is left, the message about the missing drive already says it.
     let bad: Vec<_> = drives.iter().filter(|drive| drive.dangerous).collect();
     if !bad.is_empty() && !no_usable_drive {
-        let shared = bad.iter().all(|drive| drive.shares_number);
-        let key = if shared { "compat.problemDriveShared" } else { "compat.problemDrive" };
-        let message = Message::blocker(key).with("drives", names(&bad));
+        let message = Message::blocker("compat.problemDrive").with("drives", names(&bad));
         add(BlockerCode::ProblemDrivePresent, true, keys(&bad), message);
     }
     found
@@ -492,9 +488,6 @@ fn devices(pc: &Analysis) -> Vec<DeviceVerdict> {
         if drive.may_not_show {
             entry.message = Message::warning("compat.device.driveMayNotShow").with("device", &drive.name);
         }
-        if drive.shares_number {
-            entry.message = Message::warning("compat.device.driveShared").with("device", &drive.name);
-        }
         if drive.unchecked {
             entry.message = Message::warning("compat.device.driveUnchecked").with("device", &drive.name);
         }
@@ -620,7 +613,9 @@ fn impossible(pc: &Analysis, release: MacRelease, cpu: bool, display: bool) -> V
         let names = pc.gpus.iter().map(GpuView::name);
         found.push(if unknown { Message::blocker(key) } else { Message::blocker(key).with("gpus", list(names)) });
     }
-    if pc.storage.best(release).is_none() && !pc.drives_may_appear() {
+    // A drive that is there but does not fit this release is a reason, whatever else may appear.
+    let later = pc.storage.candidates().next().is_none() && pc.drives_may_appear();
+    if pc.storage.best(release).is_none() && !later {
         found.push(Message::blocker(NO_DRIVE));
     }
     found.into_iter().map(|message| message.with("release", release)).collect()
@@ -835,6 +830,14 @@ fn release_consents(devices: &[DeviceVerdict], possible: &[&ReleaseVerdict]) -> 
         let cell = devices.iter().find(same).and_then(|device| device.support.get(&v.release));
         cell.is_some_and(|cell| cell.path == SupportPath::RootPatch)
     });
+    for key in ["compat.consent.trustDriver", "compat.consent.lessProtection"] {
+        by_release(Consent::LessProtection, key, &|v| {
+            let display = v.gpu_plan.as_ref().map(|plan| &plan.display);
+            let same = |d: &&DeviceVerdict| d.category == DeviceCategory::Graphics && Some(&d.device) == display;
+            let cell = devices.iter().find(same).and_then(|device| device.support.get(&v.release));
+            cell.is_some_and(|cell| crate::resolve::unofficial(cell) == Some(key))
+        });
+    }
     by_release(Consent::NoSecurityUpdates, "compat.consent.noSecurityUpdates", &|v| !v.gets_security_updates);
     requests
 }

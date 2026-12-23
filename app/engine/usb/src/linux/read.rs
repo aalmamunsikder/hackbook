@@ -176,6 +176,8 @@ fn one_drive(object: &OwnedObjectPath, drive: &Properties, objects: &Objects, pl
         })
         .or(Tri::from(all.iter().any(|part| part.contains_key(ENCRYPTED)))),
         // A swap partition is a sign of an installed Linux.
+        // 1 is also what the kernel writes down for a drive that says nothing.
+        spins: if number(&folder.join("queue/rotational")) == Some(0) { Tri::No } else { Tri::Unknown },
         important: is_kind(&|v| {
             matches!(v.kind.as_str(), "apfs" | "swap" | "swsuspend") || part_kind(v, &[kinds::APFS, kinds::WINDOWS_RECOVERY])
         }),

@@ -949,7 +949,7 @@ fn network_and_drive_controllers() {
 fn unknown_facts_stop_or_are_marked() {
     type Change = fn(&mut Case);
     let stops: [(Change, ConfigError); 10] = [
-        (|c| c.plan.needs = [Need::RootPatcher].into(), ConfigError::NeedsRootPatches),
+        (|c| c.plan.needs = [Need::RootPatcher].into(), ConfigError::NeedNotMet { need: Need::RootPatcher }),
         (|c| c.profile.firmware.boot_mode = Fact::measured(BootMode::Legacy, "test"), ConfigError::LegacyFirmware),
         (|c| c.profile.cpu.codename = Fact::default(), ConfigError::UnknownProcessor),
         (|c| c.profile.form_factor = Fact::default(), ConfigError::MissingFact { fact: "shape of the PC" }),
@@ -997,18 +997,15 @@ fn every_need_is_carried_out_or_refused() {
         case.plan.needs = [need].into();
         case.run().map(|_| ()).map_err(|error| {
             let same = matches!(&error, ConfigError::NeedNotMet { need: other } if *other == need);
-            assert!(same || matches!(error, ConfigError::NoGraphicsIdentity { .. } | ConfigError::NeedsRootPatches), "{error:?}");
+            assert!(same || matches!(error, ConfigError::NoGraphicsIdentity { .. }), "{error:?}");
         })
     };
     let (intel, amd) = (comet_lake_with_card(), ryzen_desktop());
     // Nothing in these two PCs answers any of them, except the AMD patches.
-    let drivers = [
-        GraphicsDriver::WhateverXe, GraphicsDriver::NootedRed, GraphicsDriver::NootRx, GraphicsDriver::NullMoth,
-        GraphicsDriver::NvidiaWebDrivers,
-    ];
+    let drivers = [GraphicsDriver::WhateverXe, GraphicsDriver::NootedRed, GraphicsDriver::NootRx, GraphicsDriver::NullMoth];
     let plain = [
         Need::AmdKernelPatches, Need::CometLakeCpuIdentity, Need::CryptexFixup, Need::KabyLakeIdentity, Need::GpuIdentity,
-        Need::NvmeFix, Need::RootPatcher,
+        Need::NvmeFix, Need::SkHynixDrive, Need::RootPatcher,
     ];
     for need in plain.into_iter().chain(drivers.map(Need::GraphicsDriver)) {
         assert_eq!(with(&intel, need), Err(()), "{need:?}");
@@ -1016,7 +1013,7 @@ fn every_need_is_carried_out_or_refused() {
     }
 
     // Kexts count only if they load on the macOS that is installed.
-    for (need, name) in [(Need::CryptexFixup, "CryptexFixup"), (Need::NvmeFix, "NVMeFix")] {
+    for (need, name) in [(Need::CryptexFixup, "CryptexFixup"), (Need::NvmeFix, "NVMeFix"), (Need::SkHynixDrive, "PC711Probe")] {
         let mut case = intel.clone();
         case.kexts.ordered.push(kext(name));
         assert_eq!(with(&case, need), Ok(()));

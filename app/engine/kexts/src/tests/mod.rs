@@ -2,6 +2,7 @@
 
 mod files;
 mod missing;
+mod offers;
 mod rules;
 mod systems;
 mod units;

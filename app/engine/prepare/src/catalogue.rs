@@ -50,8 +50,7 @@ pub(crate) fn kext_catalogue(catalogue: &Catalogue) -> Result<KextCatalogue, Pre
     let plist: RelPath = INFO_PLIST.parse().map_err(|error| PrepareError::internal(Step::Kexts, InternalCause::Path(error)))?;
     let mut bundles = Vec::new();
     for component in &catalogue.components {
-        let Payload::ZipArchive { kexts, .. } = &component.payload else { continue };
-        for info in kexts {
+        for info in component.payload.kexts() {
             bundles.push(bundle(component, info, &plist)?);
         }
     }

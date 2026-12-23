@@ -786,7 +786,6 @@ fn every_settings_error_has_words() {
     let (kext, rule) = (KextId::from_static("Example"), RuleId::from_static("05.X"));
     let errors = [
         E::LegacyFirmware,
-        E::NeedsRootPatches,
         E::UnknownProcessor,
         E::UnknownChipset,
         E::MissingFact { fact: "number of processor cores" },
@@ -864,7 +863,7 @@ fn a_refused_pc_gets_fitting_words() {
         (need(Need::GraphicsDriver(GraphicsDriver::NootedRed)), "graphicsNotReady", "goBack"),
         (need(Need::KabyLakeIdentity), "graphicsNotReady", "goBack"),
         (need(Need::GpuIdentity), "graphicsNotReady", "goBack"),
-        (need(Need::RootPatcher), "needsSystemChanges", "goBack"),
+        (need(Need::RootPatcher), "graphicsNotReady", "goBack"),
         (need(Need::CryptexFixup), "driverNotThere", "goBack"),
         (need(Need::NvmeFix), "driverNotThere", "goBack"),
         (need(Need::AmdKernelPatches), "ourMistake", "saveReport"),
@@ -941,8 +940,11 @@ fn every_notice_has_words() {
     for rest in config.split("Message::").skip(1) {
         let statement = rest.split(';').next().unwrap();
         if ["new(", "info(", "warning(", "blocker("].iter().any(|start| statement.starts_with(start)) {
-            let found = keys_in(statement, "config.");
-            assert_eq!(found.len(), 1, "no key, or more than one: {statement}");
+            // The offered drivers have their keys in one table.
+            let table = statement.contains("extra.row()");
+            let found = keys_in(if table { &config } else { statement }, if table { "config.change.driver" } else { "config." });
+            assert!(!table || found.len() > 10, "{found:?}");
+            assert!(table || found.len() == 1, "no key, or more than one: {statement}");
             keys.extend(found);
             messages += 1;
         }

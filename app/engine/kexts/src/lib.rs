@@ -178,7 +178,7 @@ pub fn plan_kexts(input: &KextInput) -> Result<KextPlan, KextError> {
     let picks = choose::choose(&facts, true)?;
     let (ordered, generated) = order::assemble(&facts, &picks)?;
     let KextSelection { audio, requests, notices, .. } = choose::describe(&facts, &picks);
-    Ok(KextPlan { ordered, generated, audio, requests, notices })
+    Ok(KextPlan { ordered, generated, audio, requests, notices, offers: picks.offers() })
 }
 
 /// For the maintainers' tool: compares the whole catalogue with our table. Empty means

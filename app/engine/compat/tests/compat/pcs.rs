@@ -245,9 +245,10 @@ pub fn choices(release: MacRelease, consents: &[Consent]) -> Choices {
     }
 }
 
-pub const EVERY_CONSENT: [Consent; 6] = [
+pub const EVERY_CONSENT: [Consent; 7] = [
     Consent::ExperimentalRelease,
     Consent::RootPatching,
+    Consent::LessProtection,
     Consent::NoSecurityUpdates,
     Consent::ExternalDrive,
     Consent::RiskyDrive,

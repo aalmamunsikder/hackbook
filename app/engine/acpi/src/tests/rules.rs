@@ -313,7 +313,7 @@ fn check_spoiled(part: Part) -> Part {
 /// A rename of `_OSI`-like letters with its table.
 fn spoilable(find: &[u8], replace: &[u8], table: Option<Vec<u8>>) -> Part {
     let patch = AcpiPatch { find: find.into(), replace: replace.into(), ..AcpiPatch::default() };
-    let rename = Rename { patch, name_at: 0, order: 2, replacement: Some(p("\\XOSI")) };
+    let rename = Rename { patch, name_at: 0, order: 2, replacement: Some(p("\\XOSI")), interrupts: false };
     let table = table.map(|bytes| GeneratedTable {
         file_name: "SSDT-XOSI.aml".parse().unwrap(),
         comment: String::new(),

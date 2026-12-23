@@ -274,12 +274,6 @@ pub const TEXTS: &[Text] = &[
         "Look for UEFI, CSM or Legacy in the settings of the PC (BIOS), and write down the old value first. If your system no longer starts after the change, change it back. This PC then needs a system that was installed in the new way before Hackbook can go on. If it starts, check the PC again.",
     ),
     t(
-        "prepare.needsSystemChanges",
-        "The graphics need changed system files",
-        "macOS might run on this PC, but your graphics work in this version only after a change to its protected files. Hackbook does not do that.",
-        "Choose an older macOS.",
-    ),
-    t(
         "prepare.processorNotKnown",
         "We don't know this processor yet",
         "macOS might run on this PC, but the right settings depend on the processor, and we won't guess.",
@@ -401,10 +395,10 @@ pub const TEXTS: &[Text] = &[
         "Send us the report, and look for a newer version of Hackbook later.",
     ),
     t(
-        "acpi.highEndDesktop",
-        "Hackbook can't set up this kind of processor yet",
-        "macOS might run on this PC, but processors for workstations need corrections that Hackbook does not have.",
-        "Look for a newer version of Hackbook later.",
+        "acpi.sockets",
+        "We found no safe way to set up this board",
+        "It lists parts for processors that it does not have, and macOS stops because of them. Your PC describes them in a way that we cannot change safely.",
+        "macOS Catalina and older do not have this problem. Please send us the report so that we can add it.",
     ),
     t(
         "acpi.clock",
@@ -528,10 +522,22 @@ pub const TEXTS: &[Text] = &[
         "Choose another macOS, or look for a newer version of Hackbook later.",
     ),
     t(
-        "kexts.surfaceNotYet",
-        "Hackbook can't set up Surface devices yet",
-        "macOS might run on it, but the keyboard, touchpad and screen need drivers that Hackbook does not have.",
-        "Look for a newer version of Hackbook later.",
+        "kexts.surfaceUntried",
+        "A Surface is an experiment",
+        "One driver runs its keyboard, touchpad, battery and buttons. Its author names Surface Pro 4 to 7, Laptop 1 to 3, Laptop Go and Book 2 and 3. The cameras do not work.",
+        "Keep a USB keyboard and mouse ready, also while you install macOS.",
+    ),
+    t(
+        "kexts.touchIdProgram",
+        "The fingerprint reader needs one more step",
+        "Its driver works with a small program that you install in macOS yourself.",
+        "After macOS is installed, follow the guide at github.com/lzhoang2801/NativeTouchID.",
+    ),
+    t(
+        "acpi.surface",
+        "The battery display may not work",
+        "The tables of this Surface already use a name that its driver needs.",
+        "macOS can start without it. Watch the charge in another way.",
     ),
     // --- fetch: the downloads ----------------------------------------
     t(
@@ -816,7 +822,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "acpi.oldLaptopSound",
         "Sound may not work on this laptop",
-        "Many laptops of this age need a correction that this app does not have yet.",
+        "Laptops of this age need a correction, and the tables of this one do not allow it.",
         "If you hear nothing in macOS, use a USB headset or speakers.",
     ),
     t(
@@ -854,6 +860,18 @@ pub const TEXTS: &[Text] = &[
         "kexts.netNoDriver",
         "One network part will not work",
         "We have no driver for {device} in {macos}.",
+        "",
+    ),
+    t(
+        "kexts.netTry",
+        "One network part needs an experimental driver",
+        "{device} works in {macos} only with a driver that is not tested well, so we left it out.",
+        "To try it, look under What do you see? in your startup files once macOS runs. Use a network cable or a USB network adapter made for Mac until then.",
+    ),
+    t(
+        "kexts.netTrying",
+        "You are trying a driver for the network",
+        "Nobody has told us yet whether {device} works with it in {macos}.",
         "",
     ),
     t(
@@ -973,7 +991,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "kexts.bluetoothNoDriver",
         "Bluetooth will not work",
-        "We have no driver for {device}.",
+        "We have no driver for {device} in this macOS.",
         "",
     ),
     t(
@@ -1294,6 +1312,132 @@ pub const TEXTS: &[Text] = &[
         "config.change.fastGraphicsMemory",
         "Faster graphics memory",
         "Makes a Radeon card faster on AMD processors. The sound over the screen cable may stop working.",
+        "",
+    ),
+    t(
+        "config.symptom.noWifi",
+        "macOS runs, but there is no Wi-Fi",
+        "The Wi-Fi menu is missing, or it finds no networks.",
+        "",
+    ),
+    t(
+        "config.symptom.keysDoNothing",
+        "Some special keys do nothing",
+        "These are the keys for the light of the keyboard and other extras of your laptop.",
+        "",
+    ),
+    t(
+        "config.symptom.noCardReader",
+        "Memory cards don't show up",
+        "You put a card into the slot, and macOS shows nothing.",
+        "",
+    ),
+    t(
+        "config.symptom.slowProcessor",
+        "macOS feels slower than Windows",
+        "Your processor has fast and slow cores, and macOS mixes them up.",
+        "",
+    ),
+    t(
+        "config.symptom.usbDead",
+        "Some USB sockets don't work",
+        "What you plug in stays without power, or macOS does not see it.",
+        "",
+    ),
+    t(
+        "config.symptom.touchpadGestures",
+        "The touchpad knows only one finger",
+        "The pointer moves, but scrolling with two fingers does not work.",
+        "",
+    ),
+    t(
+        "config.symptom.noSensors",
+        "Apps show no fans or no light sensor",
+        "macOS works, but some readings of your laptop are missing.",
+        "",
+    ),
+    t(
+        "config.change.driverSimpleHda",
+        "Another sound driver",
+        "Uses a young sound driver that brings built-in sound back to macOS Tahoe. Nobody has checked it well yet.",
+        "",
+    ),
+    t(
+        "config.change.driverForbiddenItlwm",
+        "Another driver for Intel Wi-Fi",
+        "Puts your Wi-Fi into the usual menu of macOS, without HeliPort. Its author has tried it on one computer.",
+        "If macOS does not start with it, go back to the files from before.",
+    ),
+    t(
+        "config.change.driverSimpleBcm",
+        "A driver for your Broadcom Wi-Fi",
+        "Brings back the Wi-Fi that Apple removed in macOS Sonoma. The driver is young.",
+        "If macOS does not start with it, go back to the files from before.",
+    ),
+    t(
+        "config.change.driverAirPortRtw89",
+        "A driver for your Realtek Wi-Fi",
+        "Adds an early version of a driver for newer Realtek Wi-Fi. It needs less protection in macOS than usual.",
+        "If macOS does not start with it, go back to the files from before.",
+    ),
+    t(
+        "config.change.driverFeixiao",
+        "A driver for your Realtek Wi-Fi",
+        "Adds a driver for older Realtek Wi-Fi. Its author has tried it on one chip. The Wi-Fi menu of macOS does not work with it.",
+        "You connect with a command in Terminal. The page of the driver on GitHub, JoMei9019-real/Feixiao, explains it.",
+    ),
+    t(
+        "config.change.driverOldAtheros",
+        "The old driver for your Atheros Wi-Fi",
+        "Brings back the Wi-Fi that Apple removed in macOS Mojave.",
+        "From macOS Monterey on, you also have to run OpenCore Legacy Patcher in macOS. Without it the Wi-Fi stays off.",
+    ),
+    t(
+        "config.change.driverAsusKeys",
+        "The special keys of ASUS laptops",
+        "Adds a driver for the special keys and the light of the keyboard.",
+        "",
+    ),
+    t(
+        "config.change.driverLenovoKeys",
+        "The special keys of Lenovo laptops",
+        "Adds a driver for the special keys and for the battery settings of Lenovo.",
+        "",
+    ),
+    t(
+        "config.change.driverCardReader",
+        "A driver for the card reader",
+        "Adds a driver for card readers made by Realtek. It is still a test version.",
+        "",
+    ),
+    t(
+        "config.change.driverProcessorCores",
+        "Fast and slow cores in order",
+        "Tells macOS which cores of your processor are fast and which are slow. Its author reports that a start can fail with it now and then.",
+        "If macOS stops at the start, simply start again.",
+    ),
+    t(
+        "config.change.driverAmdUsb",
+        "Another driver for the USB sockets",
+        "Adds a driver for the USB sockets of some laptops with AMD processors. Its author calls it an experiment.",
+        "",
+    ),
+    t(
+        "config.change.driverAlpsGestures",
+        "Another driver for the touchpad",
+        "Adds a driver for touchpads made by Alps, so that two and more fingers work.",
+        "If the touchpad stops working, use a USB mouse and go back to the files from before.",
+    ),
+    t(
+        "config.change.driverDellFans",
+        "The fans of Dell laptops",
+        "Shows the speed of the fans of Dell laptops to apps in macOS.",
+        "Some laptops become slow with it. Then go back to the files from before.",
+    ),
+    t(
+        "config.change.driverRoomLight",
+        "The sensor for the light of the room",
+        "Lets macOS read the sensor that measures how bright the room is.",
         "",
     ),
 ];

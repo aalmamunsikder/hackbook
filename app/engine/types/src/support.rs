@@ -210,6 +210,8 @@ pub enum Need {
     GraphicsDriver(GraphicsDriver),
     /// The NVMeFix driver for drives with known problems.
     NvmeFix,
+    /// The PC711Probe driver for SK hynix drives that stop macOS 11 to 15.
+    SkHynixDrive,
     /// OpenCore Legacy Patcher after the installation.
     RootPatcher,
 }
@@ -474,6 +476,8 @@ pub enum Consent {
     ExperimentalRelease,
     /// macOS protections are off and small updates stop working.
     RootPatching,
+    /// A graphics driver from volunteers needs macOS with less protection.
+    LessProtection,
     NoSecurityUpdates,
     ExternalDrive,
     /// The chosen drive is known to cause crashes.

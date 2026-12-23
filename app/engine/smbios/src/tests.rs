@@ -259,11 +259,10 @@ fn older_desktops() {
 
     let i7_3770 = desktop(C::IvyBridge, "3770", 4, &[(intel(GpuFamily::IvyBridge), SCREEN)]);
     i7_3770.gives(BigSur, "I2 iMac14,4");
-    let rule = RuleId::from_static("03.I2");
-    assert_eq!(i7_3770.choose(Monterey), Err(SmbiosError::NoNativeModel { rule, release: Monterey }));
+    // OpenCore Legacy Patcher brings the driver back there.
+    assert_eq!(i7_3770.gives(Monterey, "I2 iMac18,1").evidence, Evidence::Uncertain);
+    i7_3770.gives(Tahoe, "I2 iMac20,1");
 
-    let i5_760 = desktop(C::Lynnfield, "760", 4, &[(RX580, SCREEN)]);
-    assert_eq!(i5_760.choose(HighSierra), Err(SmbiosError::GenerationUnsupported));
 }
 
 #[test]
@@ -324,13 +323,12 @@ fn mini_pcs() {
 }
 
 #[test]
-fn too_old_and_too_new_are_two_answers() {
+fn a_macos_older_than_every_model_has_its_own_answer() {
     let ice = laptop(C::IceLakeU, "1035G1", 4, &[(intel(GpuFamily::IceLake), SCREEN)]);
     let rule = RuleId::from_static("03.L15");
     assert_eq!(ice.choose(Mojave), Err(SmbiosError::ReleaseTooOld { rule, release: Mojave }));
     let sandy = laptop(C::SandyBridge, "2520M", 2, &[(intel(GpuFamily::SandyBridge), SCREEN)]);
-    let rule = RuleId::from_static("03.L1");
-    assert_eq!(sandy.choose(Mojave), Err(SmbiosError::NoNativeModel { rule, release: Mojave }));
+    sandy.gives(Mojave, "L1 MacBookPro11,4");
 }
 
 /// 00, B05: only the plan decides which device shows the picture.
@@ -356,10 +354,42 @@ fn the_plan_decides_about_graphics_and_monitors_do_not() {
     assert_eq!(error, SmbiosError::PictureFromIntelGraphics { rule, release: Sonoma });
 }
 
+/// The Macs of that time had both kinds of graphics too. Nobody has told us how it goes.
 #[test]
-fn laptops_whose_screen_hangs_on_the_card_are_left_out() {
-    let gpus = [(UHD630, OFF), (RX580, SCREEN)];
-    assert_eq!(laptop(C::CoffeeLakeH, "8750H", 6, &gpus).choose(Sequoia), Err(SmbiosError::LaptopScreenOnCard));
+fn laptops_whose_screen_hangs_on_the_card() {
+    let navi14 = radeon(GpuFamily::Navi14);
+    for pc in [
+        laptop(C::CoffeeLakeH, "8750H", 6, &[(UHD630, OFF), (RX580, SCREEN)]),
+        laptop(C::Cezanne, "5800H", 8, &[(VEGA_APU, OFF), (navi14, SCREEN)]),
+        laptop(C::Rembrandt, "6800H", 8, &[(radeon(GpuFamily::Navi23), SCREEN)]),
+        laptop(C::AlderLakeH, "12700H", 14, &[(intel(GpuFamily::IntelXeLp), OFF), (radeon(GpuFamily::Navi23), SCREEN)]),
+    ] {
+        assert_eq!(pc.gives(Sequoia, "L17 MacBookPro16,1").evidence, Evidence::Uncertain);
+        pc.gives(Mojave, "L17 MacBookPro15,1");
+        pc.gives(Tahoe, "L17 MacBookPro16,1");
+    }
+}
+
+/// Their own Macs have an older serial number format, so the next ones have to do.
+#[test]
+fn the_first_core_processors() {
+    let polaris = [(RX580, SCREEN)];
+    for pc in [
+        desktop(C::Bloomfield, "920", 4, &polaris),
+        desktop(C::Gulftown, "980X", 6, &polaris),
+        desktop(C::Lynnfield, "860", 4, &polaris),
+        desktop(C::Clarkdale, "650", 2, &polaris),
+    ] {
+        pc.gives(HighSierra, "D0 MacPro6,1");
+        pc.gives(Monterey, "D0 MacPro6,1");
+        pc.gives(Ventura, "D0 iMacPro1,1");
+        pc.gives(Tahoe, "D0 MacPro7,1");
+    }
+    let arrandale = laptop(C::Arrandale, "540M", 2, &[(intel(GpuFamily::IronLake), SCREEN)]);
+    assert_eq!(arrandale.gives(HighSierra, "L0 MacBookPro8,1").evidence, Evidence::Uncertain);
+    arrandale.gives(Monterey, "L0 MacBookPro11,4");
+    let penryn = desktop(C::Penryn, "9550", 4, &polaris);
+    assert_eq!(penryn.choose(HighSierra), Err(SmbiosError::GenerationUnsupported));
 }
 
 #[test]
@@ -445,6 +475,7 @@ fn the_user_can_pick_another_model_that_fits() {
 /// and `-` that no model fits.
 #[rustfmt::skip]
 const MATRIX: &[(&l::Ladder, &str)] = &[
+    (&l::D0, "5*MacPro6,1 3*iMacPro1,1 1*MacPro7,1"),
     (&l::D1, "5*MacPro6,1 3*iMacPro1,1 1*MacPro7,1"),
     (&l::D4, "5*MacPro6,1 3*iMacPro1,1 1*MacPro7,1"),
     (&l::D2, "8*iMacPro1,1 1*MacPro7,1"),
@@ -462,31 +493,32 @@ const MATRIX: &[(&l::Ladder, &str)] = &[
     (&l::I8, "1*iMac18,3 1*iMac19,1 7*iMac20,1"),
     (&l::P9, "1*iMac18,3 1*iMac19,1 7*iMac20,2"),
     (&l::I9, "1*iMac18,3 1*iMac19,1 7*iMac20,2"),
-    (&l::I1, "1*iMac12,2 8*-"),
-    (&l::I2, "3*iMac13,1 1*iMac14,4 5*-"),
-    (&l::I3, "4*iMac14,4 1*iMac16,2 1*iMac18,1 3*-"),
-    (&l::I4, "5*iMac16,2 1*iMac18,1 3*-"),
+    (&l::I1, "1*iMac12,2 3*iMac14,4 2*iMac18,1 2*iMac19,1 1*iMac20,1"),
+    (&l::I2, "3*iMac13,1 1*iMac14,4 2*iMac18,1 2*iMac19,1 1*iMac20,1"),
+    (&l::I3, "4*iMac14,4 1*iMac16,2 1*iMac18,1 2*iMac19,1 1*iMac20,1"),
+    (&l::I4, "5*iMac16,2 1*iMac18,1 2*iMac19,1 1*iMac20,1"),
     (&l::I5, "5*iMac17,1 1*iMac18,1 2*iMac19,1 1*iMac20,1"),
     (&l::I6, "6*iMac18,1 2*iMac19,1 1*iMac20,1"),
-    (&l::M1_TWO_CORES, "1*Macmini5,1 8*-"),
-    (&l::M1_FOUR_CORES, "1*Macmini5,3 8*-"),
-    (&l::M2_TWO_CORES, "3*Macmini6,1 2*Macmini7,1 4*-"),
-    (&l::M2_FOUR_CORES, "3*Macmini6,2 2*Macmini7,1 4*-"),
-    (&l::M3, "5*Macmini7,1 1*iMac18,1 3*-"),
-    (&l::M4, "5*iMac16,1 1*iMac18,1 3*-"),
+    (&l::M1_TWO_CORES, "1*Macmini5,1 4*Macmini7,1 1*iMac18,1 2*Macmini8,1 1*iMac20,1"),
+    (&l::M1_FOUR_CORES, "1*Macmini5,3 4*Macmini7,1 1*iMac18,1 2*Macmini8,1 1*iMac20,1"),
+    (&l::M2_TWO_CORES, "3*Macmini6,1 2*Macmini7,1 1*iMac18,1 2*Macmini8,1 1*iMac20,1"),
+    (&l::M2_FOUR_CORES, "3*Macmini6,2 2*Macmini7,1 1*iMac18,1 2*Macmini8,1 1*iMac20,1"),
+    (&l::M3, "5*Macmini7,1 1*iMac18,1 2*Macmini8,1 1*iMac20,1"),
+    (&l::M4, "5*iMac16,1 1*iMac18,1 2*Macmini8,1 1*iMac20,1"),
     (&l::M5, "5*iMac17,1 1*iMac18,1 2*Macmini8,1 1*iMac20,1"),
     (&l::M6, "6*iMac18,1 2*Macmini8,1 1*iMac20,1"),
     (&l::M7, "1*iMac18,1 7*Macmini8,1 1*iMac20,1"),
     (&l::M8, "2*- 6*MacBookAir9,1 1*MacBookPro16,2"),
     (&l::L15, "2*- 6*MacBookAir9,1 1*MacBookPro16,2"),
-    (&l::L1_LOW, "1*MacBookPro8,1 8*-"),
-    (&l::L1_HIGH, "1*MacBookPro8,2 8*-"),
-    (&l::L2, "3*MacBookPro10,2 1*MacBookPro11,1 1*MacBookPro11,4 4*-"),
-    (&l::L3, "3*MacBookPro10,1 2*MacBookPro11,4 4*-"),
-    (&l::L4, "4*MacBookPro11,1 1*MacBookPro11,4 1*MacBookPro14,1 3*-"),
-    (&l::L5, "5*MacBookPro11,4 1*MacBookPro14,1 3*-"),
-    (&l::L6_LOW, "5*MacBookPro12,1 1*MacBookPro14,1 3*-"),
-    (&l::L6_HIGH, "5*MacBookPro11,4 1*MacBookPro14,1 3*-"),
+    (&l::L0, "1*MacBookPro8,1 4*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,2 1*MacBookPro16,2"),
+    (&l::L1_LOW, "1*MacBookPro8,1 4*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,2 1*MacBookPro16,2"),
+    (&l::L1_HIGH, "1*MacBookPro8,2 4*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,1 1*MacBookPro16,1"),
+    (&l::L2, "3*MacBookPro10,2 1*MacBookPro11,1 1*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,2 1*MacBookPro16,2"),
+    (&l::L3, "3*MacBookPro10,1 2*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,1 1*MacBookPro16,1"),
+    (&l::L4, "4*MacBookPro11,1 1*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,2 1*MacBookPro16,2"),
+    (&l::L5, "5*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,1 1*MacBookPro16,1"),
+    (&l::L6_LOW, "5*MacBookPro12,1 1*MacBookPro14,1 2*MacBookPro15,2 1*MacBookPro16,2"),
+    (&l::L6_HIGH, "5*MacBookPro11,4 1*MacBookPro14,1 2*MacBookPro15,1 1*MacBookPro16,1"),
     (&l::L7, "5*MacBookPro13,1 1*MacBookPro14,1 2*MacBookPro15,2 1*MacBookPro16,2"),
     (&l::L8, "5*MacBookPro13,3 1*MacBookPro14,1 2*MacBookPro15,1 1*MacBookPro16,1"),
     (&l::L9, "6*MacBookPro14,1 2*MacBookPro15,2 1*MacBookPro16,2"),
@@ -495,8 +527,10 @@ const MATRIX: &[(&l::Ladder, &str)] = &[
     (&l::L12, "1*MacBookPro14,3 7*MacBookPro15,1 1*MacBookPro16,1"),
     (&l::L13, "1*MacBookPro14,1 1*MacBookPro15,2 6*MacBookPro16,3 1*MacBookPro16,2"),
     (&l::L14, "1*MacBookPro14,3 1*MacBookPro15,1 7*MacBookPro16,1"),
+    (&l::X1, "8*iMacPro1,1 1*MacPro7,1"),
+    (&l::X2, "2*- 7*MacBookPro16,2"),
     (&l::L16, "2*- 7*MacBookPro16,2"),
-    (&l::L17, "2*- 7*MacBookPro16,1"),
+    (&l::L17, "1*MacBookPro14,3 1*MacBookPro15,1 7*MacBookPro16,1"),
     (&l::D2_HEDT, "8*iMacPro1,1 1*MacPro7,1"),
 ];
 
@@ -516,14 +550,14 @@ fn every_ladder_gives_the_matrix_of_the_spec() {
         });
         assert_eq!(found.as_slice(), expected, "{}", ladder.rule);
     }
-    for ladder in l::ALL.iter().filter(|ladder| !ladder.off) {
+    for ladder in l::ALL.iter() {
         assert!(MATRIX.iter().any(|(known, _)| std::ptr::eq(*known, *ladder)), "{} is not tested", ladder.rule);
     }
 }
 
 #[test]
 fn every_model_in_use_can_get_an_identity() {
-    for model in l::ALL.iter().filter(|ladder| !ladder.off).flat_map(|ladder| ladder.models) {
+    for model in l::ALL.iter().flat_map(|ladder| ladder.models) {
         let ports = [];
         let random = std::array::from_fn(|at| at as u8);
         assert!(identity::MacIdentity::create(&id(model), &random, &ports).is_ok(), "{model}");
@@ -614,52 +648,26 @@ fn known_gaps_have_their_own_errors() {
         let answer = choose_model(&pc.profile, &pc.plan(release), real_tables(), None);
         answer.unwrap_err().no_model().unwrap().as_str().trim_start_matches("smbios.noModel.").to_owned()
     };
-    let polaris = [(RX580, SCREEN)];
     let alone = |family| [(intel(family), SCREEN)];
-    let haswell = alone(GpuFamily::Haswell);
-    let old = MacRelease::ALL.into_iter().filter(|release| *release <= Monterey);
-    for release in old {
-        assert_eq!(key(&desktop(C::Bloomfield, "920", 4, &polaris), release), "firstGeneration");
-        assert_eq!(key(&desktop(C::Lynnfield, "860", 4, &polaris), release), "firstGeneration");
-        assert_eq!(key(&laptop(C::Arrandale, "540M", 2, &alone(GpuFamily::IronLake)), release), "firstGeneration");
-    }
-    for release in [Sonoma, Sequoia] {
-        for pc in [
-            desktop(C::RaptorLakeS, "13600K", 14, &[(XE, SCREEN)]),
-            desktop(C::AlderLakeS, "12400", 6, &[(XE, SCREEN), ((0x8086, GpuKind::Discrete, GpuFamily::IntelArc), OFF)]),
-            desktop(C::AlderLakeN, "100", 4, &[(XE, SCREEN)]),
-        ] {
-            assert_eq!(key(&pc, release), "newGraphics");
-        }
-        // No card is possible here.
-        let mut panel = desktop(C::TigerLakeUp3, "1135G7", 4, &[(XE, SCREEN)]);
-        panel.profile.has_internal_panel = Tri::Yes;
-        for pc in [
-            laptop(C::TigerLakeUp3, "1165G7", 4, &[(XE, SCREEN)]),
-            laptop(C::AlderLakeH, "12700H", 14, &[(XE, SCREEN), (GTX1660, OFF)]),
-            pc(FormFactor::AllInOne, C::TigerLakeUp3, "1135G7", 4, &[(XE, SCREEN)]),
-            panel,
-        ] {
-            assert_eq!(key(&pc, release), "graphicsCannotChange");
-        }
-        // The other graphics have no Mac either, so nobody is sent to the BIOS.
-        let radeon_shows = [(XE, OFF), (radeon(GpuFamily::Navi23), SCREEN)];
-        assert_eq!(key(&laptop(C::AlderLakeH, "12700H", 14, &radeon_shows), release), "laptopOnlyOnCard");
-        let radeon_only = [(radeon(GpuFamily::Navi23), SCREEN)];
-        assert_eq!(key(&laptop(C::Rembrandt, "6800H", 8, &radeon_only), release), "laptopOnlyOnCard");
-        assert_eq!(key(&desktop(C::Haswell, "4790K", 4, &haswell), release), "macosTooNew");
-        assert_eq!(key(&laptop(C::HaswellUlt, "4200U", 2, &haswell), release), "macosTooNew");
-        assert_eq!(key(&laptop(C::BroadwellU, "5200U", 2, &alone(GpuFamily::Broadwell)), release), "macosTooNew");
-        assert_eq!(key(&laptop(C::CoffeeLakeH, "9750H", 6, &[(UHD630, OFF), (GTX1660, SCREEN)]), release), "laptopScreenOnCard");
-        let navi14 = radeon(GpuFamily::Navi14);
-        assert_eq!(key(&laptop(C::Cezanne, "5800H", 8, &[(VEGA_APU, OFF), (navi14, SCREEN)]), release), "laptopScreenOnCard");
-    }
-    assert_eq!(key(&desktop(C::IvyBridge, "3770K", 4, &alone(GpuFamily::IvyBridge)), Monterey), "macosTooNew");
-    assert_eq!(key(&laptop(C::SandyBridge, "2520M", 2, &alone(GpuFamily::SandyBridge)), BigSur), "macosTooNew");
     let ice = laptop(C::IceLakeU, "1035G1", 4, &alone(GpuFamily::IceLake));
     assert_eq!(key(&ice, Mojave), "macosTooOld");
     let screen_on_board = desktop(C::Haswell, "4790K", 4, &[(intel(GpuFamily::Haswell), SCREEN), (RX580, SECOND)]);
     assert_eq!(key(&screen_on_board, Sonoma), "screenOnIntelGraphics");
+}
+
+/// Their driver is WhateverXe. The models are those that people run it with.
+#[test]
+fn intel_xe_graphics() {
+    let arc = (0x8086, GpuKind::Discrete, GpuFamily::IntelArc);
+    for (release, model) in [(BigSur, "X1 iMacPro1,1"), (Sequoia, "X1 iMacPro1,1"), (Tahoe, "X1 MacPro7,1")] {
+        desktop(C::RaptorLakeS, "13600K", 14, &[(XE, SCREEN)]).gives(release, model);
+        desktop(C::AlderLakeS, "12400", 6, &[(XE, SCREEN), (arc, OFF)]).gives(release, model);
+        pc(FormFactor::MiniPc, C::AlderLakeN, "100", 4, &[(XE, SCREEN)]).gives(release, model);
+        pc(FormFactor::AllInOne, C::TigerLakeUp3, "1135G7", 4, &[(XE, SCREEN)]).gives(release, model);
+        laptop(C::TigerLakeUp3, "1165G7", 4, &[(XE, SCREEN)]).gives(release, "X2 MacBookPro16,2");
+        let decision = laptop(C::AlderLakeH, "12700H", 14, &[(XE, SCREEN), (GTX1660, OFF)]).gives(release, "X2 MacBookPro16,2");
+        assert!(decision.evidence <= Evidence::ReferenceOnly);
+    }
 }
 
 /// Every kind of PC, with the real tables: a model, or a reason from the list in NOTES.md.
@@ -713,7 +721,9 @@ fn every_pc_gets_a_model_or_a_listed_reason() {
         }
     }
     assert!(models > 50_000, "only {models}");
-    // Nothing is in the list without a PC that needs it.
+    // Nothing is in the list without a PC that needs it. Every ladder reaches the newest macOS now, so this one waits
+    // for the next.
+    assert!(reasons.insert("smbios.noModel.macosTooNew".to_owned()));
     assert_eq!(reasons.iter().map(String::as_str).collect::<BTreeSet<_>>(), listed);
 }
 
@@ -733,11 +743,8 @@ fn all_errors() -> Vec<SmbiosError> {
         E::BuiltInGraphicsTooNew,
         E::GraphicsCannotChange,
         E::AtomUnsupported,
-        E::IceLakeDesktop,
         E::ChipsetGraphics,
         E::NoRule,
-        E::LaptopScreenOnCard,
-        E::LaptopOnlyOnCard,
         E::PlanMismatch,
         E::ModelNotAllowed { model: id("iMac19,1") },
         E::ModelDataMissing { model: "iMac19,1".into() },
@@ -787,7 +794,7 @@ fn every_message_has_a_text() {
     }
     let written: BTreeSet<_> = texts::TEXTS.iter().map(|text| text.key.to_owned()).collect();
     assert_eq!(keys, written, "no text is left over");
-    assert_eq!(written.iter().filter(|key| key.starts_with("smbios.noModel.")).count(), 12);
+    assert_eq!(written.iter().filter(|key| key.starts_with("smbios.noModel.")).count(), 9);
     assert_eq!(texts::fill(&Message::info("other.key")), None);
 }
 
@@ -813,7 +820,7 @@ fn the_texts_are_plain() {
 fn a_laptop_gets_no_advice_that_can_not_help() {
     let next = |error: &SmbiosError| texts::fill(&error.message()).unwrap().next;
     let end = "This PC can't run macOS. You need another one for it.";
-    for error in [SmbiosError::GraphicsCannotChange, SmbiosError::AtomUnsupported] {
+    for error in [SmbiosError::GraphicsCannotChange, SmbiosError::AtomUnsupported, SmbiosError::GenerationUnsupported] {
         assert_eq!(next(&error), end);
     }
     for error in all_errors() {
@@ -834,8 +841,8 @@ fn a_made_up_card_gives_a_reason_and_never_a_model() {
         pc.roles.insert(pc.display.clone(), SCREEN);
         pc.choose(Sequoia).unwrap_err()
     };
-    assert_eq!(ask(C::Clarkdale, "650", FormFactor::Desktop), SmbiosError::GenerationUnsupported);
-    assert_eq!(ask(C::Clarkdale, "650", FormFactor::Unknown), SmbiosError::GenerationUnsupported);
+    assert_eq!(ask(C::Penryn, "9550", FormFactor::Desktop), SmbiosError::GenerationUnsupported);
+    assert_eq!(ask(C::Penryn, "9550", FormFactor::Unknown), SmbiosError::GenerationUnsupported);
     for form in [FormFactor::Desktop, FormFactor::MiniPc] {
         assert_eq!(ask(C::AlderLakeS, "12400", form), SmbiosError::PlanMismatch);
         assert_eq!(ask(C::AlderLakeS, "12400", form).no_model(), None, "a card would help");
@@ -862,16 +869,12 @@ fn the_cores_are_asked_only_if_it_matters() {
     };
     let question = SmbiosError::MissingFact { fact: classify::CORES };
     assert_eq!(choose(C::SandyBridge, "2670QM", HighSierra), question);
-    // No number of cores leads to a Mac here.
-    for release in [BigSur, Sonoma, Tahoe] {
-        assert!(matches!(choose(C::SandyBridge, "2670QM", release), SmbiosError::NoNativeModel { .. }), "{release}");
-    }
+    assert_eq!(choose(C::SandyBridge, "2670QM", Tahoe), question);
     assert_eq!(choose(C::CometLakeU, "10210U", Sequoia), question);
     // If the shape is open too, the same holds for every shape.
     let mut open = laptop(C::SandyBridge, "2670QM", 0, &[(intel(GpuFamily::SandyBridge), SCREEN)]);
     open.profile.form_factor = Fact::default();
     assert_eq!(open.choose(HighSierra).unwrap_err(), SmbiosError::MissingFact { fact: classify::SHAPE });
-    assert!(open.choose(Sonoma).unwrap_err().no_model().is_some());
 }
 
 /// A question is only worth it if an answer can help.
@@ -880,8 +883,8 @@ fn the_shape_is_asked_only_if_it_matters() {
     let unknown = |codename, sku, gpus: &[(Card, GpuRole)]| {
         pc(FormFactor::Unknown, codename, sku, 4, gpus).choose(Sequoia).unwrap_err()
     };
-    assert_eq!(unknown(C::TigerLakeUp3, "1165G7", &[(XE, SCREEN)]), SmbiosError::BuiltInGraphicsTooNew);
     let question = SmbiosError::MissingFact { fact: classify::SHAPE };
+    assert_eq!(unknown(C::TigerLakeUp3, "1165G7", &[(XE, SCREEN)]), question);
     // A mini PC and a laptop have a model, a desktop has none.
     assert_eq!(unknown(C::IceLakeU, "1065G7", &[(intel(GpuFamily::IceLake), SCREEN)]), question);
     assert_eq!(unknown(C::CoffeeLakeS, "8400", &[(UHD630, SCREEN)]), question);

@@ -203,9 +203,10 @@ fn card(pc: &mut HardwareProfile, id: PciId) {
     graphics(pc, (bus, 0, 0), GpuKind::Discrete, id);
 }
 
-const CONSENTS: [Consent; 6] = [
+const CONSENTS: [Consent; 7] = [
     Consent::ExperimentalRelease,
     Consent::RootPatching,
+    Consent::LessProtection,
     Consent::NoSecurityUpdates,
     Consent::ExternalDrive,
     Consent::RiskyDrive,
@@ -287,13 +288,12 @@ fn follow(pc: &HardwareProfile, plan: &ResolvedPlan) -> Vec<String> {
 
 /// What compat calls possible although the app can't build it yet. Compat was asked to say so.
 /// Each of these ends in a plain message, never in a half finished stick.
-const NOT_YET: [&str; 6] = [
+const NOT_YET: [&str; 5] = [
     // Boards for high-end desktops and servers.
     "acpi.reason.highEndDesktop",
-    // Graphics that need a driver of somebody else, or changes inside macOS.
+    // The licences of NootedRed and NootRX forbid what Hackbook does.
     "kexts.gpuDriverNotYet",
-    "config: NeedNotMet { need: GraphicsDriver(",
-    "config: NeedsRootPatches",
+    "config: NeedNotMet { need: GraphicsDriver(Noot",
     // Polaris 12 cards that no table lists, and Coffee Lake graphics other than UHD 630 on
     // High Sierra.
     "config: NoGraphicsIdentity",
@@ -354,14 +354,14 @@ fn made_up((codename, form, own, own_card): Kind, line: Option<SkuLine>) -> (Str
     (format!("{codename:?} {line:?} {form:?} {} {}", own.unwrap_or("-"), own_card.unwrap_or("-")), pc)
 }
 
-/// PCs that the app is made for. Nothing here may fail, on no release that compat offers. The only
-/// exception are releases that need changes inside macOS.
+/// PCs that the app is made for. Nothing here may fail, on no release that compat offers. The ones at the end
+/// need a driver that is installed in macOS.
 #[test]
 fn what_compat_offers_gets_its_settings() {
     use CpuCodename as C;
     use FormFactor::{AllInOne, Desktop, Laptop, MiniPc};
     const RADEON: Option<&str> = Some("1002-67DF");
-    let kinds: [Kind; 28] = [
+    let kinds: [Kind; 41] = [
         (C::SandyBridge, MiniPc, Some("8086-010A"), None),
         (C::CoffeeLakeS, Desktop, Some("8086-3E92"), Some("1002-6981")),
         (C::CoffeeLakeS, Desktop, Some("8086-3E92"), Some("1002-6985")),
@@ -390,6 +390,19 @@ fn what_compat_offers_gets_its_settings() {
         (C::AlderLakeS, Desktop, Some("8086-4680"), Some("1002-73FF")),
         (C::Vermeer, Desktop, None, RADEON),
         (C::AmdFamily15h, Desktop, None, RADEON),
+        (C::TigerLakeUp3, Laptop, Some("8086-9A49"), None),
+        (C::AlderLakeP, Laptop, Some("8086-46A6"), None),
+        (C::RaptorLakeP, Laptop, Some("8086-A7A0"), None),
+        (C::AlderLakeS, Desktop, Some("8086-4680"), None),
+        (C::AlderLakeS, Desktop, Some("8086-4680"), Some("10DE-2504")),
+        (C::CoffeeLakeS, Desktop, Some("8086-3E92"), Some("10DE-1F08")),
+        (C::Vermeer, Desktop, None, Some("10DE-2504")),
+        (C::Skylake, Desktop, None, Some("10DE-1C82")),
+        (C::Skylake, Desktop, None, Some("10DE-13C2")),
+        (C::IvyBridge, Desktop, Some("8086-0162"), Some("10DE-11C0")),
+        (C::Haswell, Desktop, Some("8086-0412"), None),
+        (C::CoffeeLakeS, Desktop, None, Some("1002-6798")),
+        (C::Vermeer, Desktop, None, Some("1002-67B1")),
     ];
     let mut outcome = Outcome::default();
     for kind in kinds {
@@ -398,7 +411,6 @@ fn what_compat_offers_gets_its_settings() {
         outcome.add(&name, &pc);
         assert!(outcome.plans > before, "{name} is not possible at all");
     }
-    outcome.failures.remove("config: NeedsRootPatches");
     assert!(outcome.failures.is_empty(), "{:#?}", outcome.failures);
 }
 

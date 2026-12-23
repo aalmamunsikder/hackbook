@@ -99,10 +99,12 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
         rules::usbx::rule(&pc),
         rules::plug::rule(&pc),
         rules::clock::rule(&pc),
+        rules::uncore::rule(&pc),
         rules::pmc::rule(&pc),
         rules::imei::rule(&pc),
     ]);
     parts.extend(rules::backlight::rules(&pc));
+    parts.push(rules::surface::rule(&pc));
     parts.push(rules::xosi::rule(&pc));
     let hub = parts.len();
     parts.push(rules::usb_hub::rule(&pc));
@@ -110,7 +112,7 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     let (hide, switched_off) = rules::hide_nvme::rule(&pc);
     parts.push(hide);
     parts.push(rules::old_cpu::rule(&pc));
-    parts.push(rules::hints::old_laptop_sound(&pc));
+    parts.push(rules::interrupts::rule(&pc));
     parts.push(rules::hints::two_batteries(&pc));
     if parts.iter().all(|part| part.table.is_none()) {
         parts.push(mark(&pc));
@@ -200,7 +202,7 @@ pub fn refused_without_tables(profile: &HardwareProfile) -> Option<AcpiResult> {
     Some(platform(profile).result).filter(|result| result.outcome == AcpiOutcome::Blocked)
 }
 
-/// Platforms that need additions which we can't make yet (06, 8.2 and M-14).
+/// Processors that we know nothing about.
 fn platform(profile: &HardwareProfile) -> Part {
     let (generation, cpu) = (profile.cpu.generation(), &profile.cpu);
     let vendor = match generation.vendor() {
@@ -210,9 +212,6 @@ fn platform(profile: &HardwareProfile) -> Part {
     let unknown = vendor == CpuVendor::Other || (vendor == CpuVendor::Intel && generation == CpuGeneration::Unknown);
     if unknown {
         return Part::failed(PLATFORM_RULE, true, "acpi.reason.processorNotKnown", "acpi.processorNotKnown");
-    }
-    if vendor == CpuVendor::Intel && cpu.is_hedt().is_yes() {
-        return Part::failed(PLATFORM_RULE, true, "acpi.reason.highEndDesktop", "acpi.highEndDesktop");
     }
     Part::not_needed(PLATFORM_RULE, "acpi.reason.platformCovered")
 }

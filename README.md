@@ -130,7 +130,7 @@ Hackbook has a built-in MCP server. Claude, ChatGPT or another agent can read th
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-claude-dark-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-claude-light-still.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-claude-dark.webp">
-  <img alt="Demo: Claude reads the start log with Hackbook, finds two faults, asks, and repairs the startup files" src="docs/images/demo-claude-light.webp" width="100%">
+  <img alt="Demo: the macOS installer is missing in the start menu. Claude reads the start log with Hackbook, finds two faults, asks, and repairs the files. Then the installer is there" src="docs/images/demo-claude-light.webp" width="100%">
 </picture>
 
 **ChatGPT**
@@ -139,10 +139,10 @@ Hackbook has a built-in MCP server. Claude, ChatGPT or another agent can read th
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-chatgpt-dark-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-chatgpt-light-still.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-chatgpt-dark.webp">
-  <img alt="Demo: ChatGPT does the same repair with Hackbook" src="docs/images/demo-chatgpt-light.webp" width="100%">
+  <img alt="Demo: ChatGPT checks a PC with Hackbook, shows which parts work in macOS, asks, and builds the startup files" src="docs/images/demo-chatgpt-light.webp" width="100%">
 </picture>
 
-<sub>An illustration, drawn in FigCraft after the two apps. The conversation is an example. The log, the two faults and the repair are what Hackbook really answers on a made-up PC in <a href="app/tests/agent.py">our tests</a>.</sub>
+<sub>Illustrations with example conversations, not recordings. The check of the PC, the log, the two faults and the repair are what Hackbook really answers on a made-up PC in <a href="app/tests/agent.py">our tests</a>.</sub>
 
 Connect it once:
 
@@ -160,13 +160,15 @@ Through Hackbook, an agent can't erase a drive and never sees your serial number
 
 The app gives the real answer for your exact parts. As a rough guide:
 
-| Part | Good | Not possible |
-|---|---|---|
-| Processor | Intel Core up to 10th generation, AMD Ryzen desktop | Very old processors without SSE4 |
-| Graphics | Intel graphics up to 10th generation, most AMD Radeon RX 400 to RX 6900 | Radeon RX 6400, 6500 XT and RX 7000 or newer, Intel Arc |
-| NVIDIA | Older cards, on old versions of macOS or with extra steps | Most newer cards, on nearly every version |
+| Part | Good | Experiment | Not possible |
+|---|---|---|---|
+| Processor | Intel Core up to 10th generation, AMD Ryzen desktop | Newer Intel, first Core i3, i5 and i7, small Intel processors | Very old processors without SSE4 |
+| Graphics | Intel graphics up to 10th generation, most AMD Radeon RX 400 to RX 6900 | Intel graphics of the 11th to 14th generation, some older Radeon cards that Apple dropped | Radeon RX 6400, 6500 XT and RX 7000 or newer, Intel Arc, AMD graphics inside a processor |
+| NVIDIA | Older cards up to GTX 10, on old versions of macOS or with extra steps | GTX 16 and all RTX cards, on macOS Sequoia and Tahoe | The same newer cards on older versions |
+| Laptop | Intel graphics that show the picture | Microsoft Surface, and laptops whose screen hangs on the graphics card | Laptops with only the graphics of an AMD processor |
+| Wi-Fi | Most Intel cards | Newer Realtek cards, Atheros, and Broadcom on the newest macOS | Wi-Fi sticks for USB |
 
-Newer Intel processors can work together with a supported graphics card. Hackbook tells you for each part of your PC.
+An experiment can work, but nobody promises it. Hackbook says so before you choose it. Newer Intel processors can work together with a supported graphics card. Hackbook tells you for each part of your PC.
 
 ## Try it
 

@@ -15,22 +15,19 @@ use crate::{ConfigError, ConfigInput};
 /// that a new need can't be forgotten here.
 pub(crate) fn check(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Result<(), ConfigError> {
     let kernel = &draft.config.Kernel;
-    let has_kext = |name| loads(input.kexts, name, &input.plan.target);
+    let has_kext = |name: &str| loads(input.kexts, name, &input.plan.target);
     for need in &input.plan.needs {
         let met = match need {
             Need::AmdKernelPatches => pc.is_amd() && !kernel.Patch.is_empty(),
             Need::CometLakeCpuIdentity => !kernel.Emulate.Cpuid1Data.is_empty(),
             Need::CryptexFixup => has_kext("CryptexFixup"),
             Need::NvmeFix => has_kext("NVMeFix"),
+            Need::SkHynixDrive => has_kext("PC711Probe"),
             Need::KabyLakeIdentity | Need::GpuIdentity => {
                 identities(draft, input, tables, *need)?;
                 true
             }
-            // Each needs settings that no rule of ours has yet (05, section 3.12.2). The kext
-            // alone, or NVIDIA's own package, is not enough.
-            Need::GraphicsDriver(_) => false,
-            // Refused at the start already.
-            Need::RootPatcher => false,
+            Need::GraphicsDriver(_) | Need::RootPatcher => crate::special::is_met(*need, draft, &has_kext),
         };
         if !met {
             return Err(ConfigError::NeedNotMet { need: *need });

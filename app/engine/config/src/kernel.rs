@@ -109,6 +109,22 @@ pub(crate) fn block(
     draft.note("Kernel/Block", why);
 }
 
+/// An entry for `Kernel/Block` that is right only after something was installed in macOS. `comment` is how the
+/// helper on the stick finds it.
+pub(crate) fn block_later(draft: &mut Draft, identifier: &str, kernel: &KernelRange, ready: bool, comment: &str, why: Why) {
+    let (min, max) = limits(kernel);
+    draft.config.Kernel.Block.push(KernelBlock {
+        Arch: "Any".to_owned(),
+        Comment: comment.to_owned(),
+        Enabled: ready,
+        Identifier: identifier.to_owned(),
+        MaxKernel: max,
+        MinKernel: min,
+        Strategy: schema::BlockStrategy::Exclude,
+    });
+    draft.note("Kernel/Block", why);
+}
+
 /// Which processor macOS gets to see, if it does not know the real one (05, 3.7).
 fn pretended_cpu(pc: &Pc, release: MacRelease) -> Result<Option<([u8; 4], Why)>, ConfigError> {
     use CpuCodename as C;
@@ -258,6 +274,34 @@ pub(crate) fn quirk(draft: &mut Draft, quirk: KernelQuirk, reason: Why) {
             draft.notice(Message::warning("config.networkNeedsVtd"));
         }
     }
+}
+
+/// Apple's own driver takes these cables' chips in a PC only with this setting, from Monterey on.
+pub(crate) fn aquantia(draft: &mut Draft, input: &ConfigInput) {
+    let inside = |id: hackbook_types::HwId| id.pci().is_some_and(|id| input.data.pci_in(hackbook_data::PciGroup::EthernetAquantia, id));
+    let off = |key: &hackbook_types::DeviceKey| input.plan.disable.iter().any(|request| request.device == *key);
+    let there = input.profile.network.iter().any(|device| device.id.is_some_and(inside) && !off(&device.key));
+    if there && input.plan.target.release >= MacRelease::Monterey {
+        quirk(draft, KernelQuirk::ForceAquantiaEthernet, why("05.KQ-10", "config.askedByNetwork", Evidence::ReferenceOnly));
+    }
+}
+
+/// An entry of `Kernel/Patch` for a kext that we add.
+pub(crate) fn patch(draft: &mut Draft, comment: &str, identifier: &str, bytes: (&Bytes, &Bytes), kernel: &KernelRange, why: Why) {
+    let (min, max) = limits(kernel);
+    draft.config.Kernel.Patch.push(schema::KernelPatch {
+        Arch: "Any".to_owned(),
+        Comment: comment.to_owned(),
+        Count: 1,
+        Enabled: true,
+        Find: bytes.0.clone(),
+        Identifier: identifier.to_owned(),
+        MaxKernel: max,
+        MinKernel: min,
+        Replace: bytes.1.clone(),
+        ..schema::KernelPatch::default()
+    });
+    draft.note("Kernel/Patch", why);
 }
 
 /// The real cores of one processor. The patches need the exact number (05, KP-02).

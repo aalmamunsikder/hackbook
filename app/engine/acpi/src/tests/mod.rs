@@ -7,5 +7,6 @@ mod generator;
 mod golden;
 mod growth;
 mod hostile;
+mod interrupts;
 mod platforms;
 mod rules;

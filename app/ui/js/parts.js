@@ -41,8 +41,8 @@ export const onPick = (el, group, act) => el.querySelectorAll(`[name="${group}"]
 
 // ---------------------------------------------------------------- the PC picture
 // Part areas on the 440 x 480 drawing. The exported sheet starts 20 to the left.
-const TOWER = { cpu: [142, 112, 92, 92, 14], ram: [246, 102, 46, 112, 6], gpu: [76, 238, 258, 66, 8], drive: [150, 214, 84, 17, 4], drive2: [270, 356, 76, 46, 6], sound: [74, 196, 40, 26, 4], cable: [48, 132, 14, 24, 2], wifi: [48, 166, 14, 24, 2] };
-const LAPTOP = { cpu: [26, 119, 204, 107, 8], gpu: [238, 130, 176, 88, 6], ram: [102, 236, 104, 56, 3], drive: [218, 236, 122, 23, 3], drive2: [218, 269, 122, 23, 3], cable: [17, 240, 26, 26, 3], wifi: [58, 236, 32, 46, 3], sound: [26, 303, 42, 94, 8], sound2: [372, 303, 42, 94, 8], battery: [78, 303, 284, 94, 7] };
+const TOWER = { cpu: [126, 92, 104, 104, 13], ram: [246, 75, 47, 126, 4], gpu: [40, 221, 274, 107, 7], drive: [130, 201, 87, 19, 3], drive2: [274, 357, 94, 65, 4], sound: [57, 205, 68, 14, 3], cable: [40, 158, 16, 24, 2], wifi: [40, 188, 16, 24, 2] };
+const LAPTOP = { cpu: [20, 114, 210, 119, 8], gpu: [238, 129, 176, 88, 6], ram: [103, 238, 103, 51, 3], drive: [219, 238, 120, 23, 3], drive2: [219, 271, 120, 23, 3], cable: [9, 240, 27, 26, 3], wifi: [58, 236, 32, 46, 3], sound: [27, 304, 40, 92, 8], sound2: [373, 304, 40, 92, 8], battery: [78, 304, 283, 92, 6] };
 /** Each kind of PC: its areas, and the names of its layers in art/. */
 const KIND = { pc: TOWER, laptop: LAPTOP };
 /** Report part kind -> areas in the picture. A tower has no second speaker. */
@@ -89,9 +89,9 @@ export function single(act) {
 }
 
 /** USB stick picture. `tone` is "silver" or "graphite". */
-export const usbStick = (tone) => `<div class="usb"><img src="art/stick-${tone}.webp" alt="">${tone === "drive" ? "" : '<span class="led"></span>'}</div>`;
+export const usbStick = (tone) => `<div class="usb"><img src="art/stick-${tone}.webp" alt="">${tone === "hdd" || tone === "ssd" ? "" : '<span class="led"></span>'}</div>`;
 /** An external drive never looks like a stick. Kingston is silver in the demo. Nobody knows the colour of a real one. */
-export const stickTone = (stick) => (stick.external ? "drive" : stick.id === "kingston" ? "silver" : "graphite");
+export const stickTone = (stick) => (stick.external ? (stick.ssd ? "ssd" : "hdd") : stick.id === "kingston" ? "silver" : "graphite");
 
 /** Round macOS image. `name` = "" leaves the lettering out. */
 export const badge = (id, name = "") => `<div class="badge" aria-hidden="true"><img src="art/${id}.webp" alt="">${name ? `<span><i>macOS</i>${esc(name)}</span>` : ""}</div>`;

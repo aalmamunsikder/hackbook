@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use hackbook_data::{NetworkFacts, TouchpadGroup};
+use hackbook_data::{NetworkFacts, PciGroup, SubsystemGroup, TouchpadGroup};
 use hackbook_types::{
     AudioDevice, AudioEndpoint, AudioRole, Bus, CpuGeneration, CpuVendor, DeviceKey, Evidence, FormFactor, HwId,
     InputDevice, InputKind, KernelRange, KextId, MacRelease, NetKind, NetworkDevice, StorageMode, Tri,
@@ -38,6 +38,8 @@ pub(crate) struct Facts<'a> {
     /// The kernels that this stick may start.
     pub target: KernelRange,
     pub laptop: bool,
+    /// One driver does everything there that several do in other laptops, and they must not meet.
+    pub surface: bool,
     /// Sorted by device, without those that are switched off.
     pub touch: Vec<(Touch, &'a InputDevice)>,
     /// The sound chip that we can set up.
@@ -66,12 +68,13 @@ impl<'a> Facts<'a> {
             release: target.release,
             target: range,
             laptop,
+            surface: profile.board.is_surface(),
             touch: Vec::new(),
             sound: None,
             refused_sound: None,
             off: input.plan.disable.iter().map(|request| &request.device).collect(),
         };
-        if laptop {
+        if laptop && !facts.surface {
             facts.touch = profile.input.iter().filter(|d| facts.is_on(&d.key)).filter_map(|d| Some((facts.touch(d)?, d))).collect();
             facts.touch.sort_by(|a, b| a.1.key.cmp(&b.1.key));
         }
@@ -162,6 +165,7 @@ impl<'a> Facts<'a> {
         let needs = |need: hackbook_types::Need| self.input.plan.needs.contains(&need);
         match when {
             When::Always => whole(true),
+            When::Need(need) => whole(needs(*need)),
             When::IntelCpu => whole(vendor == CpuVendor::Intel),
             When::AmdCpu => whole(vendor == CpuVendor::Amd),
             When::ArrowLake => whole(cpu.generation() == CpuGeneration::ArrowLake),
@@ -174,6 +178,13 @@ impl<'a> Facts<'a> {
             }),
             When::IntelBigPlatform => whole(vendor == CpuVendor::Intel && cpu.is_hedt().is_yes() && self.tsc_kext_helps()),
             When::AsusIceLakeLaptop => whole(self.laptop && cpu.generation() == CpuGeneration::IceLake && profile.board.has_word_start("ASUS")),
+            When::SandyBridge => whole(cpu.generation() == CpuGeneration::SandyBridge),
+            When::SandyOrIvyBridge => whole(matches!(cpu.generation(), CpuGeneration::SandyBridge | CpuGeneration::IvyBridge)),
+            When::HybridIntel => {
+                let hybrid = matches!(cpu.generation(), CpuGeneration::AlderLake | CpuGeneration::RaptorLake | CpuGeneration::ArrowLake);
+                let many = cpu.topology.physical_cores.value().is_some_and(|cores| *cores > 6);
+                whole(hybrid && many && cpu.topology.efficiency_cores != Some(0))
+            }
             When::CpuNameNeeded => whole(hackbook_types::needs_processor_name(cpu)),
             When::MacProWarnings => whole(self.input.smbios.hints.needs_restrict_events),
             When::TouchIdModel => whole(self.input.smbios.hints.needs_no_touch_id),
@@ -192,11 +203,37 @@ impl<'a> Facts<'a> {
                 let hits = found(controllers.map(|c| (&c.key, c.id.map(HwId::Pci))).collect());
                 if hits.is_empty() { whole(needs(hackbook_types::Need::NvmeFix)) } else { hits }
             }
-            When::Laptop => whole(self.laptop),
+            When::Laptop => whole(self.laptop && !self.surface),
+            When::Surface => whole(self.surface),
             // Only a clear "no" leaves ECEnabler out (00, C13).
             When::WideEcFields => if self.laptop { careful(self.input.acpi.ec_has_wide_fields) } else { vec![] },
             When::UsbMap => whole(self.input.usb_map.is_some()),
             When::NoUsbMap => whole(self.input.usb_map.is_none()),
+            When::AlpsTouchpad => touch(&[Touch::AlpsI2c]),
+            When::AsusLaptop => whole(self.laptop && profile.board.has_word_start("ASUS")),
+            When::DellLaptop => whole(self.laptop && profile.board.has_word_start("Dell")),
+            When::LenovoKeys => whole(self.laptop && self.input.acpi.lenovo_keys),
+            When::LightSensor => whole(self.laptop && !self.surface && self.input.acpi.light_sensor),
+            When::AmdLaptopUsb if !self.laptop => vec![],
+            When::AmdLaptopUsb => {
+                let subsystem = |key: &DeviceKey| profile.pci.iter().find(|function| function.key == *key)?.subsystem;
+                let inside = |key: &DeviceKey, id| {
+                    !self.input.data.in_subsystem_group(SubsystemGroup::AmdGenericXhci, id, subsystem(key)).is_no()
+                };
+                found(profile.usb.iter().filter(|d| d.id.is_some_and(|id| inside(&d.key, id))).map(|d| (&d.key, d.id.map(HwId::Pci))).collect())
+            }
+            When::SataOnList => {
+                let raid = |id| self.input.data.pci_in(PciGroup::IntelRaid, id) || self.input.data.pci_in(PciGroup::AmdRaid, id);
+                let listed = |id| self.input.data.pci_in(PciGroup::SataCtlna, id) && !raid(id);
+                let sata = profile.storage.iter().filter(|c| matches!(c.mode, StorageMode::Ahci | StorageMode::Other));
+                found(sata.filter(|c| c.id.is_some_and(listed)).map(|c| (&c.key, c.id.map(HwId::Pci))).collect())
+            }
+            When::WithOthers => vec![],
+            When::Asked(kext) => whole(self.input.choices.experimental.contains(kext) || self.input.choices.add.contains(kext)),
+            When::NetworkPci(group) => {
+                let inside = |id: Option<HwId>| id.and_then(HwId::pci).is_some_and(|id| self.input.data.pci_in(*group, id));
+                found(self.network().into_iter().filter(|d| inside(d.id)).map(|d| (&d.key, d.id)).collect())
+            }
             When::I2cTouchpad => touch(&[Touch::SynapticsI2c, Touch::AlpsI2c, Touch::OtherI2c]),
             When::I2cHidTouchpad => touch(&[Touch::AlpsI2c, Touch::OtherI2c]),
             When::SynapticsOverI2c => touch(&[Touch::SynapticsI2c]),

@@ -58,7 +58,6 @@ const STEPS: &[(&str, Way, &str)] = &[
     ("smbios.noModel.macosTooOld", Way::Newer, ""),
     ("prepare.notOffered", Way::Another, "Go back and confirm that you want to try it."),
     ("prepare.neverOffered", Way::Another, LATER),
-    ("prepare.needsSystemChanges", Way::Older, LATER),
     ("prepare.noGraphicsSettings", Way::Another, LATER),
     ("prepare.graphicsNotReady", Way::Another, LATER),
     ("prepare.driverNotThere", Way::Another, LATER),
@@ -141,9 +140,9 @@ mod tests {
         assert_eq!(next(graphics, Some(Sequoia), &[Sequoia]), LATER);
         assert_eq!(next(graphics, Some(Sequoia), &[]), LATER);
         // Only a newer one is left, and the text says "older".
-        let system = "prepare.needsSystemChanges";
-        assert_eq!(next(system, Some(Monterey), &[Ventura]), LATER);
-        assert_eq!(next(system, Some(Ventura), &[Monterey]), "Choose an older macOS.");
+        let system = "support.tahoeAmd";
+        assert_eq!(next(system, Some(Monterey), &[Ventura]), APP_LATER);
+        assert_eq!(next(system, Some(Ventura), &[Monterey]), "Choose an older version.");
         let wifi = "compat.release.wifiRemoved";
         assert!(!next(wifi, Some(Sequoia), &[MacRelease::Sonoma]).contains("Ventura"));
         assert!(next(wifi, Some(Sequoia), &[Monterey]).contains("Ventura or older"));

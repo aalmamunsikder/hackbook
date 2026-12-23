@@ -96,6 +96,7 @@ fn plan(pc: &HardwareProfile, report: &CompatReport, release: MacRelease, displa
     let consents = [
         Consent::ExperimentalRelease,
         Consent::RootPatching,
+        Consent::LessProtection,
         Consent::NoSecurityUpdates,
         Consent::ExternalDrive,
         Consent::RiskyDrive,
@@ -126,22 +127,22 @@ fn shown(pc: &HardwareProfile, report: &CompatReport, release: MacRelease) -> St
     format!("{} {model}", if plan.gpu.display == pci(IGPU) { 'i' } else { 'C' })
 }
 
-/// The reviewer's first finding: these PCs lost releases because the built-in graphics, which
-/// have Metal but no Mac model, showed the picture instead of the card.
+/// Graphics with Metal show the picture, also if their driver is an experiment. Without Metal macOS is slow.
 #[test]
-fn old_cards_beside_intel_graphics_keep_every_release_with_a_model() {
+fn old_cards_beside_intel_graphics_only_show_the_picture_if_nothing_better_can() {
     use CpuCodename as C;
     let i5_12400: Cpu = (C::AlderLakeS, "12400", 6, true, "8086-4692");
     let i5_13600k: Cpu = (C::RaptorLakeS, "13600K", 14, true, "8086-A780");
     for (cpu, card) in [(i5_12400, "10DE-1C03"), (i5_13600k, "10DE-1C82"), (i5_12400, "10DE-13C2")] {
         let pc = pc(FormFactor::Desktop, &cpu, &[card]);
         let report = report(&pc);
-        assert_eq!(states(&report), "S--SSSSSX", "{card}");
+        assert_eq!(states(&report), "S--XXXXXX", "{card}");
         assert_eq!(report.outcome, Outcome::Ready);
-        for release in [HighSierra, BigSur, Monterey, Ventura, Sonoma, Sequoia] {
-            assert_eq!(shown(&pc, &report, release), "C iMacPro1,1", "{card} {release}");
+        assert_eq!(shown(&pc, &report, HighSierra), "C iMacPro1,1", "{card}");
+        for release in [BigSur, Monterey, Ventura, Sonoma, Sequoia] {
+            assert_eq!(shown(&pc, &report, release), "i iMacPro1,1", "{card} {release}");
         }
-        assert_eq!(shown(&pc, &report, Tahoe), "C MacPro7,1", "{card}");
+        assert_eq!(shown(&pc, &report, Tahoe), "i MacPro7,1", "{card}");
         // High Sierra is the only one with a full driver for these cards.
         assert_eq!(report.suggested, Some(best_by_hand(&report)));
     }
@@ -150,14 +151,8 @@ fn old_cards_beside_intel_graphics_keep_every_release_with_a_model() {
     let pc = pc(FormFactor::Desktop, &i7_4790k, &["10DE-13C2"]);
     let report = report(&pc);
     assert_eq!(states(&report), "WWWWWSSSX");
-    // The built-in graphics have Metal, so they win as long as a Mac fits them.
-    for (release, expected) in [(BigSur, "i iMac14,4"), (Monterey, "i iMac16,2"), (Ventura, "i iMac18,1")] {
-        assert_eq!(shown(&pc, &report, release), expected);
-    }
-    for (release, expected) in [(Sonoma, "C iMacPro1,1"), (Sequoia, "C iMacPro1,1"), (Tahoe, "C MacPro7,1")] {
-        assert_eq!(shown(&pc, &report, release), expected);
-        let problems = &report.release(release).unwrap().problems;
-        assert!(problems.iter().any(|problem| problem.key.as_str() == "compat.release.slowGraphics"));
+    for (release, model) in [(BigSur, "iMac14,4"), (Monterey, "iMac16,2"), (Ventura, "iMac18,1"), (Sequoia, "iMac19,1"), (Tahoe, "iMac20,1")] {
+        assert_eq!(shown(&pc, &report, release), format!("i {model}"));
     }
     assert_eq!(report.suggested, Some(Monterey));
 }
@@ -166,45 +161,22 @@ fn best_by_hand(report: &CompatReport) -> MacRelease {
     report.releases.iter().max_by_key(|verdict| verdict.score).unwrap().release
 }
 
+/// No Mac has these graphics, but a driver of volunteers works with them.
 #[test]
-fn without_a_card_the_reason_is_in_the_report() {
-    use CpuCodename as C;
-    let pc = pc(FormFactor::Laptop, &(C::TigerLakeUp3, "1165G7", 4, true, "8086-9A49"), &[]);
-    let before = assess(&pc, data()).unwrap();
-    assert_ne!(before.outcome, Outcome::NotPossible, "the rules alone would say yes");
-    let report = report(&pc);
-    assert_eq!((states(&report).as_str(), report.outcome, report.suggested), ("---------", Outcome::NotPossible, None));
-    let problem = &report.release(Sequoia).unwrap().problems[0];
-    assert_eq!(problem.args["reason"], "smbios.noModel.graphicsCannotChange");
-    assert_eq!(why_not(&report), Some(problem));
-    let reason = Message::new(Severity::Blocker, problem.args["reason"].parse().unwrap());
-    assert!(texts::fill(&reason).unwrap().title.starts_with("No Mac has graphics"));
-}
-
-/// Laptops and all-in-one PCs whose graphics no Mac has: a clear end, without a card or a wait.
-#[test]
-fn without_room_for_a_card_the_answer_is_final() {
+fn intel_xe_graphics_alone_are_an_experiment() {
     use CpuCodename as C;
     let laptop = |cpu: Cpu, cards: &[&str]| pc(FormFactor::Laptop, &cpu, cards);
     for pc in [
-        laptop((C::TigerLakeUp3, "1135G7", 4, true, "8086-9A49"), &[]),
+        laptop((C::TigerLakeUp3, "1165G7", 4, true, "8086-9A49"), &[]),
         laptop((C::TigerLakeH, "11800H", 8, true, "8086-9A60"), &["10DE-2520"]),
         laptop((C::AlderLakeH, "12700H", 14, true, "8086-46A6"), &[]),
         pc(FormFactor::AllInOne, &(C::TigerLakeUp3, "1135G7", 4, true, "8086-9A49"), &[]),
+        pc(FormFactor::Desktop, &(C::AlderLakeS, "12400", 6, true, "8086-4692"), &[]),
     ] {
         let report = report(&pc);
-        assert_eq!(report.outcome, Outcome::NotPossible, "{}", pc.cpu.brand_raw);
-        let message = why_not(&report).unwrap();
-        let reason = Message::new(Severity::Blocker, message.args["reason"].parse().unwrap());
-        let reason = texts::fill(&reason).unwrap();
-        assert_eq!(reason.next, "This PC can't run macOS. You need another one for it.");
-        let general = compat_texts::fill(message).unwrap();
-        for all in [format!("{reason:?}"), format!("{general:?}")] {
-            assert!(!all.contains("newer version of this app") && !all.contains(" card") && !all.contains(" yet"), "{all}");
-        }
+        assert_eq!((states(&report).as_str(), report.outcome), ("---XXXXXX", Outcome::ExperimentalOnly), "{}", pc.cpu.brand_raw);
+        assert!(report.consents.iter().any(|asked| asked.consent == Consent::LessProtection));
     }
-    let desktop = report(&pc(FormFactor::Desktop, &(C::AlderLakeS, "12400", 6, true, "8086-4692"), &[]));
-    assert_eq!(why_not(&desktop).unwrap().args["reason"], "smbios.noModel.newGraphics");
 }
 
 #[test]
@@ -215,9 +187,10 @@ fn nobody_buys_a_card_if_their_own_works_in_a_newer_macos() {
         assert_eq!(report.outcome, Outcome::Ready);
         report.release(release).unwrap().problems[0].args["reason"].clone()
     };
-    let i5_14600k: Cpu = (C::RaptorLakeS, "14600K", 14, true, "8086-A780");
-    for card in ["1002-73EF", "1002-73DF"] {
-        let pc = pc(FormFactor::Desktop, &i5_14600k, &[card]);
+    // No Mac fits its own graphics in a PC with a screen.
+    let i5_540m: Cpu = (C::Arrandale, "540M", 2, true, "8086-0046");
+    for card in ["1002-73FF", "1002-73EF"] {
+        let pc = pc(FormFactor::AllInOne, &i5_540m, &[card]);
         assert_eq!(reason(&pc, BigSur), "compat.release.cardNeedsNewer", "{card}");
         // The plan accepts the report as it is.
         assert!(plan(&pc, &report(&pc), Sequoia, None).is_some());
@@ -262,7 +235,7 @@ fn the_answer_about_the_mac_does_not_wait_for_a_drive() {
             }
         }
     }
-    assert!(never > 20 && open > 50, "{never} {open}");
+    assert!(never > 10 && open > 50, "{never} {open}");
 }
 
 /// The message is about a drive, which the user can do something about.
@@ -367,10 +340,10 @@ fn who_buys_the_advised_card_has_a_mac_then() {
             }
         }
     }
-    assert!(advised.len() > 10 && ["650", "860", "3258", "7400"].iter().all(|number| refused.contains(number)), "{advised:?} {refused:?}");
+    assert!(advised.len() > 8 && ["650", "860", "3258", "7400"].iter().all(|number| refused.contains(number)), "{advised:?} {refused:?}");
 
     let first_core = report(&pc(FormFactor::Desktop, &more[0], &[]));
-    assert_eq!(why_not(&first_core).unwrap().args["reason"], "smbios.noModel.firstGeneration");
+    assert_eq!(why_not(&first_core).unwrap().key.as_str(), "compat.noSupportedGpu");
     let mini = report(&pc(FormFactor::MiniPc, &more[1], &[]));
     assert_eq!(why_not(&mini).unwrap().key.as_str(), "compat.noSupportedGpu");
 }
@@ -394,11 +367,11 @@ fn only_questions_with_an_answer_keep_a_release_possible() {
     let asks = report(&own);
     assert_eq!((states(&asks), asks.outcome), (states(&known), Outcome::Ready));
 
-    // Whatever the number is, this laptop has no Mac after High Sierra.
+    // Any number leads to a Mac for each of them.
     let sandy: Cpu = (CpuCodename::SandyBridge, "2670QM", 4, false, "8086-0116");
     let mut own = pc(FormFactor::Laptop, &sandy, &[]);
     own.cpu.topology.physical_cores = Fact::default();
-    assert_eq!(states(&report(&own)), "W--------");
+    assert_eq!(states(&report(&own)), "W--SSXXXX");
 }
 
 /// Every combination, in several cases and with different drives. "Yes" must hold to the end.
@@ -474,8 +447,10 @@ fn what_a_report_calls_possible_really_has_a_mac() {
         }
     }
     println!("{pcs} PCs, {models} models, {questions} questions, {saved} saved, {lowered:?}");
-    assert!(pcs > 1000 && models > 4000 && questions > 500 && saved > 100, "{pcs} {models} {questions} {saved}");
-    assert!(lowered.len() >= 5, "{lowered:?}");
+    assert!(pcs > 1000 && models > 4000 && questions > 500 && saved > 40, "{pcs} {models} {questions} {saved}");
+    // Nearly every PC has a Mac model by now. These are the reasons that are left.
+    let left: Vec<_> = lowered.keys().map(String::as_str).collect();
+    assert_eq!(left, ["compat.release.cardNeedsNewer", "smbios.noModel.firstGeneration"], "{lowered:?}");
 }
 
 /// A key belongs to one crate, so the app can ask both for a text.

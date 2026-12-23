@@ -47,6 +47,8 @@ pub struct Row {
     pub labels: Vec<String>,
     /// A hard drive, an SSD or a very large stick. Only there if the person has allowed it.
     pub external: bool,
+    /// Its picture is that of an SSD, not of a hard drive.
+    pub ssd: bool,
     /// More about a stick of the demo.
     #[serde(flatten)]
     pub demo: Option<Demo>,
@@ -219,6 +221,7 @@ impl Desk {
             note: stick.message.as_ref().map(says),
             labels: stick.volumes.iter().map(|volume| volume.label.clone()).filter(|label| !label.is_empty()).collect(),
             external: stick.external,
+            ssd: stick.ssd,
             demo: None,
         }
     }

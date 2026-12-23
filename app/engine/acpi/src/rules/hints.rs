@@ -1,6 +1,6 @@
 //! Facts from the tables for the kext and config crates (R5.13 and 2.2).
 
-use hackbook_types::{AcpiHints, Evidence, Tri};
+use hackbook_types::{AcpiHints, Tri};
 
 use super::Part;
 use crate::aml::eval::is_present;
@@ -21,9 +21,16 @@ pub(crate) fn hints(pc: &Pc) -> AcpiHints {
         i2c_hid_devices: pc.i2c_touch_devices().into_iter().filter_map(|id| pc.ns.acpi_path(id)).collect(),
         ec_has_wide_fields: wide_fields(pc.ns),
         gpio_trackpad_ready: gpio_ready(pc),
+        lenovo_keys: there(pc, &["INT33D5", "INTC1051", "INTC1054", "LEN0068", "LEN0268", "VPC2004"]),
+        light_sensor: there(pc, &["ACPI0008"]),
         paths: pc.all_paths(),
         ..AcpiHints::default()
     }
+}
+
+/// One of these devices is there. The firmware may still switch it off, which does no harm here.
+fn there(pc: &Pc, ids: &[&str]) -> bool {
+    pc.ns.devices_with(ids).into_iter().any(|id| !is_present(pc.ns, id, &[]).is_no())
 }
 
 /// Fields of the embedded controller (address space 3) with more than 8 bits.
@@ -72,22 +79,5 @@ pub(crate) fn two_batteries(pc: &Pc) -> Part {
         Part::failed(RULE, false, "acpi.reason.batteriesNotJoined", "acpi.twoBatteries")
     } else {
         Part::not_needed(RULE, "acpi.reason.noSecondBattery")
-    }
-}
-
-/// Laptops up to Broadwell often need a change of the interrupt lines for sound. That
-/// is not built yet (3.12), so the user hears about it.
-pub(crate) fn old_laptop_sound(pc: &Pc) -> Part {
-    use hackbook_types::CpuGeneration as G;
-    const RULE: &str = "06.3.12";
-    let old = matches!(
-        pc.generation(),
-        // The first two are Clarksfield and Arrandale.
-        G::Nehalem | G::Westmere | G::SandyBridge | G::IvyBridge | G::Haswell | G::Broadwell
-    );
-    if pc.is_laptop() && old {
-        Part::failed(RULE, false, "acpi.reason.interruptsNotBuilt", "acpi.oldLaptopSound")
-    } else {
-        Part::not_needed(RULE, "acpi.reason.interruptsFine").evidence(Evidence::Verified)
     }
 }

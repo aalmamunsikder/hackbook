@@ -250,17 +250,11 @@ fn every_refusal_without_tables_is_foretold() {
         pc.profile.board.chipset = Fact::default();
         pc
     };
-    let mut surface = TestPc::ice_lake_laptop();
-    surface.profile.board.system_manufacturer = Some("Microsoft Corporation".into());
-    surface.profile.board.system_model = Some("Surface Laptop 3".into());
     let mut no_cores = TestPc::amd_desktop();
     no_cores.profile.cpu.topology.physical_cores = Fact::default();
     let mut nameless_amd = TestPc::amd_desktop();
     nameless_amd.profile.cpu.codename = Fact::default();
     for (pc, key) in [
-        (with_codename(TestPc::intel_desktop(), C::SkylakeX), "acpi.highEndDesktop"),
-        (with_codename(TestPc::intel_desktop(), C::CascadeLakeW), "acpi.highEndDesktop"),
-        (surface, "kexts.surfaceNotYet"),
         (no_cores, "prepare.factMissing"),
         (nameless_amd, "prepare.processorNotKnown"),
         // Drivers that volunteers wrote.
@@ -269,10 +263,7 @@ fn every_refusal_without_tables_is_foretold() {
         // Cards of the family Polaris 12 without an id that fits.
         (card(TestPc::intel_desktop(), "1002-6986"), "prepare.noGraphicsSettings"),
         // Settings for the memory.
-        (no_chipset(with_codename(TestPc::intel_desktop(), C::ArrowLakeS)), "prepare.chipsetNotKnown"),
-        (no_chipset(with_codename(TestPc::intel_desktop(), C::MeteorLakeH)), "prepare.chipsetNotKnown"),
-        (no_chipset(with_codename(TestPc::intel_desktop(), C::LunarLake)), "prepare.chipsetNotKnown"),
-        (no_chipset(with_codename(TestPc::intel_desktop(), C::JasperLake)), "prepare.chipsetNotKnown"),
+        (no_chipset(with_codename(TestPc::intel_desktop(), C::IceLakeSp)), "prepare.chipsetNotKnown"),
     ] {
         let report = pc.report();
         let possible = report.releases.iter().filter(|verdict| verdict.status != ReleaseStatus::NotPossible).count();
@@ -287,6 +278,28 @@ fn every_refusal_without_tables_is_foretold() {
     let none = Net::with(|json| json["components"].as_array_mut().unwrap().retain(|item| !item.to_string().contains("HfsPlusLegacy")));
     let told = foretell(&old, &none.catalogue);
     assert!(!told.is_empty() && told.values().all(|message| message.key.as_str() == "prepare.installerDriver"), "{told:?}");
+}
+
+/// Workstations, the first Core processors, the small ones and the newest ones. Without the name of
+/// the board, the settings come from the processor.
+#[test]
+fn uncommon_intel_processors_can_be_built() {
+    use CpuCodename as C;
+    let all = Net::new();
+    for codename in [
+        C::Bloomfield, C::Gulftown, C::Lynnfield, C::Clarkdale, C::SandyBridgeE, C::IvyBridgeE, C::HaswellE, C::BroadwellE,
+        C::SkylakeX, C::CascadeLakeX, C::CascadeLakeW, C::GeminiLake, C::JasperLake, C::MeteorLakeH, C::LunarLake, C::ArrowLakeS,
+    ] {
+        let mut pc = with_codename(TestPc::intel_desktop(), codename);
+        pc.profile.board.chipset = Fact::default();
+        let report = pc.report();
+        assert!(report.releases.iter().any(|verdict| verdict.status != ReleaseStatus::NotPossible), "{codename:?}");
+        assert_eq!(foretell(&pc, &all.catalogue), BTreeMap::new(), "{codename:?}");
+    }
+    let mut surface = TestPc::ice_lake_laptop();
+    surface.profile.board.system_manufacturer = Some("Microsoft Corporation".into());
+    surface.profile.board.system_model = Some("Surface Laptop 3".into());
+    assert_eq!(foretell(&surface, &all.catalogue), BTreeMap::new());
 }
 
 /// The first Threadrippers sit on X399, which needs the values of the first Ryzen boards. Later ones get a warning.

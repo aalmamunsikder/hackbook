@@ -14,5 +14,7 @@ Hackbook has more than a thousand automatic tests. They run on Linux and Windows
 | Start macOS without the stick | **Not yet** | Yes, with a stand-in for macOS |
 | Check the USB ports, Windows | **Not yet** | Yes, with made-up ports |
 | AMD PCs | **Not yet** | Yes, made-up ones |
+| Workstations, first Core processors, the newest Intel processors and Microsoft Surface | **Not yet** | Yes, made-up ones |
+| Every driver that Hackbook calls an experiment | **Not yet** | Only that it gets into the files with the right settings |
 
 If you try one of these, [tell us how it went](https://github.com/aalmamunsikder/hackbook/issues/new/choose). It helps the next person, whether it worked or not. **Never post** your `EFI` folder, `config.plist` or a full log: they hold serial numbers.

@@ -3,6 +3,7 @@
 
 use crate::advice::Advice;
 use crate::drives::{name, size};
+use crate::graphics::Driver;
 use crate::guide::{how_to_open, keys, line, Guide, Line};
 use crate::pc::{mac, Pc};
 use crate::rows::{NO_INTERNET, OLD_SOUND, WIFI};
@@ -37,7 +38,7 @@ impl Pc {
             good: advice.bios.check.clone(),
             save: advice.bios.save.clone(),
             install: self.install(release, target, &others, whole),
-            after: self.after(release, &others, advice),
+            after: self.after(release, target, &others, advice),
             target: full(target),
             keep: others.iter().map(|d| line(full(d), why_keep(d), None)).collect(),
             undo: self.undo(target),
@@ -175,7 +176,7 @@ impl Pc {
         steps
     }
 
-    fn after(&self, release: Release, others: &[&Drive], advice: &Advice) -> Vec<Line> {
+    fn after(&self, release: Release, target: &Drive, others: &[&Drive], advice: &Advice) -> Vec<Line> {
         let key = self.start_key();
         let mut after = vec![
             line("Keep the USB stick in this PC", format!("To start macOS, tap {key} and choose the stick."), None),
@@ -183,6 +184,9 @@ impl Pc {
         ];
         after.extend(self.told(release, &WIFI));
         after.extend(self.told(release, &["compat.release.tahoeSound", OLD_SOUND]));
+        let needs = self.plan(mac(release), &target.key).ok().map(|(plan, _)| plan.needs);
+        let driver = needs.and_then(|needs| Driver::of(&needs, mac(release)));
+        after.extend(driver.into_iter().flat_map(Driver::steps));
         after.push(updates(release));
         after.push(line("Start macOS without the stick", "When everything works, open the stick in macOS and double-click the file Start without the stick.", None));
         let holds = |is: &dyn Fn(&Drive) -> bool| others.iter().any(|d| is(d));

@@ -196,6 +196,7 @@ impl FolderSticks {
             sector: Some(512),
             encrypted: stick.encrypted.into(),
             important: Tri::No,
+            spins: Tri::Unknown,
             shared: Tri::No,
         };
         let volumes = if now.is_empty { Vec::new() } else { [Some(volume), area].into_iter().flatten().collect() };

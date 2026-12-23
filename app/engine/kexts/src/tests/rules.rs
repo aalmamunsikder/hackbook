@@ -332,8 +332,14 @@ fn small_rules() {
     let tahoe = Pc::laptop(Tahoe).bluetooth("8087-0026").plan();
     assert_eq!(arguments(&tahoe), ["-ibtcompatbeta"]);
     assert!(notices(&Pc::desktop(Ventura).bluetooth("0CF3-3004").plan()).contains(&"bluetoothNoDriver"));
+    let atheros = |release| Pc::desktop(release).bluetooth("0CF3-3004").plan();
+    assert!(has(&atheros(BigSur), "Ath3kBTInjector") && !notices(&atheros(BigSur)).contains(&"bluetoothNoDriver"));
+    assert!(has(&atheros(Mojave), "Ath3kBT") && !has(&atheros(Mojave), "Ath3kBTInjector"));
     let surface = Pc::laptop(Ventura).board("Microsoft Corporation", "Surface Laptop 3").plan();
-    assert!(notices(&surface).contains(&"surfaceNotYet"));
+    assert!(notices(&surface).contains(&"surfaceUntried") && has(&surface, "BigSurface"));
+    for other in ["VoodooPS2Controller", "VoodooI2C", "SMCBatteryManager", "BrightnessKeys"] {
+        assert!(!has(&surface, other), "{other}");
+    }
 
     // A drive that is an NVMe drive once the RAID mode is off.
     let mut pc = Pc::desktop(Ventura);

@@ -66,8 +66,8 @@ pub const TEXTS: &[Text] = &[
     t(
         "smbios.noModel.firstGeneration",
         "This processor is older than we cover",
-        "macOS runs only on a PC that presents itself as a certain Mac. We have none yet for the first Core processors and older ones.",
-        "Look for a newer version of this app later.",
+        "macOS runs only on a PC that presents itself as a certain Mac. None fits a processor from before the first Core i3, i5 and i7.",
+        NEVER,
     ),
     t(
         "smbios.noModel.newGraphics",
@@ -88,28 +88,10 @@ pub const TEXTS: &[Text] = &[
         NEVER,
     ),
     t(
-        "smbios.noModel.iceLakeDesktop",
-        "Apple used this processor only in laptops",
-        "Your PC is not a laptop, so we have no Mac that fits yet.",
-        "Look for a newer version of this app later.",
-    ),
-    t(
         "smbios.noModel.chipsetGraphics",
         "No Mac fits these built-in graphics",
         "The graphics are part of the main board, and we have no Mac that fits them.",
         CARD_TIP,
-    ),
-    t(
-        "smbios.noModel.laptopScreenOnCard",
-        "We can't set up this laptop yet",
-        "Its screen is connected to the separate graphics chip.",
-        "Some laptops can switch this in the BIOS. If yours can, switch it and check this PC again.",
-    ),
-    t(
-        "smbios.noModel.laptopOnlyOnCard",
-        "We can't set up this laptop yet",
-        "Its screen is connected to the separate graphics chip. No Mac fits the graphics inside your processor either, so a change in the BIOS does not help.",
-        "Look for a newer version of this app later.",
     ),
     t(
         "smbios.noModel.macosTooNew",

@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use hackbook_types::{ComponentId, FileKind, FilePlacement, FileSource, KernelRange, KextId, PlannedKext, RelPath};
+use hackbook_types::{ComponentId, FileKind, FilePlacement, FileSource, KernelRange, KextId, MacRelease, PlannedKext, RelPath};
 
 use crate::bundle::{BundleMeta, KextCatalogue};
 use crate::choose::{hull, supported, Pick, PickMap, Picks};
@@ -90,6 +90,7 @@ pub(crate) fn uses(policy: Policy, facts: &Facts, picks: &PickMap) -> bool {
         Policy::WithoutRmi => !has("VoodooRMI"),
         Policy::WithoutVoodooSmbus => !has("VoodooSMBus"),
         Policy::WithSynapticsI2c => facts.has_touch(Touch::SynapticsI2c) && has("VoodooI2C"),
+        Policy::BeforeTahoe => facts.release < MacRelease::Tahoe,
         Policy::WithSynapticsSmbus => facts.has_touch(Touch::SynapticsSmbus),
     }
 }

@@ -55,7 +55,7 @@
    "reason": "The Micron 2200S does not work in any variant, so the subsystem does not matter.",
    "spec": "02 rule D3", "evidence": "verified"},
   {"id": "FIX-15", "table": "nvme_unsupported", "action": "set", "new": true, "items": {"1C5C-174A": []},
-   "reason": "SK hynix PC711 and BC711 crash the kernel on macOS 11 to 15 without an extra driver, which version 1 does not use. The retail drive Gold P31 has the same id and is stopped too: the id cannot tell them apart.",
+   "reason": "SK hynix PC711 and BC711 crash the kernel on macOS 11 to 15 without an extra driver, which Hackbook adds. The retail drive Gold P31 has the same id and gets the driver too: the id cannot tell them apart.",
    "spec": "00 B12", "evidence": "verified"},
 
   {"id": "FIX-16", "table": "audio_codecs", "action": "structure",

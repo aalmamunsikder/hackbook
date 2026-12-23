@@ -4,13 +4,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use hackbook_types::{
-    BuildProfile, CpuVendor, Message, MessageKey, PciDevicePath, RelPath, RuleId, Severity,
+    BuildProfile, CpuVendor, MacRelease, Message, MessageKey, PciDevicePath, RelPath, RuleId, Severity,
 };
 use serde::Serialize;
 
 use crate::draft::{argument_name, is_allowed_argument, APPLE_NVRAM, MAX_BOOT_ARGS};
 use crate::plist::Value;
 use crate::schema::{BlockStrategy, DmgLoading, OcConfig, PickerMode, SmbiosMode, VaultMode};
+use crate::special::Special;
 use crate::variants::APFS_DRIVER;
 use crate::{amd, amd::AmdPatches, IdentityFields};
 
@@ -32,6 +33,9 @@ pub struct CheckContext<'a> {
     pub keep_nvram: bool,
     /// The PCI path of the device that shows the picture, if known.
     pub display: Option<String>,
+    /// Less protection is right only for these.
+    pub special: Special,
+    pub release: MacRelease,
 }
 
 /// A check that failed. It names the setting, never its value.
@@ -214,7 +218,7 @@ fn start(config: &OcConfig, context: &CheckContext, found: &mut Findings) {
         config.NVRAM.Delete.get(APPLE_NVRAM).is_some_and(|names| names.iter().any(|known| known == name))
     };
     let path = |name: &str| format!("NVRAM/Add/{APPLE_NVRAM}/{name}");
-    let protection = matches!(apple("csr-active-config"), Some(Value::Data(bytes)) if **bytes == [0; 4]);
+    let protection = matches!(apple("csr-active-config"), Some(Value::Data(bytes)) if **bytes == context.special.protection(context.release));
     found.expect(protection && forced("csr-active-config"), "05.CK-13", path("csr-active-config"));
 
     let args = match apple("boot-args") {
@@ -227,7 +231,7 @@ fn start(config: &OcConfig, context: &CheckContext, found: &mut Findings) {
         && names.len() == list.len()
         && list.iter().all(|argument| !argument.is_empty() && argument.bytes().all(|b| b.is_ascii_graphic()));
     found.expect(plain && forced("boot-args"), "05.CK-16", path("boot-args"));
-    found.expect(list.iter().all(|argument| is_allowed_argument(argument)), "05.CK-15", path("boot-args"));
+    found.expect(list.iter().all(|argument| is_allowed_argument(argument, context.special)), "05.CK-15", path("boot-args"));
     let layouts = config.DeviceProperties.Add.values().filter(|p| p.contains_key("layout-id")).count();
     found.expect(layouts + usize::from(names.contains("alcid")) <= 1, "05.CK-14", path("boot-args"));
 }

@@ -37,16 +37,14 @@ fn key_of<'a>(report: &'a CompatReport, bus: u8) -> &'a str {
 
 #[test]
 fn a_bad_drive_is_known_by_name_behind_vmd_and_raid() {
-    for name in ["PC711 NVMe SK hynix 1TB", "Micron 2200S NVMe 512GB", "BC711 NVMe SK hynix 512GB", "SHGP31-1000GM"] {
+    for name in ["Micron 2200S NVMe 512GB", "Micron_2200S_NVMe_1024GB"] {
         for (mode, controller) in [(StorageMode::Vmd, "8086-467F"), (StorageMode::RaidRst, "8086-2822")] {
             let pc = imported(&[(mode, controller, name), (StorageMode::Other, "8086-A382", "Example SATA SSD 1TB")]);
             let report = pc.assess();
             assert_eq!(codes(&report), [BlockerCode::ProblemDrivePresent], "{name}");
             assert_eq!(report.outcome, Outcome::NeedsUserFix);
             assert_eq!(report.blockers[0].devices, [drive_key(2)]);
-            let shared = name.starts_with("SHGP31");
-            let key = if shared { "compat.device.driveShared" } else { "compat.device.driveNo" };
-            assert_eq!(key_of(&report, 2), key);
+            assert_eq!(key_of(&report, 2), "compat.device.driveNo");
             assert!(device(&report, &drive_key(2)).support.is_empty());
         }
     }
@@ -56,7 +54,7 @@ fn a_bad_drive_is_known_by_name_behind_vmd_and_raid() {
 fn a_bad_drive_is_not_a_target_even_if_its_size_is_known() {
     // No setting can help here, so nobody is sent to the BIOS.
     for bytes in [Some(512_110_190_592), None] {
-        let pc = desktop().no_drives().behind(2, StorageMode::Vmd, "PC711 NVMe SK hynix 512GB");
+        let pc = desktop().no_drives().behind(2, StorageMode::Vmd, "Micron 2200S NVMe 512GB");
         let report = pc.edit(|p| p.drives[0].bytes = bytes).assess();
         assert_eq!((codes(&report), report.outcome), (vec![BlockerCode::NoUsableDrive], Outcome::NotPossible));
     }
@@ -402,7 +400,7 @@ fn the_question_does_not_need_a_healthy_pc() {
     let external = desktop().edit(|p| p.drives[0].external = Tri::Yes);
     assert_eq!(with_models(&external, |_, _| false).outcome, Outcome::NotPossible);
     // Taking the bad drive out would not lead anywhere, so nobody is sent to do it.
-    let bad = desktop().nvme(6, "1C5C-174A", "Example bad SSD");
+    let bad = desktop().nvme(6, "1344-5410", "Example bad SSD");
     assert_eq!(bad.assess().outcome, Outcome::NeedsUserFix);
     assert_eq!(with_models(&bad, |_, _| false).outcome, Outcome::NotPossible);
     // The scan itself is in doubt, so an answer about it would be a guess.

@@ -36,9 +36,7 @@ fn component(id: &str) -> Component {
 fn kexts() -> BTreeMap<String, KextInfo> {
     let mut found = BTreeMap::new();
     for item in &Catalogue::bundled().unwrap().components {
-        if let Payload::ZipArchive { kexts, .. } = &item.payload {
-            found.extend(kexts.iter().map(|kext| (format!("{}: {}", item.id, kext.path), kext.clone())));
-        }
+        found.extend(item.payload.kexts().iter().map(|kext| (format!("{}: {}", item.id, kext.path), kext.clone())));
     }
     found
 }
@@ -166,8 +164,7 @@ fn every_kext_of_the_table_can_be_downloaded() {
 fn no_kext_is_planned_for_a_macos_that_it_refuses() {
     let limits = Limits::bundled().unwrap();
     for item in &Catalogue::bundled().unwrap().components {
-        let Payload::ZipArchive { kexts, .. } = &item.payload else { continue };
-        kexts.iter().try_for_each(|kext| limits.check(&item.id, kext)).unwrap();
+        item.payload.kexts().iter().try_for_each(|kext| limits.check(&item.id, kext)).unwrap();
     }
     // What the tool has read in the files.
     let lowest = |id, path| component_kext(id, path).lowest_kernel.map(|kernel| kernel.to_string());
@@ -181,8 +178,7 @@ fn no_kext_is_planned_for_a_macos_that_it_refuses() {
 fn the_planner_accepts_the_catalogue() {
     let mut bundles = Vec::new();
     for item in Catalogue::bundled().unwrap().components.clone() {
-        let Payload::ZipArchive { kexts, .. } = item.payload else { continue };
-        bundles.extend(kexts.into_iter().map(|kext| BundleMeta {
+        bundles.extend(item.payload.kexts().iter().cloned().map(|kext| BundleMeta {
             component: item.id.clone(),
             path: kext.path,
             identifier: kext.identifier,
@@ -351,7 +347,7 @@ fn every_sound_layout_is_in_the_real_kext() {
 #[test]
 fn the_start_menu_has_every_file_that_it_needs() {
     let outputs: BTreeSet<_> = Catalogue::bundled().unwrap().components.iter()
-        .filter_map(|item| if let Payload::SingleFile { output } = &item.payload { Some(output.as_str().to_owned()) } else { None })
+        .filter_map(|item| if let Payload::SingleFile { output, .. } = &item.payload { Some(output.as_str().to_owned()) } else { None })
         .collect();
     let folder = hackbook_config::MENU_THEME.replace('\\', "/");
     for name in hackbook_build::MENU_PICTURES {

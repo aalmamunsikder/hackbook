@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use hackbook_types::{
-    AudioPlan, Bus, Bytes, ChoiceSource, ConfigRequest, ConfigSetting, DeviceKey, Evidence, GpuVendor, GraphicsDriver, InputKind, KernelQuirk, KernelRange,
+    AudioPlan, BlockStrategy, Bus, Bytes, ChoiceSource, ConfigRequest, ConfigSetting, DarwinVersion, DeviceKey, Evidence, GpuVendor, GraphicsDriver, InputKind, KernelQuirk, KernelRange,
     KextId, KextTier, MacRelease, Message, MessageKey, Need, PropertyValue, RuleId,
 };
 
@@ -40,6 +40,19 @@ pub(crate) struct Picks<'a> {
     /// Wanted, but the catalogue does not have them.
     pub missing: Missing<'a>,
     notices: Vec<Message>,
+    /// Extras and experiments that fit this PC, in use or not, with their devices.
+    offers: Vec<(KextId, Vec<DeviceKey>)>,
+}
+
+impl Picks<'_> {
+    pub fn offers(&self) -> Vec<KextId> {
+        self.offers.iter().map(|(kext, _)| kext.clone()).collect()
+    }
+
+    /// An extra or an experiment would drive this device.
+    pub fn offered_for(&self, device: &DeviceKey) -> bool {
+        self.offers.iter().any(|(_, devices)| devices.contains(device))
+    }
 }
 
 impl<'a> std::ops::Deref for Picks<'a> {
@@ -75,8 +88,10 @@ pub(crate) fn choose<'a>(facts: &Facts<'a>, planning: bool) -> Result<Picks<'a>,
             wanted.insert(row.id.clone(), pick);
         }
     }
+    picks.offers = offers(facts, planning);
     let choices = facts.input.choices;
-    for kext in choices.add.iter().chain(&choices.experimental) {
+    let asked: BTreeSet<_> = choices.add.iter().chain(&choices.experimental).collect();
+    for kext in asked {
         if facts.table.row(kext).is_none() {
             // Known to us or not: this version of the app can't add it.
             let known = facts.table.later.iter().any(|row| row.id == *kext);
@@ -149,6 +164,20 @@ fn in_catalogue(facts: &Facts, pick: &Pick, map: &PickMap) -> bool {
     })
 }
 
+/// The extras and experiments that have something to do in this PC and can be had.
+fn offers(facts: &Facts, planning: bool) -> Vec<(KextId, Vec<DeviceKey>)> {
+    let extra = |row: &&KextRow| matches!(row.tier, KextTier::Optional | KextTier::Experimental);
+    let there = |row: &KextRow, pick: &Pick| {
+        let needed = row.requires.iter().filter_map(|kext| facts.table.row(kext));
+        let mut all = needed.map(|row| Pick { row, ..pick.clone() }).chain([pick.clone()]);
+        !planning || all.all(|pick| in_catalogue(facts, &pick, &PickMap::new()))
+    };
+    let mut rows: Vec<_> = facts.table.kexts.iter().filter(extra).filter(|row| supported(facts, row).overlaps(&facts.target)).collect();
+    rows.sort_by_key(|row| row.order);
+    let fitting = rows.into_iter().filter_map(|row| Some((row, rules(facts, row, true)?)));
+    fitting.filter(|(row, pick)| there(row, pick)).map(|(row, pick)| (row.id.clone(), pick.devices)).collect()
+}
+
 /// Asks all rules of one kext. `None` if nobody needs it.
 fn ask_rules<'a>(facts: &Facts<'a>, row: &'a KextRow, notices: &mut Vec<Message>) -> Option<Pick<'a>> {
     let choices = facts.input.choices;
@@ -159,6 +188,14 @@ fn ask_rules<'a>(facts: &Facts<'a>, row: &'a KextRow, notices: &mut Vec<Message>
     if matches!(row.tier, KextTier::Optional | KextTier::Experimental) && !by_user {
         return None;
     }
+    let pick = rules(facts, row, by_user);
+    if by_user && pick.is_none() {
+        notices.push(Message::info("kexts.notNeeded").with("name", &row.id));
+    }
+    pick
+}
+
+fn rules<'a>(facts: &Facts<'a>, row: &'a KextRow, by_user: bool) -> Option<Pick<'a>> {
     let mut pick: Option<Pick> = None;
     for rule in &row.rules {
         if !rule.covers(facts.release) || !rule.kernel.overlaps(&facts.target) || (rule.only_if_asked && !by_user) {
@@ -189,9 +226,6 @@ fn ask_rules<'a>(facts: &Facts<'a>, row: &'a KextRow, notices: &mut Vec<Message>
                 }
             });
         }
-    }
-    if by_user && pick.is_none() {
-        notices.push(Message::info("kexts.notNeeded").with("name", &row.id));
     }
     pick
 }
@@ -375,8 +409,8 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
     let (profile, plan) = (facts.input.profile, facts.input.plan);
     let display = profile.gpu(&plan.gpu.display);
     let name = display.map(|gpu| gpu.name.as_str()).unwrap_or_default();
-    // NVIDIA's own package is installed inside macOS, so it is not a kext of ours.
-    let kext_missing = |need: &Need| matches!(need, Need::GraphicsDriver(driver) if *driver != GraphicsDriver::NvidiaWebDrivers);
+    // The licences of these two forbid what Hackbook does (see `kexts.json`).
+    let kext_missing = |need: &Need| matches!(need, Need::GraphicsDriver(GraphicsDriver::NootedRed | GraphicsDriver::NootRx));
     if plan.needs.iter().any(kext_missing) {
         // The picture depends on a driver that this version does not add (00, B01).
         notices.push(Message::blocker("kexts.gpuDriverNotYet").with("device", name));
@@ -384,8 +418,11 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
     if facts.release == MacRelease::Tahoe && display.is_some_and(|gpu| gpu.vendor() == GpuVendor::Amd) {
         notices.push(Message::warning("kexts.tahoeAmdGraphics").with("device", name));
     }
-    if profile.board.has_word("Microsoft") && profile.board.has_word("Surface") {
-        notices.push(Message::blocker("kexts.surfaceNotYet"));
+    if facts.surface {
+        notices.push(Message::warning("kexts.surfaceUntried"));
+    }
+    if picks.contains_key(&id("NativeTouchID")) {
+        notices.push(Message::info("kexts.touchIdProgram"));
     }
     if facts.laptop {
         // No touchpad rule is proven, so always (00, R07).
@@ -394,11 +431,12 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
         // Many mainboards report such a keyboard without one, so this is only a hint.
         notices.push(Message::info("kexts.roundKeyboard"));
     }
-    if facts.has_touch(Touch::AlpsI2c) {
+    if facts.has_touch(Touch::AlpsI2c) && !picks.contains_key(&id("AlpsHID")) {
         notices.push(Message::info("kexts.touchpadLimited"));
     }
     let atheros = |id| facts.input.data.usb_in(hackbook_data::UsbGroup::BluetoothAtheros, id);
-    for device in profile.bluetooth.iter().filter(|d| facts.is_on(&d.key) && d.id.and_then(|id| id.usb()).is_some_and(atheros)) {
+    let no_driver = !picks.contains_key(&id("Ath3kBT"));
+    for device in profile.bluetooth.iter().filter(|d| no_driver && facts.is_on(&d.key) && d.id.and_then(|id| id.usb()).is_some_and(atheros)) {
         notices.push(Message::info("kexts.bluetoothNoDriver").with("device", &device.name));
     }
     match facts.input.usb_map {
@@ -410,7 +448,7 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
             }
         }
     }
-    if facts.input.choices.experimental.iter().any(|kext| picks.contains_key(kext)) {
+    if picks.values().any(|pick| pick.row.tier == KextTier::Experimental) {
         notices.push(Message::warning("kexts.experimentalChosen"));
     }
 }
@@ -436,6 +474,35 @@ fn requests(facts: &Facts, picks: &Picks) -> Vec<ConfigRequest> {
     }
     if has("IntelBTPatcher") && facts.release == MacRelease::Tahoe {
         ask("IntelBTPatcher", "00.8", Verified, ConfigSetting::BootArgument("-ibtcompatbeta".into()));
+    }
+    if has("CpuTopologyRebuild") {
+        ask("CpuTopologyRebuild", "04.CPU-10", ReferenceOnly, ConfigSetting::BootArgument("ctrsmt=full".into()));
+    }
+    if has("BTLEAdvFixup") {
+        ask("BTLEAdvFixup", "04.WIFI-6", ReferenceOnly, ConfigSetting::BootArgument("-btleadv".into()));
+    }
+    let instead = |identifier: &str, major| ConfigSetting::BlockKext {
+        identifier: identifier.into(),
+        kernel: KernelRange { min: Some(DarwinVersion::new(major, 0, 0)), max: None },
+        strategy: BlockStrategy::Exclude,
+    };
+    if has("IOSkywalkFamily") {
+        ask("IOSkywalkFamily", "04.WIFI-8", ReferenceOnly, instead("com.apple.iokit.IOSkywalkFamily", 23));
+        if has("RTL812xLucy") && facts.release == MacRelease::Tahoe {
+            // Apple's own driver for the same chip stops macOS beside the older part.
+            ask("IOSkywalkFamily", "04.WIFI-8", ReferenceOnly, instead("com.apple.driver.AppleEthernetRL", 25));
+        }
+    }
+    if has("CatalinaBCM5701Ethernet") {
+        // Lets it drive the chips that pose as one it knows. The same bytes as in OpenCore Legacy Patcher.
+        let setting = ConfigSetting::KernelPatch {
+            comment: "Broadcom BCM577XX Patch".into(),
+            identifier: "com.apple.iokit.CatalinaBCM5701Ethernet".into(),
+            find: Bytes(vec![0xE8, 0xCA, 0x9E, 0xFF, 0xFF, 0x66, 0x89, 0x83, 0x00, 0x05, 0x00, 0x00]),
+            replace: Bytes(vec![0xB8, 0xB4, 0x16, 0x00, 0x00, 0x66, 0x89, 0x83, 0x00, 0x05, 0x00, 0x00]),
+            kernel: KernelRange { min: Some(DarwinVersion::new(20, 0, 0)), max: None },
+        };
+        ask("CatalinaBCM5701Ethernet", "04.NET-10", ReferenceOnly, setting);
     }
     // Asking the touchpad again and again always works. It only costs some battery.
     if has("VoodooI2C") && !facts.input.acpi.gpio_trackpad_ready.is_yes() {

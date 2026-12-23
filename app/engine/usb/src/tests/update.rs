@@ -10,6 +10,7 @@ use super::rig::*;
 use crate::*;
 
 const PROGRAM: &str = "Start without the stick.command";
+const GRAPHICS: &str = "Set up the graphics.command";
 
 /// A stick that was made a moment ago and is plugged in again.
 fn made() -> (Rig, Files) {
@@ -131,6 +132,13 @@ fn the_program_for_macos_comes_along() {
     // Files that were changed in the editor of an older version bring none. The one on the stick still works.
     update(&rig, &Files::new(), &Stop::default(), &|_| {}).unwrap();
     assert_eq!(fs::read_to_string(at.join(PROGRAM)).unwrap(), "three");
+    // The one for the graphics is on the stick only as long as the files need it.
+    let mut files = startup_files("four");
+    files.push((GRAPHICS, "four".into()));
+    update(&rig, &Files::with(files, BuildProfile::Install), &Stop::default(), &|_| {}).unwrap();
+    assert_eq!(fs::read_to_string(at.join(GRAPHICS)).unwrap(), "four");
+    update(&rig, &Files::new(), &Stop::default(), &|_| {}).unwrap();
+    assert!(!at.join(GRAPHICS).exists() && at.join(PROGRAM).exists());
     // Somebody else's folder is not ours to remove.
     fs::remove_file(at.join(PROGRAM)).unwrap();
     write(&at.join(PROGRAM).join("x"), "keep");

@@ -143,12 +143,12 @@ fn both_pages_say_the_same_about_a_missing_sound_chip() {
     assert_eq!(sequoia.facts.iter().find(|f| f.title == "Sound").unwrap().answer, "Not known");
 }
 
+/// The driver WhateverXe brings the newest built-in graphics to life, and nobody promises that it works.
 #[test]
-fn a_missing_mac_model_is_explained() {
+fn new_built_in_graphics_are_an_experiment() {
     let view = new_graphics().view();
-    assert_eq!(view.verdict, Verdict::Blocked);
-    assert_eq!(view.words.unwrap().title, "No Mac has graphics like these");
-    assert!(view.report.parts[view.focus].note.body.contains("graphics card"));
+    assert_eq!(view.verdict, Verdict::Ready);
+    assert!(view.choices.iter().any(|choice| choice.possible && choice.not_yet.is_none()));
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn held_back(pc: &mut Pc, releases: &[MacRelease], key: &'static str) {
 #[test]
 fn a_version_that_hackbook_cannot_make_is_shown_and_not_recommended() {
     let mut pc = pc(|_| ());
-    held_back(&mut pc, &[MacRelease::Sequoia], "prepare.needsSystemChanges");
+    held_back(&mut pc, &[MacRelease::Sequoia], "prepare.graphicsNotReady");
     let view = pc.view();
     let choice = |id| view.choices.iter().find(|c| c.id == id).unwrap();
     let sequoia = choice(Release::Sequoia);
@@ -218,14 +218,14 @@ fn a_version_that_hackbook_cannot_make_is_shown_and_not_recommended() {
     let drive = &view.report.drives[0].id;
     assert!(pc.questions(Release::Sequoia, drive).is_err() && pc.questions(first.id, drive).is_ok());
     // The oldest one that can be made counts, not the oldest one that would run.
-    held_back(&mut pc, &MacRelease::ALL[..7], "prepare.needsSystemChanges");
+    held_back(&mut pc, &MacRelease::ALL[..7], "prepare.graphicsNotReady");
     assert_eq!(pc.view().report.graphics.oldest, Some(Release::Sequoia));
 }
 
 #[test]
 fn a_pc_that_hackbook_cannot_set_up_yet_is_not_called_a_bad_pc() {
     let mut pc = pc(|d| d.profile.firmware.boot_mode = Fact::measured(hackbook_types::BootMode::Legacy, "test"));
-    held_back(&mut pc, &MacRelease::ALL, "prepare.needsSystemChanges");
+    held_back(&mut pc, &MacRelease::ALL, "prepare.graphicsNotReady");
     let view = pc.view();
     assert_eq!((view.verdict, view.report.graphics.oldest), (Verdict::Blocked, None));
     let words = view.words.unwrap();
@@ -456,7 +456,7 @@ fn wifi_without_a_driver_is_a_no_and_the_advice_leads_somewhere() {
     assert_eq!((fact.as_str(), row.as_str()), ("Will not work", "Will not work"));
     assert!(note.contains("Ventura or older"), "{note}");
     // Now Hackbook can't make any version that has the driver.
-    held_back(&mut pc, &MacRelease::ALL[..6], "prepare.needsSystemChanges");
+    held_back(&mut pc, &MacRelease::ALL[..6], "prepare.graphicsNotReady");
     let (_, _, note) = wifi(&pc);
     assert!(!note.contains("Ventura") && note.contains("network cable"), "{note}");
 }
@@ -481,7 +481,7 @@ fn nothing_about_a_version_is_said_if_none_can_be_made() {
     }
     let notes = |pc: &Pc| pc.view().report.parts.iter().map(|p| p.note.title.clone()).collect::<Vec<_>>();
     let made = notes(&pc);
-    held_back(&mut pc, &MacRelease::ALL, "prepare.needsSystemChanges");
+    held_back(&mut pc, &MacRelease::ALL, "prepare.graphicsNotReady");
     let held = notes(&pc);
     assert_ne!(made[1], held[1]);
     assert!(!held[1].contains("Example card") && pc.view().report.parts[4].answer != "Adapter needed", "{held:?}");
@@ -610,20 +610,16 @@ fn a_no_stands_with_the_part_that_it_is_about() {
         assert_eq!(view.report.parts.iter().filter(|p| p.note.title == "What you can do").count(), 1);
         (focus.kind, focus.answer.clone(), focus.tone)
     };
-    // The screen of this laptop is on the card.
+    // The screen of this laptop is on the card. That is an experiment now.
     let on_card = pc(|d| {
         d.profile.form_factor = Fact::measured(FormFactor::Laptop, "test");
         d.profile.has_internal_panel = Tri::Yes;
         d.profile.monitors.iter_mut().for_each(|m| m.internal_panel = Tri::Yes);
     });
     let view = on_card.view();
-    assert_eq!(view.words.as_ref().unwrap().title, "We can't set up this laptop yet");
+    assert_ne!(view.verdict, Verdict::Blocked);
     assert!(view.report.parts[1].model.contains("6600"), "{:?}", view.report.parts[1]);
-    assert_eq!(look(view), (PartKind::Gpu, "Does not fit".into(), Tone::Bad));
-    // Its processor is fine with macOS, but no Mac has its graphics.
-    assert_eq!(look(ordinary_pc("Tiger Lake laptop without VMD").view()), (PartKind::Gpu, "Does not fit".into(), Tone::Bad));
-    let first = look(ordinary_pc("First Core i7 desktop").view());
-    assert_eq!(first, (PartKind::Cpu, "Does not fit".into(), Tone::Bad));
+    assert_ne!(ordinary_pc("First Core i7 desktop").view().verdict, Verdict::Blocked);
     let bad = pc(|d| d.profile.cpu.features.sse4_2 = Tri::No).view();
     assert_eq!(look(bad), (PartKind::Cpu, "Not supported".into(), Tone::Bad));
 }

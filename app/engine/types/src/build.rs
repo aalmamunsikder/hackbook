@@ -309,6 +309,10 @@ pub struct AcpiHints {
     pub ec_has_wide_fields: Tri,
     /// The touchpad can use its interrupt line. Otherwise it has to be polled.
     pub gpio_trackpad_ready: Tri,
+    /// A device for the special keys of a Lenovo laptop is there.
+    pub lenovo_keys: bool,
+    /// A sensor for the light of the room is there.
+    pub light_sensor: bool,
     /// Our plan switches the firmware's USB root hubs off for macOS.
     pub rhub_disabled: bool,
     /// Devices that our tables switch off for macOS. Every `DisableRequest` with
@@ -359,6 +363,9 @@ pub struct KextPlan {
     pub requests: Vec<ConfigRequest>,
     #[serde(default)]
     pub notices: Vec<Message>,
+    /// Extras and experiments that fit this PC, in use or not. Nobody gets one without asking.
+    #[serde(default)]
+    pub offers: Vec<KextId>,
 }
 
 impl KextPlan {
@@ -456,6 +463,8 @@ pub enum ConfigSetting {
     Nvram { guid: String, name: String, value: Bytes },
     /// A property of a PCI device. `config` turns the key into the device path.
     DeviceProperty { device: DeviceKey, name: String, value: PropertyValue },
+    /// Change a kext that we add. Both byte strings have the same length.
+    KernelPatch { comment: String, identifier: String, find: Bytes, replace: Bytes, kernel: KernelRange },
     /// Stop a kext of macOS from loading.
     BlockKext { identifier: String, kernel: KernelRange, strategy: BlockStrategy },
 }
@@ -795,6 +804,7 @@ mod tests {
             }),
             requests: settings.map(request).into(),
             notices: vec![Message::info("kexts.audioTry")],
+            offers: vec![KextId::from_static("SimpleHDA")],
         }
     }
 

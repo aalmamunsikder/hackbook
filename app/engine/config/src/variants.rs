@@ -5,7 +5,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use hackbook_types::{
-    Bytes, CpuVendor, Evidence, Gpu, GpuFamily, GpuRole, GpuVendor, MacRelease, Message, MessageKey, ParseError, RuleId,
+    Bytes, CpuVendor, Evidence, Gpu, GpuFamily, GpuRole, GpuVendor, KextId, MacRelease, Message, MessageKey, ParseError, RuleId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,60 @@ use crate::{devices, ConfigError, ConfigInput};
 
 /// The driver for macOS 26 drives that V-08 loads instead of Apple's own.
 pub const APFS_DRIVER: &str = "apfs_aligned.efi";
+
+/// Drivers that nobody gets without asking: extras and experiments. The kext plan says which fit this PC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Extra {
+    SimpleHda,
+    ForbiddenItlwm,
+    SimpleBcm,
+    AirPortRtw89,
+    Feixiao,
+    OldAtheros,
+    AsusKeys,
+    LenovoKeys,
+    CardReader,
+    ProcessorCores,
+    AmdUsb,
+    AlpsGestures,
+    DellFans,
+    RoomLight,
+}
+
+/// The driver, what the person sees without it, and what the change says.
+const EXTRAS: [(Extra, &str, &str, &str); 14] = [
+    (Extra::SimpleHda, "SimpleHDA", "config.symptom.noSound", "config.change.driverSimpleHda"),
+    (Extra::ForbiddenItlwm, "ForbiddenItlwm", "config.symptom.noWifi", "config.change.driverForbiddenItlwm"),
+    (Extra::SimpleBcm, "SimpleBCM", "config.symptom.noWifi", "config.change.driverSimpleBcm"),
+    (Extra::AirPortRtw89, "AirPort_RTW89", "config.symptom.noWifi", "config.change.driverAirPortRtw89"),
+    (Extra::Feixiao, "Feixiao", "config.symptom.noWifi", "config.change.driverFeixiao"),
+    (Extra::OldAtheros, "IO80211ElCap", "config.symptom.noWifi", "config.change.driverOldAtheros"),
+    (Extra::AsusKeys, "AsusSMC", "config.symptom.keysDoNothing", "config.change.driverAsusKeys"),
+    (Extra::LenovoKeys, "YogaSMC", "config.symptom.keysDoNothing", "config.change.driverLenovoKeys"),
+    (Extra::CardReader, "RealtekCardReader", "config.symptom.noCardReader", "config.change.driverCardReader"),
+    (Extra::ProcessorCores, "CpuTopologyRebuild", "config.symptom.slowProcessor", "config.change.driverProcessorCores"),
+    (Extra::AmdUsb, "GenericUSBXHCI", "config.symptom.usbDead", "config.change.driverAmdUsb"),
+    (Extra::AlpsGestures, "AlpsHID", "config.symptom.touchpadGestures", "config.change.driverAlpsGestures"),
+    (Extra::DellFans, "SMCDellSensors", "config.symptom.noSensors", "config.change.driverDellFans"),
+    (Extra::RoomLight, "SMCLightSensor", "config.symptom.noSensors", "config.change.driverRoomLight"),
+];
+
+impl Extra {
+    pub fn all() -> impl Iterator<Item = Extra> {
+        EXTRAS.into_iter().map(|row| row.0)
+    }
+
+    fn row(self) -> (Extra, &'static str, &'static str, &'static str) {
+        // Every member has its row, in the same order. A test checks it.
+        EXTRAS[self as usize]
+    }
+
+    /// The kext that leads the group.
+    pub fn kext(self) -> KextId {
+        KextId::from_static(self.row().1)
+    }
+}
 
 /// One alternative.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -44,6 +98,8 @@ pub enum VariantId {
     FastGraphicsMemory,
     /// V-10: `DevirtualiseMmio` off, for boards that would need a list that nobody can know in advance.
     FewerMemoryChanges,
+    /// V-11: a driver that is only offered. The kext plan adds it, so nothing changes here.
+    Driver(Extra),
 }
 
 /// All without a number. Only used to read a name.
@@ -71,6 +127,7 @@ impl fmt::Display for VariantId {
             VariantId::NextPlatformId => "nextPlatformId",
             VariantId::NoStartText => "noStartText",
             VariantId::SoundLayout(layout) => return write!(f, "soundLayout:{layout}"),
+            VariantId::Driver(extra) => return write!(f, "driver:{}", extra.kext()),
             VariantId::SecondScreenA => "secondScreenA",
             VariantId::SecondScreenB => "secondScreenB",
             VariantId::DriveDriver => "driveDriver",
@@ -86,7 +143,8 @@ impl FromStr for VariantId {
     fn from_str(text: &str) -> Result<Self, ParseError> {
         let layout = text.strip_prefix("soundLayout:").and_then(|layout| layout.parse().ok()).map(VariantId::SoundLayout);
         // Only the one way to write it, so `soundLayout:+7` is not a name.
-        let found = layout.into_iter().chain(PLAIN).find(|id| id.to_string() == text);
+        let driver = text.strip_prefix("driver:").and_then(|name| Extra::all().find(|extra| extra.row().1 == name)).map(VariantId::Driver);
+        let found = layout.into_iter().chain(driver).chain(PLAIN).find(|id| id.to_string() == text);
         found.ok_or_else(|| ParseError::new("alternative", text))
     }
 }
@@ -101,6 +159,7 @@ impl VariantId {
             VariantId::NextPlatformId => Message::info("config.change.nextPlatformId"),
             VariantId::NoStartText => Message::info("config.change.noStartText"),
             VariantId::SoundLayout(layout) => Message::info("config.change.soundLayout").with("layout", layout),
+            VariantId::Driver(extra) => Message::info(extra.row().3),
             VariantId::SecondScreenA => Message::info("config.change.secondScreenA"),
             VariantId::SecondScreenB => Message::info("config.change.secondScreenB"),
             VariantId::DriveDriver => Message::info("config.change.driveDriver"),
@@ -154,6 +213,9 @@ pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc) -> Vec<Vari
     }
     for layout in input.kexts.audio.iter().flat_map(|audio| &audio.alternatives) {
         add(V::SoundLayout(*layout), "05.V-06", "config.symptom.noSound", Verified);
+    }
+    for extra in Extra::all().filter(|extra| input.kexts.offers.contains(&extra.kext())) {
+        add(V::Driver(extra), "05.V-11", extra.row().2, ReferenceOnly);
     }
     if pc.is_laptop() && family == GpuFamily::KabyLake {
         add(V::SecondScreenA, "05.V-07", "config.symptom.freezesWithScreen", ReferenceOnly);
@@ -242,6 +304,11 @@ fn change(draft: &mut Draft, input: &ConfigInput, pc: &Pc, variant: &Variant) ->
             draft.notes.retain(|note| note.rule.as_str() != "05.DP-10");
             devices::sound(draft, input, Some(layout))?;
         }
+        VariantId::Driver(extra) => {
+            if !input.kexts.has(&extra.kext()) {
+                return Err(ConfigError::VariantDoesNotFit { id: variant.id });
+            }
+        }
         VariantId::SecondScreenA => second_screen(draft, "01050A00000800008701000002040A000008000087010000", reason())?,
         VariantId::SecondScreenB => second_screen(draft, "01050A00000800008701000003060A000004000087010000", reason())?,
         VariantId::DriveDriver => {
@@ -279,4 +346,20 @@ fn replace_note(draft: &mut Draft, path: &[&str], reason: crate::draft::Why) {
         reason: reason.reason,
         evidence: reason.evidence,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_extra_has_its_row_and_its_name() {
+        for (at, (extra, kext, ..)) in EXTRAS.into_iter().enumerate() {
+            assert_eq!(extra as usize, at);
+            let id = VariantId::Driver(extra);
+            assert_eq!(id.to_string(), format!("driver:{kext}"));
+            assert_eq!(id.to_string().parse(), Ok(id));
+        }
+        assert!("driver:Lilu".parse::<VariantId>().is_err());
+    }
 }

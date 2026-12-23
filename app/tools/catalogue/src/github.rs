@@ -45,7 +45,7 @@ struct ReleaseAsset {
 
 impl GitHub<'_> {
     pub fn asset(&self, repo: &str, tag: &str, name: &str) -> Result<Asset, Stop> {
-        let file = self.answers.join(format!("{}-{tag}.json", repo.replace('/', "-")));
+        let file = self.answers.join(format!("{repo}-{tag}.json").replace('/', "-"));
         let answer = match fs::read(&file) {
             Ok(answer) => answer,
             Err(_) => {

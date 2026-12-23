@@ -317,6 +317,7 @@ fn one(disk: &Disk, snapshot: &Snapshot, images: bool) -> Option<Drive> {
         // What was opened with its password looks like any other volume here. The writer looks at the drive itself
         // before it changes anything.
         encrypted: Tri::from(known.iter().any(|v| v.files == Files::Locked) || is_kind(&[kinds::CORE_STORAGE])),
+        spins: Tri::Unknown,
         important: Tri::from(is_kind(&[kinds::APFS, kinds::WINDOWS_RECOVERY])),
         shared: match &here {
             None => Tri::Unknown,

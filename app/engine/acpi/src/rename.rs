@@ -73,5 +73,5 @@ pub(crate) fn targeted(
         count: 1,
         ..AcpiPatch::default()
     };
-    Some(Rename { patch, name_at, order: 1, replacement: None })
+    Some(Rename { patch, name_at, order: 1, replacement: None, interrupts: false })
 }

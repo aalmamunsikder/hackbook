@@ -3,13 +3,14 @@
 use hackbook_config::check::{check, CheckContext, Problem};
 use hackbook_config::plist::Value;
 use hackbook_config::schema::*;
-use hackbook_types::{BuildProfile, Bytes, CpuVendor, Private};
+use hackbook_config::special::Special;
+use hackbook_types::{BuildProfile, Bytes, CpuVendor, MacRelease, Private};
 
 use crate::pcs::*;
 
 fn context(processor: CpuVendor, build: BuildProfile) -> CheckContext<'static> {
     let cores = (processor == CpuVendor::Amd).then_some(6);
-    CheckContext { processor, cores, small: false, amd_patches: None, build, keep_nvram: false, display: Some(IGPU.to_owned()) }
+    CheckContext { processor, cores, small: false, amd_patches: None, build, keep_nvram: false, display: Some(IGPU.to_owned()), special: Special::default(), release: MacRelease::Sequoia }
 }
 
 fn rules(problems: &[Problem]) -> Vec<&str> {

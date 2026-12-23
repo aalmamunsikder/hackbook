@@ -91,9 +91,9 @@ fn check_correct(tables: &[RawTable], what: &str) -> Decoded {
 /// What we made for a PC, with the few names of the firmware that our tables use.
 /// Called for every plan of every test.
 pub fn check_own_table(bytes: &[u8]) {
-    // The old status of a hub has its new name beside the new one.
+    // What we give a new name stands beside the new object.
     let scopes = decode(&[bytes]).objects.into_iter().filter(|one| one.kind == "Scope");
-    let mut known: Vec<String> = scopes.map(|one| format!("{}.XSTA", one.path)).collect();
+    let mut known: Vec<String> = scopes.flat_map(|one| ["XSTA", "XCRS"].map(|new| format!("{}.{new}", one.path))).collect();
     known.push("\\STAS".into());
     let known: Vec<_> = known.iter().map(|path| (path.as_str(), 0)).collect();
     let result = decode_with(&[bytes], &known);

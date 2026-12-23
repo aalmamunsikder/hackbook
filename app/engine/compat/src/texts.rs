@@ -163,12 +163,6 @@ pub const TEXTS: &[Text] = &[
         "Another internal SSD solves this.",
     ),
     t(
-        "compat.noUsableDriveShared",
-        "macOS may crash with your drive",
-        "macOS can't be installed on {drives}. The same number belongs to the SK hynix PC711, which crashes macOS, and we can't tell the two apart. Your files are fine.",
-        "Put another SSD into this PC. The old one has to come out, or its slot has to be off in the BIOS.",
-    ),
-    t(
         "compat.noInternalDrive",
         "macOS needs a drive inside your PC",
         "We found only drives that are connected from outside.",
@@ -184,12 +178,6 @@ pub const TEXTS: &[Text] = &[
         "compat.problemDrive",
         "Something has to come out first",
         "{drives} can crash macOS, even if macOS is on another drive. Your files are not changed.",
-        "Take out what we named, or switch off its slot in the BIOS. Then check this PC again. If Windows is on it, Windows will not start until you undo this.",
-    ),
-    t(
-        "compat.problemDriveShared",
-        "Something has to come out first",
-        "{drives} may crash macOS, even if macOS is on another drive. The same number belongs to the SK hynix PC711, which does that, and we can't tell the two apart. Your files are not changed.",
         "Take out what we named, or switch off its slot in the BIOS. Then check this PC again. If Windows is on it, Windows will not start until you undo this.",
     ),
     // --- one device ----------------------------------------------------------------------
@@ -323,15 +311,9 @@ pub const TEXTS: &[Text] = &[
         "Use another drive for macOS.",
     ),
     t(
-        "compat.device.driveShared",
-        "macOS may crash with {device}",
-        "It has the same number as the SK hynix PC711, a drive that crashes macOS. We can't tell the two apart, so we don't use it. Your files on it are fine.",
-        "Use another drive for macOS. Take this one out first, or switch off its slot in the BIOS.",
-    ),
-    t(
         "compat.device.driveMayNotShow",
         "{device} may stay invisible",
-        "It is connected to a kind of SATA port that may have no driver in macOS Big Sur and newer. Then the installer does not show it. Your files on it are fine.",
+        "It is connected to a kind of SATA port that macOS Big Sur and newer do not know. Hackbook adds a driver for it, but we can't tell whether it works here. If not, the installer does not show the drive. Your files on it are fine.",
         "Try it before you buy anything. If the installer does not show it, use another SATA port or an internal NVMe drive.",
     ),
     t(
@@ -489,7 +471,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.release.oldLaptopSound",
         "Sound may not work on this laptop",
-        "Many laptops of this age need a correction that this app does not have yet.",
+        "Laptops of this age need a correction, and Hackbook adds it. We have no report yet that it was enough.",
         "If you hear nothing in macOS, use a USB headset or speakers.",
     ),
     t(
@@ -501,7 +483,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.release.driveMayNotShow",
         "The installer may not show your drive",
-        "{release} may have no driver for the SATA port that your drive uses. Then you can't choose the drive in the installer.",
+        "{release} does not know the SATA port that your drive uses. Hackbook adds a driver for it, but we can't tell whether it works here. If not, you can't choose the drive in the installer.",
         "Try it before you buy anything. If the drive is missing there, use another SATA port or an internal NVMe drive.",
     ),
     t(
@@ -695,7 +677,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.driveMayNotShow",
         "macOS may not see a drive",
-        "The SATA port of {drives} may have no driver in macOS Big Sur and newer. Then the installer does not show the drive.",
+        "macOS Big Sur and newer do not know the SATA port of {drives}. Hackbook adds a driver for it, but we can't tell whether it works here. If not, the installer does not show the drive.",
         "Try it before you buy anything. If the drive is missing there, use another SATA port or an internal NVMe drive.",
     ),
     t(
@@ -740,6 +722,18 @@ pub const TEXTS: &[Text] = &[
         "Change protected parts of macOS?",
         "Your graphics need it in this version. Some protections of macOS are then off, small updates stop working, and you repeat the step after each update.",
         "Say no if an older version is good enough for you.",
+    ),
+    t(
+        "compat.consent.trustDriver",
+        "Use a graphics driver from a volunteer?",
+        "Your graphics need it, because Apple has no driver for them. Some protections of macOS are then off, and macOS trusts everything that the person who made the driver has signed. An update of macOS can stop it.",
+        "Say yes only if this PC has no important work or accounts on it.",
+    ),
+    t(
+        "compat.consent.lessProtection",
+        "Use a graphics driver from volunteers?",
+        "Your graphics need it, because Apple has no driver for them. Several protections of macOS are then off, so harmful programs have it easier. An update of macOS can stop the driver.",
+        "Say yes only if this PC has no important work or accounts on it.",
     ),
     t(
         "compat.consent.noSecurityUpdates",
@@ -830,6 +824,12 @@ pub const TEXTS: &[Text] = &[
         "compat.choice.agreeRootPatching",
         "Please read the note about the graphics",
         "This version changes protected parts of macOS. We need your yes before we go on.",
+        "Read the note and decide.",
+    ),
+    t(
+        "compat.choice.agreeLessProtection",
+        "Please read the note about the graphics driver",
+        "This version needs a driver from volunteers, and macOS with less protection. We need your yes before we go on.",
         "Read the note and decide.",
     ),
     t(

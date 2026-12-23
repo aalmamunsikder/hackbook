@@ -27,8 +27,9 @@ pub const FORMAT: u32 = 1;
 /// 07, rule T3.
 pub const MAX_CATALOGUE_BYTES: usize = 4 * 1024 * 1024;
 
-/// The largest single download, the same as the limit for one unpacked file.
-pub const MAX_COMPONENT_BYTES: u64 = 512 * 1024 * 1024;
+/// The largest single download. OpenCore Legacy Patcher has almost this size. Hackbook only names it: it is
+/// downloaded in macOS.
+pub const MAX_COMPONENT_BYTES: u64 = 1024 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CatalogueProblem {
@@ -139,7 +140,12 @@ pub enum Payload {
         kexts: Vec<KextInfo>,
     },
     /// One file, used as it is. `output` is its name in a build plan.
-    SingleFile { output: RelPath },
+    SingleFile {
+        output: RelPath,
+        /// Only if the file is the `Info.plist` of a kext without a program.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        kexts: Vec<KextInfo>,
+    },
     /// Kernel patches that the config crate reads.
     PatchPlist { output: RelPath },
 }
@@ -149,7 +155,15 @@ impl Payload {
     pub fn outputs(&self) -> Vec<&RelPath> {
         match self {
             Payload::ZipArchive { extract, .. } => extract.iter().map(|rule| &rule.output).collect(),
-            Payload::SingleFile { output } | Payload::PatchPlist { output } => vec![output],
+            Payload::SingleFile { output, .. } | Payload::PatchPlist { output } => vec![output],
+        }
+    }
+
+    /// Facts about the kexts inside.
+    pub fn kexts(&self) -> &[KextInfo] {
+        match self {
+            Payload::ZipArchive { kexts, .. } | Payload::SingleFile { kexts, .. } => kexts,
+            Payload::PatchPlist { .. } => &[],
         }
     }
 }
@@ -468,7 +482,17 @@ fn is_one_file(rest: Option<&str>) -> bool {
 
 impl Payload {
     fn check(&self) -> Result<(), &'static str> {
-        let Payload::ZipArchive { extract, kexts } = self else { return Ok(()) };
+        let (extract, kexts) = match self {
+            Payload::ZipArchive { extract, kexts } => (extract, kexts),
+            Payload::SingleFile { output, kexts } => {
+                let fits = |kext: &KextInfo| {
+                    let plist = output.as_str() == format!("{}/Contents/Info.plist", kext.path);
+                    plist && kext.executable.is_none() && is_text(&kext.identifier, 200) && is_text(&kext.bundle_version, 40)
+                };
+                return if kexts.len() <= 1 && kexts.iter().all(fits) { Ok(()) } else { Err("a single file is not this kext") };
+            }
+            Payload::PatchPlist { .. } => return Ok(()),
+        };
         if extract.is_empty() {
             return Err("a zip file needs a rule for what to take out");
         }

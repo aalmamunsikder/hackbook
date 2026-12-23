@@ -183,6 +183,14 @@
             "output": "SMCSuperIO.kext"
           },
           {
+            "source": "Kexts/SMCDellSensors.kext",
+            "output": "SMCDellSensors.kext"
+          },
+          {
+            "source": "Kexts/SMCLightSensor.kext",
+            "output": "SMCLightSensor.kext"
+          },
+          {
             "source": "Kexts/SMCBatteryManager.kext",
             "output": "SMCBatteryManager.kext"
           }
@@ -1592,6 +1600,293 @@
       "take": { "kind": "file", "output": "Resources/Font/Font_2x.png" },
       "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence file found. Only from the original repository." },
       "notes": ["OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."]
+    },
+    {
+      "id": "whateverxe", "displayName": "WhateverXe", "version": "0.9.0",
+      "from": {"kind": "release", "repo": "b00t0x/WhateverXe", "tag": "0.9.0", "asset": "WhateverXe-0.9.0-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "WhateverXe.kext", "output": "WhateverXe.kext", "identifier": "org.b00t0x.WhateverXe"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/b00t0x/WhateverXe/blob/0.9.0/LICENSE.txt", "mayMirror": false, "notice": null},
+      "notes": ["For Intel's built-in graphics from the 11th to the 14th generation. Made from WhateverGreen, and never used together with it."]
+    },
+    {
+      "id": "amfianchor", "displayName": "AMFIAnchor", "version": "0.1.2",
+      "from": {"kind": "release", "repo": "b00t0x/AMFIAnchor", "tag": "0.1.2", "asset": "AMFIAnchor-0.1.2-Release.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AMFIAnchor-0.1.2-Release/AMFIAnchor.kext", "output": "AMFIAnchor.kext", "identifier": "org.b00t0x.AMFIAnchor"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/b00t0x/AMFIAnchor/blob/0.1.2/LICENSE.txt", "mayMirror": false, "notice": null},
+      "notes": ["Lets macOS accept programs of one named signer, without switching off its check of signatures."]
+    },
+    {
+      "id": "amfianchorinjector", "displayName": "AMFIAnchorInjector", "version": "1.0.0",
+      "from": {"kind": "commit", "repo": "b00t0x/AMFIAnchor", "commit": "a53eb2f4187ea7c83163ef68c21288d8fa1781f1", "path": "Injectors/AMFIAnchorInjector.kext/Contents/Info.plist"},
+      "take": {"kind": "file", "output": "AMFIAnchorInjector.kext/Contents/Info.plist"},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/b00t0x/AMFIAnchor/blob/0.1.2/LICENSE.txt", "mayMirror": false, "notice": null},
+      "notes": ["Has no program, only this Info.plist. It names the signer of WhateverXe Graphics. The commit is the one of version 0.1.2."]
+    },
+    {
+      "id": "amfipass", "displayName": "AMFIPass", "version": "1.4.1",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "76516394fddb7ce4526ccbcc5b806795c30e9a89", "path": "payloads/Kexts/Acidanthera/AMFIPass-v1.4.1-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AMFIPass.kext", "output": "AMFIPass.kext", "identifier": "com.dhinakg.AMFIPass"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["Changed graphics drivers of macOS load only with it. The commit is the last one that changed this file."]
+    },
+    {
+      "id": "forbiddenitlwm-ventura", "displayName": "ForbiddenItlwm for Ventura", "version": "0.7.0-beta.4",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "ForbiddenItlwm-0.7.0-beta.4-Ventura.zip"},
+      "take": {"kind": "zip", "files": [{"source": "ForbiddenItlwm.kext", "output": "ForbiddenItlwm-Ventura.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["An experiment. Only for people who ask for it."]
+    },
+    {
+      "id": "btleadvfixup-ventura", "displayName": "BTLEAdvFixup for Ventura", "version": "0.9.13",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "BTLEAdvFixup-0.9.13-Ventura.zip"},
+      "take": {"kind": "zip", "files": [{"source": "BTLEAdvFixup.kext", "output": "BTLEAdvFixup-Ventura.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Only useful with ForbiddenItlwm."]
+    },
+    {
+      "id": "forbiddenitlwm-sonoma", "displayName": "ForbiddenItlwm for Sonoma", "version": "0.7.0-beta.4",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "ForbiddenItlwm-0.7.0-beta.4-Sonoma.zip"},
+      "take": {"kind": "zip", "files": [{"source": "ForbiddenItlwm.kext", "output": "ForbiddenItlwm-Sonoma.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["An experiment. Only for people who ask for it."]
+    },
+    {
+      "id": "btleadvfixup-sonoma", "displayName": "BTLEAdvFixup for Sonoma", "version": "0.9.13",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "BTLEAdvFixup-0.9.13-Sonoma.zip"},
+      "take": {"kind": "zip", "files": [{"source": "BTLEAdvFixup.kext", "output": "BTLEAdvFixup-Sonoma.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Only useful with ForbiddenItlwm."]
+    },
+    {
+      "id": "forbiddenitlwm-sequoia", "displayName": "ForbiddenItlwm for Sequoia", "version": "0.7.0-beta.4",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "ForbiddenItlwm-0.7.0-beta.4-Sequoia.zip"},
+      "take": {"kind": "zip", "files": [{"source": "ForbiddenItlwm.kext", "output": "ForbiddenItlwm-Sequoia.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["An experiment. Only for people who ask for it."]
+    },
+    {
+      "id": "btleadvfixup-sequoia", "displayName": "BTLEAdvFixup for Sequoia", "version": "0.9.13",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "BTLEAdvFixup-0.9.13-Sequoia.zip"},
+      "take": {"kind": "zip", "files": [{"source": "BTLEAdvFixup.kext", "output": "BTLEAdvFixup-Sequoia.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Only useful with ForbiddenItlwm."]
+    },
+    {
+      "id": "forbiddenitlwm-tahoe", "displayName": "ForbiddenItlwm for Tahoe", "version": "0.7.0-beta.4",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "ForbiddenItlwm-0.7.0-beta.4-Tahoe.zip"},
+      "take": {"kind": "zip", "files": [{"source": "ForbiddenItlwm.kext", "output": "ForbiddenItlwm-Tahoe.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["An experiment. Only for people who ask for it."]
+    },
+    {
+      "id": "btleadvfixup-tahoe", "displayName": "BTLEAdvFixup for Tahoe", "version": "0.9.13",
+      "from": {"kind": "release", "repo": "retropineaple/ForbiddenItlwm", "tag": "v0.7.0-beta.4", "asset": "BTLEAdvFixup-0.9.13-Tahoe.zip"},
+      "take": {"kind": "zip", "files": [{"source": "BTLEAdvFixup.kext", "output": "BTLEAdvFixup-Tahoe.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/retropineaple/ForbiddenItlwm/blob/v0.7.0-beta.4/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Only useful with ForbiddenItlwm."]
+    },
+    {
+      "id": "simplebcm", "displayName": "SimpleBCM", "version": "1.2.1",
+      "from": {"kind": "release", "repo": "laobamac/SimpleBCM", "tag": "v1.2.1", "asset": "SimpleBCM-v1.2.1-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "SimpleBCM-v1.2.1-RELEASE/EFI/OC/Kexts/SimpleBCM.kext", "output": "SimpleBCM.kext", "identifier": "cn.laobamac.SimpleBCM"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["An experiment. Only for people who ask for it."]
+    },
+    {
+      "id": "airport-rtw89", "displayName": "AirPort_RTW89", "version": "0.8.5",
+      "from": {"kind": "release", "repo": "FranciumOS-org/AirPort_RTW89", "tag": "v0.8.5-BETA", "asset": "AirPort_RTW89-0.8.5.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AirPort_RTW89.kext", "output": "AirPort_RTW89.kext", "identifier": "com.rtw89.driver"}]},
+      "licence": {"spdx": null, "textUrl": "https://github.com/FranciumOS-org/AirPort_RTW89", "mayMirror": false, "notice": "The text of GPL-2.0 is there, but GitHub does not recognise the licence."},
+      "notes": ["A preview. Only for people who ask for it."]
+    },
+    {
+      "id": "feixiao", "displayName": "Feixiao", "version": "1.1.0",
+      "from": {"kind": "release", "repo": "JoMei9019-real/Feixiao", "tag": "v1.1.0", "asset": "Feixiao-1.1.0.zip"},
+      "take": {"kind": "zip", "files": [{"source": "Feixiao-1.1.0/rtw88.kext", "output": "rtw88.kext", "identifier": "com.rtw88.driver"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["An experiment. Only for people who ask for it."]
+    },
+    {
+      "id": "genericusbxhci", "displayName": "GenericUSBXHCI", "version": "1.3.0b1",
+      "from": {"kind": "release", "repo": "RattletraPM/GUX-RyzenXHCIFix", "tag": "v1.3.0b1-ryzenxhcifix", "asset": "GenericUSBXHCI.kext.zip"},
+      "take": {"kind": "zip", "files": [{"source": "GenericUSBXHCI.kext", "output": "GenericUSBXHCI.kext", "identifier": "net.osx86.kexts.GenericUSBXHCI"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["An experiment. Only for people who ask for it."]
+    },
+    {
+      "id": "asussmc", "displayName": "AsusSMC", "version": "1.4.1",
+      "from": {"kind": "release", "repo": "hieplpvip/AsusSMC", "tag": "1.4.1", "asset": "AsusSMC-1.4.1-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AsusSMC.kext", "output": "AsusSMC.kext", "identifier": "com.hieplpvip.AsusSMC"}]},
+      "licence": {"spdx": "MIT", "textUrl": "https://github.com/hieplpvip/AsusSMC/blob/1.4.1/LICENSE", "mayMirror": false, "notice": null},
+      "notes": []
+    },
+    {
+      "id": "yogasmc", "displayName": "YogaSMC", "version": "1.5.3",
+      "from": {"kind": "release", "repo": "zhen-zen/YogaSMC", "tag": "1.5.3", "asset": "YogaSMC-Release.zip"},
+      "take": {"kind": "zip", "files": [{"source": "YogaSMC.kext", "output": "YogaSMC.kext", "identifier": "org.zhen.YogaSMC"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/zhen-zen/YogaSMC/blob/1.5.3/LICENSE", "mayMirror": false, "notice": null},
+      "notes": []
+    },
+    {
+      "id": "cputopologyrebuild", "displayName": "CpuTopologyRebuild", "version": "2.0.2",
+      "from": {"kind": "release", "repo": "b00t0x/CpuTopologyRebuild", "tag": "2.0.2", "asset": "CpuTopologyRebuild-2.0.2-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "CpuTopologyRebuild.kext", "output": "CpuTopologyRebuild.kext", "identifier": "org.b00t0x.CpuTopologyRebuild"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/b00t0x/CpuTopologyRebuild/blob/2.0.2/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Its README reports random failures at start."]
+    },
+    {
+      "id": "alpshid", "displayName": "AlpsHID", "version": "1.2",
+      "from": {"kind": "release", "repo": "blankmac/AlpsHID", "tag": "v1.2", "asset": "AlpsHID1.2_release.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AlpsHID.kext", "output": "AlpsHID.kext", "identifier": "com.blankmac.AlpsHID"}, {"source": "VoodooI2CHID.kext", "output": "VoodooI2CHID-Alps.kext", "identifier": "com.alexandred.VoodooI2CHID"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["Its own VoodooI2CHID takes the place of the usual one."]
+    },
+    {
+      "id": "intellucy", "displayName": "IntelLucy", "version": "1.1.6",
+      "from": {"kind": "release", "repo": "Mieze/IntelLucy", "tag": "v.1.1.6", "asset": "IntelLucy-V1.1.6.zip"},
+      "take": {"kind": "zip", "files": [{"source": "IntelLucy-V1.1.6/Release/IntelLucy.kext", "output": "IntelLucy.kext", "identifier": "com.insanelymac.IntelLucy"}]},
+      "licence": {"spdx": "GPL-2.0-only", "textUrl": "https://github.com/Mieze/IntelLucy/blob/v.1.1.6/README.md", "mayMirror": false, "notice": "The README names GPLv2. There is no licence file."},
+      "notes": []
+    },
+    {
+      "id": "ath3kbt", "displayName": "Ath3kBT", "version": "1.1.0",
+      "from": {"kind": "release", "repo": "zxystd/AthBluetoothFirmware", "tag": "v1.1.0", "asset": "Ath3kBT.kext.zip"},
+      "take": {"kind": "zip", "files": [{"source": "Ath3kBT.kext", "output": "Ath3kBT.kext", "identifier": "com.zxystd.Ath3kBT"}, {"source": "Ath3kBTInjector.kext", "output": "Ath3kBTInjector.kext", "identifier": "com.zxystd.Ath3kBTInjector"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/zxystd/AthBluetoothFirmware/blob/v1.1.0/LICENSE", "mayMirror": false, "notice": null},
+      "notes": []
+    },
+    {
+      "id": "bigsurface", "displayName": "BigSurface", "version": "6.5",
+      "from": {"kind": "release", "repo": "Xiashangning/BigSurface", "tag": "v6.5", "asset": "BigSurface.zip"},
+      "take": {"kind": "zip", "files": [{"source": "BigSurface/BigSurface.kext", "output": "BigSurface.kext", "identifier": "com.xavier.BigSurface"}]},
+      "licence": {"spdx": "GPL-3.0-only", "textUrl": "https://github.com/Xiashangning/BigSurface/blob/v6.5/LICENSE", "mayMirror": false, "notice": null},
+      "notes": []
+    },
+    {
+      "id": "sinetek-rtsx", "displayName": "Sinetek-rtsx", "version": "9.0",
+      "from": {"kind": "release", "repo": "cholonam/Sinetek-rtsx", "tag": "Releases/v9.0", "asset": "Sinetek-rtsx-9.0.zip"},
+      "take": {"kind": "zip", "files": [{"source": "Release/Sinetek-rtsx.kext", "output": "Sinetek-rtsx.kext", "identifier": "com.sinet3k.Sinetek-rtsx"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": []
+    },
+    {
+      "id": "nativetouchid", "displayName": "NativeTouchID", "version": "1.0.0",
+      "from": {"kind": "release", "repo": "lzhoang2801/NativeTouchID", "tag": "1.0.0", "asset": "NativeTouchID-1.0.0-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "NativeTouchID.kext", "output": "NativeTouchID.kext", "identifier": "com.lzhoang2801.NativeTouchID"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/lzhoang2801/NativeTouchID/blob/1.0.0/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Needs its own program in macOS."]
+    },
+    {
+      "id": "pc711probe", "displayName": "PC711Probe", "version": "1.8.2",
+      "from": {"kind": "release", "repo": "hrx114514x/PC711Probe", "tag": "v1.8.2", "asset": "PC711Probe-1.8.2.zip"},
+      "take": {"kind": "zip", "files": [{"source": "PC711Probe.kext", "output": "PC711Probe.kext", "identifier": "com.stationk9.driver.PC711Probe"}]},
+      "licence": {"spdx": "PolyForm-Noncommercial-1.0.0", "textUrl": "https://github.com/hrx114514x/PC711Probe/blob/v1.8.2/LICENSE", "mayMirror": false, "notice": "Not for commercial use."},
+      "notes": []
+    },
+    {
+      "id": "catalinabcm5701ethernet", "displayName": "CatalinaBCM5701Ethernet", "version": "1.0.2",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Ethernet/CatalinaBCM5701Ethernet-v1.0.2.zip"},
+      "take": {"kind": "zip", "files": [{"source": "CatalinaBCM5701Ethernet.kext", "output": "CatalinaBCM5701Ethernet.kext", "identifier": "com.apple.iokit.CatalinaBCM5701Ethernet"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "appleintelcpupowermanagement", "displayName": "AppleIntelCPUPowerManagement", "version": "1.0.0",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Misc/AppleIntelCPUPowerManagement-v1.0.0.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AppleIntelCPUPowerManagement.kext", "output": "AppleIntelCPUPowerManagement.kext", "identifier": "com.apple.driver.AppleIntelCPUPowerManagement"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "appleintelcpupowermanagementclient", "displayName": "AppleIntelCPUPowerManagementClient", "version": "1.0.0",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Misc/AppleIntelCPUPowerManagementClient-v1.0.0.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AppleIntelCPUPowerManagementClient.kext", "output": "AppleIntelCPUPowerManagementClient.kext", "identifier": "com.apple.driver.AppleIntelCPUPowerManagementClient"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "aspp-override", "displayName": "ASPP-Override", "version": "1.0.1",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Misc/ASPP-Override-v1.0.1.zip"},
+      "take": {"kind": "zip", "files": [{"source": "ASPP-Override.kext", "output": "ASPP-Override.kext", "identifier": "com.dortania.ASPP-Override"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "corecaptureelcap", "displayName": "corecaptureElCap", "version": "1.0.2",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Wifi/corecaptureElCap-v1.0.2.zip"},
+      "take": {"kind": "zip", "files": [{"source": "corecaptureElCap.kext", "output": "corecaptureElCap.kext", "identifier": "com.apple.driver.corecaptureElCap"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "io80211elcap", "displayName": "IO80211ElCap", "version": "2.0.1",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Wifi/IO80211ElCap-v2.0.1.zip"},
+      "take": {"kind": "zip", "files": [{"source": "IO80211ElCap.kext", "output": "IO80211ElCap.kext", "identifier": "com.apple.iokit.IO80211ElCap"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "io80211familylegacy", "displayName": "IO80211FamilyLegacy", "version": "1.0.0",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Wifi/IO80211FamilyLegacy-v1.0.0.zip"},
+      "take": {"kind": "zip", "files": [{"source": "IO80211FamilyLegacy.kext", "output": "IO80211FamilyLegacy.kext", "identifier": "com.apple.iokit.IO80211FamilyLegacy"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "ioskywalkfamily", "displayName": "IOSkywalkFamily", "version": "1.2.0",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Wifi/IOSkywalkFamily-v1.2.0.zip"},
+      "take": {"kind": "zip", "files": [{"source": "IOSkywalkFamily.kext", "output": "IOSkywalkFamily.kext", "identifier": "com.apple.iokit.IOSkywalkFamily"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "airportatheros40-tahoe", "displayName": "AirPortAtheros40 for Tahoe", "version": "1.0.1",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "bc1650174849c0ff09a462b8bf1e997524d27d13", "path": "payloads/Kexts/Wifi/AirPortAtheros40-Tahoe-v1.0.1.zip"},
+      "take": {"kind": "zip", "files": [{"source": "AirPortAtheros40-Tahoe.kext", "output": "AirPortAtheros40-Tahoe.kext", "identifier": "com.apple.driver.AirPort.Atheros40"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
+      "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "ctlnaahciport", "displayName": "CtlnaAHCIPort", "version": "341.0.2",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Install-Guide", "commit": "6680f2df86de1283083b0208e8a8042fa1952b2c", "path": "extra-files/CtlnaAHCIPort.kext.zip"},
+      "take": {"kind": "zip", "files": [{"source": "CtlnaAHCIPort.kext", "output": "CtlnaAHCIPort.kext", "identifier": "com.apple.driver.CtlnaAHCIPort"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["Dortania's guide tells people to use it from Big Sur on."]
+    },
+    {
+      "id": "sata-unsupported", "displayName": "SATA-unsupported", "version": "0.9.2",
+      "from": {"kind": "commit", "repo": "khronokernel/Legacy-Kexts", "commit": "4dfc274111abdc94e94498d1e76d9354f3700fc9", "path": "Injectors/Zip/SATA-unsupported.kext.zip"},
+      "take": {"kind": "zip", "files": [{"source": "SATA-unsupported.kext", "output": "SATA-unsupported.kext", "identifier": "org.rehabman.injector.SATA-unsupported"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["Dortania's guide tells people to use it up to Catalina."]
+    },
+    {
+      "id": "whateverxe-graphics", "displayName": "WhateverXe Graphics", "version": "0.4.6",
+      "from": {"kind": "release", "repo": "b00t0x/WhateverXe-Graphics", "tag": "v0.4.6", "asset": "WhateverXe-Graphics-0.4.6.pkg"},
+      "take": {"kind": "file", "output": "WhateverXe-Graphics-0.4.6.pkg"},
+      "licence": {"spdx": null, "textUrl": "https://github.com/b00t0x/WhateverXe-Graphics/blob/v0.4.6/LICENSE.txt", "mayMirror": false, "notice": "Holds changed parts of macOS made by Apple. Never pass it on. Only from the original repository."},
+      "notes": ["Never part of a build. A helper on the stick downloads it in macOS."]
+    },
+    {
+      "id": "nullmoth-nvk", "displayName": "NullMoth NVIDIA driver", "version": "3.4.1",
+      "from": {"kind": "release", "repo": "HighDelay/nvidia-macos-driver-nvk", "tag": "v3.4.1-nvk", "asset": "nvidia-macos-driver-3.4.1-nvk.tar.gz"},
+      "take": {"kind": "file", "output": "nvidia-macos-driver-3.4.1-nvk.tar.gz"},
+      "licence": {"spdx": "PolyForm-Noncommercial-1.0.0", "textUrl": "https://github.com/HighDelay/nvidia-macos-driver-nvk/blob/v3.4.1-nvk/LICENSE", "mayMirror": false, "notice": "Not for commercial use. Only from the original repository."},
+      "notes": ["Never part of a build. A helper on the stick downloads it in macOS."]
+    },
+    {
+      "id": "oclp", "displayName": "OpenCore Legacy Patcher", "version": "2.5.1",
+      "from": {"kind": "release", "repo": "dortania/OpenCore-Legacy-Patcher", "tag": "2.5.1", "asset": "OpenCore-Patcher.pkg"},
+      "take": {"kind": "file", "output": "OpenCore-Patcher.pkg"},
+      "licence": {"spdx": null, "textUrl": "https://github.com/dortania/OpenCore-Legacy-Patcher/blob/2.5.1/LICENSE.txt", "mayMirror": false, "notice": "Holds parts of older macOS versions made by Apple. Never pass it on. Only from the original repository."},
+      "notes": ["For macOS 11 to 15. Never part of a build. A helper on the stick downloads it in macOS."]
+    },
+    {
+      "id": "oclp-tahoe", "displayName": "OpenCore Legacy Patcher", "version": "3.0.0-rc.5",
+      "from": {"kind": "release", "repo": "dortania/OpenCore-Legacy-Patcher", "tag": "3.0.0-rc.5", "asset": "OpenCore-Patcher.pkg"},
+      "take": {"kind": "file", "output": "OpenCore-Patcher-3.0.0.pkg"},
+      "licence": {"spdx": null, "textUrl": "https://github.com/dortania/OpenCore-Legacy-Patcher/blob/3.0.0-rc.5/LICENSE.txt", "mayMirror": false, "notice": "Holds parts of older macOS versions made by Apple. Never pass it on. Only from the original repository."},
+      "notes": ["A test version, and the only one for macOS 26. Never part of a build. A helper on the stick downloads it in macOS."]
     }
   ]
 }

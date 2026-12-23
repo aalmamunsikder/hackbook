@@ -109,7 +109,7 @@ const LOOKS = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
 const SAMPLES = [
   ["ready", "Everything works", "Core i5, Radeon RX 6600"],
   ["change", "One change needed", "The drives are in RAID mode"],
-  ["blocked", "Not supported", "GeForce RTX 3060, no macOS driver"],
+  ["blocked", "Not supported", "Radeon RX 7600, no macOS driver"],
 ];
 
 /** Asks before external drives are shown. The switch in the settings and the button on the page with the sticks lead here. */

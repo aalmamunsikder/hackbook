@@ -1,13 +1,13 @@
 //! Replacing the startup files on a stick that we made, without erasing it (07, 7.7).
 //!
-//! Only the folder `EFI`, the guide and our program for macOS change. The old folder is moved aside and removed only
+//! Only the folder `EFI`, the guide and our programs for macOS change. The old folder is moved aside and removed only
 //! after the new one was read back from the stick, and the marker always says how far it came.
 //! The guide names the drive to erase, so a stick is never complete with the guide of before.
 
 use std::fs;
 use std::io;
 
-use hackbook_build::COPY_FILE;
+use hackbook_build::{GRAPHICS_FILE, PROGRAMS};
 use hackbook_types::{RelPath, Sha256Hash};
 use sha2::{Digest, Sha256};
 
@@ -80,11 +80,11 @@ impl Sticks {
         let mut stick = self.stick(confirmed, &*watch, only_volume(confirmed, marker, self)?);
         let files: Vec<&StickFile> = load.files.iter().filter(|file| file.is_efi()).collect();
         let guide = load.files.iter().find(|file| file.is_guide()).ok_or(Problem::FilesDoNotFit)?;
-        let program = load.files.iter().find(|file| file.path.as_str() == COPY_FILE);
+        let programs: Vec<&StickFile> = load.files.iter().filter(|file| PROGRAMS.contains(&file.path.as_str())).collect();
 
-        let begun = begin(&mut stick, marker, load, &files, [Some(guide), program], state);
+        let begun = begin(&mut stick, marker, load, &files, guide, &programs, state);
         let result = begun.and_then(|updating| {
-            let done = exchange(&mut stick, &updating, &files, guide, program, run);
+            let done = exchange(&mut stick, &updating, &files, guide, &programs, run);
             if done.is_err() {
                 // Bring the old files back at once. If that works, nothing has changed.
                 match repair(&mut stick, &updating, true) {
@@ -119,23 +119,28 @@ fn begin(
     marker: &Marker,
     load: &Load<'_>,
     files: &[&StickFile],
-    beside: [Option<&StickFile>; 2],
+    guide: &StickFile,
+    programs: &[&StickFile],
     state: &mut StickState,
 ) -> Result<Marker, Problem> {
     stick.mount(false)?;
     // Somebody else's folders with these names are not ours to remove.
-    if !has(stick, EFI)? || has(stick, NEW)? || has(stick, OLD)? || has(stick, GUIDE)? || has(stick, COPY_FILE)? || is_there(stick, GUIDE_NEW) {
+    if !has(stick, EFI)? || has(stick, NEW)? || has(stick, OLD)? || has(stick, GUIDE)? || is_there(stick, GUIDE_NEW) {
         return Err(Problem::CannotUpdate);
     }
-    let [guide, _] = beside;
-    let needed = space(files.iter().copied().chain(beside.into_iter().flatten())).saturating_add(FREE_RESERVE);
+    for program in PROGRAMS {
+        if has(stick, program)? {
+            return Err(Problem::CannotUpdate);
+        }
+    }
+    let needed = space(files.iter().chain(programs).copied().chain([guide])).saturating_add(FREE_RESERVE);
     if free_bytes(stick.root()?).is_none_or(|free| free < needed) {
         return Err(Problem::NoRoom);
     }
     let update = Update {
         before: hash_of(stick, EFI)?,
         after: efi_hash(&load.files),
-        guide: guide.map(|guide| guide.sha256),
+        guide: Some(guide.sha256),
         build_id: load.info().id.clone(),
         app_version: load.info().app_version.clone(),
     };
@@ -157,7 +162,7 @@ fn exchange(
     updating: &Marker,
     files: &[&StickFile],
     guide: &StickFile,
-    program: Option<&StickFile>,
+    programs: &[&StickFile],
     run: &Run<'_>,
 ) -> Result<Option<String>, Problem> {
     let new: Vec<(RelPath, &StickFile)> = files
@@ -168,15 +173,15 @@ fn exchange(
         })
         .collect::<Result<_, Problem>>()?;
     let guide_new: RelPath = GUIDE_NEW.parse().map_err(|_| Problem::FilesDoNotFit)?;
-    let total = Some(bytes(files.iter().copied().chain([guide]).chain(program)));
+    let total = Some(bytes(files.iter().copied().chain([guide]).chain(programs.iter().copied())));
     run.step(Step::CopyStartup, total, |counter| {
         new.iter().try_for_each(|(path, file)| stick.write(file, path, counter))?;
         stick.write(guide, &guide_new, counter)?;
-        // It works with any startup files, so it needs no way back.
-        if let Some(program) = program {
-            remove_file(stick, COPY_FILE)?;
-            stick.write(program, &program.path, counter)?;
-        }
+        // They work with any startup files, so they need no way back. The one for the graphics goes away if these
+        // files don't need it.
+        let old = |name: &&str| *name == GRAPHICS_FILE || programs.iter().any(|program| program.path.as_str() == *name);
+        PROGRAMS.into_iter().filter(old).try_for_each(|name| remove_file(stick, name))?;
+        programs.iter().try_for_each(|program| stick.write(program, &program.path, counter))?;
         stick.flush()
     })?;
     run.step(Step::CheckCopy, total, |counter| {
@@ -185,11 +190,11 @@ fn exchange(
             return Err(Problem::Verify);
         }
         counter.add(guide.size, GUIDE)?;
-        if let Some(program) = program {
-            if file_hash(stick, COPY_FILE)? != Some(program.sha256) {
+        for program in programs {
+            if file_hash(stick, program.path.as_str())? != Some(program.sha256) {
                 return Err(Problem::Verify);
             }
-            counter.add(program.size, COPY_FILE)?;
+            counter.add(program.size, program.path.as_str())?;
         }
         counter.check()?;
         stick.mount(false)?;

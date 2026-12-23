@@ -115,5 +115,5 @@ fn rename(from: &Seg, to: &Seg, replacement: Option<Path>) -> Rename {
         replace: Bytes::from(*to),
         ..AcpiPatch::default()
     };
-    Rename { patch, name_at: 0, order: 2, replacement }
+    Rename { patch, name_at: 0, order: 2, replacement, interrupts: false }
 }

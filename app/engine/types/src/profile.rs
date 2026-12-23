@@ -215,6 +215,11 @@ impl Board {
         self.find(word, |after| !after.is_some_and(char::is_alphanumeric))
     }
 
+    /// Microsoft's Surface tablets and laptops. Their keyboard, touchpad and battery are like in no other PC.
+    pub fn is_surface(&self) -> bool {
+        self.has_word("Microsoft") && self.has_word("Surface")
+    }
+
     /// Looks for a word that starts like this: `NUC` matches `NUC8i5BEH`.
     pub fn has_word_start(&self, start: &str) -> bool {
         self.find(start, |_| true)

@@ -1317,7 +1317,7 @@ def real_settings(a):
     a.press("Show Them...", "sheet")
     a.press("Show Them")
     a.wait("$('.stick')")
-    a.expect("it does not look like a stick", "/Backup Drive/.test(text('.stick')) && !!$('.stick img[src*=drive]')")
+    a.expect("it does not look like a stick", "/Backup Drive/.test(text('.stick')) && !!$('.stick img[src*=hdd]')")
     fits_window(a, "external shown")
     a.plug((*disk, 2, {"removable": False}))
     a.wait("$('.stick [name=stick]')")
@@ -1326,7 +1326,7 @@ def real_settings(a):
     a.expect("it is never chosen for the person", "!$('.stick :checked') && off('Make USB Stick...')")
     a.click(".stick")
     a.press("Make USB Stick...", "sheet")
-    a.expect("even an empty external drive needs the tick and the word", "!!$('.saved') && off('Erase and Create') && /Backup Drive.*2 TB/.test(text('.panel h2')) && !!$('.panel .pic img[src*=drive]')", "erase external")
+    a.expect("even an empty external drive needs the tick and the word", "!!$('.saved') && off('Erase and Create') && /Backup Drive.*2 TB/.test(text('.panel h2')) && !!$('.panel .pic img[src*=hdd]')", "erase external")
     a.press("Cancel")
     a.press("Settings", "sheet")
     a.expect("the switch is on", "$('[data-act=external]').getAttribute('aria-checked') === 'true'", "settings on")
@@ -1348,7 +1348,7 @@ def real_settings(a):
     a.press("Make USB Stick...", "sheet")
     confirm(a)
     a.press("Erase and Create", "write")
-    a.expect("the page speaks of a drive", "/Making the external drive/.test(text('.head h2')) && !/stick/i.test(text('.tasks')) && !!$('.stage img[src*=drive]')")
+    a.expect("the page speaks of a drive", "/Making the external drive/.test(text('.head h2')) && !/stick/i.test(text('.tasks')) && !!$('.stage img[src*=hdd]')")
     a.press("Settings", "sheet")
     a.expect("nothing can be changed while the drive is written", f"$('[data-act=external]').disabled && {row('Downloads')}.disabled && {row('Serial number')}.disabled")
     a.press("Done")
@@ -2620,7 +2620,7 @@ REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
         "real-cores": lambda root: made_up_pc.desktop(root, amd=True, count=False),
         "real-blocked": lambda root: made_up_pc.desktop(root, "1002:743f", "Navi 24 [Radeon RX 6500 XT]"),
-        "real-later": lambda root: made_up_pc.desktop(root, "10de:2504", "GA106 [GeForce RTX 3060]"),
+        "real-later": lambda root: made_up_pc.desktop(root, "1002:73df", "Navi 22 [Radeon RX 6700 XT]"),
         "real-not-yet": lambda root: made_up_pc.desktop(root, "10de:11c0", "GK106 [GeForce GTX 660]"),
         "real-other-chip": lambda root: made_up_pc.desktop(root, "1002:6fdf", "Polaris 20 XL [Radeon RX 580 2048SP]"),
         "real-navi-24": lambda root: made_up_pc.desktop(root, "1002:743f", "Navi 24 [Radeon RX 6400/6500 XT/6500M]"),

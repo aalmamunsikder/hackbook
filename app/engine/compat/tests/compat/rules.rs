@@ -289,8 +289,10 @@ fn b06_intel_wifi_does_not_help_the_installer_on_sequoia() {
     assert!(has_problem(&report, Sequoia, "compat.release.noInternetInInstaller"));
     assert!(!has_problem(&report, Ventura, "compat.release.noInternetInInstaller"));
 
-    let report = desktop().cable("1D6A-07B1").igpu("8086-3E92").assess();
-    assert!(has_problem(&report, Sequoia, "compat.release.noInternet"));
+    // Intel X550 has no driver before Catalina.
+    let report = desktop().cable("8086-1563").igpu("8086-3E92").assess();
+    assert!(has_problem(&report, Mojave, "compat.release.noInternet"));
+    assert!(!has_problem(&report, Sequoia, "compat.release.noInternet"));
 }
 
 /// C15: the size limit.

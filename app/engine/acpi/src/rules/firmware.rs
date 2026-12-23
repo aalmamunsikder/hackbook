@@ -59,7 +59,7 @@ pub(crate) fn repairs(ns: &Namespace) -> Vec<Part> {
         };
         let patch = AcpiPatch { count: 1, ..patch };
         let part = Part::made(REPAIR_RULE, "acpi.reason.doubleNameRepaired", Evidence::ReferenceOnly);
-        parts.push(Part { renames: vec![Rename { patch, name_at, order: 0, replacement: None }], ..part });
+        parts.push(Part { renames: vec![Rename { patch, name_at, order: 0, replacement: None, interrupts: false }], ..part });
     }
     if parts.len() < doubles.len() {
         parts.push(Part::failed(REPAIR_RULE, false, "acpi.reason.doubleNames", "acpi.firmwareMistake"));

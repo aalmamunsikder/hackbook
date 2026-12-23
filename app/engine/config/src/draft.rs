@@ -7,6 +7,7 @@ use hackbook_types::{Bytes, DeviceKey, Evidence, Message, MessageKey, PciDeviceP
 
 use crate::plist::Value;
 use crate::schema::{Node, OcConfig};
+use crate::special::Special;
 use crate::{ConfigDecision, ConfigError};
 
 pub(crate) const APPLE_NVRAM: &str = "7C436110-AB2A-4BBB-A880-FE41995C9F82";
@@ -28,8 +29,9 @@ pub(crate) fn argument_name(argument: &str) -> &str {
     argument.split('=').next().unwrap_or(argument)
 }
 
-pub(crate) fn is_allowed_argument(argument: &str) -> bool {
-    !FORBIDDEN_ARGS.contains(&argument_name(argument))
+/// `special`: a few graphics drivers can't do without some of them.
+pub(crate) fn is_allowed_argument(argument: &str, special: Special) -> bool {
+    !FORBIDDEN_ARGS.contains(&argument_name(argument)) || special.allows(argument)
 }
 
 /// Our own bundled values. The conversion can't lose anything.
@@ -73,6 +75,7 @@ pub(crate) struct IgpuChoice {
 
 #[derive(Default)]
 pub(crate) struct Draft {
+    pub special: Special,
     pub config: OcConfig,
     pub notes: Vec<Note>,
     pub notices: Vec<Message>,
@@ -100,7 +103,7 @@ impl Draft {
     pub fn argument(&mut self, argument: &str, why: Why) -> Result<(), ConfigError> {
         let path = || vec!["NVRAM".into(), "Add".into(), APPLE_NVRAM.into(), "boot-args".into()];
         let plain = !argument.is_empty() && argument.bytes().all(|b| b.is_ascii_graphic());
-        if !plain || !is_allowed_argument(argument) {
+        if !plain || !is_allowed_argument(argument, self.special) {
             return Err(ConfigError::ForbiddenArgument { rule: why.rule });
         }
         match self.args.iter().find(|known| argument_name(known) == argument_name(argument)) {

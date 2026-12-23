@@ -1,12 +1,13 @@
 //! Checks the whole result before anybody may use it (06, R7): does to copies what
 //! OpenCore will do, reads the outcome again and compares.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use hackbook_types::AcpiOutcome;
 
-use crate::aml::reader::{read, segment_places, Kind, Namespace, Node};
+use crate::aml::reader::{read, segment_places, Kind, Namespace, Node, Value};
 use crate::aml::Seg;
+use crate::rules::interrupts::{interrupt_items, without_taken};
 use crate::rules::{Part, Rename};
 use crate::simulate::{apply, deleted, places};
 use crate::table::Table;
@@ -40,9 +41,9 @@ pub(crate) fn bad_parts(original: &Namespace, parts: &[Part]) -> BTreeSet<usize>
     let unpatched = tables.clone();
     let renames = in_order(parts);
     if !renames.is_empty() {
-        let names = segment_places(original);
+        let (names, interrupts) = (segment_places(original), interrupt_places(original));
         for (at, rename) in &renames {
-            if !is_clean(rename, &tables, &names) {
+            if !is_clean(rename, &tables, if rename.interrupts { &interrupts } else { &names }) {
                 bad.insert(*at);
             }
             apply(&rename.patch, &mut tables);
@@ -111,12 +112,22 @@ fn letters(rename: &Rename) -> Option<(&[u8], &[u8])> {
     Some((rename.patch.find.get(area.clone())?, rename.patch.replace.get(area)?))
 }
 
-/// It hits names only, at least one, exactly one if it is meant for one place, and
-/// it changes nothing around the name.
+/// Table and place of every interrupt item in a resource list.
+fn interrupt_places(ns: &Namespace) -> HashSet<(usize, usize)> {
+    let places = |node: &Node| {
+        let Value::Buffer(area) = &node.value else { return Vec::new() };
+        let data = ns.bytes(node.table).get(area.clone()).unwrap_or_default();
+        interrupt_items(data).into_iter().map(|at| (node.table, area.start + at)).collect()
+    };
+    ns.nodes.iter().flat_map(places).collect()
+}
+
+/// It hits names or interrupt items only, at least one, exactly one if it is meant for one place, and
+/// it changes nothing around them. From an interrupt item it may only take.
 fn is_clean(
     rename: &Rename,
     tables: &[Table],
-    names: &std::collections::HashSet<(usize, usize)>,
+    names: &HashSet<(usize, usize)>,
 ) -> bool {
     let patch = &rename.patch;
     let outside = |at: usize| !(rename.name_at..rename.name_at + 4).contains(&at);
@@ -127,14 +138,17 @@ fn is_clean(
     let hits: Vec<_> = (tables.iter().enumerate())
         .flat_map(|(at, table)| places(&unlimited, table).into_iter().map(move |hit| (at, hit)))
         .collect();
+    let only_takes = !rename.interrupts
+        || letters(rename).is_some_and(|(old, new)| old.try_into().is_ok_and(|old: Seg| without_taken(old) == new));
     only_name
+        && only_takes
         && !hits.is_empty()
         && (patch.count == 0 || hits.len() == patch.count as usize)
         && hits.iter().all(|(table, hit)| names.contains(&(*table, hit + rename.name_at)))
 }
 
 fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(usize, Rename)]) -> bool {
-    let pairs: Vec<_> = renames.iter().filter_map(|(_, rename)| letters(rename)).collect();
+    let pairs: Vec<_> = renames.iter().filter(|(_, rename)| !rename.interrupts).filter_map(|(_, rename)| letters(rename)).collect();
     let name_ok = |a: &Seg, b: &Seg| a == b || pairs.iter().any(|(from, to)| *from == a && *to == b);
     let node_ok = |(a, b): (&Node, &Node)| {
         let kind = match (a.kind, b.kind) {

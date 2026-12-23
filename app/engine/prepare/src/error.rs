@@ -336,7 +336,6 @@ fn config_words(error: &ConfigError, profile: &HardwareProfile) -> (Message, &'s
 fn config_key(error: &ConfigError) -> (&'static str, &'static str) {
     match error {
         ConfigError::LegacyFirmware => ("prepare.oldBiosMode", "goBack"),
-        ConfigError::NeedsRootPatches => ("prepare.needsSystemChanges", "goBack"),
         ConfigError::UnknownProcessor => ("prepare.processorNotKnown", "saveReport"),
         ConfigError::UnknownChipset => ("prepare.chipsetNotKnown", "saveReport"),
         ConfigError::MissingFact { .. } => ("prepare.factMissing", "scanAgain"),
@@ -350,9 +349,8 @@ fn config_key(error: &ConfigError) -> (&'static str, &'static str) {
         // Some needs say something about the PC, and another macOS can help. The others are
         // carried out by our own rules, so there it is our mistake.
         ConfigError::NeedNotMet { need } => match need {
-            Need::GraphicsDriver(_) | Need::KabyLakeIdentity | Need::GpuIdentity => ("prepare.graphicsNotReady", "goBack"),
-            Need::RootPatcher => ("prepare.needsSystemChanges", "goBack"),
-            Need::CryptexFixup | Need::NvmeFix => ("prepare.driverNotThere", "goBack"),
+            Need::GraphicsDriver(_) | Need::RootPatcher | Need::KabyLakeIdentity | Need::GpuIdentity => ("prepare.graphicsNotReady", "goBack"),
+            Need::CryptexFixup | Need::NvmeFix | Need::SkHynixDrive => ("prepare.driverNotThere", "goBack"),
             Need::AmdKernelPatches | Need::CometLakeCpuIdentity => ("prepare.ourMistake", "saveReport"),
         },
         ConfigError::AmdPatches(AmdPatchError::NoPatchForKernel { .. }) => ("prepare.amdPatchesNotForThis", "goBack"),

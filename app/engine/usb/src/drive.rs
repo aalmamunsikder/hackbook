@@ -102,6 +102,8 @@ pub struct Facts {
     pub important: Tri,
     /// A volume that also uses another disk, or that could.
     pub shared: Tri,
+    /// It has turning disks inside. Only for its picture: many USB cases don't say it, or say it wrongly.
+    pub spins: Tri,
 }
 
 /// One partition, or the whole disk if it has a file system without partitions.

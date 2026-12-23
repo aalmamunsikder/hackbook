@@ -176,16 +176,16 @@ fn t14_laptop_with_atheros_wifi_only() {
 }
 
 #[test]
-fn t15_the_pc711_drive_stops_everything() {
+fn t15_the_pc711_drive_gets_a_driver() {
     let pc = Pc::laptop(C::WhiskeyLakeU, "Intel Core i5-8265U")
         .no_drives()
         .nvme(2, "1C5C-174A", "Example PC711 512GB")
         .wifi("8086-2723")
         .igpu("8086-3EA0")
         .panel(igpu());
-    // Spec 02 had Sequoia here. 00 B12: no support as a target or as a second drive.
-    let report = check("T15", &pc, "---------", None, Outcome::NotPossible);
-    assert_eq!(codes(&report), [BlockerCode::NoUsableDrive]);
+    // Its driver starts with Big Sur, and nobody can promise that it helps.
+    let report = check("T15", &pc, "---XXXXXX", Some(Sequoia), Outcome::ExperimentalOnly);
+    assert!(codes(&report).is_empty());
 }
 
 #[test]

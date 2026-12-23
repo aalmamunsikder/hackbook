@@ -4,6 +4,7 @@
 //! The downloads happen here, as a part of the build. Nothing has to be fetched before.
 
 use crate::advice::{advice, notes, same_thing, Advice};
+use crate::graphics::Driver;
 use crate::guide::Line;
 use crate::pc::{mac, Pc, Question};
 use crate::versions::Release;
@@ -196,18 +197,20 @@ pub struct Now {
 const FOR: [(&str, &[&str]); 6] = [
     ("sound", &["AppleALC", "VoodooHDA", "SimpleHDA"]),
     ("gpu", &["WhateverGreen", "NootedRed", "NootRX", "SSDT-PNLF", "SSDT-GPU"]),
-    ("cable", &["IntelMausi", "RealtekRTL", "LucyRTL", "RTL812xLucy", "AppleIGB", "AppleIGC", "AtherosE2200", "AtherosL1c", "NullEthernet"]),
-    ("wifi", &["AirportItlwm", "itlwm", "AirportBrcm", "IntelBluetooth", "IntelBTPatcher", "BlueToolFixup", "BrcmPatchRAM", "BrcmFirmware", "BrcmBluetooth", "AMFIPass", "IOSkywalk", "IO80211"]),
-    ("drive", &["NVMeFix", "HfsPlus", "OpenHfsPlus", "SATA-unsupported", "CtlnaAHCI"]),
-    ("cpu", &["VirtualSMC", "SMCProcessor", "SMCSuperIO", "SMCAMD", "CpuT", "CPUFriend", "RestrictEvents", "AppleMCEReporter", "CpuTscSync", "ForgedInvariant", "SSDT-PLUG", "SSDT-CPU", "patches.plist", "amd-vanilla"]),
+    ("cable", &["IntelMausi", "RealtekRTL", "LucyRTL", "RTL812xLucy", "AppleIGB", "AppleIGC", "AtherosE2200", "AtherosL1c", "NullEthernet", "IntelLucy", "CatalinaBCM5701"]),
+    ("wifi", &["AirportItlwm", "itlwm", "AirportBrcm", "IntelBluetooth", "IntelBTPatcher", "BlueToolFixup", "BrcmPatchRAM", "BrcmFirmware", "BrcmBluetooth", "AMFIPass", "IOSkywalk", "IO80211", "corecapture", "AirPort", "ForbiddenItlwm", "BTLEAdvFixup", "SimpleBCM", "Ath3kBT", "rtw88", "Feixiao"]),
+    ("drive", &["NVMeFix", "HfsPlus", "OpenHfsPlus", "SATA-unsupported", "CtlnaAHCI", "PC711Probe"]),
+    ("cpu", &["VirtualSMC", "SMCProcessor", "SMCSuperIO", "SMCAMD", "CpuT", "CPUFriend", "RestrictEvents", "AppleMCEReporter", "CpuTscSync", "ForgedInvariant", "AppleIntelCPUPowerManagement", "ASPP-Override", "SSDT-PLUG", "SSDT-CPU", "patches.plist", "amd-vanilla"]),
 ];
 
 /// More files that somebody can name without knowing them. They have no place in the picture.
-const ALSO: [(&str, &[&str]); 6] = [
-    ("For the keyboard and touchpad", &["VoodooPS2", "VoodooI2C", "VoodooRMI", "VoodooSMBus", "BrightnessKeys"]),
+const ALSO: [(&str, &[&str]); 8] = [
+    ("For the keyboard and touchpad", &["VoodooPS2", "VoodooI2C", "VoodooRMI", "VoodooSMBus", "BrightnessKeys", "AlpsHID", "AsusSMC", "YogaSMC", "BigSurface"]),
     ("For the battery", &["ECEnabler", "SMCBatteryManager"]),
-    ("For the USB sockets", &["USBToolBox", "UTBMap", "UTBDefault", "USBMap", "XHCI-unsupported"]),
-    ("For the card reader", &["RealtekCardReader"]),
+    ("For the USB sockets", &["USBToolBox", "UTBMap", "UTBDefault", "USBMap", "XHCI-unsupported", "GenericUSBXHCI"]),
+    ("For the card reader", &["RealtekCardReader", "Sinetek"]),
+    ("For sensors", &["SMCDellSensors", "SMCLightSensor"]),
+    ("For the fingerprint reader", &["NativeTouchID"]),
     ("For the start menu", &["menu-", "Resources", "OpenCanopy"]),
     ("OpenCore itself", &["opencore", "BOOTx64"]),
 ];
@@ -413,7 +416,9 @@ pub fn make(
     };
     // The page in the folder tells what the plan has decided, so there is a plan before it. Only
     // the first one is shown. Planning writes nothing and is quick.
-    let draft = Papers { guide: Some(Vec::new()), ..papers(String::new()) };
+    let driver = Driver::of(&selected.resolved.needs, selected.resolved.target.release);
+    let program = driver.map(|driver| driver.program(&tools.fetcher.catalogue).ok_or_else(does_not_fit)).transpose()?;
+    let draft = Papers { guide: Some(Vec::new()), ..papers(String::new(), program.clone()) };
     let usual = plan_with(&[], &draft, &run)?;
     let fitting = &usual.summary().variants;
     let used = chosen(&wanted, fitting)?;
@@ -421,7 +426,7 @@ pub fn make(
     let mut advice = advice(pc, release, &told, &summary, fitting, &used);
     let page = Advice { notes: [vec![untested(release)], advice.notes.clone()].concat(), ..advice.clone() };
     let guide = pc.guide(release, drive, &page, false).map_err(other)?;
-    let prepared = plan_with(&used, &papers(crate::paper::page(&pc.name(), release, &page, &guide)), &Run::quiet())?;
+    let prepared = plan_with(&used, &papers(crate::paper::page(&pc.name(), release, &page, &guide), program), &Run::quiet())?;
 
     picture.planning.store(false, Ordering::SeqCst);
     let bytes = download(&prepared.components(), tools).map_err(|e| Failure::known(&e.user_error()))?;
@@ -523,9 +528,9 @@ fn untested(release: Release) -> Question {
 const WITHOUT_STICK: &str = include_str!("without_stick.sh");
 
 /// The page in the folder, and the licences of the data that Hackbook itself brings.
-fn papers(page: String) -> Papers {
+fn papers(page: String, graphics: Option<Vec<u8>>) -> Papers {
     let licences = hackbook_data::LICENCES.iter().filter_map(|l| Some((format!("{}.txt", l.0).parse().ok()?, l.1.as_bytes().to_vec())));
-    Papers { guide: Some(page.into_bytes()), copy: Some(WITHOUT_STICK.into()), licences: licences.collect() }
+    Papers { guide: Some(page.into_bytes()), copy: Some(WITHOUT_STICK.into()), graphics, licences: licences.collect() }
 }
 
 #[cfg(test)]

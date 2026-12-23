@@ -179,13 +179,13 @@ fn the_table_is_checked() {
         Table::read(&json.replacen(from, to, 1)).is_err()
     };
     assert!(changed("\"order\": 20", "\"order\": 10"));
-    assert!(changed("\"requires\": [\"Lilu\"]", "\"requires\": [\"VirtualSMC\"]"));
+    assert!(changed("\"tier\": \"boot\", \"requires\": [\"Lilu\"]", "\"tier\": \"boot\", \"requires\": [\"VirtualSMC\"]"));
     assert!(changed("\"requires\": [\"Lilu\"]", "\"requires\": [\"Nobody\"]"));
     assert!(changed("\"evidence\": \"verified\"", "\"evidence\": \"hardwareTested\""));
     assert!(changed("{\"network\": \"IntelMausi\"}", "{\"network\": \"Nobody\"}"));
     assert!(changed("\"rule\"", "\"unknownField\": 1, \"rule\""));
-    // 00, B12 and B14: these must not come back by accident.
-    for id in ["PC711Probe", "CtlnaAHCIPort", "NootRX", "NootedRed", "ForbiddenItlwm"] {
+    // Their licences forbid what Hackbook does.
+    for id in ["NootRX", "NootedRed", "ForgedInvariant"] {
         assert!(Table::bundled().unwrap().row(&kext(id)).is_none());
     }
 }

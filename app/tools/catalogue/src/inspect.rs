@@ -66,6 +66,26 @@ pub fn kexts(id: &ComponentId, folder: &Path, take: &[TakeFile], remarks: &mut V
     Ok(found)
 }
 
+/// The kext of an `Info.plist` that is downloaded alone. Any other file has none.
+pub fn lone(id: &ComponentId, output: &RelPath, file: &Path) -> Result<Vec<KextInfo>, Stop> {
+    let Some(place) = output.as_str().strip_suffix(PLIST).and_then(|path| path.strip_suffix('/')) else { return Ok(Vec::new()) };
+    let bytes = fs::read(file).named(place)?;
+    let meta = BundleMeta::read(id.clone(), place.parse().named(place)?, PLIST.parse().named(PLIST)?, &bytes, |_: &RelPath| false).named(place)?;
+    let info = Plist::read(&bytes).named(place)?;
+    if meta.version.is_empty() || info.get("CFBundleExecutable").and_then(Plist::text).is_some_and(|name| !name.is_empty()) {
+        return Err(Stop(format!("{place}: no CFBundleVersion, or a program that is not there")));
+    }
+    Ok(vec![KextInfo {
+        path: meta.path,
+        identifier: meta.identifier,
+        bundle_version: meta.version,
+        executable: None,
+        lowest_kernel: lowest_kernel(&info, &meta.libraries).named(place)?,
+        libraries: meta.libraries,
+        pci_matches: Vec::new(),
+    }])
+}
+
 fn number(bytes: &[u8], at: usize) -> Option<u32> {
     bytes.get(at..at.checked_add(4)?)?.try_into().ok().map(u32::from_be_bytes)
 }
@@ -87,14 +107,14 @@ fn has_x86_64(program: &[u8]) -> bool {
 /// Every library that is not from Apple must be a kext of the catalogue, and new enough.
 /// Each list has the kexts of one download. One that brings its own library uses that one.
 /// Otherwise we don't know which download the build takes, so each must be new enough.
-pub fn check_libraries(downloads: &[&Vec<KextInfo>]) -> Result<(), Stop> {
+pub fn check_libraries(downloads: &[&[KextInfo]]) -> Result<(), Stop> {
     for own in downloads {
         for kext in *own {
             for (library, lowest) in kext.libraries.iter().filter(|(name, _)| !name.starts_with("com.apple.")) {
                 let named = |other: &&KextInfo| other.identifier.eq_ignore_ascii_case(library);
                 let mut found: Vec<_> = own.iter().filter(named).collect();
                 if found.is_empty() {
-                    found = downloads.iter().copied().flatten().filter(named).collect();
+                    found = downloads.iter().flat_map(|own| own.iter()).filter(named).collect();
                 }
                 if found.is_empty() {
                     return Err(Stop(format!("{}: {library} is not in the catalogue", kext.path)));
@@ -165,11 +185,11 @@ mod tests {
         let old = vec![kext("Bus", "2.2", "")];
         // It brings the new one itself, so the old one of the other download doesn't matter.
         let own = vec![kext("Touch", "1", "3.0"), kext("Bus", "3.0", "")];
-        check_libraries(&[&own, &old]).unwrap();
-        check_libraries(&[&old, &own]).unwrap();
+        check_libraries(&[&own[..], &old]).unwrap();
+        check_libraries(&[&old[..], &own]).unwrap();
         // This one could get either.
         let other = vec![kext("Other", "1", "3.0")];
-        for all in [[&own, &old, &other], [&old, &own, &other]] {
+        for all in [[&own[..], &old, &other], [&old[..], &own, &other]] {
             assert!(check_libraries(&all).unwrap_err().to_string().contains("Other.kext: needs org.example.Bus 3.0"));
         }
     }

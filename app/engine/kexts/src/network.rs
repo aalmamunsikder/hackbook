@@ -2,7 +2,7 @@
 //! in the shared table of `hackbook-data`, not here (00, B06). This only checks that the
 //! driver that the table names is really in the plan.
 
-use hackbook_types::{InternetPlan, KextId, MacRelease, Message, NetKind, NetworkDevice, NetworkSupport, Tri};
+use hackbook_types::{InternetPlan, KextId, KextTier, MacRelease, Message, NetKind, NetworkDevice, NetworkSupport, Tri};
 
 use crate::choose::{PickMap, Picks};
 use crate::facts::Facts;
@@ -10,6 +10,10 @@ use crate::facts::Facts;
 /// `None` if we don't know the device.
 pub(crate) fn support(facts: &Facts, picks: &PickMap, device: &NetworkDevice) -> Option<NetworkSupport> {
     let row = facts.network_facts(device)?;
+    // Drivers that a person asked for as an experiment. Nobody knows whether they work here.
+    if trying(picks, device) {
+        return Some(NetworkSupport { works_in_installer: Tri::Unknown, works_in_macos: Tri::Unknown });
+    }
     let mut drivers = picks.values().filter(|pick| pick.devices.contains(&device.key)).peekable();
     if row.driver.is_some() && drivers.peek().is_none() {
         return Some(NetworkSupport { works_in_installer: Tri::No, works_in_macos: Tri::No });
@@ -18,6 +22,10 @@ pub(crate) fn support(facts: &Facts, picks: &PickMap, device: &NetworkDevice) ->
     // never works in the installer (04, section 3.7).
     let other = drivers.any(|pick| pick.row.id.as_str() == "itlwm");
     Some(if other { NetworkSupport { works_in_installer: Tri::No, ..row.support } } else { row.support })
+}
+
+fn trying(picks: &PickMap, device: &NetworkDevice) -> bool {
+    picks.values().any(|pick| pick.row.tier == KextTier::Experimental && pick.devices.contains(&device.key))
 }
 
 /// Apple had a driver or ours worked in Ventura, and Sonoma took that away.
@@ -84,7 +92,9 @@ pub(crate) fn notices(facts: &Facts, picks: &Picks) -> Vec<Message> {
             continue;
         }
         let message = match (support, in_macos(support)) {
+            _ if trying(picks, device) => Message::info("kexts.netTrying"),
             (_, Tri::Yes) => continue,
+            (Some(_), _) if picks.offered_for(&device.key) && !lost_in_sonoma(facts, device) => Message::warning("kexts.netTry"),
             // Not in any table. "Not supported" would be a guess.
             (None, _) => Message::info("kexts.netUnknown"),
             (_, Tri::Unknown) => Message::info("kexts.netUnproven"),

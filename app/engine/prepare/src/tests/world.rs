@@ -264,6 +264,10 @@ pub fn shop() -> &'static Shop {
             add(&id, "1", bytes, json!({ "kind": "singleFile", "output": name }));
         }
         add("amd-vanilla", "1", amd_file(), json!({ "kind": "patchPlist", "output": "patches.plist" }));
+        // Only the helper on the stick downloads these.
+        for id in ["whateverxe-graphics", "nullmoth-nvk", "oclp", "oclp-tahoe"] {
+            add(id, "1", id.into(), json!({ "kind": "singleFile", "output": format!("{id}.pkg") }));
+        }
         for (id, kexts) in kexts() {
             let mut files = Files::new();
             for kext in &kexts {
@@ -494,6 +498,7 @@ impl TestPc {
             extras: Extras { amd_index: Some(amd_index()), ..Extras::default() },
             papers: Papers {
                 guide: Some(b"<!doctype html><p>Start here".to_vec()),
+                graphics: None,
                 copy: Some(b"#!/bin/sh".to_vec()),
                 licences: [(path("OpenCore.txt"), b"made-up licence".to_vec())].into(),
             },

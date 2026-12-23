@@ -55,9 +55,6 @@ pub enum SmbiosError {
     /// Atom processors and their relatives, on their own graphics. No Mac ever had one.
     #[error("no Mac has a small processor of this kind")]
     AtomUnsupported,
-    /// An all-in-one PC with an Ice Lake laptop processor. Only laptops from Apple had one.
-    #[error("no desktop Mac has a processor like this one")]
-    IceLakeDesktop,
     /// Graphics in the chipset, from NVIDIA or a maker that we do not know.
     #[error("graphics built into the chipset are not supported")]
     ChipsetGraphics,
@@ -65,13 +62,6 @@ pub enum SmbiosError {
     /// high-end processor that has none.
     #[error("no rule fits this processor with these graphics")]
     NoRule,
-    /// The screen of this laptop hangs on its separate graphics chip. Not covered yet.
-    #[error("laptops whose screen uses the separate graphics chip are not supported yet")]
-    LaptopScreenOnCard,
-    /// The same, and no Mac fits the graphics inside the processor either. So it does not help to
-    /// connect the screen to those.
-    #[error("laptops whose screen uses the separate graphics chip are not supported yet, and nothing else fits")]
-    LaptopOnlyOnCard,
     /// The choice depends on a fact that we do not have. Ask the user or scan again.
     #[error("the model cannot be chosen without knowing the {fact}")]
     MissingFact { fact: &'static str },
@@ -104,10 +94,7 @@ impl SmbiosError {
             E::BuiltInGraphicsTooNew => "smbios.noModel.newGraphics",
             E::GraphicsCannotChange => "smbios.noModel.graphicsCannotChange",
             E::AtomUnsupported => "smbios.noModel.smallProcessor",
-            E::IceLakeDesktop => "smbios.noModel.iceLakeDesktop",
             E::ChipsetGraphics => "smbios.noModel.chipsetGraphics",
-            E::LaptopScreenOnCard => "smbios.noModel.laptopScreenOnCard",
-            E::LaptopOnlyOnCard => "smbios.noModel.laptopOnlyOnCard",
             E::NoNativeModel { .. } => "smbios.noModel.macosTooNew",
             E::ReleaseTooOld { .. } => "smbios.noModel.macosTooOld",
             E::PictureFromIntelGraphics { .. } => "smbios.noModel.screenOnIntelGraphics",
@@ -158,11 +145,8 @@ impl SmbiosError {
             | E::BuiltInGraphicsTooNew
             | E::GraphicsCannotChange
             | E::AtomUnsupported
-            | E::IceLakeDesktop
             | E::ChipsetGraphics
-            | E::NoRule
-            | E::LaptopScreenOnCard
-            | E::LaptopOnlyOnCard => Message::blocker("smbios.planMismatch"),
+            | E::NoRule => Message::blocker("smbios.planMismatch"),
         }
     }
 }
@@ -378,11 +362,11 @@ fn walk<'a>(
 /// Whether the advanced settings may offer a model (03, section 6). Only models of the
 /// ladders in use count, because the others have old serial numbers or were not looked at.
 fn allowed(id: &MacModelId, model: &MacModel, class: &Class, target: &MacTarget, version: MacVersion) -> bool {
-    let in_use = || ladders::ALL.iter().any(|ladder| !ladder.off && ladder.models.contains(&id.as_str()));
+    let in_use = || ladders::ALL.iter().any(|ladder| ladder.models.contains(&id.as_str()));
     let shape_fits = id.is_laptop() == (class.shape == Shape::Laptop);
     let graphics_fit = if expects_no_igpu(id) {
         // Needs a card, and the picture must not come from the Intel graphics.
-        class.graphics != Graphics::IntelOnly && class.screen != Screen::IntelBuiltIn
+        class.screen == Screen::XeBuiltIn || (class.graphics != Graphics::IntelOnly && class.screen != Screen::IntelBuiltIn)
     } else {
         // All other Macs expect Intel graphics.
         class.shape == Shape::Laptop || matches!(class.graphics, Graphics::IntelOnly | Graphics::IntelAndCard)

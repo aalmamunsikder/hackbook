@@ -36,7 +36,9 @@ pub(crate) fn misc(draft: &mut Draft, input: &ConfigInput) {
     // Log files only on the stick: some firmware damages a file system while writing.
     misc.Debug.Target = if logs { LOG_TO_FILE } else { LOG_TO_SCREEN };
     // From macOS 14.4 on, updates need "Disabled". Before macOS 11, "Default" can block the start.
-    let secure = matches!(release, MacRelease::BigSur | MacRelease::Monterey | MacRelease::Ventura);
+    // Drivers that are not from Apple never start with it.
+    let old = matches!(release, MacRelease::BigSur | MacRelease::Monterey | MacRelease::Ventura);
+    let secure = old && !draft.special.refuses_secure_start();
     misc.Security.SecureBootModel = if secure { SecureBootModel::Default } else { SecureBootModel::Disabled };
 
     draft.note("Misc/Boot/PickerMode", why("00.B08", "config.startMenu", Evidence::Verified));
@@ -128,8 +130,7 @@ pub(crate) fn nvram(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(
     let sample = || why("05.3.12.1", "config.usualValue", Evidence::Verified);
 
     // All protection of macOS stays on. Kexts loaded by OpenCore do not need less.
-    let protection = why("05.3.12.3", "config.protectionOn", Evidence::Verified);
-    draft.nvram(APPLE_NVRAM, "csr-active-config", data(&[0; 4]), true, protection)?;
+    crate::special::protection(draft, input)?;
     // Not listed under "Delete", so that the user's own choice stays.
     let language = why("05.3.12.1", "config.askLanguage", Evidence::Verified);
     draft.nvram(APPLE_NVRAM, "prev-lang:kbd", data(&[]), false, language)?;
@@ -152,10 +153,11 @@ pub(crate) fn nvram(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(
     }
 
     let restrict_events = has_bundle(input.kexts, "RestrictEvents");
-    if restrict_events && updates_need_help(input) {
+    let patches: Vec<_> = [updates_need_help(input).then_some("sbvmm"), crate::special::event_patches(input, pc)].into_iter().flatten().collect();
+    if restrict_events && !patches.is_empty() {
         // Our value replaces the default, so "auto" has to be in it (00, C02).
         let updates = why("05.3.12.4", "config.allowUpdates", Evidence::Verified);
-        draft.nvram(RESTRICT_EVENTS_NVRAM, "revpatch", text("auto,sbvmm"), true, updates)?;
+        draft.nvram(RESTRICT_EVENTS_NVRAM, "revpatch", Value::Text(format!("auto,{}", patches.join(","))), true, updates)?;
     }
     if needs_processor_name(&pc.profile.cpu) {
         processor_name(draft, pc, restrict_events)?;

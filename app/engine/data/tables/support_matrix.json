@@ -12,7 +12,7 @@
  "notes": [
   "NOT TESTED: no PC of any kind has completed an installation yet. So nothing is offered, every row is notYet or never, and testedOn is empty everywhere.",
   "To offer a row after a real installation: put exactly the tested kind of PC, graphics and release in a row of its own, with \"offer\": \"offered\", \"evidence\": \"hardwareTested\" and the kind of PC in testedOn. Take the same combination out of the old row, because the more careful row wins.",
-  "Reasons: support.ring1NotTested is first in line for a test (macOS 13 to 15 in 00, section 5.3). support.notTested is planned and comes later. support.tahoeExperimental is macOS 26, and support.tahoeAmd is macOS 26 on AMD processors. support.needsCommunityDriver needs a driver that version 1 does not use.",
+  "Reasons: support.ring1NotTested is first in line for a test (macOS 13 to 15 in 00, section 5.3). support.notTested is planned and comes later. support.tahoeExperimental is macOS 26, and support.tahoeAmd is macOS 26 on AMD processors. support.needsCommunityDriver needs a driver whose licence forbids what Hackbook does.",
   "The releases from High Sierra to Monterey are here because the owner decided on 22 December 2026 to cover all of them.",
   "Limits that a row cannot say: B365 boards have the class intel300 with a Coffee Lake processor, but 00 wants them tested on their own first. X570 needs a current BIOS. X570, B550 and A520 have the same class amd500, although only X570 is in ring 1.",
   "What macOS itself supports is decided by the rules in compat, not here."
@@ -100,16 +100,17 @@
     "releases": ["tahoe"],
     "offer": {"never": {"reason": "support.tahoeAmd"}}, "evidence": "uncertain", "testedOn": []},
 
-   {"note": "Shown but not built: these need a driver that version 1 does not use",
+   {"note": "Shown but not built: the licences of NootRX and NootedRed forbid any use for or with artificial intelligence",
     "platform": {},
     "gpus": ["navi22", "vegaApu"], "releases": ["catalina", "bigSur", "monterey", "ventura", "sonoma", "sequoia", "tahoe"],
     "offer": {"notYet": {"reason": "support.needsCommunityDriver"}}, "evidence": "uncertain", "testedOn": []},
-   {"platform": {},
+   {"note": "Drivers from volunteers that we may use. Each is complete only after a step in macOS",
+    "platform": {},
     "gpus": ["intelXeLp"], "releases": ["bigSur", "monterey", "ventura", "sonoma", "sequoia", "tahoe"],
-    "offer": {"notYet": {"reason": "support.needsCommunityDriver"}}, "evidence": "uncertain", "testedOn": []},
+    "offer": {"notYet": {"reason": "support.notTested"}}, "evidence": "uncertain", "testedOn": []},
    {"platform": {},
     "gpus": ["turing", "ampere", "adaLovelace", "blackwell"], "releases": ["sequoia", "tahoe"],
-    "offer": {"notYet": {"reason": "support.needsCommunityDriver"}}, "evidence": "uncertain", "testedOn": []}
+    "offer": {"notYet": {"reason": "support.notTested"}}, "evidence": "uncertain", "testedOn": []}
   ]
  }
 }

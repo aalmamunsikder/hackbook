@@ -15,6 +15,7 @@ pub mod amd;
 pub mod check;
 pub mod plist;
 pub mod schema;
+pub mod special;
 pub mod variants;
 
 mod devices;
@@ -167,9 +168,6 @@ pub struct ConfigDecision {
 pub enum ConfigError {
     #[error("this PC starts in the old BIOS mode")]
     LegacyFirmware,
-    /// The graphics would need changed system files. We never do that (05, PC-03).
-    #[error("this macOS needs changes to its system files on this PC")]
-    NeedsRootPatches,
     #[error("the processor is not recognised")]
     UnknownProcessor,
     #[error("the chipset is not recognised, and the processor does not tell enough")]
@@ -231,15 +229,17 @@ pub fn generate(input: &ConfigInput) -> Result<ConfigOutput, ConfigError> {
     precheck(input)?;
     let pc = pc::Pc::new(input.profile)?;
 
-    let mut draft = Draft::default();
+    let mut draft = Draft { special: special::Special::of(&input.plan.needs, input.kexts), ..Draft::default() };
     kernel::acpi(&mut draft, input.acpi);
     kernel::kexts(&mut draft, input.kexts);
     start::nvram(&mut draft, input, &pc)?;
     graphics::apply(&mut draft, input, &pc, tables)?;
+    special::apply(&mut draft, input, &pc)?;
     devices::apply(&mut draft, input, &pc, tables)?;
     memory::apply(&mut draft, input, &pc, tables)?;
     kernel::processor(&mut draft, input, &pc)?;
     kernel::amd_patches(&mut draft, input, &pc, tables)?;
+    kernel::aquantia(&mut draft, input);
     start::misc(&mut draft, input);
     start::uefi(&mut draft, input, &pc, tables);
     start::identity(&mut draft, input);
@@ -273,6 +273,8 @@ pub fn generate(input: &ConfigInput) -> Result<ConfigOutput, ConfigError> {
         build: input.build,
         keep_nvram: pc.must_keep_nvram(),
         display: graphics::display_path(input),
+        special: draft.special,
+        release: input.plan.target.release,
     };
     let problems = check::check(&draft.config, &context);
     if problems.iter().any(Problem::is_error) {
@@ -307,9 +309,6 @@ fn precheck(input: &ConfigInput) -> Result<(), ConfigError> {
     }
     if !input.plan.is_consistent() {
         return Err(ConfigError::PlanMismatch { what: "devices to switch off" });
-    }
-    if input.plan.needs.contains(&Need::RootPatcher) {
-        return Err(ConfigError::NeedsRootPatches);
     }
     if input.acpi.is_blocked() {
         return Err(ConfigError::AcpiBlocked);
@@ -348,6 +347,12 @@ fn requests(draft: &mut Draft, input: &ConfigInput) -> Result<(), ConfigError> {
             }
             ConfigSetting::DeviceProperty { device, name, value } => {
                 devices::requested(draft, input, request, device, name, property_value(value))?;
+            }
+            ConfigSetting::KernelPatch { comment, identifier, find, replace, kernel } => {
+                if find.is_empty() || find.len() != replace.len() {
+                    return Err(refused());
+                }
+                kernel::patch(draft, comment, identifier, (find, replace), kernel, why());
             }
             ConfigSetting::BlockKext { identifier, kernel, strategy } => {
                 kernel::block(draft, identifier, kernel, *strategy, why());

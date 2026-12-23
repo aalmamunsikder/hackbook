@@ -136,7 +136,14 @@ fn class_of(codename: CpuCodename) -> Option<ChipsetClass> {
         G::IceLake if !hedt => C::IceLake,
         G::TigerLake | G::RocketLake => C::Intel500,
         G::AlderLake => C::Intel600,
-        G::RaptorLake => C::Intel700,
+        // OpCore Simplify gives the newest boards the same values.
+        G::RaptorLake | G::MeteorLake | G::LunarLake | G::ArrowLake | G::PantherLake => C::Intel700,
+        // The small processors have the parts of their bigger relatives from the same years.
+        G::IntelAtom => match codename {
+            CpuCodename::BayTrail | CpuCodename::CherryTrail | CpuCodename::ApolloLake => C::IntelOld,
+            CpuCodename::GeminiLake => C::Intel300,
+            _ => C::Intel500,
+        },
         // Boards for these exist with several chipsets, but 400 to 500 series need the same values.
         G::Zen | G::ZenPlus | G::Zen2 | G::Zen3 | G::Zen3Plus if !hedt => C::Amd400,
         // X399 needs the values of the first Ryzen boards, and all later ones for these need those of TRX40.

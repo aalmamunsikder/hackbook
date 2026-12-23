@@ -31,7 +31,7 @@ pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Ta
         let built_in = pc.profile.integrated_gpu().is_some_and(|igpu| &igpu.key == key);
         let intel_built_in = gpu.vendor() == GpuVendor::Intel && built_in;
         // The Mac model has no built-in graphics, so they must be off, not only unused (00, B05).
-        let model_wants_none = intel_built_in && input.mac.hints.expects_no_igpu;
+        let model_wants_none = intel_built_in && input.mac.hints.expects_no_igpu && !draft.special.whatever_xe;
         match role {
             GpuRole::Display if model_wants_none => {
                 return Err(ConfigError::PlanMismatch { what: "Mac model and built-in graphics" });
@@ -93,12 +93,19 @@ fn switch_off(
     reason: &'static str,
 ) -> Result<(), ConfigError> {
     let fail = || ConfigError::CannotSwitchOff { device: key.clone() };
+    let path = graphics_path(input, key).ok_or_else(fail)?;
     // The property is read by WhateverGreen. Without it the device would stay on, and the
     // screen could stay black.
     if !has_bundle(input.kexts, "WhateverGreen") {
-        return Err(fail());
+        if !has_bundle(input.kexts, "WhateverXe") {
+            return Err(fail());
+        }
+        // The same values as in Dortania's table for a card that macOS has no driver for. No driver takes it then.
+        let hidden = || why("05.GX-04", reason, Evidence::ReferenceOnly);
+        draft.property(&path, "class-code", Value::Data([0xff; 4].into()), hidden())?;
+        draft.property(&path, "IOName", Value::Text("#display".into()), hidden())?;
+        return draft.property(&path, "name", Value::Data(b"#display".as_slice().into()), hidden());
     }
-    let path = graphics_path(input, key).ok_or_else(fail)?;
     draft.property(&path, "disable-gpu", Value::Bool(true), why(rule, reason, Evidence::Verified))
 }
 
@@ -134,6 +141,23 @@ fn built_in_graphics(
         release: input.plan.target.release,
         wide_panel: has_screen(pc, true, 1600, 900),
     };
+    if draft.special.whatever_xe && input.data.pci_in(hackbook_data::PciGroup::GpuWhateverXe, gpu.id) {
+        // WhateverXe chooses everything else itself. This is for a PC that keeps only 60 MB for graphics.
+        let path = graphics_path(input, &gpu.key).ok_or_else(|| ConfigError::NoDevicePath { device: gpu.key.clone() })?;
+        let memory = || why("05.GX-02", "config.graphicsMemory", Evidence::ReferenceOnly);
+        draft.property(&path, "framebuffer-patch-enable", Value::Data(u32_bytes(1)), memory())?;
+        return draft.property(&path, "framebuffer-stolenmem", Value::Data([0, 0, 0xc0, 3].into()), memory());
+    }
+    if case.family == GpuFamily::IronLake && role == IgpuRole::Display {
+        // These have no platform id. Most panels of that time use one half of the connection only.
+        let path = graphics_path(input, &gpu.key).ok_or_else(|| ConfigError::NoDevicePath { device: gpu.key.clone() })?;
+        if !case.wide_panel {
+            let panel = || why("05.ILK-1", "config.builtInGraphicsShowThePicture", Evidence::ReferenceOnly);
+            draft.property(&path, "framebuffer-patch-enable", Value::Data(u32_bytes(1)), panel())?;
+            draft.property(&path, "framebuffer-singlelink", Value::Data(u32_bytes(1)), panel())?;
+        }
+        return Ok(());
+    }
     let row = tables.igpu(&case).ok_or_else(|| ConfigError::NoGraphicsRule { device: gpu.key.clone() })?;
     let spoof = row.spoof_for(gpu.id);
     // The id that macOS will see. Bytes in a file start with the lowest.

@@ -16,6 +16,44 @@
       ]
     },
     {
+      "id": "AMFIAnchor", "order": 12, "tier": "boot", "kernel": {"min": "20.0.0", "max": "25.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/b00t0x/AMFIAnchor", "licence": "BSD-3-Clause", "evidence": "verified",
+      "rules": [
+        {"rule": "04.GPU-2", "when": {"need": {"graphicsDriver": "whateverXe"}}, "reason": "kexts.why.signer", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "amfianchor", "bundles": [
+          {"path": "AMFIAnchor.kext", "identifier": "org.b00t0x.AMFIAnchor"}
+        ]}
+      ]
+    },
+    {
+      "id": "AMFIAnchorInjector", "order": 14, "tier": "boot", "kernel": {"min": "20.0.0", "max": "25.99.99"}, "requires": ["AMFIAnchor"],
+      "source": "github.com/b00t0x/AMFIAnchor", "licence": "BSD-3-Clause", "evidence": "verified", "note": "Names one signer. macOS then trusts everything that this person has signed.",
+      "rules": [
+        {"rule": "04.GPU-2", "when": {"need": {"graphicsDriver": "whateverXe"}}, "reason": "kexts.why.signer", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "amfianchorinjector", "bundles": [
+          {"path": "AMFIAnchorInjector.kext", "identifier": "org.b00t0x.AMFIAnchorInjector", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "AMFIPass", "order": 16, "tier": "boot", "kernel": {"min": "20.0.0", "max": "25.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "verified", "note": "Keeps the check of signatures on for everything else. From macOS 26 on it needs -amfipassbeta.",
+      "rules": [
+        {"rule": "04.GPU-3", "when": {"need": {"graphicsDriver": "nullMoth"}}, "reason": "kexts.why.changedGraphics", "evidence": "verified"},
+        {"rule": "04.GPU-4", "when": {"need": "rootPatcher"}, "reason": "kexts.why.changedGraphics", "evidence": "verified"},
+        {"rule": "04.WIFI-5", "when": {"asked": "IO80211ElCap"}, "first": "monterey", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "amfipass", "bundles": [
+          {"path": "AMFIPass.kext", "identifier": "com.dhinakg.AMFIPass"}
+        ]}
+      ]
+    },
+    {
       "id": "VirtualSMC", "order": 20, "tier": "boot", "requires": ["Lilu"],
       "source": "github.com/acidanthera/VirtualSMC", "licence": "BSD style", "evidence": "verified",
       "rules": [
@@ -64,6 +102,30 @@
       ]
     },
     {
+      "id": "SMCDellSensors", "order": 52, "tier": "optional", "requires": ["VirtualSMC"],
+      "source": "github.com/acidanthera/VirtualSMC", "licence": "BSD style", "evidence": "verified", "note": "Fan speeds on Dell laptops.",
+      "rules": [
+        {"rule": "04.LAP-8", "when": "dellLaptop", "reason": "kexts.why.sensors", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "virtualsmc", "bundles": [
+          {"path": "SMCDellSensors.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "SMCLightSensor", "order": 54, "tier": "optional", "requires": ["VirtualSMC"],
+      "source": "github.com/acidanthera/VirtualSMC", "licence": "BSD style", "evidence": "verified", "note": "Only for laptops with a sensor for the light of the room.",
+      "rules": [
+        {"rule": "04.LAP-9", "when": "lightSensor", "reason": "kexts.why.sensors", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "virtualsmc", "bundles": [
+          {"path": "SMCLightSensor.kext"}
+        ]}
+      ]
+    },
+    {
       "id": "WhateverGreen", "order": 60, "tier": "boot", "group": "graphics", "priority": 10, "requires": ["Lilu"], "removableFrom": "tahoe",
       "source": "github.com/acidanthera/WhateverGreen", "licence": "BSD style", "evidence": "verified", "note": "On macOS 26 Dortania reports kernel panics with some AMD cards, and removing this kext is its only advice. So the user may remove it there.",
       "rules": [
@@ -72,6 +134,18 @@
       "builds": [
         {"component": "whatevergreen", "bundles": [
           {"path": "WhateverGreen.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "WhateverXe", "order": 65, "tier": "boot", "kernel": {"min": "20.0.0", "max": "25.99.99"}, "group": "graphics", "priority": 20, "requires": ["Lilu", "AMFIAnchorInjector"],
+      "source": "github.com/b00t0x/WhateverXe", "licence": "BSD-3-Clause", "evidence": "verified", "note": "Made from WhateverGreen, which must not run beside it. Only complete with a package that is installed in macOS.",
+      "rules": [
+        {"rule": "04.GPU-1", "when": {"need": {"graphicsDriver": "whateverXe"}}, "reason": "kexts.why.graphics", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "whateverxe", "bundles": [
+          {"path": "WhateverXe.kext", "identifier": "org.b00t0x.WhateverXe"}
         ]}
       ]
     },
@@ -105,7 +179,8 @@
       "rules": [
         {"rule": "04.SYS-1", "when": "macProWarnings", "reason": "kexts.why.macProWarnings", "evidence": "verified"},
         {"rule": "04.SYS-2", "when": "cpuNameNeeded", "reason": "kexts.why.cpuName", "evidence": "referenceOnly"},
-        {"rule": "04.SYS-3", "when": "always", "first": "sonoma", "reason": "kexts.why.updates", "evidence": "referenceOnly"}
+        {"rule": "04.SYS-3", "when": "always", "first": "sonoma", "reason": "kexts.why.updates", "evidence": "referenceOnly"},
+        {"rule": "04.GPU-4", "when": {"need": "rootPatcher"}, "reason": "kexts.why.changedGraphics", "evidence": "referenceOnly"}
       ],
       "builds": [
         {"component": "restrictevents", "bundles": [
@@ -165,6 +240,54 @@
       ]
     },
     {
+      "id": "ASPP-Override", "order": 132, "tier": "feature", "kernel": {"min": "21.4.0", "max": "25.99.99"},
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "Lets the power management of the next row win over the one of macOS.",
+      "rules": [
+        {"rule": "04.CPU-8", "when": "sandyBridge", "reason": "kexts.why.clocks", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "aspp-override", "bundles": [
+          {"path": "ASPP-Override.kext", "identifier": "com.dortania.ASPP-Override", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "AppleIntelCPUPowerManagement", "order": 134, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"},
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "Apple removed it in Ventura. The files are Apple's own, from an older macOS, so never pass them on.",
+      "rules": [
+        {"rule": "04.CPU-9", "when": "sandyOrIvyBridge", "reason": "kexts.why.clocks", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "appleintelcpupowermanagement", "bundles": [
+          {"path": "AppleIntelCPUPowerManagement.kext", "identifier": "com.apple.driver.AppleIntelCPUPowerManagement"}
+        ]}
+      ]
+    },
+    {
+      "id": "AppleIntelCPUPowerManagementClient", "order": 136, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"},
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "Apple removed it in Ventura. The files are Apple's own, from an older macOS, so never pass them on.",
+      "rules": [
+        {"rule": "04.CPU-9", "when": "sandyOrIvyBridge", "reason": "kexts.why.clocks", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "appleintelcpupowermanagementclient", "bundles": [
+          {"path": "AppleIntelCPUPowerManagementClient.kext", "identifier": "com.apple.driver.AppleIntelCPUPowerManagementClient"}
+        ]}
+      ]
+    },
+    {
+      "id": "CpuTopologyRebuild", "order": 138, "tier": "experimental", "kernel": {"min": "20.0.0", "max": "25.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/b00t0x/CpuTopologyRebuild", "licence": "BSD-3-Clause", "evidence": "verified", "note": "Its README reports random failures at start, so it is only offered.",
+      "rules": [
+        {"rule": "04.CPU-10", "when": "hybridIntel", "reason": "kexts.why.clocks", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "cputopologyrebuild", "bundles": [
+          {"path": "CpuTopologyRebuild.kext", "identifier": "org.b00t0x.CpuTopologyRebuild"}
+        ]}
+      ]
+    },
+    {
       "id": "NVMeFix", "order": 140, "tier": "feature", "kernel": {"min": "18.0.0", "max": ""}, "requires": ["Lilu"],
       "source": "github.com/acidanthera/NVMeFix", "licence": "BSD style. OpenCore Legacy Patcher lists GPL-2.0, to be confirmed", "evidence": "verified",
       "rules": [
@@ -173,6 +296,42 @@
       "builds": [
         {"component": "nvmefix", "bundles": [
           {"path": "NVMeFix.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "CtlnaAHCIPort", "order": 142, "tier": "feature", "kernel": {"min": "20.0.0", "max": "25.99.99"},
+      "source": "github.com/dortania/OpenCore-Install-Guide", "licence": null, "evidence": "referenceOnly", "note": "Dortania's guide passes it on for controllers that Big Sur does not know any more. No licence was found, so only from there.",
+      "rules": [
+        {"rule": "04.STO-2", "when": "sataOnList", "reason": "kexts.why.sata", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "ctlnaahciport", "bundles": [
+          {"path": "CtlnaAHCIPort.kext", "identifier": "com.apple.driver.CtlnaAHCIPort"}
+        ]}
+      ]
+    },
+    {
+      "id": "SATA-unsupported", "order": 144, "tier": "feature", "kernel": {"min": "17.0.0", "max": "19.99.99"}, "checksDevice": true,
+      "source": "github.com/khronokernel/Legacy-Kexts", "licence": null, "evidence": "referenceOnly", "note": "Only names controllers for Apple's own driver. No licence was found.",
+      "rules": [
+        {"rule": "04.STO-2", "when": "sataOnList", "reason": "kexts.why.sata", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "sata-unsupported", "bundles": [
+          {"path": "SATA-unsupported.kext", "identifier": "org.rehabman.injector.SATA-unsupported", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "PC711Probe", "order": 146, "tier": "feature", "kernel": {"min": "20.0.0", "max": "24.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/hrx114514x/PC711Probe", "licence": "PolyForm Noncommercial 1.0.0", "evidence": "verified", "note": "Without it the drive stops macOS 11 to 15. macOS 26 knows the drive by itself. Its README reports a full installation only for 15.6.1.",
+      "rules": [
+        {"rule": "04.STO-4", "when": {"need": "skHynixDrive"}, "reason": "kexts.why.nvme", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "pc711probe", "bundles": [
+          {"path": "PC711Probe.kext", "identifier": "com.stationk9.driver.PC711Probe"}
         ]}
       ]
     },
@@ -221,6 +380,18 @@
       "builds": [
         {"component": "xhci-unsupported", "bundles": [
           {"path": "XHCI-unsupported.kext", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "GenericUSBXHCI", "order": 185, "tier": "experimental", "kernel": {"min": "22.0.0", "max": "25.99.99"},
+      "source": "github.com/RattletraPM/GUX-RyzenXHCIFix", "licence": null, "evidence": "referenceOnly", "note": "For laptops with some AMD processors whose USB sockets stay dead. Its author calls it an experimental workaround.",
+      "rules": [
+        {"rule": "04.USB-6", "when": "amdLaptopUsb", "reason": "kexts.why.usbController", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "genericusbxhci", "bundles": [
+          {"path": "GenericUSBXHCI.kext", "identifier": "net.osx86.kexts.GenericUSBXHCI"}
         ]}
       ]
     },
@@ -301,6 +472,30 @@
       ]
     },
     {
+      "id": "IntelLucy", "order": 245, "tier": "feature", "kernel": {"min": "19.0.0", "max": "25.99.99"}, "checksDevice": true,
+      "source": "github.com/Mieze/IntelLucy", "licence": "GPL-2.0 says its README, no licence file found", "evidence": "verified", "note": "For fast cables on X520 to X550.",
+      "rules": [
+        {"rule": "04.NET-9", "when": {"network": "IntelLucy"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "intellucy", "bundles": [
+          {"path": "IntelLucy.kext", "identifier": "com.insanelymac.IntelLucy"}
+        ]}
+      ]
+    },
+    {
+      "id": "CatalinaBCM5701Ethernet", "order": 247, "tier": "feature", "kernel": {"min": "20.0.0", "max": "25.99.99"},
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "Apple's own driver of Catalina. It knows only a few ids itself, and the config gives the others one of them (05, DP-05), so its list says nothing here. Needs a kernel patch.",
+      "rules": [
+        {"rule": "04.NET-10", "when": {"network": "CatalinaBCM5701Ethernet"}, "reason": "kexts.why.network", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "catalinabcm5701ethernet", "bundles": [
+          {"path": "CatalinaBCM5701Ethernet.kext", "identifier": "com.apple.iokit.CatalinaBCM5701Ethernet"}
+        ]}
+      ]
+    },
+    {
       "id": "AppleIGB", "order": 250, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "checksDevice": true,
       "source": "github.com/donatengit/AppleIGB", "licence": "None found. Made from the Linux driver igb, which is GPL-2.0", "evidence": "verified", "note": "May be unstable (Dortania). Its author reports lost connections on X570 and TRX40 boards, and publishes only a DEBUG build. A notice says so to the person.",
       "rules": [
@@ -321,6 +516,70 @@
       "builds": [
         {"component": "atherose2200ethernet", "bundles": [
           {"path": "AtherosE2200Ethernet.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "IOSkywalkFamily", "order": 262, "tier": "feature", "kernel": {"min": "23.0.0", "max": "25.99.99"},
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "The version of Ventura, in place of the one in macOS. Only for drivers that need it.",
+      "rules": [
+        {"rule": "04.WIFI-8", "when": "withOthers", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "ioskywalkfamily", "bundles": [
+          {"path": "IOSkywalkFamily.kext", "identifier": "com.apple.iokit.IOSkywalkFamily"}
+        ]}
+      ]
+    },
+    {
+      "id": "IO80211FamilyLegacy", "order": 264, "tier": "feature", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "requires": ["IOSkywalkFamily"],
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "The Wi-Fi parts of Ventura. Its plug-in is for Broadcom cards, which SimpleBCM drives here.",
+      "rules": [
+        {"rule": "04.WIFI-8", "when": "withOthers", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "io80211familylegacy", "bundles": [
+          {"path": "IO80211FamilyLegacy.kext", "identifier": "com.apple.iokit.IO80211FamilyLegacy"},
+          {"path": "IO80211FamilyLegacy.kext/Contents/PlugIns/AirPortBrcmNIC.kext", "identifier": "com.apple.driver.AirPort.BrcmNIC", "use": "never"}
+        ]}
+      ]
+    },
+    {
+      "id": "corecaptureElCap", "order": 265, "tier": "feature", "kernel": {"min": "18.0.0", "max": "25.99.99"},
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "Only for IO80211ElCap.",
+      "rules": [
+        {"rule": "04.WIFI-5", "when": "withOthers", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "corecaptureelcap", "bundles": [
+          {"path": "corecaptureElCap.kext", "identifier": "com.apple.driver.corecaptureElCap"}
+        ]}
+      ]
+    },
+    {
+      "id": "IO80211ElCap", "order": 266, "tier": "experimental", "kernel": {"min": "18.0.0", "max": "25.99.99"}, "requires": ["corecaptureElCap"],
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "The Wi-Fi parts of El Capitan, for Atheros cards that Mojave dropped. From Monterey on OpenCore Legacy Patcher has to change macOS as well, after installing.",
+      "rules": [
+        {"rule": "04.WIFI-5", "when": {"networkPci": "wifiAtherosHighSierra"}, "first": "mojave", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "io80211elcap", "bundles": [
+          {"path": "IO80211ElCap.kext", "identifier": "com.apple.iokit.IO80211ElCap"},
+          {"path": "IO80211ElCap.kext/Contents/PlugIns/AirPortAtheros40.kext", "identifier": "com.apple.driver.AirPort.Atheros40", "use": "beforeTahoe"},
+          {"path": "IO80211ElCap.kext/Contents/PlugIns/AirPortBrcm4331.kext", "identifier": "com.apple.driver.AirPort.Brcm4331", "use": "never"},
+          {"path": "IO80211ElCap.kext/Contents/PlugIns/AppleAirPortBrcm43224.kext", "identifier": "com.apple.driver.AirPortBrcm43224", "use": "never"}
+        ]}
+      ]
+    },
+    {
+      "id": "AirPortAtheros40-Tahoe", "order": 267, "tier": "feature", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "requires": ["IO80211ElCap"],
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "Takes the place of the plug-in of IO80211ElCap on macOS 26.",
+      "rules": [
+        {"rule": "04.WIFI-5", "when": {"asked": "IO80211ElCap"}, "first": "tahoe", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "airportatheros40-tahoe", "bundles": [
+          {"path": "AirPortAtheros40-Tahoe.kext", "identifier": "com.apple.driver.AirPort.Atheros40"}
         ]}
       ]
     },
@@ -350,6 +609,49 @@
       ]
     },
     {
+      "id": "ForbiddenItlwm", "order": 272, "tier": "experimental", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "group": "intelWifi", "priority": 5,
+      "source": "github.com/retropineaple/ForbiddenItlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Intel Wi-Fi in the usual menu of macOS, with AirDrop. Tested by its author on one computer only.",
+      "rules": [
+        {"rule": "04.WIFI-6", "when": {"network": "itlwm"}, "reason": "kexts.why.wifi", "evidence": "verified"},
+        {"rule": "04.WIFI-6", "when": {"network": "AirportItlwm"}, "reason": "kexts.why.wifi", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "forbiddenitlwm-ventura", "kernel": {"min": "22.0.0", "max": "22.99.99"}, "bundles": [
+          {"path": "ForbiddenItlwm-Ventura.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}
+        ]},
+        {"component": "forbiddenitlwm-sonoma", "kernel": {"min": "23.0.0", "max": "23.99.99"}, "bundles": [
+          {"path": "ForbiddenItlwm-Sonoma.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}
+        ]},
+        {"component": "forbiddenitlwm-sequoia", "kernel": {"min": "24.2.0", "max": "24.99.99"}, "bundles": [
+          {"path": "ForbiddenItlwm-Sequoia.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}
+        ]},
+        {"component": "forbiddenitlwm-tahoe", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "bundles": [
+          {"path": "ForbiddenItlwm-Tahoe.kext", "identifier": "com.retropineaple.ForbiddenItlwm"}
+        ]}
+      ]
+    },
+    {
+      "id": "BTLEAdvFixup", "order": 274, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "requires": ["Lilu", "ForbiddenItlwm"],
+      "source": "github.com/retropineaple/ForbiddenItlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Only useful with ForbiddenItlwm.",
+      "rules": [
+        {"rule": "04.WIFI-6", "when": {"asked": "ForbiddenItlwm"}, "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "btleadvfixup-ventura", "kernel": {"min": "22.0.0", "max": "22.99.99"}, "bundles": [
+          {"path": "BTLEAdvFixup-Ventura.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+        ]},
+        {"component": "btleadvfixup-sonoma", "kernel": {"min": "23.0.0", "max": "23.99.99"}, "bundles": [
+          {"path": "BTLEAdvFixup-Sonoma.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+        ]},
+        {"component": "btleadvfixup-sequoia", "kernel": {"min": "24.2.0", "max": "24.99.99"}, "bundles": [
+          {"path": "BTLEAdvFixup-Sequoia.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+        ]},
+        {"component": "btleadvfixup-tahoe", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "bundles": [
+          {"path": "BTLEAdvFixup-Tahoe.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+        ]}
+      ]
+    },
+    {
       "id": "itlwm", "order": 280, "tier": "feature", "group": "intelWifi", "priority": 10, "checksDevice": true,
       "source": "github.com/OpenIntelWireless/itlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Does not work in Apple's installer. One build for all macOS versions, so it takes the place of AirportItlwm up to 10.15. Remove the sample networks with clean_itlwm_plist.",
       "rules": [
@@ -373,6 +675,44 @@
           {"path": "AirportBrcmFixup.kext"},
           {"path": "AirportBrcmFixup.kext/Contents/PlugIns/AirPortBrcmNIC_Injector.kext", "codeless": true},
           {"path": "AirportBrcmFixup.kext/Contents/PlugIns/AirPortBrcm4360_Injector.kext", "codeless": true, "use": "never"}
+        ]}
+      ]
+    },
+    {
+      "id": "SimpleBCM", "order": 295, "tier": "experimental", "kernel": {"min": "23.0.0", "max": "25.99.99"},
+      "source": "github.com/laobamac/SimpleBCM", "licence": null, "evidence": "verified", "note": "Broadcom Wi-Fi after Apple dropped it. Stands alone: none of the older Wi-Fi parts may be there beside it (its README).",
+      "rules": [
+        {"rule": "04.WIFI-7", "when": {"networkPci": "wifiBroadcom"}, "first": "sonoma", "reason": "kexts.why.wifi", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "simplebcm", "bundles": [
+          {"path": "SimpleBCM.kext", "identifier": "cn.laobamac.SimpleBCM"}
+        ]}
+      ]
+    },
+    {
+      "id": "AirPort_RTW89", "order": 296, "tier": "experimental", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "requires": ["Lilu", "IO80211FamilyLegacy", "AMFIPass"],
+      "source": "github.com/FranciumOS-org/AirPort_RTW89", "licence": "GPL-2.0 text, not stated clearly", "evidence": "verified", "note": "A preview. Needs the Wi-Fi parts of Ventura and AMFIPass.",
+      "rules": [
+        {"rule": "04.WIFI-9", "when": {"networkPci": "wifiRtw89"}, "first": "sonoma", "reason": "kexts.why.wifi", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "airport-rtw89", "bundles": [
+          {"path": "AirPort_RTW89.kext", "identifier": "com.rtw89.driver"},
+          {"path": "AirPort_RTW89.kext/Contents/PlugIns/AirPortRTW89Front.kext", "identifier": "com.rtw89.front"},
+          {"path": "AirPort_RTW89.kext/Contents/PlugIns/OwlyAirLinkBridge.kext", "identifier": "com.owly.airlink.eventbridge", "use": "never"}
+        ]}
+      ]
+    },
+    {
+      "id": "Feixiao", "order": 298, "tier": "experimental", "kernel": {"min": "20.0.0", "max": "25.99.99"},
+      "source": "github.com/JoMei9019-real/Feixiao", "licence": null, "evidence": "verified", "note": "For older Realtek Wi-Fi. The network is chosen with its own command, not in the menu of macOS. Tested by its author on one chip only.",
+      "rules": [
+        {"rule": "04.WIFI-10", "when": {"networkPci": "wifiRtw88"}, "first": "bigSur", "reason": "kexts.why.wifi", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "feixiao", "bundles": [
+          {"path": "rtw88.kext", "identifier": "com.rtw88.driver"}
         ]}
       ]
     },
@@ -461,6 +801,30 @@
       ]
     },
     {
+      "id": "Ath3kBT", "order": 365, "tier": "feature", "kernel": {"min": "", "max": "20.99.99"},
+      "source": "github.com/zxystd/AthBluetoothFirmware", "licence": "BSD-3-Clause", "evidence": "referenceOnly", "note": "Loads the firmware of Atheros Bluetooth.",
+      "rules": [
+        {"rule": "04.BT-4", "when": {"usb": "bluetoothAtheros"}, "last": "bigSur", "reason": "kexts.why.bluetooth", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "ath3kbt", "bundles": [
+          {"path": "Ath3kBT.kext", "identifier": "com.zxystd.Ath3kBT"}
+        ]}
+      ]
+    },
+    {
+      "id": "Ath3kBTInjector", "order": 366, "tier": "feature", "kernel": {"min": "19.0.0", "max": "20.99.99"}, "requires": ["Ath3kBT"],
+      "source": "github.com/zxystd/AthBluetoothFirmware", "licence": "BSD-3-Clause", "evidence": "referenceOnly", "note": "Tells the driver of Apple about the chip. Its Info.plist asks for macOS 10.15, and macOS 12 no longer has that driver.",
+      "rules": [
+        {"rule": "04.BT-4", "when": {"usb": "bluetoothAtheros"}, "last": "bigSur", "reason": "kexts.why.bluetooth", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "ath3kbt", "bundles": [
+          {"path": "Ath3kBTInjector.kext", "identifier": "com.zxystd.Ath3kBTInjector", "codeless": true}
+        ]}
+      ]
+    },
+    {
       "id": "BlueToolFixup", "order": 370, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "requires": ["Lilu"],
       "source": "github.com/acidanthera/BrcmPatchRAM", "licence": "GPL-2.0", "evidence": "verified",
       "rules": [
@@ -483,6 +847,30 @@
       "builds": [
         {"component": "brightnesskeys", "bundles": [
           {"path": "BrightnessKeys.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AsusSMC", "order": 382, "tier": "optional", "kernel": {"min": "17.0.0", "max": "23.99.99"}, "requires": ["Lilu", "VirtualSMC"],
+      "source": "github.com/hieplpvip/AsusSMC", "licence": "MIT", "evidence": "verified", "note": "Keyboard light and special keys.",
+      "rules": [
+        {"rule": "04.LAP-6", "when": "asusLaptop", "reason": "kexts.why.keyboard", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "asussmc", "bundles": [
+          {"path": "AsusSMC.kext", "identifier": "com.hieplpvip.AsusSMC"}
+        ]}
+      ]
+    },
+    {
+      "id": "YogaSMC", "order": 384, "tier": "optional", "kernel": {"min": "17.0.0", "max": "25.99.99"}, "requires": ["Lilu", "VirtualSMC"],
+      "source": "github.com/zhen-zen/YogaSMC", "licence": "GPL-2.0", "evidence": "verified", "note": "Special keys and battery limits of Lenovo laptops.",
+      "rules": [
+        {"rule": "04.LAP-7", "when": "lenovoKeys", "reason": "kexts.why.keyboard", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "yogasmc", "bundles": [
+          {"path": "YogaSMC.kext", "identifier": "org.zhen.YogaSMC"}
         ]}
       ]
     },
@@ -515,6 +903,22 @@
       ]
     },
     {
+      "id": "BigSurface", "order": 405, "tier": "feature", "kernel": {"min": "18.0.0", "max": ""}, "requires": ["Lilu", "VirtualSMC"],
+      "source": "github.com/Xiashangning/BigSurface", "licence": "GPL-3.0", "evidence": "referenceOnly", "note": "Takes the place of all other drivers for keyboard, touchpad, battery and light sensor, as its README asks. Needs SSDT-SURFACE, which Hackbook writes itself. Last released in February 2023.",
+      "rules": [
+        {"rule": "04.LAP-10", "when": "surface", "reason": "kexts.why.keyboard", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "bigsurface", "bundles": [
+          {"path": "BigSurface.kext", "identifier": "com.xavier.BigSurface", "after": ["BigSurface.kext/Contents/PlugIns/VoodooSerial.kext"]},
+          {"path": "BigSurface.kext/Contents/PlugIns/VoodooGPIO.kext", "identifier": "org.coolstar.VoodooGPIO", "beforeParent": true},
+          {"path": "BigSurface.kext/Contents/PlugIns/VoodooSerial.kext", "identifier": "com.xavier.VoodooSerial", "beforeParent": true},
+          {"path": "BigSurface.kext/Contents/PlugIns/VoodooInput.kext", "identifier": "me.kishorprins.VoodooInput", "beforeParent": true},
+          {"path": "BigSurface.kext/Contents/PlugIns/BigSurfaceHIDDriver.kext", "identifier": "com.xavier.BigSurfaceHIDDriver"}
+        ]}
+      ]
+    },
+    {
       "id": "VoodooI2C", "order": 410, "tier": "feature", "requires": ["VoodooPS2Controller"],
       "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "verified", "note": "Uses the VoodooInput of VoodooPS2Controller or VoodooRMI, never its own.",
       "rules": [
@@ -530,7 +934,7 @@
       ]
     },
     {
-      "id": "VoodooI2CHID", "order": 420, "tier": "feature", "requires": ["VoodooI2C"],
+      "id": "VoodooI2CHID", "order": 420, "tier": "feature", "group": "i2cHid", "priority": 10, "requires": ["VoodooI2C"],
       "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "verified",
       "rules": [
         {"rule": "04.PAD-3", "when": "i2cHidTouchpad", "reason": "kexts.why.touchpad", "evidence": "verified"}
@@ -538,6 +942,19 @@
       "builds": [
         {"component": "voodooi2c", "bundles": [
           {"path": "VoodooI2CHID.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AlpsHID", "order": 425, "tier": "experimental", "kernel": {"min": "17.0.0", "max": "25.99.99"}, "group": "i2cHid", "priority": 5, "requires": ["VoodooI2C"],
+      "source": "github.com/blankmac/AlpsHID", "licence": null, "evidence": "referenceOnly", "note": "Gestures on Alps touchpads. Brings its own build of VoodooI2CHID, which leaves these touchpads alone.",
+      "rules": [
+        {"rule": "04.PAD-6", "when": "alpsTouchpad", "reason": "kexts.why.touchpad", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "alpshid", "bundles": [
+          {"path": "AlpsHID.kext", "identifier": "com.blankmac.AlpsHID"},
+          {"path": "VoodooI2CHID-Alps.kext", "identifier": "com.alexandred.VoodooI2CHID"}
         ]}
       ]
     },
@@ -582,30 +999,35 @@
           {"path": "RealtekCardReader.kext"}
         ]}
       ]
+    },
+    {
+      "id": "Sinetek-rtsx", "order": 455, "tier": "optional", "group": "cardReader", "priority": 5,
+      "source": "github.com/cholonam/Sinetek-rtsx", "licence": null, "evidence": "referenceOnly", "note": "The older driver for Realtek card readers, for PCs where the other one does not work. Last released in 2021.",
+      "rules": [
+        {"rule": "04.CARD-2", "when": {"pci": "cardReaderRealtek"}, "reason": "kexts.why.cardReader", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "sinetek-rtsx", "bundles": [
+          {"path": "Sinetek-rtsx.kext", "identifier": "com.sinet3k.Sinetek-rtsx"}
+        ]}
+      ]
+    },
+    {
+      "id": "NativeTouchID", "order": 460, "tier": "optional", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/lzhoang2801/NativeTouchID", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For one fingerprint reader from Goodix. Needs a program in macOS that the person installs.",
+      "rules": [
+        {"rule": "04.TOUCH-1", "when": {"usb": "fingerprint"}, "first": "ventura", "reason": "kexts.why.fingerprint", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "nativetouchid", "bundles": [
+          {"path": "NativeTouchID.kext", "identifier": "com.lzhoang2801.NativeTouchID"}
+        ]}
+      ]
     }
   ],
   "later": [
-    {"id": "NootRX", "why": "Its licence has to be reviewed first (07, section 5.3)."},
-    {"id": "NootedRed", "why": "Its licence has to be reviewed first (07, section 5.3)."},
-    {"id": "WhateverXe", "why": "Experimental, and needs changes inside macOS after the installation."},
-    {"id": "ForbiddenItlwm", "why": "Tested by its author on one computer only."},
-    {"id": "BTLEAdvFixup", "why": "Only useful with ForbiddenItlwm."},
-    {"id": "SimpleBCM", "why": "Young, and needs tests."},
-    {"id": "CpuTopologyRebuild", "why": "Its README reports random failures at start."},
-    {"id": "ForgedInvariant", "why": "Its licence has to be reviewed first."},
-    {"id": "GenericUSBXHCI", "why": "Its author calls it an experimental workaround."},
-    {"id": "Feixiao", "why": "Tested by its author on one chip only."},
-    {"id": "AirPort_RTW89", "why": "A preview that needs weaker security settings."},
-    {"id": "IntelLucy", "why": "Needs tests."},
-    {"id": "CatalinaBCM5701Ethernet", "why": "Needs tests."},
-    {"id": "PC711Probe", "why": "Left out by 00, B12. Its licence is non-commercial."},
-    {"id": "CtlnaAHCIPort", "why": "Left out by 00, B14: no known origin or licence."},
-    {"id": "SATA-unsupported", "why": "No known origin or licence."},
-    {"id": "AlpsHID", "why": "Needs its own build of VoodooI2CHID."},
-    {"id": "SMCLightSensor", "why": "Only for PCs with a real sensor, which we don't detect."},
-    {"id": "SMCDellSensors", "why": "Only for some Dell PCs, which we don't detect."},
-    {"id": "AsusSMC", "why": "Comfort functions."},
-    {"id": "YogaSMC", "why": "Comfort functions."},
-    {"id": "BigSurface", "why": "Microsoft Surface needs its own design."}
+    {"id": "NootRX", "why": "Its licence forbids any use for or with artificial intelligence, and Hackbook works with AI agents."},
+    {"id": "NootedRed", "why": "Its licence forbids any use for or with artificial intelligence, and Hackbook works with AI agents."},
+    {"id": "ForgedInvariant", "why": "Its licence forbids any use for or with artificial intelligence, and Hackbook works with AI agents."}
   ]
 }

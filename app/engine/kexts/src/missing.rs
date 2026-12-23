@@ -50,6 +50,7 @@ impl<'a> Deref for Missing<'a> {
 pub(crate) fn must_have(facts: &Facts, row: &KextRow) -> bool {
     let start = row.tier == KextTier::Boot && row.removable_from.is_none_or(|from| facts.release < from);
     start || (row.id.as_str() == "NVMeFix" && facts.input.plan.needs.contains(&Need::NvmeFix))
+        || (row.id.as_str() == "PC711Probe" && facts.input.plan.needs.contains(&Need::SkHynixDrive))
 }
 
 impl<'a> Missing<'a> {
@@ -100,30 +101,34 @@ impl<'a> Missing<'a> {
 
 fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
     match pick.row.id.as_str() {
-        "WhateverGreen" => return Purpose::Graphics,
+        "WhateverGreen" | "WhateverXe" | "AMFIAnchor" | "AMFIAnchorInjector" | "AMFIPass" => return Purpose::Graphics,
         "USBToolBox" => return Purpose::Usb,
         "SMCBatteryManager" => return Purpose::Battery,
         "BrightnessKeys" => return Purpose::Brightness,
         "VoodooPS2Controller" => return Purpose::Keyboard,
-        "RestrictEvents" => return Purpose::Other,
+        "RestrictEvents" | "AsusSMC" | "YogaSMC" => return Purpose::Other,
+        "IOSkywalkFamily" | "IO80211FamilyLegacy" | "corecaptureElCap" | "AirPortAtheros40-Tahoe" => return Purpose::Wifi,
+        "BTLEAdvFixup" => return Purpose::Bluetooth,
+        "PC711Probe" => return Purpose::Drive,
         _ => {}
     }
     let mut kinds = pick.row.rules.iter().map(|rule| match &rule.when {
         When::Always if pick.row.tier == KextTier::Boot => Purpose::Base,
-        When::ArrowLake | When::SeveralSockets | When::NoAvx2 | When::IntelBigPlatform | When::AsusIceLakeLaptop => Purpose::Processor,
+        When::ArrowLake | When::SeveralSockets | When::NoAvx2 | When::IntelBigPlatform | When::AsusIceLakeLaptop | When::SandyBridge | When::SandyOrIvyBridge | When::HybridIntel => Purpose::Processor,
         When::AmdCpu if pick.row.tier == KextTier::Boot => Purpose::Processor,
         When::UsbMap | When::NoUsbMap => Purpose::Usb,
         When::Pci(PciGroup::XhciUnsupported) => Purpose::Usb,
         When::Pci(PciGroup::CardReaderRealtek) => Purpose::CardReader,
-        When::NvmeDrive => Purpose::Drive,
+        When::AmdLaptopUsb => Purpose::Usb,
+        When::NvmeDrive | When::SataOnList => Purpose::Drive,
         When::SoundChip => Purpose::Sound,
         When::WideEcFields => Purpose::Battery,
         When::Usb(UsbGroup::CardReaderRealtek) => Purpose::CardReader,
         When::Usb(_) => Purpose::Bluetooth,
-        When::I2cTouchpad | When::I2cHidTouchpad | When::SynapticsOverI2c | When::SynapticsOverSmbus | When::ElanOverSmbus => {
+        When::I2cTouchpad | When::I2cHidTouchpad | When::SynapticsOverI2c | When::SynapticsOverSmbus | When::ElanOverSmbus | When::AlpsTouchpad => {
             Purpose::Touchpad
         }
-        When::Network(_) => {
+        When::Network(_) | When::NetworkPci(_) => {
             let device = facts.input.profile.network.iter().find(|device| pick.devices.contains(&device.key));
             if device.is_some_and(|device| device.kind == NetKind::WiFi) { Purpose::Wifi } else { Purpose::Cable }
         }

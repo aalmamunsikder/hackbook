@@ -26,7 +26,7 @@ mod firmware;
 mod world;
 
 use hackbook_build::{DriveKind, Host, Kind, RealHost};
-use hackbook_types::{BootMode, Fact, MacRelease, SecureBoot, StorageMode, Tri};
+use hackbook_types::{BootMode, Fact, GpuKind, MacRelease, SecureBoot, StorageMode, Tri};
 use world::{identity, validator, Net, TestPc};
 
 /// The real one, but another program holds the finished folder for the first `held` times, and
@@ -104,6 +104,7 @@ struct Job {
     agreed: Agreed,
     ports: Option<hackbook_ports::UsbMap>,
     pictures: bool,
+    release: Release,
     /// How often somebody had to give a password.
     asked: AtomicUsize,
 }
@@ -114,7 +115,7 @@ impl Job {
         let mut pc = from_detection(detection).unwrap();
         // These tests have a catalogue of their own.
         pc.not_yet.clear();
-        Job { net: Net::new(), made_up, pc, held: 0, free: None, agreed: Agreed { untested: true, direct_start: true }, ports: None, pictures: false, asked: AtomicUsize::new(0) }
+        Job { net: Net::new(), made_up, pc, held: 0, free: None, agreed: Agreed { untested: true, direct_start: true }, ports: None, pictures: false, release: Release::Sonoma, asked: AtomicUsize::new(0) }
     }
 
     fn run(&self, tries: &[&str]) -> Result<Made, Failure> {
@@ -136,7 +137,7 @@ impl Job {
         };
         let drive = self.made_up.profile.drives[0].key.as_str();
         let tries: Vec<String> = tries.iter().map(|id| (*id).to_owned()).collect();
-        let order = Order { release: Release::Sonoma, drive, agreed: self.agreed, tries: &tries, ports: self.ports.as_ref(), pictures: self.pictures, logs: true };
+        let order = Order { release: self.release, drive, agreed: self.agreed, tries: &tries, ports: self.ports.as_ref(), pictures: self.pictures, logs: true };
         make(&self.pc, order, &tools, show, |_| ())
     }
 
@@ -179,6 +180,53 @@ fn the_page_in_the_folder_says_what_the_last_page_says() {
         assert!(used(advice).is_empty());
         // What the list of settings says is not in the notes too.
         assert!(advice.notes.iter().all(|n| !n.title.contains("BIOS setting")), "{name}: {:?}", advice.notes);
+    }
+}
+
+/// Drivers that have to be installed in macOS: the settings for them, a program on the stick and the steps in the guide.
+#[test]
+fn graphics_that_need_a_driver_in_macos_bring_the_program_for_it() {
+    const PROGRAM: &str = "Set up the graphics.command";
+    let card = |id: &str| {
+        let mut pc = TestPc::intel_desktop();
+        pc.profile.gpus.clear();
+        pc.profile.monitors.clear();
+        pc.profile.pci.retain(|function| !function.key.as_str().contains("0000:01:"));
+        pc.graphics((1, 0, 0), GpuKind::Discrete, id);
+        pc
+    };
+    let mut xe = TestPc::ice_lake_laptop();
+    xe.profile.cpu.codename = Fact::measured(hackbook_types::CpuCodename::TigerLakeUp3, "test");
+    xe.profile.gpus.clear();
+    xe.profile.monitors.clear();
+    xe.profile.pci.retain(|function| !function.key.as_str().ends_with("00:02.0"));
+    xe.graphics((0, 2, 0), GpuKind::Integrated, "8086-9A49");
+    #[rustfmt::skip]
+    let cases = [
+        (xe, Release::Sequoia, Some(("KIND='xe'", "whateverxe-graphics.pkg")), "-allow3d", "AwgAAA=="),
+        (card("10DE-2504"), Release::Sequoia, Some(("KIND='nvidia'", "nullmoth-nvk.pkg")), "nvaccel=1", "QwoAAA=="),
+        (card("1002-6798"), Release::Sonoma, Some(("KIND='patches'", "FILE='oclp.pkg'")), "-amd_no_dgpu_accel", "AwoAAA=="),
+        (card("1002-6798"), Release::Tahoe, Some(("KIND='patches'", "oclp-tahoe.pkg")), "-amfipassbeta", "AwoAAA=="),
+        (card("10DE-1C03"), Release::HighSierra, Some(("KIND='web'", "WebDriver-387")), "nvda_drv=1", "AAAAAA=="),
+        (card("1002-67DF"), Release::Sonoma, None, "-v", "AAAAAA=="),
+    ];
+    for (made_up, release, expected, argument, protection) in cases {
+        let what = format!("{} {release:?}", made_up.profile.gpus[0].id);
+        let job = Job { release, ..Job::new(made_up) };
+        let made = job.run(&[]).unwrap_or_else(|error| panic!("{what}: {error:?}"));
+        let config = std::fs::read_to_string(made.folder.join("EFI/OC/config.plist")).unwrap();
+        let after = |key: &str| config.split_once(&format!("<key>{key}</key>")).unwrap().1.split_once("</").unwrap().0.trim().to_owned();
+        assert!(after("boot-args").split([' ', '>']).any(|own| own == argument), "{what}: {}", after("boot-args"));
+        assert!(after("csr-active-config").ends_with(protection), "{what}: {}", after("csr-active-config"));
+        let page = Job::page(&made);
+        let Some((kind, file)) = expected else {
+            assert!(!made.folder.join(PROGRAM).exists() && !page.contains("Set up the graphics"), "{what}");
+            continue;
+        };
+        let program = std::fs::read_to_string(made.folder.join(PROGRAM)).unwrap();
+        assert!(program.contains(kind) && program.contains(file) && !program.contains("='@"), "{what}: {}", &program[..1200]);
+        let step = |title: &str| page.find(title).unwrap_or_else(|| panic!("{what}: {title}"));
+        assert!(step("Set up the graphics") < step("Start macOS without the stick"), "{what}");
     }
 }
 
@@ -321,11 +369,12 @@ fn nobody_gives_a_password_for_a_no_that_was_known_before() {
     };
     // Whatever the check knows about a version.
     let mut job = Job::new(TestPc::intel_desktop());
-    job.pc.not_yet.insert(MacRelease::Sonoma, hackbook_types::Message::blocker("prepare.needsSystemChanges"));
+    job.pc.not_yet.insert(MacRelease::Sonoma, hackbook_types::Message::blocker("prepare.graphicsNotReady"));
     refused(&job, &[], FailureKind::Other);
-    // A processor for workstations. The check finds this without the tables too.
+    // A processor for servers on an unknown board. The check finds this without the tables too.
     let mut made_up = TestPc::intel_desktop();
-    made_up.profile.cpu.codename = Fact::measured(hackbook_types::CpuCodename::SkylakeX, "test");
+    made_up.profile.cpu.codename = Fact::measured(hackbook_types::CpuCodename::IceLakeSp, "test");
+    made_up.profile.board.chipset = Fact::default();
     let detection = Detection { profile: made_up.profile.clone(), questions: vec![], issues: vec![] };
     job = Job { pc: from_detection(detection).unwrap(), ..Job::new(made_up) };
     refused(&job, &[], FailureKind::Other);

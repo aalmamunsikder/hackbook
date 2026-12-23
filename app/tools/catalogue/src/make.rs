@@ -70,10 +70,13 @@ pub fn make(job: &Job<'_>) -> Result<Made, Stop> {
         measured.push(about);
     }
     for item in &components {
-        kexts_of(item).into_iter().flatten().try_for_each(|kext| job.limits.check(&item.id, kext))?;
+        item.payload.kexts().iter().try_for_each(|kext| job.limits.check(&item.id, kext))?;
     }
-    let kexts: Vec<_> = components.iter().filter_map(kexts_of).collect();
-    inspect::check_libraries(&kexts)?;
+    let used = |item: &Component| -> Vec<_> {
+        item.payload.kexts().iter().filter(|kext| !job.limits.is_never_used(&item.id, kext)).cloned().collect()
+    };
+    let kexts: Vec<_> = components.iter().map(used).collect();
+    inspect::check_libraries(&kexts.iter().map(Vec::as_slice).collect::<Vec<_>>())?;
 
     let mut recovery = Vec::new();
     for row in &job.sources.recovery {
@@ -114,10 +117,6 @@ pub fn make(job: &Job<'_>) -> Result<Made, Stop> {
     Ok(Made { catalogue, json, changed, measured, remarks })
 }
 
-fn kexts_of(component: &Component) -> Option<&Vec<hackbook_fetch::KextInfo>> {
-    if let Payload::ZipArchive { kexts, .. } = &component.payload { Some(kexts) } else { None }
-}
-
 fn one(
     item: &Download,
     job: &Job<'_>,
@@ -135,7 +134,7 @@ fn one(
     let last = last.map(|old| Bytes { size: old.size, sha256: old.sha256 });
     let (bytes, path, downloaded) = store.file(&url, published, last, github)?;
     let payload = match &item.take {
-        Take::File { output } => Payload::SingleFile { output: output.clone() },
+        Take::File { output } => Payload::SingleFile { output: output.clone(), kexts: inspect::lone(&item.id, output, &path)? },
         Take::Patches { output } => Payload::PatchPlist { output: output.clone() },
         Take::Zip { files } => {
             let folder = work.0.join(item.id.as_str());

@@ -56,6 +56,13 @@ pub(crate) fn is_external(facts: &Facts) -> bool {
     facts.removable != Tri::Yes || facts.size.is_none_or(|size| size > USB_MAX_BYTES)
 }
 
+/// Which picture an external drive gets. Linux calls every USB drive a hard drive that doesn't say
+/// what it is, so only a clear no counts, or its own name. A very large stick has no disks either.
+pub(crate) fn is_ssd(facts: &Facts, name: &str) -> bool {
+    let named = name.split(|c: char| !c.is_ascii_alphanumeric()).any(|word| ["SSD", "PSSD", "NVME"].iter().any(|kind| word.eq_ignore_ascii_case(kind)));
+    named || facts.spins == Tri::No || facts.removable == Tri::Yes
+}
+
 /// The space that a job needs on a drive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Room {

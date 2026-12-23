@@ -9,6 +9,7 @@
 
 pub mod advice;
 mod drives;
+mod graphics;
 pub mod guide;
 mod install;
 pub mod job;

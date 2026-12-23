@@ -6,6 +6,7 @@ use super::{place, Part};
 use crate::aml::eval::is_present;
 use crate::aml::reader::PathId;
 use crate::aml::writer::{int, path, scope, status};
+use crate::aml::Seg;
 use crate::pc::Pc;
 use crate::rename::targeted;
 
@@ -40,7 +41,7 @@ pub(crate) fn rule(pc: &Pc) -> Part {
     match (pc.has_member(hub, b"_STA"), is_present(pc.ns, hub, &[])) {
         (Tri::No, _) => made(status(int(0), int(15))),
         (Tri::Yes, Tri::No) => Part::not_needed(RULE, "acpi.reason.hubAlreadyOff"),
-        (Tri::Yes, _) => match with_own_status(pc, hub) {
+        (Tri::Yes, _) => match with_own_status(pc, hub, "Status of the USB root hub to XSTA") {
             Some((body, rename)) => Part { renames: vec![rename], ..made(body) },
             None => failed("acpi.reason.noSafePattern"),
         },
@@ -48,18 +49,22 @@ pub(crate) fn rule(pc: &Pc) -> Part {
     }
 }
 
-/// The hub has a status of its own. It gets the name `XSTA`, and other systems still
-/// see its answer.
-fn with_own_status(pc: &Pc, hub: PathId) -> Option<(Vec<u8>, super::Rename)> {
-    let (old, new) = (pc.child_path(hub, b"_STA"), pc.child_path(hub, b"XSTA"));
-    let mut nodes = pc.ns.at(pc.ns.id(&old)?);
+/// The device has a status of its own. It gets the name `XSTA`, and other systems still
+/// see its answer. For macOS the device is off.
+pub(super) fn with_own_status(pc: &Pc, hub: PathId, comment: &str) -> Option<(Vec<u8>, super::Rename)> {
+    let rename = renamed(pc, hub, b"_STA", b"XSTA", comment)?;
+    Some((status(int(0), path(&pc.child_path(hub, b"XSTA"))), rename))
+}
+
+/// Gives a member of the device another name. Our table has a replacement for it.
+pub(super) fn renamed(pc: &Pc, device: PathId, old: &Seg, new: &Seg, comment: &str) -> Option<super::Rename> {
+    let path = pc.child_path(device, old);
+    let mut nodes = pc.ns.at(pc.ns.id(&path)?);
     let node = nodes.next().filter(|node| !node.conditional)?;
-    if nodes.next().is_some() || !pc.is_free(&new) {
+    if nodes.next().is_some() || !pc.is_free(&pc.child_path(device, new)) {
         return None;
     }
-    let volatile = &pc.ns.uses.volatile;
-    let comment = "Status of the USB root hub to XSTA";
-    let mut rename = targeted(pc.ns.tables, node.table, node.name_at, b"XSTA", volatile, comment)?;
-    rename.replacement = Some(old);
-    Some((status(int(0), path(&new)), rename))
+    let mut rename = targeted(pc.ns.tables, node.table, node.name_at, new, &pc.ns.uses.volatile, comment)?;
+    rename.replacement = Some(path);
+    Some(rename)
 }

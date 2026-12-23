@@ -40,6 +40,8 @@ fn panel(pc: &Pc) -> Part {
         GpuFamily::Haswell | GpuFamily::Broadwell => 15,
         GpuFamily::Skylake | GpuFamily::KabyLake | GpuFamily::AmberLake => 16,
         GpuFamily::CoffeeLake | GpuFamily::CometLake | GpuFamily::IceLake => 19,
+        // WhateverXe asks for this table too, and takes the number of the newest graphics.
+        GpuFamily::IntelXeLp => 19,
         _ => return Part::failed(RULE, false, "acpi.reason.panelTypeNotKnown", "acpi.brightnessLimited"),
     };
     let failed = |reason| Part::failed(RULE, false, reason, "acpi.brightnessLimited");
@@ -56,13 +58,18 @@ fn panel(pc: &Pc) -> Part {
         macos_only(11),
     ];
     let body = scope(&place(pc, igpu), device(*b"PNLF", join(members)));
-    let part = Part::made(RULE, "acpi.reason.brightnessAdded", Evidence::Verified);
+    let sure = if gpu.family.or_unknown() == GpuFamily::IntelXeLp { Evidence::Uncertain } else { Evidence::Verified };
+    let part = Part::made(RULE, "acpi.reason.brightnessAdded", sure);
     let part = part.table(pc, "PNLF", "PNLF", 0, "Screen brightness for macOS", body);
     // These need a value of the panel's own controller that we do not set.
     if number == 14 { part.notice(Message::warning("acpi.brightnessLimited")) } else { part }
 }
 
 fn sensor(pc: &Pc) -> Part {
+    // It gets one that its own driver can set.
+    if pc.profile.board.is_surface() {
+        return Part::not_needed(SENSOR_RULE, "acpi.reason.surface");
+    }
     if !pc.ns.devices_with(&["ACPI0008"]).is_empty() {
         return Part::present(SENSOR_RULE, "acpi.reason.sensorPresent");
     }

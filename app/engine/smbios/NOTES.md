@@ -19,7 +19,9 @@ These rules are taken only from OpCore Simplify and carry `ReferenceOnly`:
 | 3.2, name test | A board whose name starts with "NUC" is a mini PC |
 | D2 | iMac Pro or Mac Pro for processors without graphics (F models) and for 11th generation and newer. For high-end platforms Dortania says so too |
 | D5, L16 | Models for PCs and laptops that use the graphics of an AMD processor |
-| M8 | Laptop models for Ice Lake mini PCs |
+| D0, L0 | First Core processors. Their own Macs have an 11-character serial number, so these are the next models |
+| M8 | Laptop models for Ice Lake mini PCs and desktops |
+| L17 | Laptops whose screen hangs on the separate graphics chip |
 
 Our own guesses carry `Uncertain`: a desktop with a laptop processor is a mini PC, old NVIDIA cards suit the 2013 Mac Pro, every ladder step outside the releases that its source covers, and all of macOS 26.
 
@@ -27,17 +29,14 @@ Our own guesses carry `Uncertain`: a desktop with a laptop processor is a mini P
 
 | Message key | Error | Which PCs | What helps |
 |---|---|---|---|
-| `smbios.noModel.firstGeneration` | `GenerationUnsupported` | First generation Core and older (Core 2, i7-920, i5-540M), with any graphics. Their Macs have an older number format (03, section 8) | Nothing yet |
-| `smbios.noModel.newGraphics` | `BuiltInGraphicsTooNew` | 11th generation Core and newer on their own graphics (i5-12400, N100), if a card may fit. No Mac has such graphics | A supported card |
+| `smbios.noModel.firstGeneration` | `GenerationUnsupported` | Processors from before the first Core i3, i5 and i7 (Core 2), with any graphics, and a Clarkdale desktop on its own graphics | Nothing |
+| `smbios.noModel.newGraphics` | `BuiltInGraphicsTooNew` | A processor of the 11th generation or newer with graphics that do not belong to it. The real ones, Intel Xe, have the ladders X1 and X2 | A supported card |
 | `smbios.noModel.graphicsCannotChange` | `GraphicsCannotChange` | The same graphics, or graphics in the chipset, in a laptop, an all-in-one PC or any other PC with a built-in screen (i7-1165G7) | Nothing |
 | `smbios.noModel.smallProcessor` | `AtomUnsupported` | Atom, and Celeron and Pentium of the same kind, on their own graphics. No Mac had one | Nothing |
-| `smbios.noModel.iceLakeDesktop` | `IceLakeDesktop` | All-in-one PCs and desktops with an Ice Lake laptop processor on its own graphics. Only laptops from Apple had one, and we use those for mini PCs only | Nothing yet |
 | `smbios.noModel.chipsetGraphics` | `ChipsetGraphics` | Graphics in the chipset, from NVIDIA or an unknown maker | A supported card |
-| `smbios.noModel.laptopScreenOnCard` | `LaptopScreenOnCard` | Laptops whose screen hangs on the separate graphics chip (00, B05) | A BIOS setting on some laptops |
-| `smbios.noModel.laptopOnlyOnCard` | `LaptopOnlyOnCard` | The same with a processor whose own graphics have no Mac either: 11th generation Core and newer, Ryzen 6000 and newer | Nothing yet |
-| `smbios.noModel.macosTooNew` | `NoNativeModel` | 2nd to 5th generation Core on their own graphics, after the last macOS of their Macs. Desktops: 10.13 (2nd), 11 (3rd), 13 (4th, 5th). Mini PCs: 10.13, then 12, then 13. Laptops: 10.13, then 12, then 13 | An older macOS |
+| `smbios.noModel.macosTooNew` | `NoNativeModel` | A macOS after the last one that any model of the ladder supports. Every ladder reaches macOS 26 now, so only the next one can bring this back | An older macOS |
 | `smbios.noModel.macosTooOld` | `ReleaseTooOld` | Ice Lake on its own graphics, and laptops with AMD graphics, before 10.15 | A newer macOS |
-| `smbios.noModel.screenOnIntelGraphics` | `PictureFromIntelGraphics` | Desktops with a card, where the Intel graphics show the picture although only an iMac Pro or Mac Pro is left: 2nd to 5th generation Core with a newer macOS, and Atom, Ice Lake or newer with any | Connect the screen to the card |
+| `smbios.noModel.screenOnIntelGraphics` | `PictureFromIntelGraphics` | Desktops with a card, where the Intel graphics show the picture although only an iMac Pro or Mac Pro is left: 2nd to 5th generation Core with a newer macOS, and Atom or Ice Lake with any | Connect the screen to the card |
 | `smbios.noModel.partsDoNotFit` | `NoRule` | Parts that are never together, such as Intel graphics in an AMD PC. The scan or the report is wrong | Scan again |
 
 If the reason for an old release is one of these, but the user's own card works in a newer release, `hackbook-compat` shows its own key `compat.release.cardNeedsNewer` instead.

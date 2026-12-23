@@ -34,6 +34,7 @@ pub fn page(sticks: &[Stick]) -> Page {
         note: None,
         labels: Vec::new(),
         external: false,
+        ssd: false,
         demo: Some(Demo { letter: s.letter.clone(), files: s.files, examples: s.examples.clone() }),
     };
     Page { title: words.title, body: words.body, list: sticks.iter().map(row).collect(), hidden: None, problem: None }

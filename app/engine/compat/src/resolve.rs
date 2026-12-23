@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use hackbook_data::HardwareData;
 use hackbook_types::{
     BlockerCode, Carrier, Choices, CompatReport, Consent, DarwinVersion, Decision, DeviceKey, DisableRequest, Evidence,
-    GpuPlan, GpuRole, HardwareProfile, InternetPlan, MacRelease, MacTarget, MacVersion, Message, MessageKey, Need, NetKind,
+    GpuPlan, GpuRole, GraphicsDriver, HardwareProfile, InternetPlan, MacRelease, MacTarget, MacVersion, Message, MessageKey, Need, NetKind,
     ReleaseStatus, ResolvedPlan, RuleId, SupportCell, SupportPath,
 };
 
@@ -70,9 +70,22 @@ pub(crate) fn question(pc: &Analysis, release: MacRelease, display: Option<&Devi
     plan(pc, display, &choices, Ok((drive, drive.cell(release)?))).ok()
 }
 
-const EVERY_CONSENT: [Consent; 6] = [
+/// The question about a driver from volunteers that works only with less protection.
+pub(crate) fn unofficial(display: &SupportCell) -> Option<&'static str> {
+    let needs = |driver| display.needs.contains(&Need::GraphicsDriver(driver));
+    if needs(GraphicsDriver::WhateverXe) {
+        Some("compat.consent.trustDriver")
+    } else if needs(GraphicsDriver::NullMoth) {
+        Some("compat.consent.lessProtection")
+    } else {
+        None
+    }
+}
+
+const EVERY_CONSENT: [Consent; 7] = [
     Consent::ExperimentalRelease,
     Consent::RootPatching,
+    Consent::LessProtection,
     Consent::NoSecurityUpdates,
     Consent::ExternalDrive,
     Consent::RiskyDrive,
@@ -109,6 +122,9 @@ fn plan(
     }
     if display.path == SupportPath::RootPatch {
         needed.push(Consent::RootPatching);
+    }
+    if unofficial(display).is_some() {
+        needed.push(Consent::LessProtection);
     }
     let facts = data.releases.get(&release).ok_or(ResolveError::Internal("a release is missing"))?;
     if !facts.gets_security_updates {
@@ -326,6 +342,7 @@ fn consent_key(consent: Consent) -> &'static str {
     match consent {
         Consent::ExperimentalRelease => "compat.choice.agreeExperimental",
         Consent::RootPatching => "compat.choice.agreeRootPatching",
+        Consent::LessProtection => "compat.choice.agreeLessProtection",
         Consent::NoSecurityUpdates => "compat.choice.agreeNoUpdates",
         Consent::ExternalDrive => "compat.choice.agreeExternalDrive",
         Consent::RiskyDrive => "compat.choice.agreeRiskyDrive",
