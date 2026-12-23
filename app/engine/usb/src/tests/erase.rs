@@ -279,7 +279,7 @@ fn a_mount_that_only_the_kernel_knows_keeps_the_stick() {
     let rig = Rig::new(with_files());
     {
         let world = rig.fake.world();
-        let line = format!("31 1 8:17 /Photos {}/other rw - vfat /dev/sdb1 rw\n", world.media.display());
+        let line = format!("31 1 240:17 /Photos {}/other rw - vfat /dev/sdb1 rw\n", world.media.display());
         write(&world.root.join("proc/self/mountinfo"), line);
     }
     let error = rig.make(&Files::new()).unwrap_err();

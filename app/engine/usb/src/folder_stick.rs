@@ -24,7 +24,7 @@ use hackbook_types::{RelPath, Tri};
 use serde::Deserialize;
 
 use crate::drive::{
-    create_file, device_of, Drive, DriveError, Drives, Facts, Hardware, Identity, Mounted, NewVolume, Output, Part,
+    create_file, device_at, Drive, DriveError, Drives, Facts, Hardware, Identity, Mounted, NewVolume, Output, Part,
     Reading, Volume, Watch,
 };
 use crate::rules::{PART_KIND, PART_START};
@@ -127,7 +127,7 @@ impl FolderSticks {
     fn drive(&self, stick: &Described) -> Result<Drive, DriveError> {
         let folder = self.beside(&stick.folder);
         fs::create_dir_all(&folder).map_err(|_| DriveError::Failed)?;
-        let number = fs::metadata(&folder).ok().and_then(|data| device_of(&data)).ok_or(DriveError::Failed)?;
+        let number = device_at(&folder).ok_or(DriveError::Failed)?;
         let mut now = self.now();
         let now = now.entry(stick.folder.clone()).or_default();
         let made = fs::read_to_string(self.id_file(&stick.folder)).ok();
@@ -213,7 +213,7 @@ impl Drives for FolderSticks {
                 fs::write(&file, [&[first ^ 1], rest].concat()).map_err(|_| DriveError::Failed)?;
             }
         }
-        let number = fs::metadata(&folder).ok().and_then(|data| device_of(&data)).ok_or(DriveError::Failed)?;
+        let number = device_at(&folder).ok_or(DriveError::Failed)?;
         self.set_mounted(volume, true);
         Ok(Mounted { folder, number })
     }

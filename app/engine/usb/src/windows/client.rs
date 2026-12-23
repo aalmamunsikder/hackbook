@@ -1,0 +1,237 @@
+//! The side of the app.
+
+use std::any::Any;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use super::facts::{reading, Files};
+use super::pipe::{Answer, Ask, ARGUMENT, LONGEST, PIPE};
+use super::system::{self, Closed, Handle, Listener};
+use crate::drive::{Drive, DriveError, Drives, Identity, Mounted, NewVolume, Reading, Watch};
+use crate::sticks::random_uuid;
+
+/// The writer connects as soon as it runs. The time in which Windows asks the person does not count.
+const START_LIMIT: Duration = Duration::from_secs(30);
+/// Opening a volume that was closed takes a moment.
+const OPEN_LIMIT: Duration = Duration::from_secs(5);
+const PAUSE: Duration = Duration::from_millis(100);
+const LOOK_AGAIN: Duration = Duration::from_millis(400);
+
+pub(crate) struct WindowsDrives {
+    ours: Vec<PathBuf>,
+    images: bool,
+    /// Held while the writer works.
+    writer: Mutex<Option<Writer>>,
+    closed: Mutex<Closed>,
+    /// What was there when the drives were read the last time.
+    there: Mutex<Vec<u16>>,
+}
+
+struct Writer {
+    process: Handle,
+    pipe: BufReader<Connection>,
+}
+
+/// `Read` is only there for a borrowed handle.
+struct Connection(Handle);
+
+impl Read for Connection {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        (&self.0).read(buffer)
+    }
+}
+
+fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Writer {
+    fn start(images: bool) -> Result<Self, DriveError> {
+        // 122 random bits, so nobody can wait behind the name.
+        let name = format!("{PIPE}{}", random_uuid().map_err(|_| DriveError::NotRunning)?);
+        let listener = Listener::new(&name)?;
+        #[allow(unused_mut)]
+        let mut arguments = format!("{ARGUMENT} {name}");
+        #[cfg(debug_assertions)]
+        if images {
+            arguments = format!("{arguments} {}", super::pipe::IMAGES);
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = images;
+        let process = system::start_as_administrator(&arguments)?;
+        let pipe = listener.wait_for(&process, START_LIMIT)?;
+        Ok(Writer { process, pipe: BufReader::new(Connection(pipe)) })
+    }
+
+    fn ask(&mut self, ask: &Ask) -> Answer {
+        let mut line = serde_json::to_vec(ask).map_err(|_| DriveError::Failed)?;
+        line.push(b'\n');
+        (&self.pipe.get_ref().0).write_all(&line).map_err(|_| DriveError::NoService)?;
+        let mut answer = String::new();
+        (&mut self.pipe).take(LONGEST).read_line(&mut answer).map_err(|_| DriveError::NoService)?;
+        serde_json::from_str(&answer).unwrap_or(Err(DriveError::NoService))
+    }
+}
+
+impl WindowsDrives {
+    pub fn of_this_computer(ours: &[PathBuf]) -> Self {
+        WindowsDrives {
+            ours: ours.to_vec(),
+            images: false,
+            writer: Mutex::default(),
+            closed: Mutex::default(),
+            there: Mutex::default(),
+        }
+    }
+
+    /// A disk that is a file counts as a USB drive. Not in release builds.
+    #[cfg(debug_assertions)]
+    pub fn with_images(ours: &[PathBuf]) -> Self {
+        WindowsDrives { images: true, ..Self::of_this_computer(ours) }
+    }
+
+    /// Asks the writer, and starts it if this is the first step of the job that needs it.
+    fn ask(&self, ask: &Ask) -> Answer {
+        let mut writer = lock(&self.writer);
+        if writer.is_none() {
+            *writer = Some(Writer::start(self.images)?);
+        }
+        writer.as_mut().map_or(Err(DriveError::NotRunning), |writer| writer.ask(ask))
+    }
+
+    fn volume(&self, name: &str) -> Result<(Files, Option<PathBuf>), DriveError> {
+        let reading = system::snapshot(&self.ours, &lock(&self.closed).clone(), self.images)?;
+        let found = reading.volumes.into_iter().flatten().find(|volume| volume.name == name).ok_or(DriveError::Gone)?;
+        let letter = found.places.iter().find(|place| super::facts::is_letter(place));
+        let folder = PathBuf::from(letter.unwrap_or(&found.name));
+        Ok((found.files, (!found.closed).then_some(folder)))
+    }
+}
+
+impl Drives for WindowsDrives {
+    fn read(&self) -> Result<Reading, DriveError> {
+        let closed = lock(&self.closed).clone();
+        *lock(&self.there) = system::everything_there();
+        Ok(reading(&system::snapshot(&self.ours, &closed, self.images)?, self.images))
+    }
+
+    fn wait_for_change(&self, limit: Duration) {
+        let (start, before) = (Instant::now(), lock(&self.there).clone());
+        while system::everything_there() == before {
+            let left = limit.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                return;
+            }
+            std::thread::sleep(left.min(LOOK_AGAIN));
+        }
+    }
+
+    fn watch(&self, drive: &Drive) -> Box<dyn Watch> {
+        let hardware = &drive.identity.hardware;
+        Box::new(StillThere {
+            path: hardware.id.clone(),
+            arrived: hardware.seen_at,
+            gone: AtomicBool::new(false),
+            looked: Mutex::new(None),
+        })
+    }
+
+    /// Windows can't open a volume only for reading. But nothing of it is left in the memory of the system after it was
+    /// closed, and that is what reading back needs.
+    fn mount(&self, volume: &str, _read_only: bool) -> Result<Mounted, DriveError> {
+        if !lock(&self.closed).contains_key(volume) {
+            return Err(DriveError::Mounted);
+        }
+        self.ask(&Ask::Open { volume: volume.to_owned() })?;
+        lock(&self.closed).remove(volume);
+        let start = Instant::now();
+        loop {
+            if let (_, Some(folder)) = self.volume(volume)? {
+                if let Some(number) = system::device_at(&folder) {
+                    return Ok(Mounted { folder, number });
+                }
+            }
+            if start.elapsed() > OPEN_LIMIT {
+                return Err(DriveError::Failed);
+            }
+            std::thread::sleep(PAUSE);
+        }
+    }
+
+    fn unmount(&self, volume: &str) -> Result<(), DriveError> {
+        if lock(&self.closed).contains_key(volume) {
+            return Err(DriveError::NotMounted);
+        }
+        // Nobody can ask that while it is closed.
+        let (files, _) = self.volume(volume)?;
+        self.ask(&Ask::Close { volume: volume.to_owned() })?;
+        lock(&self.closed).insert(volume.to_owned(), files);
+        Ok(())
+    }
+
+    fn erase(&self, drive: &Identity) -> Result<(), DriveError> {
+        let answer = self.ask(&Ask::Erase { disk: drive.hardware.clone() });
+        if answer.is_ok() {
+            // They are gone.
+            lock(&self.closed).clear();
+        }
+        answer.map(drop)
+    }
+
+    fn make_volume(&self, drive: &Identity, new: &NewVolume) -> Result<String, DriveError> {
+        self.ask(&Ask::Make { disk: drive.hardware.clone(), uuid: new.uuid.clone() })
+    }
+
+    fn release(&self, drive: &Identity) -> Result<(), DriveError> {
+        // Everything is on the drive since the volume was closed. Now nobody may hold it.
+        self.done();
+        let mut result = Err(DriveError::Failed);
+        for _ in 0..5 {
+            result = system::eject(&drive.hardware.id);
+            if result != Err(DriveError::Busy) {
+                break;
+            }
+            std::thread::sleep(LOOK_AGAIN);
+        }
+        result
+    }
+
+    fn keep_awake(&self) -> Option<Box<dyn Any + Send>> {
+        system::keep_awake().map(|awake| Box::new(awake) as Box<dyn Any + Send>)
+    }
+
+    fn done(&self) {
+        if let Some(Writer { process, pipe }) = lock(&self.writer).take() {
+            drop(pipe);
+            system::wait_for_end(&process, Duration::from_secs(10));
+        }
+        lock(&self.closed).clear();
+    }
+
+    fn flush(&self, volume: &str, _on: &Mounted) -> io::Result<()> {
+        self.ask(&Ask::Flush { volume: volume.to_owned() }).map(drop).map_err(io::Error::other)
+    }
+}
+
+/// Asked before every piece that is written, so it does not look every time.
+struct StillThere {
+    path: String,
+    arrived: u64,
+    gone: AtomicBool,
+    looked: Mutex<Option<Instant>>,
+}
+
+impl Watch for StillThere {
+    fn is_gone(&self) -> bool {
+        let mut looked = lock(&self.looked);
+        if !self.gone.load(Ordering::SeqCst) && looked.is_none_or(|at| at.elapsed() > LOOK_AGAIN) {
+            let same = system::arrived(&self.path) == Some(self.arrived) && system::has_medium(&self.path) != Some(false);
+            self.gone.store(!same, Ordering::SeqCst);
+            *looked = Some(Instant::now());
+        }
+        self.gone.load(Ordering::SeqCst)
+    }
+}

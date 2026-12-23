@@ -1,4 +1,4 @@
-//! Runs OpenCore's `ocvalidate`, which comes with the OpenCore download.
+//! Runs OpenCore's `ocvalidate`, which comes with the OpenCore download for Linux and for Windows.
 //!
 //! Its text can hold serial numbers, so it never leaves this file. Exit codes: 05, section
 //! 3.15, layer 3. Its text names the version and the number of problems. The real program of
@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 use hackbook_build::{ConfigValidator, UnpackedPart, Verdict};
 
 /// Without the check program every build stops at its end, so nobody should begin one.
-pub const CAN_CHECK: bool = cfg!(target_os = "linux");
+pub const CAN_CHECK: bool = cfg!(any(target_os = "linux", windows));
+
+/// The name of the program in the catalogue.
+const PROGRAM: &str = if cfg!(windows) { "ocvalidate.exe" } else { "ocvalidate" };
 
 /// `ocvalidate` of one unpacked OpenCore. It keeps the bytes that were compared with the
 /// catalogue, so nobody can swap the program between the comparison and the start.
@@ -42,19 +45,19 @@ impl SettingsChecker {
     /// `None` if it could not run, for example on another system. `secrets` are taken out of its
     /// text, because it repeats values that it does not like.
     pub fn opinion(&self, config: &[u8], secrets: &[String]) -> Option<Opinion> {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
         {
             let (program, version) = self.program.as_ref()?;
-            let (code, text) = linux::run_bytes(program, config, &self.temporary, linux::LONGEST)?;
-            let problems = match linux::verdict(code, &text, version) {
+            let (code, text) = run::run_bytes(program, config, &self.temporary, run::LONGEST)?;
+            let problems = match run::verdict(code, &text, version) {
                 Verdict::NoErrors => 0,
                 Verdict::Errors(count) => count,
                 Verdict::CouldNotRun => return None,
             };
-            let lines = if problems == 0 { Vec::new() } else { linux::lines(&text, secrets) };
+            let lines = if problems == 0 { Vec::new() } else { run::lines(&text, secrets) };
             Some(Opinion { problems, lines })
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", windows, hackbook_check_windows)))]
         {
             let _ = (config, secrets);
             None
@@ -70,16 +73,16 @@ impl ConfigValidator for SettingsChecker {
     }
 
     fn check(&self, config: &Path) -> Verdict {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
         {
             let Some((program, version)) = &self.program else { return Verdict::CouldNotRun };
-            match linux::run(program, config, &self.temporary, linux::LONGEST) {
-                Some((code, text)) => linux::verdict(code, &text, version),
+            match run::run(program, config, &self.temporary, run::LONGEST) {
+                Some((code, text)) => run::verdict(code, &text, version),
                 None => Verdict::CouldNotRun,
             }
         }
         // Not yet: the program file of another system needs its own way to start.
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", windows, hackbook_check_windows)))]
         {
             let _ = (config, &self.temporary);
             Verdict::CouldNotRun
@@ -95,25 +98,25 @@ fn checked_program(opencore: &UnpackedPart) -> Option<(Vec<u8>, String)> {
     if !CAN_CHECK || opencore.part.version.is_empty() {
         return None;
     }
-    let entry = opencore.part.files.get(&"ocvalidate".parse().ok()?)?;
+    let entry = opencore.part.files.get(&PROGRAM.parse().ok()?)?;
     let file = opencore.folder.join(entry.path.as_str());
     let bytes = RealHost.read(&file, entry.size.saturating_add(1)).ok()?;
     let same = <[u8; 32]>::from(Sha256::digest(&bytes)) == entry.sha256.0;
     same.then(|| (bytes, opencore.part.version.clone()))
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) mod linux {
-    use std::fs::{self, Permissions};
-    use std::io::{self, ErrorKind, Read};
-    use std::os::unix::fs::PermissionsExt;
+#[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
+pub(crate) mod run {
+    use std::fs;
+    use std::io::{self, ErrorKind};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
 
     use hackbook_build::{Host, RealHost, Verdict};
 
-    use crate::program::{Patient, Running};
+    use super::PROGRAM;
+    use crate::program::{read_all, Running};
 
     pub const LONGEST: Duration = Duration::from_secs(15);
     const CONFIG_MAX: u64 = 16 << 20;
@@ -130,21 +133,18 @@ pub(crate) mod linux {
     pub fn run_bytes(program: &[u8], config: &[u8], temporary: &Path, longest: Duration) -> Option<(i32, String)> {
         remove_old(temporary);
         let folder = OwnFolder::new(temporary).ok()?;
-        let file = folder.0.join("ocvalidate");
+        let file = folder.0.join(PROGRAM);
         RealHost.write_new(&file, program).ok()?;
-        fs::set_permissions(&file, Permissions::from_mode(0o700)).ok()?;
+        // On Windows every file may be started.
+        #[cfg(unix)]
+        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o700)).ok()?;
         RealHost.write_new(&folder.0.join("config.plist"), config).ok()?;
 
         let until = Instant::now().checked_add(longest)?;
         // One pipe for both outputs, so that neither can fill up while we read the other.
         let (text, output) = io::pipe().ok()?;
         let mut running = Running::new(start(&folder.0, &file, output).ok()?);
-        let mut text = Patient { pipe: text, stopped: &|| false, until: Some(until), gave_up: None };
-        let mut bytes = Vec::new();
-        let came = (&mut text).take(TEXT_MAX).read_to_end(&mut bytes).ok()?;
-        if u64::try_from(came).map_or(true, |came| came >= TEXT_MAX) {
-            return None;
-        }
+        let bytes = read_all(text, TEXT_MAX, until)?;
         // No code if a signal ended it.
         let code = running.end(until.saturating_duration_since(Instant::now()))?.code()?;
         Some((code, String::from_utf8_lossy(&bytes).into_owned()))
@@ -153,6 +153,14 @@ pub(crate) mod linux {
     fn start(folder: &Path, program: &Path, output: io::PipeWriter) -> io::Result<Child> {
         let mut command = Command::new(program);
         command.arg(folder.join("config.plist")).env_clear().current_dir(folder);
+        #[cfg(windows)]
+        {
+            // Otherwise a black window opens for a moment.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+            // Some libraries of Windows don't load without it.
+            command.envs(std::env::var_os("SystemRoot").map(|folder| ("SystemRoot", folder)));
+        }
         command.stdin(Stdio::null()).stdout(output.try_clone()?).stderr(output);
         for _ in 0..50 {
             match command.spawn() {

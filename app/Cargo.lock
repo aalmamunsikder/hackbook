@@ -1774,6 +1774,7 @@ version = "0.1.0"
 dependencies = [
  "hackbook-kexts",
  "hackbook-types",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1837,6 +1838,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "windows-sys 0.61.2",
  "zbus",
 ]
 

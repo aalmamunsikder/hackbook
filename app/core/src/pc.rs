@@ -137,7 +137,7 @@ pub struct Here {
 
 /// Hackbook knows how to make a USB stick on this system. Whether the system lets it is found out
 /// on the page that asks for the stick.
-pub(crate) const CAN_MAKE_STICKS: bool = cfg!(target_os = "linux");
+pub(crate) const CAN_MAKE_STICKS: bool = cfg!(any(target_os = "linux", windows));
 
 /// Nobody should make files and only then learn that they can't use them yet.
 fn no_stick(can_make: bool) -> Option<Question> {
@@ -167,8 +167,14 @@ fn no_check() -> Question {
     Question::new("Hackbook can't check this PC yet", "The check works only in Linux and Windows for now. Open Hackbook in one of them on the PC that should run macOS.")
 }
 
-/// Looks at this PC. Reads only. `root` is for Linux: `/` outside tests.
+/// Looks at this PC. Reads only. `root` is `/` outside tests.
 pub fn check(root: &Path) -> Result<Pc, String> {
+    // The names in a made-up Linux are not possible in Windows, so there the finished answer is in the folder.
+    #[cfg(all(windows, debug_assertions))]
+    if root != Path::new("/") {
+        let saved = std::fs::read(root.join("made-up-pc.json")).map_err(|e| e.to_string())?;
+        return from_detection(serde_json::from_slice(&saved).map_err(|e| e.to_string())?);
+    }
     #[cfg(windows)]
     let found = {
         let _ = root;

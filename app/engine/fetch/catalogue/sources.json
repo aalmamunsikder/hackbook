@@ -54,6 +54,10 @@
           {
             "source": "Utilities/ocvalidate/ocvalidate.linux",
             "output": "ocvalidate"
+          },
+          {
+            "source": "Utilities/ocvalidate/ocvalidate.exe",
+            "output": "ocvalidate.exe"
           }
         ]
       },
@@ -64,7 +68,7 @@
         "notice": null
       },
       "notes": [
-        "ocvalidate is the check program for Linux. The one for Windows is in the same archive and is not taken yet."
+        "ocvalidate is the check program: one for Linux and one for Windows. Only the one for the system in use is started."
       ]
     },
     {
@@ -107,6 +111,10 @@
           {
             "source": "Utilities/ocvalidate/ocvalidate.linux",
             "output": "ocvalidate"
+          },
+          {
+            "source": "Utilities/ocvalidate/ocvalidate.exe",
+            "output": "ocvalidate.exe"
           }
         ]
       },

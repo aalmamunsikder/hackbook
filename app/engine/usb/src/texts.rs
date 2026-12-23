@@ -262,8 +262,12 @@ pub const TEXTS: &[Text] = &[
     t(
         "usb.error.refused",
         "Not allowed on this computer",
-        "This computer does not let apps erase USB sticks.",
-        "Save the files to a folder instead.",
+        if cfg!(windows) {
+            "Windows did not allow it. It asks you first whether Hackbook may change the drive."
+        } else {
+            "This computer does not let apps erase USB sticks."
+        },
+        if cfg!(windows) { "Try again and choose Yes when Windows asks, or save the files to a folder." } else { "Save the files to a folder instead." },
     ),
     t(
         "usb.error.removed",

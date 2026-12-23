@@ -19,6 +19,10 @@ fn main() {
     if hackbook_host::run_helper_if_asked() {
         return;
     }
+    // On Windows also to write the installer drive, after the person has allowed it.
+    if hackbook_desk::run_writer_if_asked() {
+        return;
+    }
     if hackbook_host::is_administrator() {
         eprintln!("Please start Hackbook without administrator rights.");
         std::process::exit(1);

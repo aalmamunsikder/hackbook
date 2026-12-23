@@ -4,9 +4,23 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[lints]
-workspace = true
+# Like the rest of the engine, plus a name that `../detect/WINDOWS.md` explains.
+[lints.rust]
+warnings = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(hackbook_check_windows)"] }
 
 [dependencies]
 hackbook-types = { path = "../types" }
 hackbook-kexts = { path = "../kexts" }
+
+# Declarations of Windows functions, only for `src/windows/system.rs`.
+[target.'cfg(any(windows, hackbook_check_windows))'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Devices_Usb",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+] }

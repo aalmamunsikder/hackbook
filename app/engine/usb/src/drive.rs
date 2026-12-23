@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use hackbook_types::{RelPath, Tri};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::Problem;
 
 /// Who a drive is. Compared before every step that changes something (07, P4).
 ///
-/// It holds serial numbers and device paths, so it prints as `[hidden]` and has no JSON.
+/// It holds serial numbers and device paths, so it prints as `[hidden]`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
     pub(crate) hardware: Hardware,
@@ -23,7 +24,10 @@ pub struct Identity {
 }
 
 /// The part of [`Identity`] that stays the same when the drive is erased.
-#[derive(Clone, PartialEq, Eq)]
+///
+/// The only JSON of it goes from the app to its own writer on Windows.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Hardware {
     /// The name of the drive in the service of the system.
     pub drive: String,
@@ -208,7 +212,7 @@ pub struct NewVolume {
 }
 
 /// What the system answered. No texts of the system, because they hold names and paths.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 pub enum DriveError {
     #[error("making a stick is not there yet on this system")]
     NotYetHere,
@@ -227,6 +231,9 @@ pub enum DriveError {
     NotMounted,
     #[error("the drive is gone")]
     Gone,
+    /// Seen only by the writer, right before it would begin.
+    #[error("the drive is encrypted")]
+    Encrypted,
     #[error("the system could not do it")]
     Failed,
 }
@@ -267,8 +274,8 @@ impl dyn Watch + '_ {
 /// The drives of a computer. The rules and the order of the steps are not in here: an
 /// implementation only does what it is told, and never tries again or in another way.
 ///
-/// For Windows this will be the program with administrator rights of 07, section 7.4. It
-/// has to do the checks of `erase` once more by itself.
+/// On Windows a second process with administrator rights does the work (07, 7.4). It does the checks of
+/// `erase` once more by itself.
 pub trait Drives: Send + Sync {
     /// Reads all drives. Changes nothing.
     fn read(&self) -> Result<Reading, DriveError>;
@@ -288,6 +295,14 @@ pub trait Drives: Send + Sync {
     /// The computer does not go to sleep until this is dropped. `None` if it can't be asked.
     fn keep_awake(&self) -> Option<Box<dyn Any + Send>>;
 
+    /// The job is over, in whatever way. Gives back everything that was taken for it.
+    fn done(&self) {}
+
+    /// Everything that was written to this volume is on the stick after this.
+    fn flush(&self, _volume: &str, on: &Mounted) -> io::Result<()> {
+        flush_volume(&on.folder)
+    }
+
     /// A new file below a mounted volume. Fails if it is there, or if the folder does not
     /// belong to that volume any more.
     fn create(&self, on: &Mounted, path: &RelPath) -> io::Result<Box<dyn Output>> {
@@ -298,31 +313,34 @@ pub trait Drives: Send + Sync {
 pub(crate) fn create_file(on: &Mounted, path: &RelPath) -> io::Result<File> {
     // Looked at before, so that nothing is made in a folder that the stick has left, and
     // after, because the stick could have left it in between.
-    belongs(on, &fs::symlink_metadata(&on.folder)?)?;
+    belongs(on, device_at(&on.folder))?;
     let file = OpenOptions::new().write(true).create_new(true).open(on.folder.join(path.as_str()))?;
-    belongs(on, &file.metadata()?)?;
+    belongs(on, device_of(&file))?;
     Ok(file)
 }
 
 /// The folder still shows this volume and not the drive below it.
 pub(crate) fn is_there(on: &Mounted) -> bool {
-    fs::symlink_metadata(&on.folder).is_ok_and(|data| data.is_dir() && belongs(on, &data).is_ok())
+    fs::symlink_metadata(&on.folder).is_ok_and(|data| data.is_dir()) && belongs(on, device_at(&on.folder)).is_ok()
 }
 
-fn belongs(on: &Mounted, data: &fs::Metadata) -> io::Result<()> {
-    if device_of(data) == Some(on.number) { Ok(()) } else { Err(io::ErrorKind::NotFound.into()) }
+fn belongs(on: &Mounted, device: Option<u64>) -> io::Result<()> {
+    if device == Some(on.number) { Ok(()) } else { Err(io::ErrorKind::NotFound.into()) }
+}
+
+/// The number of the volume that a folder is on. A link is not followed.
+#[cfg(unix)]
+pub(crate) fn device_at(folder: &Path) -> Option<u64> {
+    fs::symlink_metadata(folder).ok().map(|data| std::os::unix::fs::MetadataExt::dev(&data))
 }
 
 #[cfg(unix)]
-pub(crate) fn device_of(data: &fs::Metadata) -> Option<u64> {
-    Some(std::os::unix::fs::MetadataExt::dev(data))
+fn device_of(file: &File) -> Option<u64> {
+    file.metadata().ok().map(|data| std::os::unix::fs::MetadataExt::dev(&data))
 }
 
-/// Nothing is written there yet.
-#[cfg(not(unix))]
-pub(crate) fn device_of(_: &fs::Metadata) -> Option<u64> {
-    None
-}
+#[cfg(windows)]
+pub(crate) use crate::windows::system::{device_at, device_of, free_bytes, used_bytes};
 
 /// Bytes that can still be written.
 #[cfg(target_os = "linux")]
@@ -337,23 +355,24 @@ pub(crate) fn used_bytes(folder: &Path) -> Option<u64> {
     stat.f_blocks.checked_sub(stat.f_bfree)?.checked_mul(stat.f_frsize)
 }
 
-/// Everything that was written to this volume is on the stick after this.
 #[cfg(target_os = "linux")]
-pub(crate) fn flush_volume(folder: &Path) -> io::Result<()> {
+fn flush_volume(folder: &Path) -> io::Result<()> {
     Ok(rustix::fs::syncfs(File::open(folder)?)?)
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Nothing is written there yet.
+#[cfg(not(any(target_os = "linux", windows)))]
 pub(crate) fn free_bytes(_: &Path) -> Option<u64> {
     None
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 pub(crate) fn used_bytes(_: &Path) -> Option<u64> {
     None
 }
 
+/// Every file was flushed by itself. The rest needs the rights of an administrator on Windows: see `windows::client`.
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn flush_volume(_: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
+fn flush_volume(_: &Path) -> io::Result<()> {
+    Ok(())
 }

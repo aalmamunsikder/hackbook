@@ -4,8 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[lints]
-workspace = true
+# Like the rest of the engine, plus a name that `engine/detect/WINDOWS.md` explains.
+[lints.rust]
+warnings = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(hackbook_check_windows)"] }
 
 [dependencies]
 # Random names for sticks and partitions.
@@ -21,3 +23,30 @@ thiserror = "2"
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["fs", "time"] }
 zbus = "5.19"
+
+# Declarations of Windows functions, only for `src/windows/{system,client,writer}.rs`.
+[target.'cfg(any(windows, hackbook_check_windows))'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Pipes",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# It starts itself again with the rights to write drives, as the app does, so it needs a `main` of its own.
+[[test]]
+name = "windows_drive"
+harness = false

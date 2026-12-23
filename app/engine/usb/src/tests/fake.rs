@@ -24,6 +24,9 @@ pub const FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
 pub const TABLE: &str = "org.freedesktop.UDisks2.PartitionTable";
 pub const PARTITION: &str = "org.freedesktop.UDisks2.Partition";
 pub const ENCRYPTED: &str = "org.freedesktop.UDisks2.Encrypted";
+/// The kernel gives this number to no real disk. The parts that are made here get the number of the disk with the test
+/// folder, and the two must not meet.
+const MAJOR: u32 = 240;
 /// Made up. Must never be seen outside.
 pub const SERIAL: &str = "SECRETSERIAL";
 
@@ -179,7 +182,7 @@ impl World {
             ("removable", u8::from(spec.removable).to_string()),
             ("ro", "0".to_owned()),
             ("size", (spec.size / 512).to_string()),
-            ("dev", format!("8:{minor}")),
+            ("dev", format!("{MAJOR}:{minor}")),
         ] {
             write(&folder.join(file), text);
         }
@@ -188,12 +191,12 @@ impl World {
         fs::create_dir_all(self.root.join("sys/block")).unwrap();
         std::os::unix::fs::symlink(Path::new("..").join(way).join("block").join(spec.name), self.sys(spec.name)).unwrap();
 
-        self.add_block(spec.name, &drive, rustix::fs::makedev(8, minor), spec.size);
+        self.add_block(spec.name, &drive, rustix::fs::makedev(MAJOR, minor), spec.size);
         let mut parts = Vec::new();
         for (index, vol) in spec.vols.iter().enumerate() {
             let number = u32::try_from(index).unwrap() + 1;
             let size = if vol.size == 0 { spec.size - vol.offset } else { vol.size };
-            let device = rustix::fs::makedev(8, minor + number);
+            let device = rustix::fs::makedev(MAJOR, minor + number);
             parts.push(self.add_part(spec.name, &drive, number, device, vol.offset, size, vol.part_kind, "1234abcd-0"));
             self.add_files(parts.last().unwrap().clone(), vol);
         }
@@ -512,7 +515,7 @@ impl Fake {
         fs::create_dir_all(&media).unwrap();
         write(&root.join("sys/power/resume"), "0:0\n");
         write(&root.join("proc/swaps"), "Filename Type Size Used Priority\n");
-        write(&root.join("proc/self/mountinfo"), "30 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n");
+        write(&root.join("proc/self/mountinfo"), format!("30 1 {MAJOR}:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n"));
         let world = World {
             objects: Objects::new(),
             calls: Vec::new(),

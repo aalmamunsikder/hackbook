@@ -7,7 +7,7 @@ use hackbook_types::{Sha256Hash, TreeEntry, TreeManifest};
 use sha2::{Digest, Sha256};
 
 use super::{names, programs, TestFolder};
-use crate::checker::linux::{run, verdict, LONGEST};
+use crate::checker::run::{run, verdict, LONGEST};
 use crate::SettingsChecker;
 
 /// A made-up OpenCore download with a script in place of `ocvalidate`.

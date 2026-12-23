@@ -90,6 +90,7 @@ impl From<DriveError> for Problem {
             DriveError::Refused => Problem::Refused,
             DriveError::Busy | DriveError::Mounted => Problem::Busy,
             DriveError::Gone => Problem::Removed,
+            DriveError::Encrypted => Problem::NotAllowed(Verdict::Blocked(Block::Encrypted)),
             DriveError::NotMounted | DriveError::Failed => Problem::Changed,
         }
     }

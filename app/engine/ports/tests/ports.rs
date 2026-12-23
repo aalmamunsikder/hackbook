@@ -1,4 +1,5 @@
-//! Made-up PCs in a folder that looks like `/sys`.
+//! Made-up PCs in a folder that looks like `/sys`. Windows has no such links and names.
+#![cfg(unix)]
 
 use std::fs;
 use std::os::unix::fs::symlink;

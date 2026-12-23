@@ -10,7 +10,7 @@ use hackbook_types::{RelPath, Sha256Hash};
 use sha2::{Digest, Sha256};
 
 use crate::contents::SYSTEM_ITEMS;
-use crate::drive::{flush_volume, is_there, Drive, DriveError, Drives, Hardware, Mounted, Volume, Watch};
+use crate::drive::{is_there, Drive, DriveError, Drives, Hardware, Mounted, Volume, Watch};
 use crate::error::Problem;
 use crate::load::{is_right, length, name_of, open_plain, pieces, PieceError, StickFile};
 use crate::marker::{Marker, MARKER, MARKER_NEW};
@@ -185,7 +185,7 @@ impl Stick<'_> {
     }
 
     pub fn flush(&self) -> Result<(), Problem> {
-        flush_volume(self.root()?).map_err(self.failed())
+        self.drives.flush(&self.volume, self.mounted.as_ref().ok_or(Problem::Changed)?).map_err(self.failed())
     }
 
     /// Compares every file below `folder` with the list. The memory of the system must not

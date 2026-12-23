@@ -151,8 +151,14 @@ impl Sticks {
                 self.format(confirmed, needed, watch, &new)
             }
             // The system asks for permission before it begins, and without a service or a stick
-            // nothing begins.
-            Err(error @ (DriveError::Refused | DriveError::NotRunning | DriveError::Gone)) => return Err(error.into()),
+            // nothing begins. The writer on Windows also looks for BitLocker and open volumes before.
+            Err(
+                error @ (DriveError::Refused
+                | DriveError::NotRunning
+                | DriveError::Gone
+                | DriveError::Encrypted
+                | DriveError::Mounted),
+            ) => return Err(error.into()),
             Err(_) => {
                 *state = StickState::MaybeErased;
                 Err(Problem::Format)

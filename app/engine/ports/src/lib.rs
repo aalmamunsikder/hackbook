@@ -11,6 +11,9 @@
 
 mod check;
 mod read;
+// The tests run its pure parts on every system.
+#[cfg(any(windows, hackbook_check_windows, test))]
+mod windows;
 
 pub use hackbook_kexts::{UsbMap, MAX_PORTS};
 pub use check::{Outcome, PortCheck, Socket, SocketKind};

@@ -18,15 +18,19 @@
 //!   be found out is `Unknown`, and then the drive is not offered.
 //! - The window gets random names for sticks, never a device name or a serial number.
 //! - Every error says what state the stick is in: [`StickState`].
-//! - Windows needs a program with administrator rights of its own (07, 7.4). Until it is
-//!   there, everything ends with [`Problem::NotYetHere`].
+//! - On Windows a second process of this program gets administrator rights and does only the few steps that need
+//!   them (07, 7.4). See `windows/writer.rs`. The `main` of the app has to call [`run_writer_if_asked`] first.
+//! - On other systems everything ends with [`Problem::NotYetHere`].
 //!
-//! It was tested with a made-up UDisks2 and with folders. It has never written to a real
-//! stick, and no PC was ever started with a stick from it.
+//! On Linux it is tested with a made-up UDisks2 and with folders, and one real drive was written. On Windows it is tested
+//! with a disk that is a file, never with a real stick.
 
 mod contents;
 mod drive;
 mod error;
+// Linux has its own, and only checks ours.
+#[cfg(any(windows, hackbook_check_windows, test))]
+mod fat32;
 /// Without it, a release build can't even be asked to use a made-up stick.
 #[cfg(debug_assertions)]
 pub mod folder_stick;
@@ -40,6 +44,8 @@ mod rules;
 mod sticks;
 pub mod texts;
 mod update;
+#[cfg(any(windows, hackbook_check_windows, test))]
+mod windows;
 mod write;
 
 use std::path::PathBuf;
@@ -64,10 +70,31 @@ pub fn drives_of_this_computer(ours: &[PathBuf]) -> Result<Box<dyn Drives>, UsbE
     Ok(Box::new(linux::UDisks::of_this_computer(ours)?))
 }
 
+#[cfg(windows)]
+pub fn drives_of_this_computer(ours: &[PathBuf]) -> Result<Box<dyn Drives>, UsbError> {
+    Ok(Box::new(windows::client::WindowsDrives::of_this_computer(ours)))
+}
+
+/// The same, but a disk that is a file counts as a USB drive. For `tests/windows_drive.rs`.
+#[cfg(all(any(windows, hackbook_check_windows), debug_assertions))]
+#[doc(hidden)]
+pub fn drives_with_images(ours: &[PathBuf]) -> Box<dyn Drives> {
+    Box::new(windows::client::WindowsDrives::with_images(ours))
+}
+
 /// Not there yet. "Save a copy" works everywhere.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn drives_of_this_computer(_: &[PathBuf]) -> Result<Box<dyn Drives>, UsbError> {
     Err(Problem::NotYetHere.into())
+}
+
+/// On Windows the app starts itself a second time with administrator rights, and that copy does the few steps that need
+/// them. Call this first in `main`, and end the program if it says `true`.
+pub fn run_writer_if_asked() -> bool {
+    #[cfg(windows)]
+    return windows::writer::run_if_asked();
+    #[cfg(not(windows))]
+    false
 }
 
 #[cfg(all(test, target_os = "linux"))]

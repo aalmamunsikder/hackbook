@@ -221,7 +221,7 @@ fn the_kernel_has_a_say() {
         ("sectors", |w| write(&w.root.join("sys/block/sdb/queue/logical_block_size"), "4096"), Verdict::Blocked(Block::Unsupported)),
         ("a partition that UDisks2 does not know", |w| {
             write(&w.root.join("sys/block/sdb/sdb2/partition"), "2");
-            write(&w.root.join("sys/block/sdb/sdb2/dev"), "8:18");
+            write(&w.root.join("sys/block/sdb/sdb2/dev"), "240:18");
             fs::create_dir(w.root.join("sys/block/sdb/sdb2/holders")).unwrap();
         }, SURE),
         ("USB, says only UDisks2", |w| {
@@ -239,9 +239,9 @@ fn the_kernel_has_a_say() {
             let file = w.folder("sdb").join("swap\\040file");
             write(&w.root.join("proc/swaps"), format!("Filename\n{} file 1 0 -2\n", file.display()));
         }, IN_USE),
-        ("sleep", |w| write(&w.root.join("sys/power/resume"), "8:17\n"), IN_USE),
+        ("sleep", |w| write(&w.root.join("sys/power/resume"), "240:17\n"), IN_USE),
         ("a mount that UDisks2 does not know", |w| {
-            write(&w.root.join("proc/self/mountinfo"), "31 1 8:17 / /boot/efi rw - vfat /dev/sdb1 rw\n");
+            write(&w.root.join("proc/self/mountinfo"), "31 1 240:17 / /boot/efi rw - vfat /dev/sdb1 rw\n");
         }, IN_USE),
         ("a running system inside a file", |w| {
             let file = w.folder("sdb").join("casper/filesystem.squashfs");
@@ -249,7 +249,7 @@ fn the_kernel_has_a_say() {
         }, IN_USE),
         ("a drive inside the stick", |w| write(&w.root.join("sys/block/loop0/loop/backing_file"), "/dev/sdb\n"), IN_USE),
         ("a drive inside a partition", |w| write(&w.root.join("sys/block/loop0/loop/backing_file"), "/dev/sdb1\n"), IN_USE),
-        ("another number of the disk", |w| write(&w.root.join("sys/block/sdb/dev"), "8:240"), SURE),
+        ("another number of the disk", |w| write(&w.root.join("sys/block/sdb/dev"), "8:16"), SURE),
         ("a password, says only one interface", |w| {
             w.objects.get_mut(&block("sdb1")).unwrap().insert(ENCRYPTED.into(), Default::default());
         }, Verdict::Blocked(Block::Encrypted)),

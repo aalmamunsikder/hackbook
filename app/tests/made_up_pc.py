@@ -45,6 +45,15 @@ def firmware():
     return bytes(table)
 
 
+def saved(root, found):
+    """For Windows: what Hackbook has found in such a PC, and its firmware. `found` comes from
+    `cargo run -p hackbook-detect --example show <folder of desktop()> -- --json`."""
+    tables = Path(root) / "sys/firmware/acpi/tables"
+    tables.mkdir(parents=True)
+    (tables / "DSDT").write_bytes(firmware())
+    shutil.copy(found, Path(root) / "made-up-pc.json")
+
+
 def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False, chassis=3, uefi=True, skylake=False, amd=False, wifi=None, count=True, usb=(), third=False, seller="System manufacturer", laptop=False):
     """A Coffee Lake desktop (or a Skylake or AMD one) with a graphics card, an SSD with Windows, an SSD with the running system and a cable.
     `wifi`: the ids of a Wi-Fi card. `count` = False: nobody can count the cores. `usb`: devices built in, as (ids, name). `third`: one more SSD with files.

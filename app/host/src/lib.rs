@@ -128,7 +128,7 @@ mod folders;
 mod frames;
 mod helper;
 mod identity;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
 mod program;
 mod stick_note;
 pub mod texts;

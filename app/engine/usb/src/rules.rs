@@ -21,6 +21,21 @@ pub(crate) const PART_KIND: &str = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7";
 pub(crate) const LABEL: &str = "MACSETUP";
 const MIB: u64 = 1 << 20;
 
+/// Partition types that say something about a drive, as text in small letters.
+pub(crate) mod kinds {
+    /// Partition types of Apple (GPT): encrypted Core Storage, and APFS.
+    pub const CORE_STORAGE: &str = "53746f72-6167-11aa-aa11-00306543ecac";
+    pub const APFS: &str = "7c3457ef-0000-11aa-aa11-00306543ecac";
+    /// Partition types of Windows: its recovery tools, and disks that belong together.
+    pub const WINDOWS_RECOVERY: &str = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
+    pub const WINDOWS_SHARED: [&str; 4] = [
+        "5808c8aa-7e8f-42e0-85d2-e1e90434cfb3",
+        "af9b60a0-1431-4f62-bc68-3311714a69ad",
+        "e75caf8f-f680-4cee-afa3-b001e56efc2d",
+        "0x42",
+    ];
+}
+
 /// Which kinds of USB drives the person wants to see.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -1,47 +1,76 @@
 //! Other programs that may be slow, hang or write too much.
 
-use std::io::{self, ErrorKind, Read};
-use std::os::fd::AsFd;
+use std::io::Read;
 use std::process::{Child, ExitStatus};
 use std::time::{Duration, Instant};
 
-use rustix::event::{poll, PollFd, PollFlags, Timespec};
-use rustix::io::Errno;
+#[cfg(target_os = "linux")]
+pub use patient::{GaveUp, Patient};
 
-/// How often we look whether the user wants to stop.
-const LOOK: Timespec = Timespec { tv_sec: 0, tv_nsec: 100_000_000 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GaveUp {
-    Stopped,
-    TooSlow,
+/// Everything that a program writes, up to its end. `None` if it is too slow or writes more than `most` bytes.
+#[cfg(target_os = "linux")]
+pub fn read_all(pipe: std::io::PipeReader, most: u64, until: Instant) -> Option<Vec<u8>> {
+    all_of(Patient { pipe, stopped: &|| false, until: Some(until), gave_up: None }, most)
 }
 
-/// Reads the output of a program, but never waits longer than allowed.
-pub struct Patient<'a, P> {
-    pub pipe: P,
-    pub stopped: &'a dyn Fn() -> bool,
-    /// `None` waits as long as it takes.
-    pub until: Option<Instant>,
-    /// Why reading failed, if it was not the fault of the program.
-    pub gave_up: Option<GaveUp>,
+/// Windows can't wait for a pipe and a clock at once, so another thread reads. It ends with the program.
+#[cfg(not(target_os = "linux"))]
+pub fn read_all(pipe: std::io::PipeReader, most: u64, until: Instant) -> Option<Vec<u8>> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::Builder::new().spawn(move || send.send(all_of(pipe, most))).ok()?;
+    receive.recv_timeout(until.saturating_duration_since(Instant::now())).ok()?
 }
 
-impl<P: Read + AsFd> Read for Patient<'_, P> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        loop {
-            if (self.stopped)() {
-                self.gave_up = Some(GaveUp::Stopped);
-            } else if self.until.is_some_and(|until| Instant::now() >= until) {
-                self.gave_up = Some(GaveUp::TooSlow);
-            }
-            if self.gave_up.is_some() {
-                return Err(ErrorKind::TimedOut.into());
-            }
-            match poll(&mut [PollFd::new(&self.pipe, PollFlags::IN)], Some(&LOOK)) {
-                Ok(0) | Err(Errno::INTR) => {}
-                Ok(_) => return self.pipe.read(buffer),
-                Err(error) => return Err(error.into()),
+fn all_of(pipe: impl Read, most: u64) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let came = pipe.take(most).read_to_end(&mut bytes).ok()?;
+    u64::try_from(came).is_ok_and(|came| came < most).then_some(bytes)
+}
+
+#[cfg(target_os = "linux")]
+mod patient {
+    use std::io::{self, ErrorKind, Read};
+    use std::os::fd::AsFd;
+    use std::time::Instant;
+
+    use rustix::event::{poll, PollFd, PollFlags, Timespec};
+    use rustix::io::Errno;
+
+    /// How often we look whether the user wants to stop.
+    const LOOK: Timespec = Timespec { tv_sec: 0, tv_nsec: 100_000_000 };
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum GaveUp {
+        Stopped,
+        TooSlow,
+    }
+
+    /// Reads the output of a program, but never waits longer than allowed.
+    pub struct Patient<'a, P> {
+        pub pipe: P,
+        pub stopped: &'a dyn Fn() -> bool,
+        /// `None` waits as long as it takes.
+        pub until: Option<Instant>,
+        /// Why reading failed, if it was not the fault of the program.
+        pub gave_up: Option<GaveUp>,
+    }
+
+    impl<P: Read + AsFd> Read for Patient<'_, P> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            loop {
+                if (self.stopped)() {
+                    self.gave_up = Some(GaveUp::Stopped);
+                } else if self.until.is_some_and(|until| Instant::now() >= until) {
+                    self.gave_up = Some(GaveUp::TooSlow);
+                }
+                if self.gave_up.is_some() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                match poll(&mut [PollFd::new(&self.pipe, PollFlags::IN)], Some(&LOOK)) {
+                    Ok(0) | Err(Errno::INTR) => {}
+                    Ok(_) => return self.pipe.read(buffer),
+                    Err(error) => return Err(error.into()),
+                }
             }
         }
     }
@@ -55,6 +84,7 @@ impl Running {
         Running(Some(child))
     }
 
+    #[cfg(target_os = "linux")]
     pub fn child(&mut self) -> Option<&mut Child> {
         self.0.as_mut()
     }

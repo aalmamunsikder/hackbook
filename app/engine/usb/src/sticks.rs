@@ -53,8 +53,13 @@ impl Clock for RealClock {
         Moment { awake: read(ClockId::Monotonic), all: read(ClockId::Boottime) }
     }
 
+    #[cfg(windows)]
+    fn now(&self) -> Moment {
+        crate::windows::system::now()
+    }
+
     /// Does not notice sleep yet. Nothing can be written there anyway.
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", windows)))]
     fn now(&self) -> Moment {
         use std::sync::OnceLock;
         use std::time::Instant;
@@ -366,7 +371,7 @@ impl Sticks {
     /// One job at a time, and nobody looks into a stick while it is being made.
     pub(crate) fn start_work(&self) -> Result<Working<'_>, Problem> {
         match self.working.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst) {
-            Ok(_) => Ok(Working(&self.working)),
+            Ok(_) => Ok(Working(self)),
             Err(_) => Err(Problem::Working),
         }
     }
@@ -478,11 +483,12 @@ impl Known {
     }
 }
 
-pub(crate) struct Working<'a>(&'a AtomicBool);
+pub(crate) struct Working<'a>(&'a Sticks);
 
 impl Drop for Working<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        self.0.drives.done();
+        self.0.working.store(false, Ordering::SeqCst);
     }
 }
 

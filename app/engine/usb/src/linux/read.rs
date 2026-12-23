@@ -14,6 +14,7 @@ use zbus::zvariant::{Array, OwnedObjectPath, OwnedValue, Value};
 
 use super::{is_real, path_of, BLOCK, DRIVE, FILESYSTEM, TABLE};
 use crate::drive::{Drive, Facts, Hardware, Part, Reading, Volume};
+use crate::rules::kinds;
 
 type Interfaces = HashMap<String, Properties>;
 type Properties = HashMap<String, OwnedValue>;
@@ -22,18 +23,6 @@ pub(super) type Objects = HashMap<OwnedObjectPath, Interfaces>;
 const PARTITION: &str = "org.freedesktop.UDisks2.Partition";
 const LOOP: &str = "org.freedesktop.UDisks2.Loop";
 const ENCRYPTED: &str = "org.freedesktop.UDisks2.Encrypted";
-
-/// Partition types of Apple (GPT): encrypted Core Storage, and APFS.
-const CORE_STORAGE: &str = "53746f72-6167-11aa-aa11-00306543ecac";
-const APFS: &str = "7c3457ef-0000-11aa-aa11-00306543ecac";
-/// Partition types of Windows: its recovery tools, and disks that belong together.
-const WINDOWS_RECOVERY: &str = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
-const WINDOWS_SHARED: [&str; 4] = [
-    "5808c8aa-7e8f-42e0-85d2-e1e90434cfb3",
-    "af9b60a0-1431-4f62-bc68-3311714a69ad",
-    "e75caf8f-f680-4cee-afa3-b001e56efc2d",
-    "0x42",
-];
 
 /// Where to look on this computer.
 pub(crate) struct Places {
@@ -183,17 +172,17 @@ fn one_drive(object: &OwnedObjectPath, drive: &Properties, objects: &Objects, pl
             .not(),
         sector: Some(hardware.sector),
         encrypted: is_kind(&|v| {
-            v.usage == "crypto" || v.kind == "BitLocker" || v.kind.starts_with("crypto_") || part_kind(v, &[CORE_STORAGE])
+            v.usage == "crypto" || v.kind == "BitLocker" || v.kind.starts_with("crypto_") || part_kind(v, &[kinds::CORE_STORAGE])
         })
         .or(Tri::from(all.iter().any(|part| part.contains_key(ENCRYPTED)))),
         // A swap partition is a sign of an installed Linux.
         important: is_kind(&|v| {
-            matches!(v.kind.as_str(), "apfs" | "swap" | "swsuspend") || part_kind(v, &[APFS, WINDOWS_RECOVERY])
+            matches!(v.kind.as_str(), "apfs" | "swap" | "swsuspend") || part_kind(v, &[kinds::APFS, kinds::WINDOWS_RECOVERY])
         }),
         // Some of these need only one disk, but this can't be seen from here.
         shared: is_kind(&|v| {
             let several = ["LVM", "zfs", "btrfs", "bcache", "linux_raid", "ReFS"];
-            v.usage == "raid" || several.iter().any(|kind| v.kind.starts_with(kind)) || part_kind(v, &WINDOWS_SHARED)
+            v.usage == "raid" || several.iter().any(|kind| v.kind.starts_with(kind)) || part_kind(v, &kinds::WINDOWS_SHARED)
         })
         .or(every(&|block| points_nowhere(block, "MDRaidMember")).not()),
     };

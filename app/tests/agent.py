@@ -13,6 +13,7 @@ import made_up_pc
 APP = Path(__file__).resolve().parent.parent
 DOWNLOADS = APP / "target/test-downloads"
 MODERN = "2026-07-28"
+WINDOWS = os.name == "nt"
 START = """00:000 00:000 OC: Starting OpenCore...
 00:010 00:010 OC: Loaded configuration of 39184 bytes
 00:012 00:002 OC: OpenCore DBG-108-2025-12-01 is loading in Optional mode (0/0)...
@@ -85,12 +86,12 @@ class Agent:
 
 
 def prints(folder):
-    return {str(p.relative_to(folder)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.rglob("*")) if p.is_file()}
+    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
 def main():
     options = argparse.ArgumentParser()
-    options.add_argument("--binary", default=str(APP / "target/debug/hackbook-cli"))
+    options.add_argument("--binary", default=str(APP / "target/debug" / ("hackbook-cli.exe" if WINDOWS else "hackbook-cli")))
     binary = str(Path(options.parse_args().binary).resolve())
     home = Path(tempfile.mkdtemp(prefix="hackbook-agent-"))
     try:
@@ -102,17 +103,26 @@ def main():
 
 
 def session(binary, home):
-    env = {"PATH": os.environ["PATH"], "HOME": str(home), "LANG": "C.UTF-8", "HACKBOOK_ROOT": str(made_up_pc.desktop(home / "system", skylake=True, wifi="8086:2723"))}
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "LANG": "C.UTF-8", "HACKBOOK_ROOT": str(home / "system")}
+    data, cache = home / "DATA_HOME/hackbook", home / "CACHE_HOME/hackbook"
+    if WINDOWS:
+        # Its files can't have the names of a made-up Linux, so there it gets what Hackbook found in the same PC.
+        made_up_pc.saved(home / "system", APP / "tests/made-up-pc.json")
+        env |= {name: os.environ[name] for name in ("SystemRoot", "TEMP", "TMP")} | {"LOCALAPPDATA": str(home / "Local")}
+        data = cache = home / "Local/Hackbook"
+        (home / "Local").mkdir()
+    else:
+        made_up_pc.desktop(home / "system", skylake=True, wifi="8086:2723")
     for var in ("DATA_HOME", "CONFIG_HOME", "CACHE_HOME", "STATE_HOME", "RUNTIME_DIR"):
         (home / var).mkdir(mode=0o700)
         env[f"XDG_{var}"] = str(home / var)
     if (DOWNLOADS / "hackbook").exists():
-        shutil.copytree(DOWNLOADS / "hackbook", home / "CACHE_HOME/hackbook", ignore=shutil.ignore_patterns("temporary", ".lock"))
+        shutil.copytree(DOWNLOADS / "hackbook", cache, ignore=shutil.ignore_patterns("temporary", ".lock"))
     stick = home / "MY STICK"
     env["HACKBOOK_DRIVES"] = str(stick)
 
     def line(*words, **more):
-        return subprocess.run([binary, *words], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, **more)
+        return subprocess.run([binary, *words], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=120, **more)
 
     agent = Agent(binary, env)
     found = agent.ask("server/discover")["result"]
@@ -130,7 +140,7 @@ def session(binary, home):
     ask = agent.call("build_files", release="sequoia", drive=drive)
     check("nothing is built without the yes of the person", ask["built"] is False and ask["ask_the_person"] and ask["confirm"], ask)
     wrong = agent.call("build_files", release="sequoia", drive=drive, confirm="000000000000")
-    check("a made-up code builds nothing", wrong["built"] is False and wrong["why"] and not list((home / "DATA_HOME").rglob("config.plist")), wrong)
+    check("a made-up code builds nothing", wrong["built"] is False and wrong["why"] and not list(home.rglob("config.plist")), wrong)
     other = agent.call("build_files", release="sonoma", drive=drive, confirm=ask["confirm"])
     check("the yes is only for this version", other["built"] is False, other)
     built = agent.call("build_files", release="sequoia", drive=drive, confirm=ask["confirm"], seconds=400, token="t1")
@@ -141,7 +151,7 @@ def session(binary, home):
     check("the build tells how far it is", len(steps) > 1 and steps == sorted(set(steps)), steps)
     if not isinstance(built, dict):
         return
-    own = home / "DATA_HOME/hackbook/builds"
+    own = data / "builds"
     folder = next(p.parent for p in own.glob("*/EFI"))
     config = plistlib.loads((folder / "EFI/OC/config.plist").read_bytes())
     numbers = config["PlatformInfo"]["Generic"]

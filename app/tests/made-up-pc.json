@@ -1,0 +1,569 @@
+{
+  "profile": {
+    "schemaVersion": 1,
+    "collection": {
+      "origin": "liveLinux",
+      "appVersion": "",
+      "collectedAt": null,
+      "virtualMachine": null,
+      "windowsPe": "no",
+      "realMac": "no"
+    },
+    "formFactor": {
+      "value": "desktop",
+      "confidence": "measured",
+      "source": "smbios"
+    },
+    "hasInternalPanel": "no",
+    "hasBattery": "unknown",
+    "board": {
+      "systemManufacturer": null,
+      "systemModel": null,
+      "systemFamily": null,
+      "boardManufacturer": "ASUSTeK COMPUTER INC.",
+      "boardModel": "EXAMPLE Z170",
+      "displayName": "ASUS EXAMPLE Z170",
+      "chipset": {
+        "value": {
+          "name": "Z170",
+          "class": "intelOld",
+          "precision": "exact",
+          "lpcId": "8086-A145"
+        },
+        "confidence": "measured",
+        "source": "isa bridge"
+      }
+    },
+    "firmware": {
+      "vendor": "Example",
+      "version": "F1",
+      "releaseDate": "2021-03-04",
+      "bootMode": {
+        "value": "uefi",
+        "confidence": "measured",
+        "source": "sysfs.efi"
+      },
+      "secureBoot": {
+        "value": "disabled",
+        "confidence": "measured",
+        "source": "efivars"
+      },
+      "uefiBitness": {
+        "value": 64,
+        "confidence": "measured",
+        "source": "sysfs.efi"
+      },
+      "memoryAbove4gSeen": "unknown"
+    },
+    "cpu": {
+      "vendor": {
+        "value": "intel",
+        "confidence": "measured",
+        "source": "cpuinfo"
+      },
+      "brandRaw": "Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz",
+      "displayName": "Intel Core i7-6700K",
+      "signature": {
+        "family": 6,
+        "model": 94,
+        "stepping": 3
+      },
+      "codename": {
+        "value": "skylake",
+        "confidence": "measured",
+        "source": "cpu.signature"
+      },
+      "segment": {
+        "value": "desktop",
+        "confidence": "inferred",
+        "source": "cpu.sku"
+      },
+      "sku": {
+        "line": "core",
+        "number": "6700",
+        "prefix": null,
+        "suffix": "K",
+        "version": null
+      },
+      "features": {
+        "x8664": "yes",
+        "sse": "yes",
+        "sse2": "yes",
+        "sse3": "yes",
+        "ssse3": "yes",
+        "sse41": "yes",
+        "sse42": "yes",
+        "sse4a": "no",
+        "avx": "yes",
+        "avx2": "yes",
+        "avx512f": "no",
+        "hypervisor": "no"
+      },
+      "topology": {
+        "packages": {
+          "value": 1,
+          "confidence": "measured",
+          "source": "sysfs.topology"
+        },
+        "physicalCores": {
+          "value": 4,
+          "confidence": "measured",
+          "source": "sysfs.topology"
+        },
+        "logicalProcessors": 8,
+        "performanceCores": null,
+        "efficiencyCores": null
+      }
+    },
+    "gpus": [
+      {
+        "key": "pci:0000:01:00.0",
+        "name": "AMD Radeon RX 6600",
+        "id": "1002-73FF",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "kind": {
+          "value": "discrete",
+          "confidence": "measured",
+          "source": "gpu table"
+        },
+        "family": {
+          "value": "navi23",
+          "confidence": "measured",
+          "source": "gpu table"
+        },
+        "codename": {
+          "value": "Navi 23",
+          "confidence": "measured",
+          "source": "gpu table"
+        },
+        "largeBar": {
+          "value": null,
+          "source": "",
+          "reason": "notExposed"
+        },
+        "bootDisplay": "yes"
+      }
+    ],
+    "monitors": [
+      {
+        "name": "Screen",
+        "gpu": "pci:0000:01:00.0",
+        "connector": {
+          "value": "hdmi",
+          "confidence": "measured",
+          "source": "sysfs.drm"
+        },
+        "internalPanel": "no",
+        "nativeResolution": {
+          "value": {
+            "width": 1920,
+            "height": 1080
+          },
+          "confidence": "measured",
+          "source": "sysfs.modes"
+        },
+        "active": "yes"
+      }
+    ],
+    "storage": [
+      {
+        "key": "pci:0000:00:17.0",
+        "name": "Intel device (8086-A102)",
+        "id": "8086-A102",
+        "mode": "ahci",
+        "hidesNvme": {
+          "value": false,
+          "confidence": "inferred",
+          "source": "pci class"
+        },
+        "holdsRunningOs": "yes"
+      }
+    ],
+    "drives": [
+      {
+        "key": "pci:0000:00:17.0/drive.0",
+        "controller": "pci:0000:00:17.0",
+        "model": "EXAMPLE SSD 500",
+        "bytes": 500000000000,
+        "firmware": null,
+        "pci": null,
+        "subsystem": null,
+        "external": "no",
+        "rotational": "no",
+        "holdsRunningOs": "yes",
+        "inUse": "yes",
+        "holdsWindows": "no",
+        "behindVmdOrRaid": "no"
+      },
+      {
+        "key": "pci:0000:00:17.0/drive.1",
+        "controller": "pci:0000:00:17.0",
+        "model": "EXAMPLE DATA 1TB",
+        "bytes": 1000000000000,
+        "firmware": null,
+        "pci": null,
+        "subsystem": null,
+        "external": "no",
+        "rotational": "no",
+        "holdsRunningOs": "unknown",
+        "inUse": "unknown",
+        "holdsWindows": "yes",
+        "behindVmdOrRaid": "no"
+      }
+    ],
+    "network": [
+      {
+        "key": "pci:0000:00:1f.6",
+        "name": "Intel device (8086-15B8)",
+        "bus": "pci",
+        "id": {
+          "pci": "8086-15B8"
+        },
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "pci": "pci:0000:00:1f.6",
+        "kind": "ethernet",
+        "removable": "no",
+        "link": "yes"
+      },
+      {
+        "key": "pci:0000:02:00.0",
+        "name": "Intel device (8086-2723)",
+        "bus": "pci",
+        "id": {
+          "pci": "8086-2723"
+        },
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "pci": "pci:0000:02:00.0",
+        "kind": "wiFi",
+        "removable": "no",
+        "link": "unknown"
+      }
+    ],
+    "usb": [
+      {
+        "key": "pci:0000:00:14.0",
+        "name": "Intel device (8086-A12F)",
+        "id": "8086-A12F",
+        "kind": "xhci",
+        "ports": [],
+        "allPortsKnown": "unknown"
+      }
+    ],
+    "audio": [
+      {
+        "key": "pci:0000:00:1f.3/codec.0",
+        "name": "Realtek ALC1220",
+        "bus": "hdAudio",
+        "id": {
+          "codec": "10EC-1168"
+        },
+        "subsystem": {
+          "vendor": "1462",
+          "device": "0001"
+        },
+        "revision": 1048833,
+        "controller": "pci:0000:00:1f.3",
+        "role": "analogueCodec",
+        "endpoints": [
+          "lineOut"
+        ]
+      }
+    ],
+    "bluetooth": [],
+    "input": [],
+    "other": [],
+    "pci": [
+      {
+        "key": "pci:0000:00:00.0",
+        "name": "Intel device (8086-191F)",
+        "id": "8086-191F",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 393216,
+        "address": "0000:00:00.0",
+        "path": "PciRoot(0x0)/Pci(0x0,0x0)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:00:01.0",
+        "name": "Intel device (8086-1901)",
+        "id": "8086-1901",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 394240,
+        "address": "0000:00:01.0",
+        "path": "PciRoot(0x0)/Pci(0x1,0x0)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:00:14.0",
+        "name": "Intel device (8086-A12F)",
+        "id": "8086-A12F",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 787248,
+        "address": "0000:00:14.0",
+        "path": "PciRoot(0x0)/Pci(0x14,0x0)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              20,
+              0
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:00:17.0",
+        "name": "Intel device (8086-A102)",
+        "id": "8086-A102",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 67073,
+        "address": "0000:00:17.0",
+        "path": "PciRoot(0x0)/Pci(0x17,0x0)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              23,
+              0
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:00:1f.0",
+        "name": "Intel device (8086-A145)",
+        "id": "8086-A145",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 393472,
+        "address": "0000:00:1f.0",
+        "path": "PciRoot(0x0)/Pci(0x1f,0x0)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              31,
+              0
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:00:1f.3",
+        "name": "Intel device (8086-A170)",
+        "id": "8086-A170",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 262912,
+        "address": "0000:00:1f.3",
+        "path": "PciRoot(0x0)/Pci(0x1f,0x3)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              31,
+              3
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:00:1f.6",
+        "name": "Intel device (8086-15B8)",
+        "id": "8086-15B8",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 131072,
+        "address": "0000:00:1f.6",
+        "path": "PciRoot(0x0)/Pci(0x1f,0x6)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              31,
+              6
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:01:00.0",
+        "name": "AMD Navi 23 [Radeon RX 6600]",
+        "id": "1002-73FF",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 196608,
+        "address": "0000:01:00.0",
+        "path": "PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      },
+      {
+        "key": "pci:0000:02:00.0",
+        "name": "Intel device (8086-2723)",
+        "id": "8086-2723",
+        "subsystem": {
+          "vendor": "1234",
+          "device": "5678"
+        },
+        "revision": 2,
+        "class": 163840,
+        "address": "0000:02:00.0",
+        "path": "PciRoot(0x0)/Pci(0x1c,0x0)/Pci(0x0,0x0)",
+        "acpi": {
+          "path": "\\_SB.PCI0",
+          "below": [
+            [
+              28,
+              0
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        },
+        "rootUid": {
+          "value": 0,
+          "confidence": "measured",
+          "source": "sysfs.uid"
+        },
+        "removable": "no",
+        "enabledInOs": "unknown",
+        "bars": []
+      }
+    ],
+    "acpiDevices": [],
+    "startedThroughOpencore": "unknown"
+  },
+  "questions": [],
+  "issues": []
+}

@@ -49,6 +49,16 @@ jobs:
         with: { workspaces: app }
       - name: Test
         run: cargo test --locked --workspace --no-fail-fast
+      # A disk in a file plays the USB drive.
+      - name: Erase and write a whole drive
+        if: always() && runner.os == 'Windows'
+        run: HACKBOOK_TEST_DISK="$RUNNER_TEMP" cargo test --locked -p hackbook-usb --test windows_drive
+      # Real downloads, a real build and OpenCore's own checking program, on a made-up PC.
+      - name: Work like an AI agent
+        if: always()
+        run: |
+          cargo build --locked -p hackbook-cli
+          "$([ "$RUNNER_OS" = Windows ] && echo python || echo python3)" tests/agent.py
 
   package:
     name: Package (${{ matrix.name }})

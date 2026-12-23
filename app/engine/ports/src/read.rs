@@ -1,5 +1,5 @@
 //! Reads the ports of the USB controllers from Linux. Everything here is open to a normal
-//! user, and nothing is written.
+//! user, and nothing is written. On Windows, `windows` does the same.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -30,7 +30,8 @@ pub struct Controller {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Port {
     pub key: PortKey,
-    /// The number on the controller, as macOS counts too. `None` if the firmware does not say.
+    /// The number on the controller, as macOS counts too. `None` if the system does not say it
+    /// for certain.
     pub number: Option<u8>,
     pub speed: UsbSpeed,
     pub firmware: Firmware,
@@ -109,8 +110,12 @@ struct Half {
     dir: PathBuf,
 }
 
-/// `root` is `/`, or the folder of a made-up system.
+/// `root` is `/`, or the folder of a made-up system, which looks like Linux everywhere.
 pub fn read(root: &Path) -> Scan {
+    #[cfg(any(windows, hackbook_check_windows))]
+    if cfg!(windows) && root == Path::new("/") {
+        return crate::windows::read();
+    }
     let devices = root.join("sys/bus/usb/devices");
     let mut halves: BTreeMap<u16, Half> = BTreeMap::new();
     for name in names(&devices) {
@@ -210,16 +215,19 @@ fn ports(bus: u16, half: &Half, halves: &BTreeMap<u16, Half>) -> Vec<Port> {
     names(&dir).into_iter().filter_map(one).collect()
 }
 
+/// A name as it can be shown.
+pub(crate) fn clean(name: &str) -> Option<String> {
+    let clean: String = name.chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect();
+    Some(clean.trim().to_owned()).filter(|name| !name.is_empty())
+}
+
 fn plugged(dir: &Path) -> Plugged {
-    let name = text(&dir.join("product")).map(|name| {
-        let clean: String = name.chars().filter(|c| !c.is_control()).take(LONGEST_NAME).collect();
-        clean.trim().to_owned()
-    });
+    let name = text(&dir.join("product")).and_then(|name| clean(&name));
     // `1-6:1.0` is a function of the device: 0e is video, e0 01 01 is Bluetooth.
     let often_built_in = names(dir).iter().filter(|name| name.contains(':')).any(|name| {
         let code = |file: &str| hex(&dir.join(name).join(file));
         code("bInterfaceClass") == Some(0x0e)
             || (code("bInterfaceClass"), code("bInterfaceSubClass"), code("bInterfaceProtocol")) == (Some(0xe0), Some(1), Some(1))
     });
-    Plugged { name: name.filter(|name| !name.is_empty()), often_built_in }
+    Plugged { name, often_built_in }
 }
