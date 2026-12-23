@@ -57,6 +57,7 @@ fn every_correction_has_a_reason_and_is_named_by_its_table() {
     let files = [
         include_str!("../tables/gpus.json"),
         include_str!("../tables/device_groups.json"),
+        include_str!("../tables/gpu_identities.json"),
         include_str!("../tables/nvme_unsupported.json"),
         include_str!("../tables/audio_codecs.json"),
         include_str!("../tables/chipsets.json"),
@@ -145,7 +146,7 @@ fn counts_match_the_reference() {
     assert_eq!(data.chipsets.classes.len(), 184 + 42 + 4);
     assert_eq!(data.touchpads.len(), 99 + 1);
     assert_eq!(data.mac_models.len(), 77);
-    assert_eq!(data.gpu_identities.len(), 19);
+    assert_eq!(data.gpu_identities.len(), 19 + 3);
     assert_eq!(data.unsupported_nvme.len(), 9 + 1);
 }
 

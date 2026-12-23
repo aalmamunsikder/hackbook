@@ -33,7 +33,7 @@ fn a_simple_plan() {
 /// No list has another id for this Lexa card, and it needs one. It must not stop a PC that has other graphics.
 #[test]
 fn a_card_without_an_id_leaves_the_picture_to_another_device() {
-    let pc = desktop().card("1002-6987").monitor(card(), Connector::Hdmi);
+    let pc = desktop().card("1002-6980").monitor(card(), Connector::Hdmi);
     let plan = pc.resolve(Sequoia, &[]).unwrap();
     assert_eq!((&plan.gpu.display, plan.gpu.role(&card())), (&igpu(), Some(GpuRole::Disabled)));
     assert_eq!(plan.gpu.cable_move, Some(CableMove { from: card(), to: igpu() }));

@@ -411,6 +411,7 @@ fn sandy_bridge_on_high_sierra() {
     // Laptops and mini PCs with a desktop processor. The mobile id works as it is.
     for (shape, id, expected) in [
         (FormFactor::Laptop, 0x0112, Some("26010000")), (FormFactor::MiniPc, 0x0122, Some("26010000")),
+        (FormFactor::Laptop, 0x010a, Some("26010000")), (FormFactor::MiniPc, 0x010a, Some("26010000")),
         (FormFactor::Laptop, 0x0126, None), (FormFactor::MiniPc, 0x0116, None),
     ] {
         let mut case = case.clone();

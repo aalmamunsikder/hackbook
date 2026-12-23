@@ -638,6 +638,18 @@ fn an_rx_580_with_another_chip_is_explained_on_the_page() {
     assert!(view.report.parts[view.focus].note.body.contains("If your PC has a slot for a graphics card"));
 }
 
+/// "No driver" alone looks like a mistake, because the RX 6600 works.
+#[test]
+fn a_blocked_card_is_explained_by_its_chip() {
+    let words = |id| {
+        let mut card = Gpu::new(DeviceKey::imported(91), id);
+        card.kind = Fact::measured(GpuKind::Discrete, "test");
+        pc(|d| d.profile.gpus = vec![card]).view().words.unwrap().body
+    };
+    assert!(words(PciId::new(0x1002, 0x743f)).contains("share a chip called Navi 24"));
+    assert!(words(PciId::new(0x1002, 0x7480)).contains("end with the RX 6000 series"));
+}
+
 /// Nobody can open the list of versions if Hackbook can't make any.
 #[test]
 fn no_part_points_to_a_list_that_cannot_be_opened() {

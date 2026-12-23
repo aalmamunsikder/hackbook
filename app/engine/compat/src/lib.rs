@@ -21,6 +21,8 @@ mod report;
 mod resolve;
 pub mod texts;
 
+pub use gpu::WHY_NEVER;
+
 use hackbook_data::HardwareData;
 use hackbook_types::{
     Choices, CompatReport, Consent, DeviceKey, HardwareProfile, MacRelease, MacVersion, Message, MessageKey,

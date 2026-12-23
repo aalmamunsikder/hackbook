@@ -287,6 +287,18 @@ pub const TEXTS: &[Text] = &[
         "",
     ),
     t(
+        "compat.device.radeonNavi24",
+        "{device} will not work",
+        "The Radeon RX 6300, RX 6400 and RX 6500 XT share a chip called Navi 24. macOS has drivers for bigger cards of the same series, such as the RX 6600, but not for this chip. No setting and no other app can change that today.",
+        "",
+    ),
+    t(
+        "compat.device.radeonTooNew",
+        "{device} will not work",
+        "The macOS drivers for Radeon cards end with the RX 6000 series, and this card is newer. No setting and no other app can change that today.",
+        "",
+    ),
+    t(
         "compat.device.cableNo",
         "The network cable will not work with {device}",
         "We have no macOS driver for it. The rest of your PC is not affected.",

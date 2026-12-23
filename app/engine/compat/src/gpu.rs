@@ -123,6 +123,11 @@ fn intel(id: PciId, family: GpuFamily, kind: GpuKind, cpu: CpuFacts, data: &Hard
                 .need(17..=17, Need::GpuIdentity)
                 .at_most(17..=17, Uncertain)
         }
+        // HD Graphics P3000. Dortania and OpCore Simplify say it works, but Linux lists it as the smaller part.
+        F::SandyBridge if device == 0x010a => {
+            Cells::new("02.I6", Uncertain, &[(17..=17, TS), (20..=24, OCN), (25..=25, OXN)])
+                .need(17..=17, Need::GpuIdentity)
+        }
         F::IvyBridge if matches!(device, 0x0162 | 0x0166 | 0x016a) => {
             Cells::new("02.I7", Verified, &[(17..=20, NS), (21..=24, OC), (25..=25, OX)])
         }
@@ -158,6 +163,26 @@ pub(crate) fn is_other_chip(id: PciId) -> bool {
     (id.vendor, id.device) == (0x1002, 0x6fdf)
 }
 
+/// The texts that say more about a card than "no driver", because a card with nearly the same name works.
+pub const WHY_NEVER: [&str; 3] = [OTHER_CHIP, NAVI_24, RADEON_TOO_NEW];
+const OTHER_CHIP: &str = "compat.device.radeonOtherChip";
+const NAVI_24: &str = "compat.device.radeonNavi24";
+const RADEON_TOO_NEW: &str = "compat.device.radeonTooNew";
+
+/// Which of these texts fits a card that works in no release.
+pub(crate) fn why_never(view: &GpuView) -> Option<&'static str> {
+    use GpuFamily as F;
+    if !view.known || !view.cells.is_empty() || view.kind == GpuKind::Integrated {
+        return None;
+    }
+    match view.family {
+        _ if is_other_chip(view.gpu.id) => Some(OTHER_CHIP),
+        F::Navi24 => Some(NAVI_24),
+        F::Navi3x | F::Navi4x => Some(RADEON_TOO_NEW),
+        _ => None,
+    }
+}
+
 fn amd(id: PciId, family: GpuFamily, cpu: CpuFacts, data: &HardwareData) -> Option<Cells> {
     use GpuFamily as F;
     match id.device {
@@ -191,6 +216,8 @@ fn amd(id: PciId, family: GpuFamily, cpu: CpuFacts, data: &HardwareData) -> Opti
         F::Vega20 => native("02.A8", 18, Verified).minimum(10, 14, 5),
         F::Vega10 | F::Polaris10 | F::Polaris11 => native("02.A9", 17, Verified),
         F::Polaris22 => native("02.A9", 17, ReferenceOnly),
+        // Radeon 550X and RX 640: Dortania names the other id, but says that nobody confirmed it.
+        F::Polaris12 if id.device == 0x6987 => native("02.A10", 17, ReferenceOnly),
         F::Polaris12 => native("02.A10", 17, Verified),
         F::Gcn1 | F::Gcn2 | F::Gcn3 => {
             Cells::new("02.A11", Verified, &[(17..=21, NS), (22..=24, OC), (25..=25, OX)])

@@ -23,7 +23,7 @@
   }
  ],
  "evidence": "referenceOnly",
- "corrections": ["FIX-17", "FIX-18", "FIX-19", "FIX-20", "FIX-21"],
+ "corrections": ["FIX-17", "FIX-18", "FIX-19", "FIX-20", "FIX-21", "FIX-38"],
  "notes": [
   "amdSeries is the table of 01, section 3.2.2, which was checked against pci.ids.",
   "8086-A2CC (B365) is not in pci.ids. It is from memory and UNCERTAIN.",

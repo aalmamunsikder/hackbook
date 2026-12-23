@@ -361,7 +361,11 @@ fn what_compat_offers_gets_its_settings() {
     use CpuCodename as C;
     use FormFactor::{AllInOne, Desktop, Laptop, MiniPc};
     const RADEON: Option<&str> = Some("1002-67DF");
-    let kinds: [Kind; 24] = [
+    let kinds: [Kind; 28] = [
+        (C::SandyBridge, MiniPc, Some("8086-010A"), None),
+        (C::CoffeeLakeS, Desktop, Some("8086-3E92"), Some("1002-6981")),
+        (C::CoffeeLakeS, Desktop, Some("8086-3E92"), Some("1002-6985")),
+        (C::Vermeer, Desktop, None, Some("1002-6987")),
         (C::SandyBridge, MiniPc, Some("8086-0112"), None),
         (C::SandyBridge, Laptop, Some("8086-0122"), None),
         (C::IvyBridge, Laptop, Some("8086-0166"), None),

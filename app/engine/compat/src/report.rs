@@ -474,8 +474,8 @@ fn devices(pc: &Analysis) -> Vec<DeviceVerdict> {
     for view in &pc.gpus {
         let name = view.name();
         let mut entry = verdict(view.key(), DeviceCategory::Graphics, view.known, &view.cells, &name);
-        if gpu::is_other_chip(view.gpu.id) {
-            entry.message = Message::warning("compat.device.radeonOtherChip").with("device", &name);
+        if let Some(key) = gpu::why_never(view) {
+            entry.message = Message::warning(key).with("device", &name);
         }
         // Whatever it could do elsewhere: beside a built-in screen it is switched off (5.1).
         if pc.panel.as_ref().is_some_and(|panel| panel.sure && &panel.key != view.key()) {

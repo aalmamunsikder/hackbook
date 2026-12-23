@@ -293,6 +293,62 @@ fn an_rx_580_with_another_chip_is_explained() {
     assert_eq!(message("1002-6FDF").key.as_str(), "compat.device.radeonOtherChip");
     assert!(words(&message("1002-6FDF")).contains("RX 580"));
     assert_ne!(message("1002-67DF").key.as_str(), "compat.device.radeonOtherChip");
+    // A card with nearly the same name works, or an older one of the same maker does.
+    assert_eq!(message("1002-743F").key.as_str(), "compat.device.radeonNavi24");
+    assert!(words(&message("1002-743F")).contains("RX 6500 XT") && words(&message("1002-743F")).contains("RX 6600"));
+    assert_eq!(message("1002-7480").key.as_str(), "compat.device.radeonTooNew");
+    // The last two have experimental drivers, so "never" would be wrong.
+    for id in ["1002-73FF", "10DE-1C03", "1002-73DF", "10DE-2503"] {
+        assert!(!hackbook_compat::WHY_NEVER.contains(&message(id).key.as_str()), "{id}");
+    }
+}
+
+/// Every card that Dortania's GPU Buyers Guide (commit 63cad31236) names with its id, and the releases where Apple's
+/// own drivers run it. The numbers are Darwin's: 17 is High Sierra and 25 is Tahoe, which the guide does not cover yet.
+#[test]
+fn cards_named_by_dortania_work_where_it_says() {
+    let cards: [(u8, u8, &[&str]); 7] = [
+        (21, 24, &["1002-73FF", "1002-73EF", "1002-73E3"]),
+        (20, 24, &["1002-73BF", "1002-73AF", "1002-73A5", "1002-73A3"]),
+        (19, 24, &["1002-7340", "1002-7341", "1002-731F", "1002-7312"]),
+        (18, 24, &["1002-66AF", "1002-66A1"]),
+        (17, 24, &["1002-687F", "1002-6861", "1002-6863", "1002-6868"]),
+        (17, 24, &["1002-67DF", "1002-67EF", "1002-67FF", "1002-67C4", "1002-67C7", "1002-67E3"]),
+        (17, 24, &["1002-6981", "1002-6985", "1002-6987", "1002-6995", "1002-699F"]),
+    ];
+    for (first, last, ids) in cards {
+        for id in ids {
+            let report = desktop().card(id).assess();
+            let support = &device(&report, &card()).support;
+            let own = |cell: &SupportCell| matches!(cell.path, SupportPath::Native | SupportPath::NativeTweaked);
+            let found: Vec<_> = support.iter().filter(|(_, cell)| own(cell)).map(|(release, _)| release.darwin_major()).collect();
+            assert!((first..=last).all(|major| found.contains(&major)) && found[0] == first, "{id}: {found:?}");
+        }
+    }
+    for id in ["1002-743F", "1002-7422", "1002-6FDF", "1002-744C", "1002-7550", "10DE-1D81"] {
+        assert!(device(&desktop().card(id).assess(), &card()).support.is_empty(), "{id}");
+    }
+}
+
+/// Dortania confirmed the other id for the first two Lexa cards, and only names it for the third.
+#[test]
+fn lexa_cards_get_the_id_of_their_sister() {
+    let sequoia = |id: &str| device(&desktop().card(id).assess(), &card()).support[&Sequoia].clone();
+    for (id, evidence) in [("1002-6981", Evidence::Verified), ("1002-6985", Evidence::Verified), ("1002-6987", Evidence::ReferenceOnly), ("1002-6980", Evidence::Uncertain)] {
+        let cell = sequoia(id);
+        assert_eq!((cell.path, cell.evidence), (SupportPath::NativeTweaked, evidence), "{id}");
+        assert!(cell.needs.contains(&Need::GpuIdentity), "{id}");
+    }
+    assert_eq!(desktop().card("1002-6981").resolve(Sequoia, &[]).unwrap().gpu.display, card());
+}
+
+/// Two sources say that the HD Graphics P3000 works, and Linux lists it as the smaller part. That is no "no".
+#[test]
+fn hd_p3000_is_open_and_not_refused() {
+    let report = Pc::desktop(C::SandyBridge, "Intel Xeon E3-1245").no_avx2().igpu("8086-010A").assess();
+    let cell = &device(&report, &igpu()).support[&HighSierra];
+    assert_eq!((cell.path, cell.evidence), (SupportPath::NativeTweaked, Evidence::Uncertain));
+    assert_eq!(majors(&report, &igpu())[0], 17);
 }
 
 #[test]

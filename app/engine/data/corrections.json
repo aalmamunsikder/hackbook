@@ -141,6 +141,14 @@
    "spec": "04 rule USB-2", "evidence": "verified"},
   {"id": "FIX-36", "table": "device_groups", "part": "usb", "action": "remove", "from": "bluetoothIntel", "items": ["8087-07DA"],
    "reason": "The Info.plist of IntelBluetoothFirmware does not take this id, so the driver would do nothing for it.",
-   "spec": "04 section 3.8", "evidence": "verified"}
+   "spec": "04 section 3.8", "evidence": "verified"},
+
+  {"id": "FIX-37", "table": "gpu_identities", "action": "set", "new": true,
+   "items": {"1002-6981": "1002-67FF", "1002-6985": "1002-67FF", "1002-6987": "1002-67FF"},
+   "reason": "Three more cards with the Lexa chip: Radeon Pro WX 3200 and WX 3100, and Radeon 550X and RX 640. Dortania's GPU Buyers Guide says to show them as an RX 550 with the Baffin chip. It calls the first two verified and the third unverified. The reference has only 699F and 6995.",
+   "spec": "02 rule A10", "evidence": "verified"},
+  {"id": "FIX-38", "table": "chipsets", "action": "set", "items": {"X399": "amd300"}, "was": "unsupported",
+   "reason": "The first two generations of Threadripper sit on X399 boards, which need the values of the first Ryzen boards.",
+   "spec": "05 section 4.1", "evidence": "uncertain"}
  ]
 }

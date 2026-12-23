@@ -633,6 +633,7 @@ def device_groups(pci, gpu, extract):
 
 def gpu_identities(pci):
     rows = {device_id(real): device_id(shown) for real, shown in pci["SpoofGPUIDs"].items()}
+    CORRECTIONS.apply("gpu_identities", rows)
     return table("gpu_identities", "Graphics cards that macOS accepts only under the id of a sister model.",
                  [ocs("pci_data.py", "SpoofGPUIDs")], "referenceOnly", dict(sorted(rows.items())),
                  ["1002-665C is both a real id and a shown id. Look an id up once, never twice."])

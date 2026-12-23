@@ -1620,6 +1620,14 @@ def real_other_chip(a):
     fits_window(a, "other chip")
 
 
+def real_navi_24(a):
+    """Cards with nearly the same name work, so the page says why this one does not."""
+    a.press("Check This PC", "check")
+    result(a)
+    a.expect("the chip is named as the reason", "/RX 6500 XT/.test(text('.head')) && /Navi 24/.test(text('.head')) && !buttons('Continue').length")
+    fits_window(a, "Navi 24")
+
+
 def real_opencore(a):
     a.press("Check This PC", "check")
     result(a)
@@ -2615,6 +2623,7 @@ REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:
         "real-later": lambda root: made_up_pc.desktop(root, "10de:2504", "GA106 [GeForce RTX 3060]"),
         "real-not-yet": lambda root: made_up_pc.desktop(root, "10de:11c0", "GK106 [GeForce GTX 660]"),
         "real-other-chip": lambda root: made_up_pc.desktop(root, "1002:6fdf", "Polaris 20 XL [Radeon RX 580 2048SP]"),
+        "real-navi-24": lambda root: made_up_pc.desktop(root, "1002:743f", "Navi 24 [Radeon RX 6400/6500 XT/6500M]"),
         "real-opencore": lambda root: made_up_pc.desktop(root, seller="Acidanthera"),
         "real-three": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]", third=True),
         "real-many": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]"),
@@ -3072,7 +3081,7 @@ def setup_window(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_screen, setup_window)}
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

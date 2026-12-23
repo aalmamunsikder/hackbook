@@ -575,10 +575,10 @@ impl Pc {
             // What to do about it stands below, with the part that was in the way.
             let text = self.stopped_by().and_then(words_of);
             let mut words = text.map_or_else(|| Question::new("macOS can't run on this PC", "No version fits these parts."), |t| Question::new(t.title, t.body));
-            // Many people know that a card with this name works.
+            // Many people know that a card with this name works, or one with nearly the same name.
             let blocked = |d: &&DeviceVerdict| self.compat.blockers.iter().any(|b| b.devices.contains(&d.device));
-            let other_chip = self.compat.devices.iter().filter(blocked).find(|d| d.message.key.as_str() == "compat.device.radeonOtherChip");
-            if let Some(chip) = other_chip.and_then(|d| words_of(&d.message)) {
+            let explained = |d: &&DeviceVerdict| hackbook_compat::WHY_NEVER.contains(&d.message.key.as_str());
+            if let Some(chip) = self.compat.devices.iter().filter(blocked).find(explained).and_then(|d| words_of(&d.message)) {
                 words.body += &format!(" {}", chip.body);
             }
             return words;
