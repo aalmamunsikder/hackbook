@@ -3,7 +3,8 @@
 //! ```text
 //! <root>/catalogue/                          the refreshed catalogue and the withdrawn files
 //! <root>/cache/blobs/<first 2 hex>/<sha256>  finished files
-//! <root>/cache/recovery/                     macOS from Apple
+//! <root>/cache/recovery/                     macOS from Apple: the part that starts
+//! <root>/cache/full/                         macOS from Apple: the whole installer
 //! <root>/partial/<sha256>.part               unfinished files
 //! ```
 
@@ -23,8 +24,8 @@ use crate::{Cancel, FetchError, HttpsUrl};
 
 /// Shows that a folder is ours. Nothing is deleted in a folder without it.
 const MARKER: &str = ".hackbook-folder";
-/// What the folder of one macOS holds.
-const IMAGE_FILES: [&str; 3] = ["BaseSystem.dmg", "BaseSystem.chunklist", "info.json"];
+/// What the folder of one macOS holds: the recovery, or the whole installer.
+const IMAGE_FILES: [&str; 5] = ["BaseSystem.dmg", "BaseSystem.chunklist", "info.json", "InstallAssistant.pkg", "parts.chunklist"];
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The folder with all downloads. Only one can be open at a time (07, rule C3).
@@ -101,6 +102,11 @@ impl Cache {
     #[cfg(feature = "recovery")]
     pub(crate) fn recovery_folder(&self) -> PathBuf {
         self.root.join("cache/recovery")
+    }
+
+    #[cfg(feature = "recovery")]
+    pub(crate) fn full_folder(&self) -> PathBuf {
+        self.root.join("cache/full")
     }
 
     fn blob(&self, sha256: &Sha256Hash) -> PathBuf {
@@ -226,6 +232,7 @@ impl Cache {
     /// One for each macOS, and unfinished ones.
     fn image_folders(&self) -> Result<Vec<PathBuf>, FetchError> {
         let mut found = folders(&self.root.join("cache/recovery"))?;
+        found.extend(folders(&self.root.join("cache/full"))?);
         found.extend(folders(&self.root.join("partial"))?.into_iter().filter(|folder| {
             let name = folder.file_name().and_then(|name| name.to_str());
             name.and_then(|name| name.strip_prefix("recovery-")?.strip_suffix(".new")).is_some_and(is_hash)

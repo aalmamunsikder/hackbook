@@ -13,43 +13,46 @@
 //! 5. Whoever copies them to a stick reads them there again with [`check_copy`].
 
 mod chunklist;
+mod full;
 mod key;
+mod loader;
 mod protocol;
 pub mod texts;
 
+#[cfg(test)]
+mod full_tests;
 #[cfg(test)]
 mod tests;
 
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use hackbook_types::{ComponentId, MacRelease, Message, Sha256Hash};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 pub use chunklist::{Chunk, Chunklist, UncheckedList, MAX_IMAGE};
+pub use full::{full_exists, FullFetcher, FullOffer, VerifiedFull};
 pub use key::{AppleEfiKey, OsRandom};
 
 use crate::cache::{
-    flush, flush_folder, folders, is_plain_file, make_folder, open_own, read_plain, remove, write_whole,
+    flush_folder, folders, is_plain_file, make_folder, read_plain, remove, write_whole,
 };
-use crate::download::{continues, looks_like_html, read_start, LONGEST_WAIT};
-use crate::fetcher::HEADROOM;
+use crate::download::looks_like_html;
 use crate::http::send_and_follow;
 use crate::progress::Meter;
-use crate::tree::{finish, read_bytes, read_counted};
+use crate::tree::{finish, read_bytes};
 use crate::{
     Cache, Cancel, Catalogue, Clock, DiskSpace, FetchError, FetchFailure, FetchStage, Http, Progress, RecoveryRow,
     SeenRecovery,
 };
-use protocol::{broken_off, read_answer_bytes, Location};
+use loader::{read_chunk, Loader, Tries};
+use protocol::{read_answer_bytes, Location};
 
 const MAX_LIST: u64 = 1024 * 1024;
-/// Tries without any progress.
-const ATTEMPTS: u32 = 4;
 /// Worth one more try: plain `http` has no protection against a damaged part.
 const DAMAGED: FetchError = FetchError::AppleSignature("a part of the image");
 /// Images that stay on the PC (rule C5).
@@ -198,16 +201,6 @@ impl Found {
     }
 }
 
-/// What the tries of one download know from each other.
-struct Tries {
-    /// False if the server gave a wrong answer to the question for the rest.
-    resume: bool,
-    /// Bytes of the image that are here and checked.
-    checked: u64,
-    /// A part was wrong once already.
-    damaged: bool,
-}
-
 /// `info.json` next to an image. It only says what to look for: signature and hashes
 /// are checked again on every use.
 #[derive(Serialize, Deserialize)]
@@ -279,7 +272,7 @@ impl RecoveryFetcher<'_> {
         cancel: &Cancel,
     ) -> Result<RecoveryOffer, FetchFailure> {
         let row = self.row(macos)?;
-        let found = self.with_retries(cancel, |_| Found::ask(self.http, self.random, self.key, row, cancel));
+        let found = self.loader().with_retries(cancel, |_| Found::ask(self.http, self.random, self.key, row, cancel));
         let found = found.map_err(|error| named(macos, error))?;
         let size = found.list.total();
         let have = fs::symlink_metadata(self.part(&found)).map_or(0, |meta| meta.len());
@@ -307,8 +300,12 @@ impl RecoveryFetcher<'_> {
         }
         let row = self.row(macos)?;
         let mut meter = Meter::start(progress, self.clock, FetchStage::Recovery, None, None);
-        let result = self.with_retries(cancel, |tries| self.once(row, tries, &mut meter, cancel));
+        let result = self.loader().with_retries(cancel, |tries| self.once(row, tries, &mut meter, cancel));
         meter.finish(result).map_err(|error| named(macos, error))
+    }
+
+    fn loader(&self) -> Loader<'_> {
+        Loader { cache: self.cache, http: self.http, clock: self.clock, space: self.space }
     }
 
     fn row(&self, macos: MacRelease) -> Result<&RecoveryRow, FetchError> {
@@ -327,43 +324,6 @@ impl RecoveryFetcher<'_> {
         self.cache.part(&format!("recovery-{}", found.list_sha256()))
     }
 
-    /// Each try asks Apple for a new session. What was checked stays (rule R8).
-    fn with_retries<T>(
-        &self,
-        cancel: &Cancel,
-        mut work: impl FnMut(&mut Tries) -> Result<T, FetchError>,
-    ) -> Result<T, FetchError> {
-        let mut tries = Tries { resume: true, checked: 0, damaged: false };
-        let mut attempt = 1u32;
-        loop {
-            cancel.check()?;
-            let before = tries.checked;
-            let error = match work(&mut tries) {
-                Ok(done) => return Ok(done),
-                Err(error) => error,
-            };
-            // A slow connection may break often, as long as something new comes each time.
-            if tries.checked > before {
-                attempt = 1;
-            }
-            let usual = 3u64.saturating_pow(attempt.saturating_sub(1));
-            let pause = match error {
-                FetchError::Offline | FetchError::Interrupted | protocol::TROUBLE => usual,
-                FetchError::Busy { retry_after_seconds: Some(seconds) } if seconds <= LONGEST_WAIT => seconds,
-                DAMAGED if !tries.damaged => {
-                    tries.damaged = true;
-                    usual
-                }
-                _ => return Err(error),
-            };
-            if attempt >= ATTEMPTS {
-                return Err(error);
-            }
-            self.clock.wait(Duration::from_secs(pause).saturating_add(self.clock.jitter()), cancel);
-            attempt = attempt.saturating_add(1);
-        }
-    }
-
     fn once(
         &self,
         row: &RecoveryRow,
@@ -375,109 +335,9 @@ impl RecoveryFetcher<'_> {
         self.not_revoked(&found.list_sha256())?;
         meter.set_total(found.list.total());
         let part = self.part(&found);
-        let sha256 = self.image(&found, &part, tries, meter, cancel);
-        if sha256.is_err() && is_plain_file(&part) && fs::metadata(&part)?.len() == 0 {
-            remove(&part)?;
-        }
+        let request = protocol::asset(&found.place.image, &found.place.image_token);
+        let sha256 = self.loader().fill(&found.list, request, &part, tries, meter, cancel);
         self.store(row, &found, &part, sha256?)
-    }
-
-    /// Fills `part`. Only checked chunks are ever written to it, so whatever the server
-    /// sends, everything in it stays and is continued later (rule R8).
-    fn image(
-        &self,
-        found: &Found,
-        part: &Path,
-        tries: &mut Tries,
-        meter: &mut Meter<'_>,
-        cancel: &Cancel,
-    ) -> Result<Sha256Hash, FetchError> {
-        let Found { place, list, .. } = found;
-        let mut file = open_own(part)?;
-        let mut whole = Sha256::new();
-        let mut have = 0u64;
-        // The chunks that are here already.
-        for chunk in list.chunks() {
-            let Some(bytes) = read_chunk(&mut file, chunk, &mut |_| {}, cancel)? else { break };
-            whole.update(&bytes);
-            have = have.saturating_add(u64::from(chunk.size));
-        }
-        tries.checked = have;
-        // Removes the start of a chunk that was not finished, for example by a full disk.
-        file.set_len(have)?;
-        if have == list.total() {
-            flush(&file, part)?;
-            return Ok(finish(whole));
-        }
-        self.check_space(list.total().saturating_sub(have))?;
-        meter.at(have);
-
-        let ranged = have > 0 && tries.resume;
-        let mut request = protocol::asset(&place.image, &place.image_token);
-        if ranged {
-            request.headers.push(("Range", format!("bytes={have}-")));
-        }
-        let mut reply = send_and_follow(self.http, request, at_apple, cancel)?;
-        let fits = ranged && continues(&reply, have, list.total());
-        if (reply.status == 206 && !fits) || (ranged && reply.status == 416) {
-            // The next try asks for everything.
-            tries.resume = false;
-            return Err(FetchError::Interrupted);
-        }
-        reply = protocol::check_status(reply)?;
-        // If the server can't continue, the chunks that are here come once more.
-        let from = if fits { have } else { 0 };
-        if from == 0 {
-            let (start, broken) = read_start(&mut reply.body, cancel)?;
-            if looks_like_html(&start) {
-                return Err(FetchError::Portal);
-            }
-            // Whole chunks before the break still count.
-            let rest = if broken { Box::new(std::io::empty()) } else { reply.body };
-            reply.body = Box::new(std::io::Cursor::new(start).chain(rest));
-        }
-        let length = reply.headers.get("content-length").and_then(|text| text.parse::<u64>().ok());
-        if length.is_some_and(|length| length != list.total().saturating_sub(from)) {
-            return Err(FetchError::AppleSignature("the length of the image"));
-        }
-        file.seek(SeekFrom::Start(have))?;
-        let mut end = 0u64;
-        for chunk in list.chunks() {
-            let start = end;
-            end = end.saturating_add(u64::from(chunk.size));
-            if start < from {
-                continue;
-            }
-            let mut count = |bytes| meter.at(start.saturating_add(bytes));
-            let bytes = read_counted(&mut reply.body, chunk.size.into(), &mut count, cancel).map_err(broken_off)?;
-            if bytes.len() as u64 != u64::from(chunk.size) {
-                return Err(FetchError::Interrupted);
-            }
-            if hash(&bytes) != chunk.sha256 {
-                return Err(DAMAGED);
-            }
-            if start < have {
-                continue;
-            }
-            file.write_all(&bytes)?;
-            whole.update(&bytes);
-            have = end;
-            tries.checked = have;
-        }
-        // There must be nothing after the last chunk.
-        if matches!(reply.body.read(&mut [0]), Ok(1..)) {
-            return Err(FetchError::AppleSignature("the length of the image"));
-        }
-        flush(&file, part)?;
-        Ok(finish(whole))
-    }
-
-    fn check_space(&self, bytes: u64) -> Result<(), FetchError> {
-        let needed = bytes.saturating_add(HEADROOM);
-        match self.space.free_bytes(self.cache.root()) {
-            Some(free) if free < needed => Err(FetchError::NoSpace { needed: Some(needed.saturating_sub(free)) }),
-            _ => Ok(()),
-        }
     }
 
     /// Puts the three files into a new folder and gives it its name at the end, so a
@@ -582,16 +442,4 @@ fn remove_all(path: &Path) -> Result<(), FetchError> {
 
 fn at_apple(url: &crate::WebUrl) -> bool {
     url.host().ends_with(".apple.com")
-}
-
-/// The next chunk of a copy. `None` if it is short or wrong.
-fn read_chunk(
-    file: &mut dyn Read,
-    chunk: &Chunk,
-    count: &mut dyn FnMut(u64),
-    cancel: &Cancel,
-) -> Result<Option<Vec<u8>>, FetchError> {
-    let bytes = read_counted(file, chunk.size.into(), count, cancel)?;
-    let good = bytes.len() as u64 == u64::from(chunk.size) && hash(&bytes) == chunk.sha256;
-    Ok(good.then_some(bytes))
 }

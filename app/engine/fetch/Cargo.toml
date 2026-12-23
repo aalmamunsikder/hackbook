@@ -8,12 +8,13 @@ license.workspace = true
 # The download of macOS from Apple. The owner has decided to have it (00, B15). Without it
 # the app still makes the EFI folder.
 default = ["recovery"]
-recovery = ["dep:ring"]
+recovery = ["dep:hackbook-plist", "dep:ring"]
 
 [lints]
 workspace = true
 
 [dependencies]
+hackbook-plist = { path = "../plist", optional = true }
 hackbook-types = { path = "../types" }
 ring = { version = "0.17", optional = true }
 serde = { version = "1", features = ["derive"] }
