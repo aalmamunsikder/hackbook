@@ -3,7 +3,7 @@ import * as core from "../core.js";
 import { button, caution, esc, heading, lines, note } from "../parts.js";
 
 const PAGES = [["settings", "Settings"], ["install", "Install"], ["after", "Afterwards"]];
-const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
+const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
 
 // ---------------------------------------------------------------- the data
 /** The version and drive to write about. Someone who only reads may not have chosen yet. */
@@ -11,18 +11,20 @@ function subject({ state: { pc, release, drive } }) {
   const choice = pc.choices.find((c) => c.id === release) ?? pc.choices.find((c) => c.recommended) ?? pc.choices[0];
   return { report: pc.report, choice, drive: drive ?? pc.drive ?? pc.report.drives[0].id };
 }
-const cache = new WeakMap();   // what the guide depends on -> {"sequoia crucial": guide}
+const cache = new WeakMap();   // what the guide depends on -> {"sequoia crucial true": guide}
+/** All of macOS is on the stick, or null if no stick was made since the start. Then the core knows it. */
+const whole = ({ state }) => state.made[`${state.release} ${state.drive}`]?.whole ?? null;
 /** The guide of a real PC depends on its finished files. New files get a new guide. */
 const source = ({ state }) => (state.pc.demo ? state.pc.report : state.builds[`${state.release} ${state.drive}`]);
 export const known = (app) => {
   const { choice, drive } = subject(app);
-  return cache.get(source(app))?.[`${choice.id} ${drive}`];
+  return cache.get(source(app))?.[`${choice.id} ${drive} ${whole(app)}`];
 };
 /** `again`: also if it is known, because that reads the finished files of a real PC once more. */
 export async function load(app, again = false) {
   const { choice, drive } = subject(app), from = source(app);
-  const guide = (!again && known(app)) || await core.guide(app.state.pc.id, choice.id, drive);
-  if (from) cache.set(from, { ...cache.get(from), [`${choice.id} ${drive}`]: guide });
+  const guide = (!again && known(app)) || await core.guide(app.state.pc.id, choice.id, drive, whole(app));
+  if (from) cache.set(from, { ...cache.get(from), [`${choice.id} ${drive} ${whole(app)}`]: guide });
   return guide;
 }
 

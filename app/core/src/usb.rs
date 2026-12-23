@@ -56,6 +56,7 @@ pub fn look(stick: &Stick) -> Look {
         warning: ERASE_WARNING,
         tick: SAVED_EVERYTHING,
         word: ERASE_WORD,
+        password: None,
     }
 }
 

@@ -33,7 +33,7 @@ export const triesSoFar = (pc, release) => invoke("tries_so_far", { pc, release 
  * `on_drive`: the installer drive that was made last has exactly these. */
 export const lastFiles = (pc, onDrive = false) => invoke("last_files", { pc, onDrive });
 /** The install guide. For a real PC it reads the finished files first, and fails with a text if they are gone. */
-export const guide = (pc, release, drive) => invoke("guide", { pc, release, drive });
+export const guide = (pc, release, drive, whole = null) => invoke("guide", { pc, release, drive, whole });
 
 /** The page about the USB ports: {title, body, saved, rows: [{title, detail, state}], found, expected, live: {title,
  * detail}, status, enough, ask}, or null if there is nothing to check. `again`: look anew, not at the saved result. */
@@ -45,7 +45,8 @@ export const keepPorts = (pc) => invoke("keep_ports", { pc });
 /** The next startup files get the general set-up. True if there was a saved result, which is gone then. */
 export const skipPorts = (pc) => invoke("skip_ports", { pc });
 
-/** What to say before macOS is downloaded: {here, title, body, size, licence, agree, agreed}. */
+/** What to say before macOS is downloaded: {here, title, body, size, licence, agree, agreed, online, whole}. `online` and
+ * `whole` are the two ways to install. `whole` is null if there is only one: {title, body, here, size, about, best}. */
 export const aboutMacos = (pc, release) => invoke("about_macos", { pc, release });
 export const showMacos = () => invoke("show_macos");
 /** {title, body, list, hidden, problem}. Without a PC the sticks of the demo. The first call for a PC, version and
@@ -150,8 +151,9 @@ function job(command, args, on) {
 export const build = (pc, release, drive, agreed, tries, { pictures, logs }, on) => job("build", { pc, release, drive, agreed, tries, pictures, logs }, on);
 /** Opens the folder with the files for exactly these: "shown" or "gone". Without a drive, the folder that was found last. */
 export const showFiles = (pc, release, drive) => invoke("show_files", { pc, release, drive });
-/** `agreed`: the person has pressed the button of the notice about Apple's licence. */
-export const getMacos = (pc, release, agreed, on) => job("get_macos", { pc, release, agreed }, on);
+/** `whole`: all of macOS, for an installation without internet. `agreed`: the person has pressed the button of the notice
+ * about Apple's licence. */
+export const getMacos = (pc, release, whole, agreed, on) => job("get_macos", { pc, release, whole, agreed }, on);
 /** `how` is "erase", "update" or "repair". */
 export const write = (id, { typed, saved, how }, on) => job("write", { id, typed, saved, how }, on);
 /** After the window was drawn again: the events of the stick that is or was made. False if there was none. */

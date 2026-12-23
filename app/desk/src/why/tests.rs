@@ -166,7 +166,7 @@ fn only_one_drive_outside_the_pc_is_chosen_by_itself() {
 #[test]
 fn the_note_about_a_drive_has_no_path_and_can_be_read_back() {
     let folder = std::env::temp_dir().join(format!("hackbook-why-{}", std::process::id()));
-    let installer = Installer { build: "0123".into(), release: Release::Sequoia, pc: "Home PC".into(), drive: "SanDisk Ultra".into(), size: "32 GB".into(), key: None, laptop: true, made_at: 5, runs: false };
+    let installer = Installer { build: "0123".into(), release: Release::Sequoia, pc: "Home PC".into(), drive: "SanDisk Ultra".into(), size: "32 GB".into(), key: None, laptop: true, made_at: 5, runs: false, whole: false };
     let memory = Memory { installer: Some(installer), tried: Some(tried("flipVirtualMap", None, Some(Stage::Menu), &["flipVirtualMap"])) };
     let store = IdentityStore::open(&folder).unwrap();
     assert_eq!(store.starts::<Memory>(), None);

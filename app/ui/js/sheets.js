@@ -116,7 +116,7 @@ const SAMPLES = [
 export async function allowExternal(app) {
   if (await app.sheet({
     title: "Show external hard drives and SSDs?",
-    body: "They often hold backups. If you choose one for the installer, everything on it is erased, on all its partitions. The installer needs at most 17 GB, and the rest of the drive stays empty.\n\nThe drives inside this PC stay hidden.",
+    body: "They often hold backups. If you choose one for the installer, everything on it is erased, on all its partitions. The installer needs at most 17 GB, or 36 GB with all of macOS on it, and the rest of the drive stays empty.\n\nThe drives inside this PC stay hidden.",
     buttons: [{ label: "Cancel", value: false }, { label: "Show Them", kind: "primary", value: true }],
     cancel: false,
   })) app.setExternal(true);
@@ -259,7 +259,7 @@ async function settings(app) {
       <div class="group settings">${choice("pictures", "Start menu with pictures", "Off shows a plain list of words, for screens that have trouble with pictures.", app)}
         ${choice("logs", "Write start logs", "OpenCore writes a file about every start to the installer drive. It shows why macOS does not start.", app)}</div>
       ${onThisPc(app, kept)}</div></div>`}
-      ${kept ? `<p class="version-of">Hackbook ${esc(kept.version)}, an early version</p>` : ""}`,
+      ${kept ? `<p class="version-of">Hackbook ${esc(kept.version)}</p>` : ""}`,
     buttons: [{ label: "Done", kind: "primary", value: "done" }],
     mount(el, close) {
       const tabs = [...el.querySelectorAll("[data-tab]")];
@@ -384,10 +384,25 @@ export async function askStart(app) {
   return state.direct;
 }
 
+/** The two ways to install macOS. True for the one without internet, and null when the person cancels. */
+export async function askWay(app, { online, whole }, now) {
+  let picked = now;
+  const row = (way, value) => `<label class="row">${radio("way", value, value === picked)}<span class="radio"></span><div><b>${esc(way.title)}</b><small>${esc(way.body)}</small></div></label>`;
+  return app.sheet({
+    wide: true,
+    role: "dialog",
+    title: "How do you want to install macOS?",
+    body: "Both come straight from Apple, and Hackbook checks every part.",
+    html: `<div class="group pick ways" role="radiogroup" aria-labelledby="sheet-title">${row(online, false)}${row(whole, true)}</div>`,
+    buttons: [{ label: "Cancel", value: null }, { label: "Continue", kind: "primary", value: "go" }],
+    mount: (el) => el.querySelectorAll('[name="way"]').forEach((input) => input.addEventListener("change", () => { picked = input.value === "true"; })),
+  }).then((answer) => answer && picked);
+}
+
 /** Apple's licence, and the size of the download. Exactly two buttons, and none of them is the Return key's. */
-export const askLicence = (app, { body, licence, agree }) => app.sheet({
+export const askLicence = (app, { body, licence, agree, whole }) => app.sheet({
   title: licence.title,
-  body: `${licence.body}\n\n${body}`,
+  body: `${licence.body}\n\n${app.state.whole ? whole.about : body}`,
   buttons: [{ label: "Cancel", value: false }, { label: agree, value: true }],
   cancel: false,
 });
@@ -419,8 +434,10 @@ export const showNotes = (app, notes) => app.sheet({
 });
 
 const ANSWERS = [
-  ["What does Hackbook do?", "It checks the parts in your PC, prepares the startup files for macOS and makes a USB stick to install from. A guide then shows you each step. This is an early version, and nobody has tested it on a PC like yours."],
+  ["What does Hackbook do?", "It checks the parts in your PC, prepares the startup files for macOS and makes a USB stick to install from. A guide then shows you each step. Every PC is different, so nobody can promise that macOS starts on yours."],
   ["Can I lose my files?", "Checking changes nothing. Making the stick erases everything on it, and Hackbook asks you first. It never touches the drives inside this PC. Installing macOS erases the drive you choose for it. Back up your files before you start."],
+  ["Can I install without internet?", "Yes, from macOS Big Sur on. After the startup files are finished, choose Without internet. All of macOS then goes on the USB stick, which has to have 16 or 32 GB."],
+  ["Do I always need the USB stick?", "At first, yes. When macOS runs well, open the stick in macOS and double-click the file Start without the stick. It copies the startup files to the drive with macOS. If the file is not on your stick, build again and update the stick."],
   ["Can I go back to Windows?", "Yes, if macOS goes on a separate drive. Windows stays on its own drive, and the guide shows how to undo the settings you changed. If you erase the drive with Windows on it, you have to install Windows again."],
   ["Can an AI agent help me?", "Yes. Claude, ChatGPT and other agents can read the start logs, find out why macOS does not start and repair the startup files. Choose Settings, then Set Up next to AI agents."],
   ["Is this allowed?", "Apple's licence allows macOS only on Apple computers, so going ahead is your own decision. Hackbook is not connected to Apple."],

@@ -987,13 +987,25 @@ def said(a):
         new MutationObserver(note).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["disabled"] });""")
 
 
+def to_way(a, then="sheet", words="With internet"):
+    """From the finished files to macOS. The person chooses how to install, and `then` comes the licence or a page."""
+    a.press("Continue", "sheet")
+    a.sheet("How do you want to install macOS?")
+    a.pick(words)
+    a.press("Continue")
+    if then == "sheet":
+        a.sheet("Please read this first")
+    else:
+        a.on(then)
+
+
 def to_macos(a):
     """Startup files are finished, and the person has agreed to the download."""
     to_build(a)
     a.press("Build", "build")
     built(a, "the build")
     a.press("Continue", "files")
-    a.press("Continue", "sheet")
+    to_way(a)
     a.press("I understand, download from Apple", "macos")
 
 
@@ -1039,18 +1051,18 @@ def real_stick(a):
     built(a, "the build")
     a.press("Continue", "files")
     fits_window(a, "files")
-    a.press("Continue", "sheet")
+    to_way(a)
     a.expect("before the download, the person reads about Apple's licence and the size", "/Apple-branded computers/.test(text('.panel')) && /about [0-9]+ MB/.test(text('.panel')) && $$('.panel .btn').length === 2 && !$('.panel .primary')", "licence")
     a.key("Return", pause=.5)
     a.check("Return does not agree", a.page() == "files" and a.js("return !sheet()"), a.page())
-    a.press("Continue", "sheet")
+    to_way(a)
     said_yes = "I understand, download from Apple"
     a.press(said_yes, "macos")
     said(a)
     fits_window(a, "macos", ("usual",))
     a.wait("/ of 15.1 MB/.test(text('.under'))", 10)
     a.press("Stop", "files")
-    a.press("Continue", "macos")
+    to_way(a, "macos")
     a.expect("the notice comes only once, and the stopped download goes on", "!sheet()")
     a.wait("on('Continue')", 40)
     a.expect("the progress has real numbers", "window.__seen.some((s) => /^[1-9][0-9]*% complete.[0-9.]+ of 15.1 MB/.test(s))")
@@ -1144,6 +1156,52 @@ def real_stick(a):
     a.press("Done", "write")
 
 
+def real_offline(a):
+    """All of macOS goes on the stick, so that the PC needs no internet for the installation."""
+    to_build(a)
+    a.press("Build", "build")
+    built(a, "the build")
+    a.press("Continue", "files")
+    a.press("Continue", "sheet")
+    a.expect("both ways are told with what they need", "text('.panel h2') === 'How do you want to install macOS?' && /With internet on this PC.*About [0-9]+ MB now.*network/.test(text('.panel')) && /Without internet.*All of macOS now, about 15.7 GB.*32 GB/.test(text('.panel')) && $$('[name=way]:checked').length === 1", "two ways")
+    fits_window(a, "two ways")
+    a.pick("Without internet")
+    a.press("Cancel")
+    a.check("Cancel goes nowhere", a.page() == "files", a.page())
+    to_way(a, words="Without internet")
+    a.expect("the licence comes with the size of this way", "/Apple-branded computers/.test(text('.panel')) && /about 15.7 GB/.test(text('.panel')) && /free space/.test(text('.panel'))", "licence for all of it")
+    a.press("I understand, download from Apple", "macos")
+    a.expect("the page says that it takes long", "/hours/.test(text('.extra')) && $$('.tasks .row').length === 3")
+    fits_window(a, "all of macOS", ("usual", "smallest"))
+    a.wait("on('Continue')", 60)
+    a.expect("all of it is here", "/needs no internet/.test(text('.head p')) && $$('.tasks .past').length === 3")
+    a.press("Continue", "usb")
+    begin(a, 2)
+    a.wait("on('Continue')", 90)
+    area = a.home / "sticks/stick.area"
+    a.expect("the stick is finished, and the page does not ask for internet", "/Your USB stick is ready/.test(text('.head h2')) && !/You need internet/.test(text('#page'))")
+    a.check("the second part is on it", area.is_file() and b"InstallAssistant_springboard" in area.read_bytes())
+    a.press("Continue", "key")
+    a.pick("I have saved my key")
+    a.press("Continue", "settings")
+    a.press("Continue", "install")
+    line = "text('#page').includes('Type /Volumes/Hackbook/go') && !/Choose Reinstall/.test(text('#page')) && !/downloads macOS/.test(text('#page'))"
+    a.expect("the guide has the line to type, and not the button that needs internet", line)
+    fits_window(a, "install without internet")
+    a.click(a.js("return $$('.numbered details').find((d) => d.textContent.includes('/Volumes/')).querySelector('summary')"))
+    fits_window(a, "the line to type")
+
+    # The other way: such a stick also works with internet.
+    a.press("Build", "files")
+    a.press("Continue", "sheet")
+    a.expect("the last choice is remembered", "$('[name=way]:checked').value === 'true'")
+    a.press("Cancel")
+    to_way(a, "macos")
+    a.wait("on('Continue')", 30)
+    a.press("Continue", "usb")
+    a.expect("the stick from before is still known", "on('Continue')")
+
+
 def real_stick_choice(a):
     """What the page shows while sticks and drives come and go."""
     old = ("old", "Kingston DataTraveler", 64)
@@ -1178,7 +1236,7 @@ def real_stick_choice(a):
     a.wait("$$('.stick').length === 1")
     a.expect("plugged in again it is a new stick, so nothing is chosen", "!$('.stick :checked') && off('Make USB Stick...')")
     a.press("Build", "files")
-    a.press("Continue", "usb")
+    to_way(a, "usb")
     a.wait("$('.stick.off')")
     a.expect("after the page was closed the stick has to come again", "/put it back in/.test(text('.stick.off'))")
 
@@ -1419,7 +1477,7 @@ def real_stick_stops(a):
     a.press("Check This PC", "check")
     result(a)
     a.press("Open Last Files", "files")
-    a.press("Continue", "macos")
+    to_way(a, "macos")
     a.expect("macOS that is here needs no new yes", "!sheet()")
     a.wait("on('Continue')", 30)
     a.press("Continue", "usb")
@@ -1478,7 +1536,7 @@ def real_gone(a):
     built(a, "the build once more")
     a.press("Continue", "files")
     (folders()[0] / "EFI/OC/config.plist").write_text("changed")
-    a.press("Continue", "usb")
+    to_way(a, "usb")
     a.wait("on('Make the Files Again')")
     a.expect("changed files never go on a stick", "!$('.stick, .stage.empty') && /moved, deleted or changed/.test(text('.head'))", "files changed")
     a.press("Make the Files Again", "build")
@@ -1947,7 +2005,7 @@ def real_editor_stick(a):
     a.sheet("Saved")
     a.press("OK")
     a.press("Close the Editor", "files")
-    a.press("Continue", "sheet")
+    to_way(a)
     a.press("I understand, download from Apple", "macos")
     a.wait("on('Continue')", 40)
     a.press("Continue", "usb")
@@ -2528,8 +2586,9 @@ def real_two_sticks(a):
     a.press("Build", "build")
     built(a, "the build for Sonoma")
     a.press("Continue", "files")
+    a.press("Continue", "sheet")
     a.press("Continue")
-    a.until(lambda: a.js("return !!sheet()") or a.page() == "macos", 5, "macOS")
+    a.until(lambda: a.js("return !!sheet() && !$('.panel [name=way]')") or a.page() == "macos", 5, "macOS")
     if a.js("return !!sheet()"):
         a.sheet()
         a.press("I understand, download from Apple", "macos")
@@ -2543,7 +2602,7 @@ def real_two_sticks(a):
     a.expect("the version that was on it before is not", f"{install}.disabled")
 
 
-STICKS = ("real-return", "real-stick", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone")
+STICKS = ("real-return", "real-stick", "real-offline", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone")
 DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"]}
 EDITS = ("real-why", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder")
 OFFLINE = (*STICKS, *EDITS, "real-ports", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
@@ -2797,7 +2856,8 @@ def real_why(a):
     a.wait("$('.found .way')")
     a.click(".found .way")
     a.on("why")
-    a.press("Make the Drive Again...")
+    a.press("Make the Drive Again...", "sheet")
+    a.press("Continue")
     a.until(lambda: a.js("return !!sheet()"), 20, "what comes first")
     a.sheet("Make the startup files first")
     a.press("OK")
@@ -2810,7 +2870,7 @@ def real_return(a):
     a.press("Build", "build")
     built(a, "the build")
     a.press("Continue", "files")
-    a.press("Continue", "sheet")
+    to_way(a)
     a.press("I understand, download from Apple", "macos")
     a.wait("on('Continue')", 40)
     a.press("Continue", "usb")
@@ -3007,7 +3067,7 @@ def setup_window(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_screen, setup_window)}
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

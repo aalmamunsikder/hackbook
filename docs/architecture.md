@@ -20,7 +20,7 @@
 | `app/desk` | Work that the window and the tools share |
 | `app/core` | Shared state, and the made-up PC of the demo |
 | `app/host` | What a build needs from this computer: hardware tables, administrator rights, the checking program |
-| `app/engine` | Sixteen crates that read, decide, download, build and write. [Read more](../app/engine/README.md) |
+| `app/engine` | Seventeen crates that read, decide, download, build and write. [Read more](../app/engine/README.md) |
 | `app/tests` | Tests of the real window and of an agent session |
 | `app/tools` | Keeps the list of downloads. Not part of the app |
 
@@ -30,6 +30,7 @@
 2. **compat** compares the profile with all nine versions of macOS.
 3. **smbios**, **acpi**, **kexts** and **config** plan the Mac model, the tables, the drivers and the settings.
 4. **fetch** downloads what the plan needs and compares checksums.
+   **offline** reads Apple's whole installer and plans a Mac volume with it, for an installation without internet.
 5. **build** puts the folder together, and OpenCore's `ocvalidate` checks it.
 6. **usb** writes the drive.
 7. **startlog** reads what OpenCore wrote at the start, and the circle begins again with a repair.

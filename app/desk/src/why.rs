@@ -45,6 +45,9 @@ pub struct Installer {
     pub made_at: u64,
     /// The person has said that macOS runs.
     pub runs: bool,
+    /// All of macOS is on it.
+    #[serde(default)]
+    pub whole: bool,
 }
 
 /// A change on a drive, to compare the next start with the one before it.

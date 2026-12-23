@@ -2,7 +2,7 @@
 
 The engine looks at a PC, says which macOS releases it can run, and prepares the OpenCore files. It is our own work. `OpCore-Simplify` is only a source of facts.
 
-State: it goes from the check of a PC to a finished EFI folder. It can check the USB ports of the PC, get macOS from Apple and write the USB stick. It never asks for administrator rights itself: for a stick, UDisks2 does. Only `fetch` uses the network. Only `fetch` and `build` write files, below folders that the app names, and only `usb` writes to a drive. **One real PC has started macOS with files from it**, an Intel laptop, after one driver was added by hand. Everything else is tested with made-up PCs only, and no result may say more than that.
+State: it goes from the check of a PC to a finished EFI folder. It can check the USB ports of the PC, get macOS from Apple, all of it if the person wants, and write the USB stick. It never asks for administrator rights itself: for a stick, UDisks2 does. Only `fetch` uses the network. Only `fetch` and `build` write files, below folders that the app names, and only `usb` writes to a drive. **One real PC has started macOS with files from it**, an Intel laptop, after one driver was added by hand. Everything else is tested with made-up PCs only, and no result may say more than that.
 
 Numbers in comments, such as (07, section 3.7), are places in the working notes of the project. The notes are not in this repository.
 
@@ -11,7 +11,7 @@ Numbers in comments, such as (07, section 3.7), are places in the working notes 
 ```
 types  <-  data   <-  detect, compat, smbios, kexts, config
 types  <-  acpi, fetch, build
-build  <-  usb
+build, offline  <-  usb
 plist, build, config, smbios  <-  efi
 kexts  <-  ports
 all but detect, ports and usb    <-  prepare
@@ -30,6 +30,7 @@ all but detect, ports and usb    <-  prepare
 | `fetch` | `hackbook-fetch` | The catalogue, checked downloads, a cache and unpacking. See `fetch/CATALOGUE.md` | `Catalogue::bundled()`, `Fetcher`, `Cache` |
 | `ports` | `hackbook-ports` | Watches the USB ports while the person tries the sockets, and chooses the ports for the USB map. Reads only. | `read(root)`, `PortCheck` |
 | `plist` | `hackbook-plist` | Reads and changes property lists that somebody else made, and keeps every byte that is not changed. For the editor of startup files. | `Document`, `Change` |
+| `offline` | `hackbook-offline` | Reads Apple's `InstallAssistant.pkg` and plans a Mac volume with the installer app in it. Writes to no drive. | `Installer::read`, `Installer::write` |
 | `usb` | `hackbook-usb` | Finds USB sticks, erases one after a yes, writes and reads back. | `Drives`, `drives_of_this_computer` |
 | `efi` | `hackbook-efi` | The editor for finished startup files: opens them, finds mistakes, changes, undo, review, and saves with a way back. Holds the plain words for every OpenCore setting. No network: the app gives it the files of a new driver | `find`, `Editor`, `Edit`, `save::Copies` |
 | `build` | `hackbook-build` | Puts the planned files into one new folder and checks everything | `BuildFolder` |

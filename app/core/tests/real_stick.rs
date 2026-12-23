@@ -82,15 +82,15 @@ impl Whole {
         all.remove(0)
     }
 
-    fn macos_with(&self, agreed: bool, space: &dyn DiskSpace, cancel: &Cancel, show: impl Fn(Now) + Sync) -> Result<Macos, Failure> {
+    fn macos_with(&self, whole: bool, agreed: bool, space: &dyn DiskSpace, cancel: &Cancel, show: impl Fn(Now) + Sync) -> Result<Macos, Failure> {
         // Slow enough for some events in the middle.
         let apple = FolderApple::new(self.folder.0.join("apple"), Duration::from_millis(8));
         let fetcher = RecoveryFetcher { catalogue: catalogue().unwrap(), cache: &self.net.cache, http: &apple, clock: &self.net.clock, space, random: &OsRandom, key: &apple };
-        macos::get(RELEASE, &fetcher, agreed.then(LicenceNoticeAccepted::by_the_user), show, cancel)
+        macos::get(RELEASE, whole, &fetcher, agreed.then(LicenceNoticeAccepted::by_the_user), show, cancel)
     }
 
     fn macos(&self) -> Macos {
-        self.macos_with(true, &UnknownSpace, &Cancel::new(), |_| ()).unwrap()
+        self.macos_with(false, true, &UnknownSpace, &Cancel::new(), |_| ()).unwrap()
     }
 
     fn sticks_file(&self) -> PathBuf {
@@ -152,10 +152,10 @@ fn from_the_finished_files_to_a_finished_stick() {
     let whole = Whole::new();
 
     // Without a yes to the notice, Apple is not even asked.
-    let refused = whole.macos_with(false, &UnknownSpace, &Cancel::new(), |_| ()).unwrap_err();
+    let refused = whole.macos_with(false, false, &UnknownSpace, &Cancel::new(), |_| ()).unwrap_err();
     assert_eq!(refused.kind, FailureKind::NotAgreed);
     let seen = Mutex::new(Vec::new());
-    let macos = whole.macos_with(true, &UnknownSpace, &Cancel::new(), |now| seen.lock().unwrap().push(now)).unwrap();
+    let macos = whole.macos_with(false, true, &UnknownSpace, &Cancel::new(), |now| seen.lock().unwrap().push(now)).unwrap();
     let seen = seen.into_inner().unwrap();
     forward(&seen, macos::TASKS.len());
     // The amount is empty until Apple has told the size.
@@ -165,7 +165,7 @@ fn from_the_finished_files_to_a_finished_stick() {
     assert_eq!(macos.note.as_ref().unwrap().title, "Apple has changed this download");
     // Now it is on this PC, so nobody has to agree again and nothing is asked.
     fs::rename(whole.folder.0.join("apple"), whole.folder.0.join("no apple")).unwrap();
-    let macos = whole.macos_with(false, &UnknownSpace, &Cancel::new(), |_| ()).unwrap();
+    let macos = whole.macos_with(false, false, &UnknownSpace, &Cancel::new(), |_| ()).unwrap();
 
     // A stick that was there before has to be plugged in again.
     whole.plug(1, "");
@@ -214,7 +214,7 @@ fn from_the_finished_files_to_a_finished_stick() {
 
     // What is on it. The page in it is the whole guide.
     let stick = whole.folder.0.join("stick");
-    for file in ["EFI/BOOT/BOOTx64.efi", "EFI/OC/OpenCore.efi", "EFI/OC/config.plist", "com.apple.recovery.boot/BaseSystem.dmg", "com.apple.recovery.boot/BaseSystem.chunklist", "com.apple.recovery.boot/.contentDetails"] {
+    for file in ["EFI/BOOT/BOOTx64.efi", "EFI/OC/OpenCore.efi", "EFI/OC/config.plist", "com.apple.recovery.boot/BaseSystem.dmg", "com.apple.recovery.boot/BaseSystem.chunklist", "com.apple.recovery.boot/.contentDetails", "Start without the stick.command"] {
         assert!(stick.join(file).is_file(), "{file}");
     }
     assert_eq!(fs::read_to_string(stick.join("com.apple.recovery.boot/.contentDetails")).unwrap(), "Install macOS Sonoma");
@@ -225,6 +225,57 @@ fn from_the_finished_files_to_a_finished_stick() {
 
     // The yes counted for that one job.
     assert_eq!(whole.write(&desk, &macos, yes(&id), &Stop::default(), &|_| ()).0.unwrap_err().kind, FailureKind::Stick);
+}
+
+/// All of macOS goes on the stick too, so that the installation needs no internet.
+#[test]
+fn from_the_finished_files_to_a_stick_without_internet() {
+    let whole = Whole::new();
+    // With only the small part here, there is nothing to go on with.
+    let small = whole.macos();
+    assert!(small.whole.is_none());
+    assert_eq!(whole.macos_with(true, false, &UnknownSpace, &Cancel::new(), |_| ()).unwrap_err().kind, FailureKind::NotAgreed);
+
+    let seen = Mutex::new(Vec::new());
+    let macos = whole.macos_with(true, true, &UnknownSpace, &Cancel::new(), |now| seen.lock().unwrap().push(now)).unwrap();
+    let seen = seen.into_inner().unwrap();
+    forward(&seen, macos::tasks(true).len());
+    assert_eq!(seen.last().unwrap().task, 2);
+    fs::rename(whole.folder.0.join("apple"), whole.folder.0.join("no apple")).unwrap();
+    assert!(whole.macos_with(true, false, &UnknownSpace, &Cancel::new(), |_| ()).unwrap().whole.is_some());
+
+    // A stick for the other way comes first. It can't get the second part without the erase.
+    let (desk, id) = whole.desk_with_stick(&small, "");
+    assert_eq!(desk.look(&id).unwrap().password, None);
+    whole.write(&desk, &small, yes(&id), &Stop::default(), &|_| ()).0.unwrap();
+    let desk = whole.desk(&macos);
+    whole.plug(3, "");
+    let id = desk.page().unwrap().list[0].id.clone();
+    let look = desk.look(&id).unwrap();
+    assert_eq!((look.title.as_str(), look.offers.as_slice(), look.password.is_some()), ("This stick needs internet", &[How::Erase][..], cfg!(target_os = "linux")));
+
+    let seen = RefCell::new(Vec::new());
+    let (result, began) = whole.write(&desk, &macos, yes(&id), &Stop::default(), &|now| seen.borrow_mut().push(now));
+    assert!(result.unwrap().released && began == 1);
+    forward(&seen.into_inner(), stick::tasks(How::Erase).len());
+    let area = fs::read(whole.folder.0.join("stick.area")).unwrap();
+    let installer = macos.whole.as_ref().unwrap();
+    assert_eq!(area.len() as u64, installer.size());
+    installer.write(&mut |at: u64, bytes: &[u8]| { assert!(area[at as usize..].starts_with(bytes)); Ok(()) }).unwrap();
+    let page = fs::read_to_string(whole.folder.0.join("stick/START HERE.html")).unwrap();
+    assert!(page.contains("If you chose \u{201c}Without internet\u{201d}") && page.contains("Type /Volumes/Hackbook/go"));
+
+    // Now it is the right one, and new startup files need no erase.
+    whole.plug(4, "");
+    let id = desk.page().unwrap().list[0].id.clone();
+    assert_eq!(desk.look(&id).unwrap().offers, [How::Update, How::Erase]);
+    let order = Order { id: &id, how: How::Update, saved: false, typed: "" };
+    whole.write(&desk, &macos, order, &Stop::default(), &|_| ()).0.unwrap();
+    assert!(fs::read(whole.folder.0.join("stick.area")).unwrap() == area);
+
+    // The download was deleted.
+    fs::remove_dir_all(whole.net.cache.root().join("cache/full")).unwrap();
+    assert_eq!(whole.write(&desk, &macos, order, &Stop::default(), &|_| ()).0.unwrap_err().kind, FailureKind::NoMacos);
 }
 
 #[test]
@@ -383,7 +434,7 @@ fn a_stick_for_another_macos_is_only_erased() {
     desk.look(&id).unwrap();
     whole.write(&desk, &macos, yes(&id), &Stop::default(), &|_| ()).0.unwrap();
 
-    let other = Desk::open(Box::new(FolderSticks::new(&whole.sticks_file())), 1, Release::Sequoia, false).unwrap();
+    let other = Desk::open(Box::new(FolderSticks::new(&whole.sticks_file())), 1.into(), Release::Sequoia, false).unwrap();
     whole.plug(3, "");
     let id = other.page().unwrap().list[0].id.clone();
     let look = other.look(&id).unwrap();
@@ -395,7 +446,7 @@ fn a_stick_for_another_macos_is_only_erased() {
 fn a_drive_service_that_is_missing_leads_to_the_way_by_hand() {
     let whole = Whole::new();
     // There is no description, so nobody answers.
-    let Err(failure) = Desk::open(Box::new(FolderSticks::new(&whole.sticks_file())), 1, RELEASE, false) else { panic!("it opened") };
+    let Err(failure) = Desk::open(Box::new(FolderSticks::new(&whole.sticks_file())), 1.into(), RELEASE, false) else { panic!("it opened") };
     let page = stick::no_page(failure);
     let problem = page.problem.unwrap();
     assert!(page.list.is_empty() && problem.kind == FailureKind::ByHand && page.title == "We cannot see your USB sticks");
@@ -421,15 +472,15 @@ fn a_download_that_fails_or_stops_can_go_on_later() {
         }
     }
     let whole = Whole::new();
-    let full = whole.macos_with(true, &Full, &Cancel::new(), |_| ()).unwrap_err();
+    let full = whole.macos_with(false, true, &Full, &Cancel::new(), |_| ()).unwrap_err();
     assert_eq!(full.kind, FailureKind::NoSpace);
     let cancel = Cancel::new();
-    let stopped = whole.macos_with(true, &UnknownSpace, &cancel, |now| if !now.amount.starts_with("0.0") && !now.amount.is_empty() { cancel.cancel() }).unwrap_err();
+    let stopped = whole.macos_with(false, true, &UnknownSpace, &cancel, |now| if !now.amount.starts_with("0.0") && !now.amount.is_empty() { cancel.cancel() }).unwrap_err();
     assert!(stopped.stopped && stopped.body.contains("Nothing on this PC was changed."), "{stopped:?}");
     let macos = whole.macos();
     assert_eq!((macos.files.requested, macos.files.dmg_size), (mac(RELEASE), 3_500_000));
     // Without Apple and without a file there is a clear no.
     let other = Whole::new();
     fs::remove_file(other.folder.0.join("apple/BaseSystem.dmg")).unwrap();
-    assert_eq!(other.macos_with(true, &UnknownSpace, &Cancel::new(), |_| ()).unwrap_err().kind, FailureKind::NoInternet);
+    assert_eq!(other.macos_with(false, true, &UnknownSpace, &Cancel::new(), |_| ()).unwrap_err().kind, FailureKind::NoInternet);
 }

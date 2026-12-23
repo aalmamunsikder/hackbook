@@ -2,7 +2,7 @@
 // The jobs that follow are in work.js.
 import * as core from "../core.js";
 import { button, caution, esc, heading, icon, infoRow, lines, note, radio, single, small, stickTone, usbStick } from "../parts.js";
-import { allowExternal, askLicence, needDrive, readNotes } from "../sheets.js";
+import { allowExternal, askLicence, askWay, needDrive, readNotes } from "../sheets.js";
 import { showFiles } from "./files.js";
 
 const back = (app) => ({ label: "Back", disabled: app.state.busy, act: () => app.back() });
@@ -12,12 +12,18 @@ const pictureOf = (stick) => `<div class="pic"><img src="art/stick-${stickTone(s
 /** The page after the finished files. macOS comes first, so that nothing is erased for a download that does not end. */
 export const toStick = single(async (app) => {
   const { state } = app, { pc, release } = state;
-  if (pc.demo || state.macos) return app.go("usb");
+  if (pc.demo) return app.go("usb");
   if (!state.drive) return needDrive(app);
   const about = await core.aboutMacos(pc.id, release);
   if (state.pc !== pc || state.release !== release) return;
-  if (!about.here && !about.agreed && !(state.licence = await askLicence(app, about))) return;
-  state.apple = about;
+  const before = state.macos ? state.gotWhole : null;
+  const way = about.whole ? await askWay(app, about, before ?? state.whole ?? about.whole.best) : false;
+  if (way === null) return;
+  state.whole = way;
+  if (before === way) return app.go("usb");
+  if (!(way ? about.whole : about).here && !about.agreed && !(state.licence = await askLicence(app, about))) return;
+  Object.assign(state, { apple: about, gotFor: null });     // the page gets it for this way
+  app.sync();
   app.go("macos");
 });
 
@@ -63,7 +69,7 @@ const waiting = (title, text) => `<div class="stage empty">${usbStick("graphite"
 
 function view(app) {
   const { page } = app.state, stuck = byHand(app);
-  if (stuck) return `${heading(stuck.title, stuck.body)}<h3 class="hand">Make the stick by hand</h3>${lines(stuck.by_hand ?? [], 1)}`;
+  if (stuck) return `${heading(stuck.title, stuck.body)}<h3 class="hand">Make the stick by hand</h3>${lines(stuck.by_hand ?? [], 1)}${app.state.whole ? note("caution", "This stick needs internet", "Only Hackbook can put all of macOS on a stick. With one that you make by hand, the installer gets macOS from Apple.") : ""}`;
   if (!page) return `${heading("Choose your USB stick", "One moment.")}${waiting(app.external ? "Looking for USB drives" : "Looking for USB sticks", "This takes a few seconds.")}`;
   if (page.problem) return heading(page.title, page.body);
   const count = page.list.length, cards = page.list.map((s) => card(s, app, count > 2)).join("");
@@ -97,7 +103,7 @@ const askErase = (app, look, answer, drop) => app.sheet({
   wide: true,
   picture: pictureOf(look),
   title: `Erase \u201c${look.name}\u201d, ${look.size}?`,
-  html: `${inside(look)}<p>${esc(look.warning)}</p>${look.ask ? `
+  html: `${inside(look)}<p>${esc(look.warning)}</p>${look.password ? `<p>${esc(look.password)}</p>` : ""}${look.ask ? `
     <label class="saved"><input class="hidden" type="checkbox"><span class="tick">${icon("check", 11, 3)}</span>${esc(look.tick)}</label>
     <label class="word" for="erase-word">Type ${esc(look.word)} to confirm</label><input type="text" id="erase-word" autocomplete="off" autocapitalize="off" spellcheck="false">` : ""}`,
   buttons: [{ label: "Erase and Create", kind: "danger", value: "erase", disabled: true }, { label: "Cancel", kind: "primary", value: null }],

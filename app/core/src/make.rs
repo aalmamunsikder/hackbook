@@ -271,6 +271,14 @@ pub(crate) fn megabytes(bytes: u64) -> String {
     format!("{:.1}", bytes as f64 / 1e6)
 }
 
+/// "120.5 of 884.0 MB", and for very large ones "3.1 of 15.7 GB"
+pub(crate) fn amount(done: u64, total: u64) -> String {
+    match total {
+        5_000_000_000.. => format!("{:.1} of {:.1} GB", done as f64 / 1e9, total as f64 / 1e9),
+        _ => format!("{} of {} MB", megabytes(done), megabytes(total)),
+    }
+}
+
 /// Turns the events of the engine into the picture on the page.
 struct Picture {
     planning: AtomicBool,
@@ -412,7 +420,7 @@ pub fn make(
     let summary = if used.is_empty() { usual.summary().clone() } else { plan_with(&used, &draft, &Run::quiet())?.summary().clone() };
     let mut advice = advice(pc, release, &told, &summary, fitting, &used);
     let page = Advice { notes: [vec![untested(release)], advice.notes.clone()].concat(), ..advice.clone() };
-    let guide = pc.guide(release, drive, &page).map_err(other)?;
+    let guide = pc.guide(release, drive, &page, false).map_err(other)?;
     let prepared = plan_with(&used, &papers(crate::paper::page(&pc.name(), release, &page, &guide)), &Run::quiet())?;
 
     picture.planning.store(false, Ordering::SeqCst);
@@ -511,10 +519,13 @@ fn untested(release: Release) -> Question {
     says(&Message::warning("build.untested").with("release", mac(release)))
 }
 
+/// Runs in macOS, where Hackbook does not. Many PCs have no other system left.
+const WITHOUT_STICK: &str = include_str!("without_stick.sh");
+
 /// The page in the folder, and the licences of the data that Hackbook itself brings.
 fn papers(page: String) -> Papers {
     let licences = hackbook_data::LICENCES.iter().filter_map(|l| Some((format!("{}.txt", l.0).parse().ok()?, l.1.as_bytes().to_vec())));
-    Papers { guide: Some(page.into_bytes()), licences: licences.collect() }
+    Papers { guide: Some(page.into_bytes()), copy: Some(WITHOUT_STICK.into()), licences: licences.collect() }
 }
 
 #[cfg(test)]

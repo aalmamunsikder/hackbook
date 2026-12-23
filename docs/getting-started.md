@@ -1,6 +1,6 @@
 # Get started
 
-You need the PC, a USB stick that may be erased, and internet. Hackbook runs on Linux and Windows. Get it from the [Releases page](https://github.com/aalmamunsikder/hackbook/releases), or [build it yourself](building.md).
+You need the PC, a USB stick that may be erased, and internet for the downloads. 4 GB are enough for the stick. For an installation without internet it has to have 16 or 32 GB. Hackbook runs on Linux and Windows. Get it from the [Releases page](https://github.com/aalmamunsikder/hackbook/releases), or [build it yourself](building.md).
 
 > [!WARNING]
 > Installing a system can cost you your files if you choose the wrong drive. **Make a backup first**, on a drive that you then unplug.
@@ -29,7 +29,20 @@ Your files are kept in one folder. **Don't share them**, because they hold seria
 
 ## 4. Make the USB stick
 
-Hackbook shows the sticks that fit. **Everything on the one you choose is erased**, after you say yes. It then gets the installer from Apple and writes both to the stick. Windows asks once whether Hackbook may make changes: choose Yes, because only administrators can erase drives there.
+First you choose how to install macOS:
+
+| | With internet on the PC | Without internet |
+|---|---|---|
+| Download now | Under 1 GB | All of macOS, 12 to 19 GB |
+| USB stick | 4 GB | 16 GB, and 32 GB from Sonoma on |
+| While it installs | The PC needs a network cable, or Wi-Fi that works in the installer | No internet |
+| For | High Sierra to Tahoe | Big Sur to Tahoe |
+
+Both come straight from Apple. You can stop the download, and it goes on from there next time.
+
+Hackbook then shows the sticks that fit. **Everything on the one you choose is erased**, after you say yes. Every file is read back and compared.
+
+Windows asks once whether Hackbook may make changes: choose Yes, because only administrators can erase drives there. Linux asks for your password only if all of macOS goes on the stick.
 
 To use an external hard drive or SSD, allow it in Settings first.
 
@@ -42,8 +55,18 @@ The guide lists the BIOS settings for your PC. The same guide is on the stick as
 3. In Disk Utility, erase **only** the drive for macOS.
 4. Install. The PC restarts a few times. Choose the installer or the new drive each time the menu appears.
 
-The rest of macOS comes from Apple during the installation, so you need internet there. A network cable or a supported Wi-Fi card is best.
+With internet, the rest of macOS comes from Apple during step 4. A network cable is best.
+
+Without internet, close Disk Utility after step 3 and choose Utilities, then Terminal. Type this line and press Return:
+
+```
+/Volumes/Hackbook/go
+```
+
+The installer opens after a minute.
 
 ## After that
 
 Hackbook asks at its next start whether macOS started. If it did not, go on with [If macOS does not start](if-macos-does-not-start.md).
+
+At first, macOS starts only with the stick. When everything works, open the stick **in macOS** and double-click `Start without the stick`. It copies the startup files to the small start area of the drive with macOS. If another system starts from that drive, it changes nothing and says so. Keep the stick for emergencies. A stick made with Hackbook 0.1.0 doesn't have this file yet: build again and update the stick.

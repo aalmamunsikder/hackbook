@@ -190,10 +190,11 @@ export async function startBuild(app) {
   const { state } = app, version = state.pc.choices.find((c) => c.id === state.release);
   if (!await askStart(app)) return;
   const last = await app.hold(core.triesSoFar(state.pc.id, version.id));
+  const own = [state.last, state.builds[app.choice()]].some((made) => made?.edited && (made.release ?? version.id) === version.id);
   const changes = last.length === 1 ? "the change" : `the ${last.length} changes`;
   const answer = await app.sheet({
     title: "Build the startup files now?",
-    body: `${last.length ? `The new files keep ${changes} that you used last time for macOS ${version.name}. To leave ${last.length === 1 ? "it" : "them"} out, choose Start Fresh.\n\n` : ""}Hackbook downloads OpenCore and the drivers for your parts. Your system may ask for your password, so that Hackbook can read how this PC is built. Nobody has tested the result on a PC like yours yet, so keep a backup of your files.`,
+    body: `${last.length ? `The new files keep ${changes} that you used last time for macOS ${version.name}. To leave ${last.length === 1 ? "it" : "them"} out, choose Start Fresh.\n\n` : ""}Hackbook downloads OpenCore and the drivers for your parts. Your system may ask for your password, so that Hackbook can read how this PC is built. Nobody has tested the result on a PC like yours yet, so keep a backup of your files.${own ? "\n\nWhat you or an AI agent changed in the editor is not in the new files. The changed files stay on this PC, and Edit Startup Files on the first page opens them." : ""}`,
     html: state.pc.limit ? note("about", state.pc.limit.title, state.pc.limit.body) : "",
     buttons: [{ label: "Cancel", value: null }, ...(last.length ? [{ label: "Start Fresh", value: "fresh" }] : []), { label: "Build", kind: "primary", value: "build" }],
   });

@@ -23,6 +23,7 @@ struct Whole {
     system: System,
     pc: Pc,
     bench: Arc<Bench>,
+    whole: std::cell::Cell<bool>,
 }
 
 impl Drop for Whole {
@@ -54,6 +55,7 @@ impl Whole {
             root,
             pc,
             bench: Arc::default(),
+            whole: Default::default(),
         };
         whole.lay_down_a_build(GUIDE);
         write_file(&whole.root.join("apple/BaseSystem.dmg"), vec![7; 3_000_000]);
@@ -120,7 +122,7 @@ impl Whole {
     }
 
     fn get_macos(&self) -> Result<GotMacos, Failure> {
-        self.bench.get_macos(&self.system, RELEASE, |_| (), &Cancel::new())
+        self.bench.get_macos(&self.system, RELEASE, self.whole.get(), |_| (), &Cancel::new())
     }
 
     /// macOS is here, and the stick was plugged in while the page was open.
@@ -164,7 +166,7 @@ fn the_whole_way_of_the_pages() {
     let whole = Whole::new();
     // Before macOS is here there is no list, so nothing can be erased for a download.
     assert_eq!(whole.page().problem.unwrap().kind, FailureKind::NoMacos);
-    let about = whole.bench.about(Some(&whole.system), RELEASE).unwrap();
+    let about = whole.bench.about(Some(&whole.system), Some(&whole.pc), RELEASE).unwrap();
     assert!(!about.agreed && !about.notice.here);
     assert_eq!(whole.get_macos().unwrap_err().kind, FailureKind::NotAgreed);
     whole.bench.agreed.store(true, Ordering::SeqCst);
@@ -172,7 +174,7 @@ fn the_whole_way_of_the_pages() {
     // Not while a job downloads, and the other tests do that at the same time.
     let start = std::time::Instant::now();
     let about = loop {
-        let about = whole.bench.about(Some(&whole.system), RELEASE).unwrap();
+        let about = whole.bench.about(Some(&whole.system), Some(&whole.pc), RELEASE).unwrap();
         if about.notice.here || start.elapsed() > Duration::from_secs(20) {
             break about;
         }
@@ -193,7 +195,28 @@ fn the_whole_way_of_the_pages() {
     assert!(!StickNote::left(&whole.system.folders.temporary), "it ended, and the person was told");
     // The guide of this PC, with the settings of the files.
     let ready = whole.system.ready(&whole.pc, RELEASE, &whole.of().2).unwrap();
-    assert_eq!(whole.pc.guide(RELEASE, &whole.of().2, &ready.advice).unwrap().must[0].title, "Secure Boot");
+    assert_eq!(whole.pc.guide(RELEASE, &whole.of().2, &ready.advice, false).unwrap().must[0].title, "Secure Boot");
+}
+
+/// All of macOS on the stick. The next start of Hackbook still knows it, for the guide.
+#[test]
+fn the_way_without_internet() {
+    let whole = Whole::new();
+    whole.whole.set(true);
+    let id = whole.with_stick("");
+    let place = whole.bench.place().unwrap();
+    assert!(place.macos.whole.is_some());
+    place.desk.look(&id).unwrap();
+    assert!(whole.write(&id, "ERASE").unwrap().released && whole.root.join("stick.area").exists());
+    let store = IdentityStore::open(&whole.system.folders.identities).unwrap();
+    let kept = serde_json::to_value(store.starts::<Value>().unwrap()).unwrap();
+    assert_eq!(kept["installer"]["whole"], true);
+
+    // The other way is chosen again: the page asks for a stick for that one.
+    whole.whole.set(false);
+    whole.get_macos().unwrap();
+    whole.page();
+    assert!(whole.bench.place().unwrap().macos.whole.is_none());
 }
 
 #[test]

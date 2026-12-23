@@ -494,6 +494,7 @@ impl TestPc {
             extras: Extras { amd_index: Some(amd_index()), ..Extras::default() },
             papers: Papers {
                 guide: Some(b"<!doctype html><p>Start here".to_vec()),
+                copy: Some(b"#!/bin/sh".to_vec()),
                 licences: [(path("OpenCore.txt"), b"made-up licence".to_vec())].into(),
             },
             build: BuildProfile::Install,

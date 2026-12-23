@@ -462,7 +462,8 @@ fn read_guide(given: &Given, _: &Call) -> Answer {
     let pc = this_pc(given)?;
     let last = real::last_files(&pc, None).ok_or_else(no_last)?;
     let drive = last.drive.ok_or_else(|| Refused::new("The drive is not in this PC any more", "Build the files again for another drive."))?;
-    let guide = pc.guide(last.release, &drive, &last.advice)?;
+    let whole = hackbook_desk::why::installer().is_some_and(|made| made.whole && made.build == last.id);
+    let guide = pc.guide(last.release, &drive, &last.advice, whole)?;
     answer(json!({
         "release": last.release, "drive": drive, "open_the_bios": guide.bios, "bios_must": guide.must, "bios_if_seen": guide.good, "bios_last": guide.save, "before": guide.key,
         "install": guide.install, "afterwards": guide.after, "target": guide.target, "never_erase": guide.keep, "undo": guide.undo, "to_know": last.advice.notes,

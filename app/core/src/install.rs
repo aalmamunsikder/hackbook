@@ -26,8 +26,9 @@ fn look_alike(a: &Drive, b: &Drive) -> bool {
 }
 
 impl Pc {
-    /// How to install this version on this drive. `advice` belongs to the finished files.
-    pub fn guide(&self, release: Release, drive: &str, advice: &Advice) -> Result<Guide, String> {
+    /// How to install this version on this drive. `advice` belongs to the finished files. `whole`: all of macOS is on
+    /// the stick.
+    pub fn guide(&self, release: Release, drive: &str, advice: &Advice, whole: bool) -> Result<Guide, String> {
         let drives = &self.profile().drives;
         let target = drives.iter().find(|d| d.key.as_str() == drive).ok_or("That drive is not in this PC.")?;
         let others: Vec<&Drive> = drives.iter().filter(|d| d.key != target.key).collect();
@@ -35,7 +36,7 @@ impl Pc {
             must: advice.bios.must.clone(),
             good: advice.bios.check.clone(),
             save: advice.bios.save.clone(),
-            install: self.install(release, target, &others),
+            install: self.install(release, target, &others, whole),
             after: self.after(release, &others, advice),
             target: full(target),
             keep: others.iter().map(|d| line(full(d), why_keep(d), None)).collect(),
@@ -88,6 +89,11 @@ impl Pc {
         keys.iter().find_map(|key| problems.iter().find(|p| p.key.as_str() == *key))
     }
 
+    /// The installer can't use any network of this PC, as far as we know.
+    pub fn needs_adapter(&self, release: Release) -> bool {
+        self.problem_of(release, &NO_INTERNET).is_some_and(|problem| problem.key.as_str() != "compat.release.internetNotSure")
+    }
+
     /// The installer gets most of macOS from Apple, so this comes first.
     fn internet(&self, release: Release) -> Line {
         const STICK: &str = "Leave the USB stick plugged in the whole time.";
@@ -117,7 +123,7 @@ impl Pc {
         self.profile().network.iter().filter(|n| n.kind == kind).any(|n| works(&n.key) == Some(true))
     }
 
-    fn install(&self, release: Release, target: &Drive, others: &[&Drive]) -> Vec<Line> {
+    fn install(&self, release: Release, target: &Drive, others: &[&Drive], whole: bool) -> Vec<Line> {
         let (key, os) = (self.start_key(), release.name());
         let twin = if others.iter().any(|other| look_alike(target, other)) {
             " Another drive of this PC may look almost the same. Turn off the PC and unplug that one first. If you can't, stop here and ask for help."
@@ -131,7 +137,11 @@ impl Pc {
             ""
         };
         let mut steps = self.monitor(release);
-        steps.push(self.internet(release));
+        steps.push(if whole {
+            line("Leave the USB stick plugged in", "All of macOS is on it, so you need no internet. It stays in the PC until you see the desktop.", None)
+        } else {
+            self.internet(release)
+        });
         steps.extend([
             line(
                 format!("Turn on the PC and tap {key}"),
@@ -149,17 +159,19 @@ impl Pc {
                 format!("Select its top line. If you can't see this name and size, stop.{hidden} Name it macOS, with the format APFS and the scheme GUID Partition Map.{twin}"),
                 None,
             ),
+        ]);
+        steps.extend(if whole { from_the_stick(os).to_vec() } else { vec![
             line(
                 format!("Choose Reinstall macOS {os}"),
                 "Close Disk Utility first. The button may also say Install macOS. Apple shows its licence, so read it before you agree. Then pick the drive you just named macOS. This can take an hour or more.",
                 None,
             ),
-            line(
+        ] });
+        steps.push(line(
                 "Let the PC restart a few times",
                 format!("Each time, tap {key} and choose the stick again. Then choose the entry without USB or dmg in its name, such as macOS Installer. Don't choose Install macOS {os} again."),
                 None,
-            ),
-        ]);
+        ));
         steps
     }
 
@@ -172,6 +184,7 @@ impl Pc {
         after.extend(self.told(release, &WIFI));
         after.extend(self.told(release, &["compat.release.tahoeSound", OLD_SOUND]));
         after.push(updates(release));
+        after.push(line("Start macOS without the stick", "Do this when everything works. Open the stick in macOS and double-click the file Start without the stick. It copies the startup files to the drive with macOS. Keep the stick for emergencies.", None));
         let holds = |is: &dyn Fn(&Drive) -> bool| others.iter().any(|d| is(d));
         let system = if holds(&|d| d.holds_windows == Tri::Yes) {
             Some(("Going back to Windows", "Windows"))
@@ -197,6 +210,19 @@ impl Pc {
         };
         format!("Until you erase the drive, your files are as before: turn off the PC, take out the stick and change the settings back. {lost}{key}")
     }
+}
+
+/// How the installer on the second part of the stick is started. Apple's own button always asks for the internet.
+pub(crate) fn from_the_stick(os: &str) -> [Line; 2] {
+    let command = format!("/Volumes/{}/{}", hackbook_offline::NAME, hackbook_offline::START);
+    [
+        line("Close Disk Utility and open Terminal", "Choose Utilities at the top of the screen, then Terminal. A window for typing opens.", None),
+        line(
+            format!("Type {command}"),
+            format!("Then press Return. Large and small letters matter. After a minute the installer for macOS {os} opens. Read Apple's licence before you agree, and pick the drive you named macOS. This can take an hour or more."),
+            None,
+        ),
+    ]
 }
 
 fn why_keep(drive: &Drive) -> &'static str {

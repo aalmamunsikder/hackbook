@@ -86,6 +86,12 @@ impl FullFetcher<'_> {
         self.kept(macos).into_iter().find_map(|(folder, info)| Some((info.version, fs::metadata(folder.join(PACKAGE)).ok()?.len())))
     }
 
+    /// The one on this PC, checked from start to end. Asks nobody.
+    pub fn cached(&self, macos: MacRelease, progress: &dyn Progress, cancel: &Cancel) -> Result<Option<VerifiedFull>, FetchFailure> {
+        let _turn = self.cache.recovery_turn(cancel)?;
+        self.checked(macos, progress, cancel)
+    }
+
     /// Asks Apple what it has, without downloading the installer.
     pub fn offer(&self, macos: MacRelease, _: LicenceNoticeAccepted, cancel: &Cancel) -> Result<FullOffer, FetchFailure> {
         let offer = self.loader().with_retries(cancel, |_| self.ask(macos, cancel));

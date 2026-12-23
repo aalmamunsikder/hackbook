@@ -26,7 +26,7 @@ fn advice(must: &[&str], check: &[&str]) -> Advice {
 }
 
 fn guide_with(pc: &Pc, release: Release, at: usize, advice: &Advice) -> Guide {
-    pc.guide(release, pc.detection.profile.drives[at].key.as_str(), advice).unwrap()
+    pc.guide(release, pc.detection.profile.drives[at].key.as_str(), advice, false).unwrap()
 }
 
 fn guide(pc: &Pc, release: Release, at: usize) -> Guide {
@@ -48,6 +48,23 @@ fn network(kind: NetKind, id: (u16, u16)) -> NetworkDevice {
     NetworkDevice { name: "Example adapter".into(), ..NetworkDevice::new(DeviceKey::imported(92), kind, id) }
 }
 
+/// With all of macOS on the stick, the guide never sends the person to the button that asks for the internet.
+#[test]
+fn the_guide_without_internet() {
+    let pc = pc(|_| ());
+    let drive = pc.detection.profile.drives[0].key.as_str();
+    let steps = |release, whole| pc.guide(release, drive, &advice(&[], &[]), whole).unwrap().install;
+    for release in [Release::Sonoma, Release::Sequoia, Release::Tahoe] {
+        let (with, without) = (steps(release, false), steps(release, true));
+        assert_eq!(without.len(), with.len() + 1);
+        let titles: Vec<_> = without.iter().map(|l| l.title.as_str()).collect();
+        let at = |start: &str| titles.iter().position(|title| title.starts_with(start)).unwrap_or_else(|| panic!("{start}: {titles:?}"));
+        assert!(at("Leave the USB stick") < at("Erase") && at("Erase") < at("Close Disk Utility and open Terminal") && at("Type /Volumes/Hackbook/go") < at("Let the PC restart"));
+        assert!(!titles.iter().any(|title| title.starts_with("Choose Reinstall") || title.starts_with("Connect")), "{titles:?}");
+        assert!(without.iter().all(|l| !l.detail.contains("downloads macOS")));
+    }
+}
+
 #[test]
 fn it_has_the_settings_of_the_files_and_the_names_of_the_drives() {
     let pc = pc(|_| ());
@@ -67,7 +84,7 @@ fn it_has_the_settings_of_the_files_and_the_names_of_the_drives() {
     // A demo-only fact: this PC has no Wi-Fi for that app.
     assert!(!text.contains("HeliPort"));
     assert!(guide.install.len() <= 9 && guide.after.len() <= 6, "the pages have no room for more");
-    assert!(pc.guide(Release::Sequoia, "no such drive", &advice(&[], &[])).is_err());
+    assert!(pc.guide(Release::Sequoia, "no such drive", &advice(&[], &[]), false).is_err());
 }
 
 /// The installer has no list with the drive then, and nobody can go back to the page with the warning.

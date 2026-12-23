@@ -347,15 +347,16 @@ pub fn last_files(jobs: State<Jobs>, pcs: State<Pcs>, pc: usize, on_drive: bool)
 }
 
 /// The install guide. For a real PC it needs the finished files, because they decide on the BIOS
-/// settings.
+/// settings. `whole`: all of macOS is on the stick. Without it, the last stick decides.
 #[tauri::command(async)]
-pub fn guide(pcs: State<Pcs>, pc: usize, release: versions::Release, drive: &str) -> Result<guide::Guide, String> {
+pub fn guide(pcs: State<Pcs>, pc: usize, release: versions::Release, drive: &str, whole: Option<bool>) -> Result<guide::Guide, String> {
     match &*pcs.get(pc)? {
         Source::Sample(report) => make_guide(report, release, drive),
         Source::Real(real) => {
             let ready = System::of_this_computer().and_then(|system| system.ready(real, release, drive));
             let ready = ready.map_err(|failure| format!("{}. {}", failure.title, failure.body))?;
-            real.guide(release, drive, &ready.advice)
+            let last = || hackbook_desk::why::installer().is_some_and(|last| last.whole && last.build == ready.build.info.id);
+            real.guide(release, drive, &ready.advice, whole.unwrap_or_else(last))
         }
     }
 }

@@ -4,7 +4,7 @@
 
 use crate::guide::{line, Line};
 use crate::macos::Macos;
-use crate::make::{megabytes, Failure, FailureKind, Now};
+use crate::make::{amount, Failure, FailureKind, Now};
 use crate::paper::has_guide;
 use crate::pc::{mac, Question};
 use crate::progress::Bar;
@@ -14,7 +14,7 @@ use hackbook_build::{BuildFolder, FinishedBuild};
 use hackbook_types::{MacRelease, MessageKey};
 use hackbook_usb::texts::{ERASE_WARNING, ERASE_WARNING_EXTERNAL, SAVED_EVERYTHING, SAVED_EVERYTHING_EXTERNAL};
 use hackbook_usb::{
-    Allowed, Choice, Contents, Drives, Hide, Load, Made, Needed, Problem, RecoveryFile, RecoveryFiles, Step, StepState, StickEvent, StickView, Sticks, Stop,
+    Allowed, Choice, Contents, Drives, Hide, Load, Made, Needed, Problem, RecoveryFile, RecoveryFiles, Room, Step, StepState, StickEvent, StickView, Sticks, Stop,
     UsbError, Verdict, ERASE_WORD,
 };
 use serde::{Deserialize, Serialize};
@@ -107,6 +107,8 @@ pub struct Look {
     pub warning: &'static str,
     pub tick: &'static str,
     pub word: &'static str,
+    /// What the system will ask once the job has begun.
+    pub password: Option<&'static str>,
 }
 
 /// The names of the person's files stay out of every log.
@@ -147,6 +149,8 @@ pub struct Desk {
     sticks: Sticks,
     /// What goes on the stick.
     release: Release,
+    /// All of macOS goes on it, so that the installation needs no internet.
+    whole: bool,
     given: Mutex<Given>,
 }
 
@@ -165,8 +169,8 @@ static NEXT: AtomicUsize = AtomicUsize::new(1);
 const NO_STICK: Problem = Problem::UnknownStick;
 
 impl Desk {
-    pub fn open(drives: Box<dyn Drives>, needed: u64, release: Release, external: bool) -> Result<Desk, Failure> {
-        Ok(Desk { release, sticks: Sticks::open(drives, needed, allowed(external)).map_err(failure)?, given: Mutex::default() })
+    pub fn open(drives: Box<dyn Drives>, needed: Room, release: Release, external: bool) -> Result<Desk, Failure> {
+        Ok(Desk { release, whole: needed.area > 0, sticks: Sticks::open(drives, needed, allowed(external)).map_err(failure)?, given: Mutex::default() })
     }
 
     /// Whether external hard drives and SSDs are offered too.
@@ -239,17 +243,20 @@ impl Desk {
         // Apple's files on the stick stay when it is updated, so they have to be the right ones.
         let other = stick.made_for.filter(|made| contents == Contents::MadeByUs && *made != mac(self.release));
         let this = if stick.external { "drive" } else { "stick" };
+        // The second partition is only made together with the first.
+        let too_little = contents == Contents::MadeByUs && self.whole && !stick.whole;
         let (holds, title, body) = match contents {
             Contents::Empty => (Holds::Nothing, format!("This {this} is empty"), String::new()),
             Contents::HasFiles => (Holds::Files, format!("This {this} has files on it"), for_example(&names, more)),
             Contents::CannotRead if !names.is_empty() => (Holds::Unknown, format!("This computer can't read everything on this {this}"), "There may be more files than these.".into()),
             Contents::CannotRead => (Holds::Unknown, format!("This computer can't read what is on this {this}"), "It may still contain files.".into()),
             Contents::MadeByUs if other.is_some() => (Holds::OurStick, format!("This {this} is for another macOS"), format!("Hackbook made it for macOS {}. It has to be erased for macOS {}.", other.map_or("", name_of), self.release.name())),
+            Contents::MadeByUs if too_little => (Holds::OurStick, format!("This {this} needs internet"), format!("Hackbook made it for an installation with internet. It has to be erased, so that all of macOS {} can go on it.", self.release.name())),
             Contents::MadeByUs => (Holds::OurStick, format!("Hackbook made this {this}"), format!("You can replace only the startup files. Everything else on the {this} stays as it is.")),
             Contents::HalfUpdated => (Holds::HalfDone, format!("This {this} is not finished"), format!("Replacing its startup files was interrupted. Hackbook can repair that without erasing the {this}.")),
         };
         let offers = match contents {
-            Contents::MadeByUs if other.is_none() => vec![How::Update, How::Erase],
+            Contents::MadeByUs if other.is_none() && !too_little => vec![How::Update, How::Erase],
             Contents::HalfUpdated => vec![How::Repair, How::Erase],
             _ => vec![How::Erase],
         };
@@ -267,6 +274,8 @@ impl Desk {
             warning: if stick.external { ERASE_WARNING_EXTERNAL } else { ERASE_WARNING },
             tick: if stick.external { SAVED_EVERYTHING_EXTERNAL } else { SAVED_EVERYTHING },
             word: ERASE_WORD,
+            // Windows asks its usual question for every stick.
+            password: (self.whole && cfg!(target_os = "linux")).then_some("Your computer asks for your password after this. All of macOS goes on a second part of the drive, and only an administrator may write there."),
         })
     }
 
@@ -334,8 +343,9 @@ pub fn tasks(how: How) -> &'static [&'static str] {
     }
 }
 
-fn share(how: How) -> &'static [f64] {
+fn share(how: How, whole: bool) -> &'static [f64] {
     match how {
+        How::Erase if whole => &[0.03, 0.02, 0.58, 0.01, 0.36],
         How::Erase => &[0.08, 0.04, 0.55, 0.05, 0.28],
         How::Update => &[0.2, 0.4, 0.4],
         How::Repair => &[0.2, 0.8],
@@ -375,7 +385,7 @@ fn now(how: How, bar: &Bar, event: &StickEvent) -> Now {
         part,
         title: words.title,
         detail: words.body,
-        amount: total.map_or_else(String::new, |total| format!("{} of {} MB", megabytes(event.done), megabytes(total))),
+        amount: total.map_or_else(String::new, |total| amount(event.done, total)),
         left: total.map_or_else(String::new, |total| bar.left(step_name(event.step), event.done, total)),
         can_stop: event.can_stop,
         about: None,
@@ -413,11 +423,20 @@ impl<'a> Files<'a> {
         }
         let image = RecoveryFile { path: macos.dmg.clone(), size: macos.dmg_size, sha256: macos.dmg_sha256 };
         let list = RecoveryFile { path: macos.chunklist.clone(), size: macos.chunklist_size, sha256: macos.chunklist_sha256 };
-        Load::new(self.builds, self.build, Some(&RecoveryFiles { image, list })).map_err(|problem| failure(problem.into()))
+        let whole = self.macos.whole.as_ref();
+        if whole.is_some_and(|whole| !whole.is_there()) {
+            return Err(Failure::new(FailureKind::NoMacos, "macOS is not on this PC any more", "The download was deleted. Hackbook has to get it from Apple again. The stick was not touched."));
+        }
+        let load = Load::new(self.builds, self.build, Some(&RecoveryFiles { image, list }));
+        let load = load.and_then(|load| match whole {
+            Some(whole) => load.with_installer(whole),
+            None => Ok(load),
+        });
+        load.map_err(|problem| failure(problem.into()))
     }
 
     /// For [`Desk::open`]. Finds out early if something is missing.
-    pub fn needed(&self) -> Result<u64, Failure> {
+    pub fn needed(&self) -> Result<Room, Failure> {
         Ok(self.load()?.needed())
     }
 }
@@ -456,7 +475,7 @@ pub fn write(desk: &Desk, order: Order<'_>, files: &Files<'_>, show: &dyn Fn(Now
     };
     // It counts for this job only: nothing keeps it.
     let confirmed = desk.sticks.confirm(&own, choice).map_err(failure)?;
-    let bar = Bar::new(share(order.how));
+    let bar = Bar::new(share(order.how, desk.whole));
     let listener = |event: &StickEvent| {
         // The last event before the stick is changed.
         let last = match order.how {

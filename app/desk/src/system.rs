@@ -8,7 +8,7 @@ use hackbook_core::advice::Advice;
 use hackbook_core::macos::made_up::FolderApple;
 use hackbook_core::make::{Failure, FailureKind};
 use hackbook_core::{advice, pc, pc::Pc, stick, versions::Release};
-use hackbook_fetch::recovery::{AppleEfiKey, OsRandom, RecoveryFetcher};
+use hackbook_fetch::recovery::{AppleEfiKey, FullFetcher, OsRandom, RecoveryFetcher};
 use hackbook_fetch::{SystemClock, UreqHttp};
 use hackbook_host::{drive_mark, Folders, IdentityStore, PcKey};
 use hackbook_usb::{drives_of_this_computer, Drives};
@@ -66,14 +66,21 @@ impl System {
         work(&RecoveryFetcher { catalogue, cache: &cache, http: &http, clock: &clock, space: &Space, random: &OsRandom, key: &AppleEfiKey })
     }
 
-    /// The size of macOS on this PC. `None` also while a job has the downloads.
-    pub fn macos_here(&self, release: Release) -> Option<u64> {
+    /// The sizes of macOS on this PC: the part that starts the installation, and all of it. `None` also while a job has
+    /// the downloads.
+    pub fn macos_here(&self, release: Release) -> (Option<u64>, Option<u64>) {
+        self.look_for_macos(release).unwrap_or_default()
+    }
+
+    fn look_for_macos(&self, release: Release) -> Option<(Option<u64>, Option<u64>)> {
         let _turn = TURN.try_lock().ok()?;
         let (catalogue, cache) = open_cache(&self.folders).ok()?;
         let clock = SystemClock::default();
         let http = crate::real::http().ok()?;
         // Asks nobody. It only looks into the folder.
-        RecoveryFetcher { catalogue, cache: &cache, http: &http, clock: &clock, space: &Space, random: &OsRandom, key: &AppleEfiKey }.here(pc::mac(release))
+        let small = RecoveryFetcher { catalogue, cache: &cache, http: &http, clock: &clock, space: &Space, random: &OsRandom, key: &AppleEfiKey }.here(pc::mac(release));
+        let whole = FullFetcher { cache: &cache, http: &http, clock: &clock, space: &Space }.here(pc::mac(release));
+        Some((small, whole.map(|(_, size)| size)))
     }
 
     /// A drive that holds one of our own folders is never offered.

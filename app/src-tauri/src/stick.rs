@@ -75,23 +75,27 @@ fn real(source: &Source) -> Result<&Pc, String> {
 }
 
 impl Bench {
-    fn about(&self, system: Option<&System>, release: Release) -> Result<AboutMacos, String> {
+    fn about(&self, system: Option<&System>, pc: Option<&Pc>, release: Release) -> Result<AboutMacos, String> {
         let catalogue = pc::catalogue().ok_or("Hackbook's own list of downloads can't be read.")?;
-        let here = system.and_then(|system| system.macos_here(release));
-        Ok(AboutMacos { notice: macos::notice(release, catalogue, here), agreed: self.agreed.load(Ordering::SeqCst) })
+        let (here, whole) = system.map(|system| system.macos_here(release)).unwrap_or_default();
+        let no_network = pc.is_some_and(|pc| pc.needs_adapter(release));
+        Ok(AboutMacos { notice: macos::notice(release, catalogue, here, whole, no_network), agreed: self.agreed.load(Ordering::SeqCst) })
     }
 
     /// Checks macOS on this PC or downloads it, and keeps it for the stick.
-    fn get_macos(&self, system: &System, release: Release, show: impl Fn(hackbook_core::make::Now) + Sync, cancel: &Cancel) -> Result<GotMacos, Failure> {
+    fn get_macos(&self, system: &System, release: Release, whole: bool, show: impl Fn(hackbook_core::make::Now) + Sync, cancel: &Cancel) -> Result<GotMacos, Failure> {
         let yes = self.agreed.load(Ordering::SeqCst).then(LicenceNoticeAccepted::by_the_user);
-        let found = system.with_apple(|fetcher| macos::get(release, fetcher, yes, show, cancel))?;
+        let found = system.with_apple(|fetcher| macos::get(release, whole, fetcher, yes, show, cancel))?;
         let note = found.note.clone();
         *open(&self.macos) = Some((release, Arc::new(found)));
         // An open page has another image.
         *open(&self.place) = None;
         Ok(GotMacos {
             title: "macOS is ready for the stick".into(),
-            body: format!("We asked Apple for macOS {}. Apple's signature on the download is right.", release.name()),
+            body: match whole {
+                true => format!("All of macOS {} is here and checked. The PC needs no internet for the installation.", release.name()),
+                false => format!("We asked Apple for macOS {}. Apple's signature on the download is right.", release.name()),
+            },
             note,
         })
     }
@@ -177,7 +181,7 @@ fn work(place: &Place, system: &System, order: Order<'_>, show: &dyn Fn(hackbook
     if result.is_ok() {
         let (pc, key, laptop) = &place.pc;
         let made_at = RealHost.now();
-        why::made_installer(&system.folders, Installer { build: place.build.info.id.clone(), release: place.of.1, pc: pc.clone(), drive, size, key: key.map(str::to_owned), laptop: *laptop, made_at, runs: false });
+        why::made_installer(&system.folders, Installer { build: place.build.info.id.clone(), release: place.of.1, pc: pc.clone(), drive, size, key: key.map(str::to_owned), laptop: *laptop, made_at, runs: false, whole: place.macos.whole.is_some() });
     }
     // If nobody learns now that the stick is not ready, the next start has to say it.
     if let Some(note) = note.take().filter(|_| result.is_ok() || is_heard()) {
@@ -194,14 +198,15 @@ fn system() -> Result<System, String> {
 #[tauri::command(async)]
 pub fn about_macos(bench: Shared<'_>, pcs: State<Pcs>, pc: usize, release: Release) -> Result<AboutMacos, String> {
     let source = pcs.get(pc)?;
-    let system = real(&source).ok().and_then(|_| system().ok());
-    bench.about(system.as_ref(), release)
+    let pc = real(&source).ok();
+    let system = pc.and_then(|_| system().ok());
+    bench.about(system.as_ref(), pc, release)
 }
 
 /// Gets macOS from Apple, or checks the one on this PC. `agreed` is the button "I understand,
-/// download from Apple", and nothing else.
+/// download from Apple", and nothing else. `whole`: all of macOS, for an installation without internet.
 #[tauri::command]
-pub fn get_macos(jobs: State<Jobs>, bench: Shared<'_>, pcs: State<Pcs>, pc: usize, release: Release, agreed: bool, events: Channel<JobEvent>) -> Result<(), String> {
+pub fn get_macos(jobs: State<Jobs>, bench: Shared<'_>, pcs: State<Pcs>, pc: usize, release: Release, whole: bool, agreed: bool, events: Channel<JobEvent>) -> Result<(), String> {
     let source = pcs.get(pc)?;
     let pc = real(&source)?;
     if pc.opened {
@@ -215,8 +220,8 @@ pub fn get_macos(jobs: State<Jobs>, bench: Shared<'_>, pcs: State<Pcs>, pc: usiz
     let bench = bench.inner().clone();
     std::thread::spawn(move || {
         let show = |event| if mine.is_mine() { let _ = events.send(event); };
-        show(JobEvent::tasks(&macos::TASKS));
-        let result = System::of_this_computer().and_then(|system| bench.get_macos(&system, release, |now| show(JobEvent::Now(now)), &cancel));
+        show(JobEvent::tasks(macos::tasks(whole)));
+        let result = System::of_this_computer().and_then(|system| bench.get_macos(&system, release, whole, |now| show(JobEvent::Now(now)), &cancel));
         show(match result {
             Ok(done) => JobEvent::Finished(Finished::Macos(done)),
             Err(failure) => JobEvent::Failed(failure),

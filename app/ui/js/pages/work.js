@@ -254,17 +254,21 @@ export const build = working({
 });
 
 // ---------------------------------------------------------------- macOS from Apple
+/** What the person has chosen to get: {here, size}. */
+const part = ({ apple, whole }) => (whole ? apple.whole : apple);
+
 export const macos = working({
   id: "macos", step: 3, title: "USB Stick", done: "macos",
   next: (app) => app.go("usb"),
   status: ["If you stop, the download goes on from there next time.", "Next, you choose the USB stick."],
-  before: ({ state }) => (state.apple.here ? ["Checking macOS", "It was downloaded from Apple before."] : ["Getting macOS from Apple", "You can use other programs while this runs. No USB stick is needed yet."]),
+  before: ({ state }) => (part(state).here ? ["Checking macOS", "It was downloaded from Apple before."] : ["Getting macOS from Apple", "You can use other programs while this runs. No USB stick is needed yet."]),
   after: ({ state }) => [state.gotMacos.title, state.gotMacos.body],
   picture: ({ state }) => badge(state.release, nameOf(state)),
-  rest: ({ state }) => [`macOS ${nameOf(state)}`, state.apple.size ? `About ${state.apple.size}, straight from Apple` : "Straight from Apple"],
+  rest: ({ state }) => [`macOS ${nameOf(state)}`, part(state).size ? `About ${part(state).size}, straight from Apple` : "Straight from Apple"],
   extra: ({ state }) => (state.macos && state.gotMacos.note ? [state.gotMacos.note]
+    : state.whole ? [{ glyph: "clock", title: "This can take hours", body: "All of macOS comes now, so that the installation needs no internet. You can stop at any time, and the download goes on from there next time. Every part is checked." }]
     : [{ glyph: "shield", title: "Every part is checked", body: "Apple signs this download, and Hackbook uses it only if the signature is right. The installer gets the rest of macOS from Apple later, so the PC needs internet then too." }]),
-  start: ({ state }, on) => core.getMacos(state.pc.id, state.release, !!state.licence, on),
+  start: ({ state }, on) => core.getMacos(state.pc.id, state.release, !!state.whole, !!state.licence, on),
   leave: (app) => app.go("files"),
   async explain(app, error) {
     const { state } = app;
@@ -303,6 +307,7 @@ export const write = working({
   picture: ({ state }) => usbStick(stickTone(state.look)),
   rest: ({ state }) => [state.look.name, state.look.size],
   extra: ({ state, state: { pc, written, result } }) => (written && result?.notes.length ? result.notes.map((n, i) => ({ ...n, caution: !result.released && !i }))
+    : state.whole ? [{ glyph: "shield", title: "No internet needed to install", body: `All of macOS goes on ${called(state, "the stick")}. This takes longer than usual, and longer still on an older stick.` }]
     : [{ glyph: "cable", title: "You need internet to install", body: `${called(state, "The stick starts")} the installation. The full macOS is downloaded from Apple while it installs${pc.demo ? ", so keep the network cable connected." : ". The guide says how to connect this PC."}` }]),
   start: ({ state }, on) => core.write(state.look.id, state.order, state.look.external ? (event) => on(JSON.parse(called(state, JSON.stringify(event)))) : on),
   show: (stage, part, on = false) => stage.classList.toggle("busy", on),

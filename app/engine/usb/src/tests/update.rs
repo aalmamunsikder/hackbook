@@ -9,6 +9,8 @@ use super::fake::*;
 use super::rig::*;
 use crate::*;
 
+const PROGRAM: &str = "Start without the stick.command";
+
 /// A stick that was made a moment ago and is plugged in again.
 fn made() -> (Rig, Files) {
     let (rig, files) = (Rig::new(stick("sdb", vec![fat(&[])])), Files::new());
@@ -30,6 +32,7 @@ fn folder(rig: &Rig) -> PathBuf {
 fn newer() -> Files {
     let mut files = startup_files("two");
     files.push(("EFI/OC/Kexts/New.kext/Contents/Info.plist", b"new".to_vec()));
+    files.push((PROGRAM, b"#!/bin/sh two".to_vec()));
     Files::with(files, BuildProfile::Install)
 }
 
@@ -107,6 +110,32 @@ fn changes_of_the_person_are_kept() {
     assert_eq!(fs::read(at.join(&kept).join("OC/config.plist")).unwrap(), b"my own");
     assert_eq!(on_stick(&at, "EFI/"), efi(&files));
     assert_eq!(result.messages()[1].as_str(), "usb.done.keptOld");
+}
+
+/// Sticks of older versions don't have it, and a newer one takes the place of the old one.
+#[test]
+fn the_program_for_macos_comes_along() {
+    let (rig, _) = made();
+    let at = folder(&rig);
+    assert!(!at.join(PROGRAM).exists());
+    // The stick stays plugged in after each update.
+    for member in ["PowerOff", "Eject"] {
+        rig.fake.world().errors.insert(member, "org.freedesktop.UDisks2.Error.Failed");
+    }
+    for tag in ["two, and longer than the next one", "three"] {
+        let mut files = startup_files(tag);
+        files.push((PROGRAM, tag.into()));
+        update(&rig, &Files::with(files, BuildProfile::Install), &Stop::default(), &|_| {}).unwrap();
+        assert_eq!(fs::read_to_string(at.join(PROGRAM)).unwrap(), tag);
+    }
+    // Files that were changed in the editor of an older version bring none. The one on the stick still works.
+    update(&rig, &Files::new(), &Stop::default(), &|_| {}).unwrap();
+    assert_eq!(fs::read_to_string(at.join(PROGRAM)).unwrap(), "three");
+    // Somebody else's folder is not ours to remove.
+    fs::remove_file(at.join(PROGRAM)).unwrap();
+    write(&at.join(PROGRAM).join("x"), "keep");
+    let error = update(&rig, &newer(), &Stop::default(), &|_| {}).unwrap_err();
+    assert_eq!((error.code(), error.state), ("US-UPDATE", StickState::NothingChanged));
 }
 
 /// Test 57, and a marker that is not complete.

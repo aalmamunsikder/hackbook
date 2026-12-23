@@ -29,6 +29,7 @@ mod error;
 mod host;
 mod job;
 mod layout;
+pub use layout::COPY_FILE;
 mod parts;
 mod place;
 mod store;

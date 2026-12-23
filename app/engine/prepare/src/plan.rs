@@ -91,6 +91,8 @@ pub struct Extras {
 pub struct Papers {
     /// `START HERE.html`. Needed for a stick with the installer.
     pub guide: Option<Vec<u8>>,
+    /// `Start without the stick.command`, a program for macOS.
+    pub copy: Option<Vec<u8>>,
     /// Name and text of each licence, for the folder `Licences`.
     pub licences: BTreeMap<RelPath, Vec<u8>>,
 }
@@ -397,6 +399,9 @@ fn papers(input: &PlanInput<'_>, resolved: &ResolvedPlan) -> Result<Vec<FilePlac
             files.push(made(path(INSTALLER_NAME)?, name.into_bytes()));
         }
         BuildProfile::Daily => {}
+    }
+    if let Some(copy) = &input.papers.copy {
+        files.push(made(path(hackbook_build::COPY_FILE)?, copy.clone()));
     }
     for (name, text) in &input.papers.licences {
         files.push(made(path(&format!("{LICENCES}/{name}"))?, text.clone()));

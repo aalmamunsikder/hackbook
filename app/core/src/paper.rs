@@ -3,7 +3,10 @@
 
 use crate::advice::{Advice, Try};
 use crate::guide::{Guide, Line};
+use crate::install::from_the_stick;
+use crate::pc::mac;
 use crate::versions::Release;
+use hackbook_fetch::recovery::full_exists;
 use std::io::Read;
 use std::path::Path;
 
@@ -78,6 +81,12 @@ pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -
     page += &settings("Look at these. If you can't find one, just go on", &bios.check);
     page += &format!("<p><b>{}</b>. {}</p>\n", escape(&bios.save.title), escape(&bios.save.detail));
     page += &format!("<h2>2. Install macOS</h2>\n<p>Allow an hour or more. The screen can stay dark for a while.</p>\n{}", lines("ol", &guide.install));
+    if full_exists(mac(release)) {
+        page += &format!(
+            "<h3>If you chose \u{201c}Without internet\u{201d} in Hackbook</h3>\n<p>All of macOS is on the USB stick then. Leave out the step about the internet. After you have erased the drive, do this instead of choosing Reinstall macOS:</p>\n{}",
+            lines("ul", &from_the_stick(release.name()))
+        );
+    }
     page += &format!("<h2>3. After macOS is installed</h2>\n{}", lines("ul", &guide.after));
     page += &format!("<h2>If something goes wrong</h2>\n<p>{}</p>\n", escape(&guide.undo));
     if !tries.is_empty() {

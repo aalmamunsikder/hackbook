@@ -21,7 +21,7 @@
 <img alt="Licence: BSD 3-Clause" src="https://img.shields.io/badge/licence-BSD_3--Clause-2f6fed">
 <img alt="macOS 10.13 to 26" src="https://img.shields.io/badge/macOS-10.13_to_26-1d1d1f">
 <img alt="Runs on Linux and Windows" src="https://img.shields.io/badge/runs_on-Linux_and_Windows-1d1d1f">
-<img alt="Early version 0.1" src="https://img.shields.io/badge/state-early_0.1-c96442">
+<a href="https://github.com/aalmamunsikder/hackbook/releases/latest"><img alt="The latest version" src="https://img.shields.io/github/v/release/aalmamunsikder/hackbook?color=2f6fed&label=version"></a>
 </p>
 
 </div>
@@ -34,7 +34,7 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
 </picture>
 
 > [!IMPORTANT]
-> **This is an early version.** So far, macOS has started with it on one real PC, an Intel laptop, after one more driver was added by hand. On Windows it passes all tests on GitHub's machines, but nobody has tried it on a real PC with a real USB stick yet. Back up your files before you install anything.
+> **Make a backup before you install anything.** Every PC is different, and Hackbook has been on few real ones so far. macOS has started with it on one, an Intel laptop. [What was tried and what was not](docs/tested.md)
 
 ## What it does
 
@@ -72,7 +72,7 @@ Drivers, settings, hardware tables and a fitting Mac model. Everything is downlo
 </picture>
 
 ### Makes the installer drive
-It gets the installer from Apple and writes the USB stick. External hard drives and SSDs work too, once you allow them in Settings.
+It gets the installer from Apple and writes the USB stick. If you like, all of macOS goes on it, and the installation needs no internet. External hard drives and SSDs work too, once you allow them in Settings.
 
 </td>
 <td width="50%" valign="top">
@@ -113,7 +113,7 @@ No build is right for every PC. The editor explains the settings, finds mistakes
 </tr>
 </table>
 
-There is also a USB port check that builds the port map while you try your sockets, and a guide with the BIOS settings for your PC.
+There is also a USB port check that builds the port map while you try your sockets, a guide with the BIOS settings for your PC, and a small program on the stick that lets macOS start without it later.
 
 ## Let an AI agent help
 
@@ -165,9 +165,9 @@ Newer Intel processors can work together with a supported graphics card. Hackboo
 
 ## Try it
 
-Installers for Windows and Linux are on the [Releases page](https://github.com/aalmamunsikder/hackbook/releases). If it is still empty, or if you want to change Hackbook, build it yourself.
+**[Get Hackbook for Windows or Linux](https://github.com/aalmamunsikder/hackbook/releases/latest)**
 
-For that you need [Rust](https://rustup.rs/). On Windows also the C++ Build Tools of Visual Studio, on Linux the developer files of GTK 3 and WebKitGTK 4.1. For Ubuntu or Debian:
+To change it, build it yourself. For that you need [Rust](https://rustup.rs/). On Windows also the C++ Build Tools of Visual Studio, on Linux the developer files of GTK 3 and WebKitGTK 4.1. For Ubuntu or Debian:
 
 ```bash
 sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
@@ -191,14 +191,12 @@ To look around without touching anything, start it with `HACKBOOK_DEMO=ready`. M
 
 - **Nothing is erased without your yes.** You see the drive's name, size and what is on it first. The drive that your system runs from is never offered.
 - **Every change can be undone.** The files from before are kept.
-- **Your PC's data stays with you.** There is no account and no tracking. Hackbook goes online only for downloads, from GitHub and from Apple.
+- **Your PC's data stays with you.** There is no account and no tracking. Hackbook goes online for downloads, from GitHub and from Apple, and once a day it asks GitHub whether there is a new version. You can turn that off in Settings.
 - **It doesn't promise.** What nobody has tested is called untested.
 
 ## Take part
 
 What helps most is a report from a real PC, whether macOS started or not. [How to report and how to contribute](CONTRIBUTING.md)
-
-Known gaps: the driver for a processor clock fault that some laptops have is not added automatically yet, and nobody has tried Hackbook on a real PC with Windows.
 
 ## Thanks
 

@@ -32,7 +32,8 @@ const mac = /mac/i.test(navigator.platform);
 // The USB ports: `ports` is their page, or null if there is nothing to check on this PC. Finished files with `old` in
 // `builds` don't have the last result yet.
 // macOS from Apple: `apple` is the notice before it, `licence` = the person pressed its button, `gotFor` = the version
-// that is here and checked, `macos` = that is the chosen one, and `gotMacos` is what the job said.
+// that is here and checked, `macos` = that is the chosen one, and `gotMacos` is what the job said. `whole`: all of macOS
+// goes on the stick, so that the installation needs no internet, and `gotWhole` = that is what is here.
 // The stick: `page` is the list, `stick` the chosen id, `look` what is on it, `order` what the person confirmed,
 // `refused` why Hackbook can't make sticks here. `made`: in the demo what each stick holds, {id: {is, name}}, or
 // {id: null} for one that was not finished. For a real PC the finished stick of each version and drive: {choices: {result}}.
@@ -44,7 +45,7 @@ const fresh = () => ({
   checked: false, opened: false, part: 0, noted: false, agreed: false, direct: false, release: null, drive: null,
   builds: {}, last: null, making: false, advice: null, tries: [], about: "next", built: false,
   confirmed: null, ports: null,
-  apple: null, licence: false, macos: false, gotFor: null, gotMacos: null,
+  apple: null, licence: false, macos: false, gotFor: null, gotMacos: null, whole: null, gotWhole: false,
   page: null, stick: null, look: null, order: null, refused: null, stickLost: null, made: {}, written: false, result: null,
   key: null, runs: false, reading: false, busy: false, task: 0, canStop: true, stopping: false, closing: false,
 });
@@ -307,7 +308,7 @@ const app = {
   /** The jobs report here when they start (done = false) and when they are finished. Finished files stay until new ones are ready. */
   job(id, done, result = null) {
     const now = choices(), { demo } = state.pc;
-    if (id === "macos") Object.assign(state, { gotFor: done ? state.release : null, gotMacos: result });
+    if (id === "macos") Object.assign(state, { gotFor: done ? state.release : null, gotMacos: result, gotWhole: done && state.whole });
     else if (id === "build" && done) {
       // The core knows only the last files of each version, and a stick with the ones before is out of date.
       if (!demo) for (const old of Object.keys(state.builds)) if (old.startsWith(`${state.release} `)) delete state.builds[old];
@@ -318,7 +319,7 @@ const app = {
       Object.assign(state, { from: null, why: null, place: null, fixed: null, runs: false });
       if (demo) state.made[state.stick] = done ? { is: now, name: state.pc.choices.find((c) => c.id === state.release).name } : null;
       // It may be the stick that was made for another version, and nobody can tell. So only the last one counts.
-      else state.made = done ? { [now]: { result } } : { was: state.made };
+      else state.made = done ? { [now]: { result, whole: !!result && !!state.whole } } : { was: state.made };
     }
     app.sync();
   },
@@ -514,7 +515,7 @@ function sidebar() {
     ${row("guide", "Guide", "book", { on: state.reading, disabled: off || !canRead })}
     ${row("report", "PC Report", "doc", { disabled: off || !state.checked })}
     ${row("help", "Get Help", "help")}
-    <div class="end"><p class="demo">${demo ? "Demo with sample data. Nothing on this PC is changed." : "Early version. Before a USB stick is erased, Hackbook asks you."}</p>
+    <div class="end"><p class="demo">${demo ? "Demo with sample data. Nothing on this PC is changed." : "Before a USB stick is erased, Hackbook asks you."}</p>
     <button class="quiet" data-do="prefs">${icon("gear", 17, 1.7)}Settings</button></div>`;
 }
 

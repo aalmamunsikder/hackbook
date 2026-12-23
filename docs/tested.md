@@ -1,0 +1,18 @@
+# What was tried and what was not
+
+Hackbook has more than a thousand automatic tests. They run on Linux and Windows at every change, with made-up PCs, a made-up drive service and a disk in a file. A test can't tell whether macOS starts on your PC, so here is what really happened.
+
+| | On a real PC | In automatic tests |
+|---|---|---|
+| Check a PC, Linux | Yes | Yes |
+| Check a PC, Windows | Yes | Yes |
+| Build the files, Linux and Windows | Yes | Yes, with real downloads and OpenCore's checking program |
+| Write a USB stick, Linux | Yes | Yes |
+| Write a USB stick, Windows | **Not yet** | Yes, on a whole disk in a file |
+| Start the macOS installer | One Intel laptop | |
+| Install macOS without internet | **Not yet** | The download and the stick, but not the start |
+| Start macOS without the stick | **Not yet** | Yes, with a stand-in for macOS |
+| Check the USB ports, Windows | **Not yet** | Yes, with made-up ports |
+| AMD PCs | **Not yet** | Yes, made-up ones |
+
+If you try one of these, [tell us how it went](https://github.com/aalmamunsikder/hackbook/issues/new/choose). It helps the next person, whether it worked or not. **Never post** your `EFI` folder, `config.plist` or a full log: they hold serial numbers.

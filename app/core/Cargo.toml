@@ -15,6 +15,7 @@ hackbook-config = { path = "../engine/config" }
 hackbook-fetch = { path = "../engine/fetch" }
 hackbook-prepare = { path = "../engine/prepare" }
 hackbook-usb = { path = "../engine/usb" }
+hackbook-offline = { path = "../engine/offline" }
 hackbook-ports = { path = "../engine/ports" }
 serde = { version = "1", features = ["derive"] }
 # The hashes of the made-up answer of Apple. Test builds only.
