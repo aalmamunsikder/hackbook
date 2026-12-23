@@ -98,7 +98,10 @@ pub fn run(setup: Setup, mut context: tauri::Context) -> i32 {
     let made = tauri::Builder::default()
         .manage(setup)
         .manage(Busy::default())
-        .setup(|app| Ok(crate::frame::prepare(app, WINDOW)?))
+        .setup(|app| {
+            crate::frame::prepare(app, WINDOW)?;
+            Ok(crate::frame::never_hidden(app)?)
+        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.state::<Busy>().0.load(Ordering::Acquire) {

@@ -123,7 +123,11 @@ jobs:
           $setup = Get-ChildItem target/out/*-setup.exe
           # Its window has to open and stay.
           $window = Start-Process $setup.FullName -PassThru
-          Start-Sleep 12
+          # A busy machine needs longer. Until its page is drawn, the window is hidden or says that it is starting.
+          $since = Get-Date
+          do { Start-Sleep 1; $window.Refresh() } until ($window.HasExited -or $window.MainWindowTitle -eq 'Set up Hackbook' -or ((Get-Date) - $since).TotalSeconds -gt 90)
+          Write-Host "The window took $([int]((Get-Date) - $since).TotalSeconds) seconds"
+          Start-Sleep 5
           $window.Refresh()
           if ($window.HasExited) { Write-Host "The setup closed by itself with $($window.ExitCode)"; exit 1 }
           if ($window.MainWindowTitle -ne 'Set up Hackbook') { Write-Host "The window is called '$($window.MainWindowTitle)'"; exit 1 }

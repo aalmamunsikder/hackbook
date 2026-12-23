@@ -2,7 +2,48 @@
 //! themselves. On Linux nobody does, so the page draws it inside a clear margin,
 //! and we tell the desktop that this margin is not part of the window.
 
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 use tauri::{App, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+
+/// A window appears once its page is drawn. After this time it appears anyway, so that a slow
+/// start or a fault is never a program that nobody can see.
+const PATIENCE: Duration = Duration::from_secs(8);
+
+struct Look {
+    drawn: bool,
+    /// The real title, while the window says that it is still starting.
+    title: Option<String>,
+}
+static LOOK: Mutex<Look> = Mutex::new(Look { drawn: false, title: None });
+
+/// Call it at the start, on the main thread.
+pub fn never_hidden(app: &App) -> tauri::Result<()> {
+    let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
+    let title = window.title()?;
+    std::thread::spawn(move || {
+        std::thread::sleep(PATIENCE);
+        // Nothing here may wait for the main thread, which may wait for this lock.
+        let mut look = LOOK.lock().unwrap_or_else(PoisonError::into_inner);
+        if !look.drawn {
+            let _ = window.set_title(&format!("{title} is starting"));
+            look.title = Some(title);
+            let _ = window.show();
+        }
+    });
+    Ok(())
+}
+
+/// The page is drawn.
+pub fn drawn(window: &WebviewWindow) -> tauri::Result<()> {
+    let mut look = LOOK.lock().unwrap_or_else(PoisonError::into_inner);
+    look.drawn = true;
+    if let Some(title) = look.title.take() {
+        window.set_title(&title)?;
+    }
+    window.show()?;
+    window.set_focus()
+}
 
 #[cfg(target_os = "linux")]
 pub const MARGIN: i32 = 32;

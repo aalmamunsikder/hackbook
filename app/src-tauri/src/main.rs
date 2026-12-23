@@ -43,6 +43,7 @@ fn main() {
         .manage(redraw::Redrawn::default())
         .setup(|app| {
             frame::prepare(app, frame::HACKBOOK)?;
+            frame::never_hidden(app)?;
             redraw::prepare(app)?;
             Ok(())
         })

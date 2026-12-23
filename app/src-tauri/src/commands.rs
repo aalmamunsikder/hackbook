@@ -233,7 +233,7 @@ pub struct Checked {
 /// The page is drawn, so the window can appear without a white flash.
 #[tauri::command]
 pub fn ready(window: WebviewWindow) -> Result<bool, String> {
-    window.show().and_then(|()| window.set_focus()).map_err(|e| e.to_string())?;
+    crate::frame::drawn(&window).map_err(|e| e.to_string())?;
     Ok(crate::frame::inset(&window))
 }
 

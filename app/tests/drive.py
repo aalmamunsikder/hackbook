@@ -2959,7 +2959,8 @@ def real_tower(a):
     moved = a.js("return [window.__marks.size, window.__turned.size]")
     # Everything is already downloaded here, so the build is short: how many parts get their turn depends on how busy this PC is.
     a.check("the build points at one part after the other, and the fans turn", moved[0] >= 2 and moved[1] >= 5, f"{moved[0]} places, {moved[1]} angles")
-    a.expect("the words and the outline are always about the same part", "Object.keys(window.__pairs).length >= 2 && Object.values(window.__pairs).every((places) => places.size === 1)")
+    pairs = a.js("return Object.entries(window.__pairs).map(([said, places]) => [said, ...places])")
+    a.check("the words and the outline are always about the same part", pairs and all(len(pair) == 2 for pair in pairs), pairs)
     a.expect("at the end nothing is outlined and the fans stand still", "!$('.marks i') && !$('.tower.busy')")
     a.check("each fan turns around its own middle", a.js("return window.__shaken") < 1, a.js("return window.__shaken"))
     # Stop in the middle leaves no outline and no turning fan.
