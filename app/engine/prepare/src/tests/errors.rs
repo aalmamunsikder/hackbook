@@ -727,12 +727,17 @@ fn a_folder_that_another_program_holds_can_be_finished_later() {
     let stopped = crate::build(&prepared, &workshop, &Run::quiet()).unwrap_err();
     assert_eq!(stopped.error, PrepareError::Build(BuildError::Locked));
     assert_eq!(key_of(&stopped.error, &pc), "build.locked");
-    // The folder is away for a moment. The finished work is not lost.
-    let away = net.target.0.with_extension("away");
-    fs::rename(&net.target.0, &away).unwrap();
-    let stopped = finish_kept(*stopped.kept.unwrap(), &host, &net.target.0, &Run::quiet()).unwrap_err();
-    fs::rename(&away, &net.target.0).unwrap();
-    assert!(matches!(&stopped.error, PrepareError::Build(BuildError::Folder(_))), "{stopped:?}");
+    // The folder is away for a moment. The finished work is not lost. Windows doesn't let anybody
+    // move a folder with an open file inside.
+    #[cfg(unix)]
+    let stopped = {
+        let away = net.target.0.with_extension("away");
+        fs::rename(&net.target.0, &away).unwrap();
+        let stopped = finish_kept(*stopped.kept.unwrap(), &host, &net.target.0, &Run::quiet()).unwrap_err();
+        fs::rename(&away, &net.target.0).unwrap();
+        assert!(matches!(&stopped.error, PrepareError::Build(BuildError::Folder(_))), "{stopped:?}");
+        stopped
+    };
     host.free.store(true, Ordering::Relaxed);
     let result = finish_kept(*stopped.kept.unwrap(), &host, &net.target.0, &Run::quiet()).unwrap();
     assert!(result.build.folder.join(BuildPlan::CONFIG_PATH).is_file());

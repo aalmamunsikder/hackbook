@@ -14,7 +14,7 @@
 
 | Folder | What it is |
 |---|---|
-| `app/ui` | The window: plain JavaScript modules, no framework. [The contract](../app/ui/js/CONTRACT.md) says how pages work |
+| `app/ui` | The window: plain JavaScript modules, no framework. |
 | `app/src-tauri` | The program around it, with [Tauri 2](https://tauri.app/) |
 | `app/cli` | `hackbook-cli`: commands and the MCP server, from one list of tools |
 | `app/desk` | Work that the window and the tools share |
@@ -23,7 +23,6 @@
 | `app/engine` | Sixteen crates that read, decide, download, build and write. [Read more](../app/engine/README.md) |
 | `app/tests` | Tests of the real window and of an agent session |
 | `app/tools` | Keeps the list of downloads. Not part of the app |
-| `design` | The design, and the scripts that draw it |
 
 ## From a PC to a stick
 

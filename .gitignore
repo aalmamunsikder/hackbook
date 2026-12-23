@@ -14,16 +14,6 @@ __pycache__/
 # Logos of Claude and ChatGPT: their owners have to agree first. Without them the window shows the names.
 /app/ui/art/brands/*.svg
 /app/ui/art/brands/*.png
-/design/brands/
-/design/hackbook-with-logos.figcraft
-
-# Designs from before the name and the look were chosen
-/design/pome*.figcraft
-/design/build_design.py
-/design/build_desktop.py
-/design/desktop_icons.py
-/design/laptop/preview*
-/design/laptop/result/
 
 # Never share these
 config.plist

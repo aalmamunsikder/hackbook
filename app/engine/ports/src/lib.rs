@@ -1,6 +1,6 @@
 //! The check of the USB ports. macOS uses at most 15 ports on one controller, so the map
 //! has to name the right ones. The person plugs a stick into one socket after the other,
-//! and Hackbook watches which port answers. See `docs/specs/10-usb-ports.md`.
+//! and Hackbook watches which port answers.
 //!
 //! ```text
 //! read(root) -> Scan          reads files, changes nothing

@@ -58,19 +58,3 @@ On Ubuntu and Debian, `WebKitWebDriver` is in the package `webkitgtk-webdriver`,
 | `HACKBOOK_DRIVES` | Folders that stand for connected drives |
 | `HACKBOOK_STICKS` | Made-up sticks, see `tests/drive.py` |
 | `HACKBOOK_OPENCORE` | An unpacked OpenCore for the tests that look into the real program |
-
-## Pictures of the README
-
-They are made with FigCraft from pictures of the real app. `design/hackbook.figcraft` is the design of the app.
-
-```bash
-python3 design/readme_shots.py app/target/debug/hackbook
-```
-
-```bash
-python3 design/readme_images.py
-```
-
-```bash
-python3 design/readme_demo.py
-```

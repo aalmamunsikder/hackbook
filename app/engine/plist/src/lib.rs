@@ -2,7 +2,7 @@
 //!
 //! [`Document`] keeps the bytes of the file and remembers where each value is. A change replaces
 //! only the bytes of that one value. So unknown settings, comments, the order, the line ends and
-//! the way a number was written all stay (`docs/specs/11-ocat-end-to-end.md`, rules O1 to O5).
+//! the way a number was written all stay.
 //!
 //! Pure: no files, no network, no clock. Errors and debug texts never have text of the file,
 //! because a config holds serial numbers.

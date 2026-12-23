@@ -40,7 +40,7 @@ export const radio = (group, value, checked, label = "") => `<input class="hidde
 export const onPick = (el, group, act) => el.querySelectorAll(`[name="${group}"]`).forEach((i) => i.addEventListener("change", () => act(i.value)));
 
 // ---------------------------------------------------------------- the PC picture
-// Part areas on the 440 x 480 drawing, from design/mac_art.py and design/laptop/result/areas.json. The exported sheet starts 20 to the left.
+// Part areas on the 440 x 480 drawing. The exported sheet starts 20 to the left.
 const TOWER = { cpu: [142, 112, 92, 92, 14], ram: [246, 102, 46, 112, 6], gpu: [76, 238, 258, 66, 8], drive: [150, 214, 84, 17, 4], drive2: [270, 356, 76, 46, 6], sound: [74, 196, 40, 26, 4], cable: [48, 132, 14, 24, 2], wifi: [48, 166, 14, 24, 2] };
 const LAPTOP = { cpu: [26, 119, 204, 107, 8], gpu: [238, 130, 176, 88, 6], ram: [102, 236, 104, 56, 3], drive: [218, 236, 122, 23, 3], drive2: [218, 269, 122, 23, 3], cable: [17, 240, 26, 26, 3], wifi: [58, 236, 32, 46, 3], sound: [26, 303, 42, 94, 8], sound2: [372, 303, 42, 94, 8], battery: [78, 303, 284, 94, 7] };
 /** Each kind of PC: its areas, and the names of its layers in art/. */

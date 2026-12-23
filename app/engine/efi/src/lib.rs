@@ -1,5 +1,4 @@
-//! Opens startup files that are finished already, also those of other people, and changes them
-//! (`docs/specs/11-ocat-end-to-end.md`).
+//! Opens startup files that are finished already, also those of other people, and changes them.
 //!
 //! [`Editor`] holds the config and the names of the files in memory. Nothing is written before
 //! [`save`]. What this crate does not know stays as it is, byte for byte.

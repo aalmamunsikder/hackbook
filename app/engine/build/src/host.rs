@@ -242,13 +242,8 @@ impl Host for RealHost {
                 Err(_) => Tri::Unknown,
             }
         }
-        // On Windows a new folder inherits its rights. They are private below the
-        // user's local app data, but we don't read them here.
-        #[cfg(not(unix))]
-        {
-            let _ = folder;
-            Tri::Unknown
-        }
+        #[cfg(windows)]
+        system::is_private(folder)
     }
 
     fn now(&self) -> u64 {
@@ -294,9 +289,10 @@ mod system {
     }
 }
 
-/// Written from Microsoft's documentation. Not compiled or run on Windows yet.
+/// Written from Microsoft's documentation. It ran only in GitHub's virtual machines so far.
 #[cfg(windows)]
 mod system {
+    use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Component, Path};
 
@@ -312,6 +308,118 @@ mod system {
             root: *const u16, name: *mut u16, name_size: u32, serial: *mut u32, longest: *mut u32, flags: *mut u32,
             file_system: *mut u16, file_system_size: u32,
         ) -> i32;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+        fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn GetNamedSecurityInfoW(
+            name: *const u16, kind: i32, wanted: u32, owner: *mut *mut c_void, group: *mut *mut c_void,
+            rights: *mut *mut Rights, audit: *mut *mut Rights, all: *mut *mut c_void,
+        ) -> u32;
+        fn GetAce(rights: *const Rights, index: u32, entry: *mut *mut Entry) -> i32;
+        fn EqualSid(one: *const c_void, other: *const c_void) -> i32;
+        fn IsWellKnownSid(sid: *const c_void, kind: i32) -> i32;
+        fn OpenProcessToken(process: *mut c_void, access: u32, token: *mut *mut c_void) -> i32;
+        fn GetTokenInformation(token: *mut c_void, class: i32, info: *mut c_void, size: u32, needed: *mut u32) -> i32;
+    }
+
+    /// The head of an access control list (`ACL`).
+    #[repr(C)]
+    struct Rights {
+        revision: u8,
+        unused: u8,
+        size: u16,
+        count: u16,
+        unused_too: u16,
+    }
+
+    /// One entry of the list (`ACCESS_ALLOWED_ACE`). The id of the account begins at `account`.
+    #[repr(C)]
+    struct Entry {
+        kind: u8,
+        flags: u8,
+        size: u16,
+        mask: u32,
+        account: u32,
+    }
+
+    /// Who runs this program. Windows writes a `TOKEN_USER` into `space`: a pointer to the id,
+    /// and the id behind it. So the result points into `space`.
+    fn this_user(space: &mut [u64; 32]) -> Option<*const c_void> {
+        const QUERY: u32 = 8;
+        const USER: i32 = 1;
+        let mut token = std::ptr::null_mut();
+        // SAFETY: `token` outlives the call. The handle of the process needs no closing.
+        if unsafe { OpenProcessToken(GetCurrentProcess(), QUERY, &mut token) } == 0 {
+            return None;
+        }
+        let (space, mut needed) = (space.as_mut_ptr(), 0);
+        // SAFETY: `space` has 256 bytes, more than the longest id needs, and the token is open.
+        let ok = unsafe { GetTokenInformation(token, USER, space.cast(), 256, &mut needed) };
+        // SAFETY: it was opened above and is not used again.
+        unsafe { CloseHandle(token) };
+        // SAFETY: after a success the first thing in `space` is the pointer, and it is aligned.
+        (ok != 0).then(|| unsafe { space.cast::<*const c_void>().read() })
+    }
+
+    /// Whether everybody in the list is this user, the system or an administrator.
+    ///
+    /// # Safety
+    /// `rights` is null or a list from Windows, and `user` is an id. Both have to be alive.
+    unsafe fn only_trusted(rights: *const Rights, user: *const c_void) -> bool {
+        const ALLOWED: u8 = 0;
+        const DENIED: u8 = 1;
+        // The system, administrators, and the two names for "whoever made the file".
+        const TRUSTED: [i32; 4] = [22, 26, 3, 71];
+        // No list at all means that everybody may do everything.
+        if rights.is_null() {
+            return false;
+        }
+        // SAFETY: the caller promises a list. Windows checks the number, and gives entries
+        // inside the list. An entry of these two kinds has an id at `account`.
+        unsafe {
+            (0..u32::from((*rights).count)).all(|index| {
+                let mut entry = std::ptr::null_mut();
+                if GetAce(rights, index, &mut entry) == 0 {
+                    return false;
+                }
+                match (*entry).kind {
+                    DENIED => true,
+                    ALLOWED => {
+                        let account = std::ptr::addr_of!((*entry).account).cast();
+                        EqualSid(account, user) != 0 || TRUSTED.iter().any(|kind| IsWellKnownSid(account, *kind) != 0)
+                    }
+                    _ => false,
+                }
+            })
+        }
+    }
+
+    /// Yes if only this user, the system and administrators have rights. Never no: somebody else
+    /// in the list may have few rights, and on many drives that is the normal state.
+    pub fn is_private(folder: &Path) -> Tri {
+        const FILE: i32 = 1;
+        const RIGHTS: u32 = 4;
+        let mut space = [0; 32];
+        let Some(user) = this_user(&mut space) else { return Tri::Unknown };
+        let (folder, none) = (wide(folder), std::ptr::null_mut);
+        let (mut rights, mut all) = (std::ptr::null_mut(), std::ptr::null_mut());
+        // SAFETY: the text ends with a zero, the two results outlive the call, and the other
+        // pointers may be null.
+        let error = unsafe {
+            GetNamedSecurityInfoW(folder.as_ptr(), FILE, RIGHTS, none(), none(), &mut rights, std::ptr::null_mut(), &mut all)
+        };
+        if error != 0 {
+            return Tri::Unknown;
+        }
+        // SAFETY: the list lives until it is freed below, and the id lives in `space`.
+        let private = unsafe { only_trusted(rights, user) };
+        // SAFETY: Windows made it for us, and nothing points to it any more.
+        unsafe { LocalFree(all) };
+        if private { Tri::Yes } else { Tri::Unknown }
     }
 
     fn wide(path: &Path) -> Vec<u16> {

@@ -1,6 +1,6 @@
 # The download catalogue
 
-The app takes every version, address and hash from one file, the catalogue. It never asks GitHub "what is new?". Spec: `docs/specs/07-downloads-build-usb.md`, sections 2.1, 3.1 and 3.2.
+The app takes every version, address and hash from one file, the catalogue. It never asks GitHub "what is new?".
 
 **State today:** the catalogue has 74 downloads, with every kext of `kexts/data/kexts.json` except RealtekRTL8100. The app has the list, never the files: they are downloaded while the EFI is built. The list is not signed, no person has reviewed it, and nothing from it has started a PC.
 

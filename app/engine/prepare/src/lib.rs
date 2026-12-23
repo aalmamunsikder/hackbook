@@ -1,5 +1,5 @@
-//! The one path from a checked PC to a finished EFI folder. Order and owners are in
-//! `docs/specs/00-review.md`, sections 6 and 9.
+//! The one path from a checked PC to a finished EFI folder. Who decides
+//! what is in `engine/README.md`.
 //!
 //! 0. [`rehearse`]: says for each macOS whether the steps below would refuse the PC.
 //! 1. [`select`]: the choices and the Mac model. The app then makes or loads the identity.
@@ -15,8 +15,8 @@
 //! [`PrepareError::user_error`]. [`texts`] has the English words, and [`next_step`] leaves out
 //! advice to choose another macOS if there is none for this PC.
 //!
-//! It never writes to a stick or asks for administrator rights. **Nothing here was tested on
-//! real hardware**, as `NOTES.md` says.
+//! It never writes to a stick or asks for administrator rights. **Only one real PC has
+//! started macOS with files from it.**
 
 mod build;
 mod catalogue;

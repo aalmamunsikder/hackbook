@@ -1,4 +1,4 @@
-// Generated from design/mac_glyphs.py by design/export_icons.py. Each glyph is a list of [mode, path] on a 24 grid: s = stroke, f = fill.
+// Each glyph is a list of [mode, path] on a 24 grid: s = stroke, f = fill.
 export const GLYPHS = {
  "check": [
   [

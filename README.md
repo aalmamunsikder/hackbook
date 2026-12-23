@@ -20,7 +20,7 @@
 <a href="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml"><img alt="Build" src="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml/badge.svg"></a>
 <img alt="Licence: BSD 3-Clause" src="https://img.shields.io/badge/licence-BSD_3--Clause-2f6fed">
 <img alt="macOS 10.13 to 26" src="https://img.shields.io/badge/macOS-10.13_to_26-1d1d1f">
-<img alt="Runs on Linux, Windows is not tested" src="https://img.shields.io/badge/runs_on-Linux_(Windows_untested)-1d1d1f">
+<img alt="Runs on Linux and Windows" src="https://img.shields.io/badge/runs_on-Linux_and_Windows-1d1d1f">
 <img alt="Early version 0.1" src="https://img.shields.io/badge/state-early_0.1-c96442">
 </p>
 
@@ -34,7 +34,7 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
 </picture>
 
 > [!IMPORTANT]
-> **This is an early version.** So far, macOS has started with it on one real PC, an Intel laptop, after one more driver was added by hand. It has never run on Windows. There is nothing to download yet: you [build it from source](docs/building.md). Back up your files before you install anything.
+> **This is an early version.** So far, macOS has started with it on one real PC, an Intel laptop, after one more driver was added by hand. On Windows it passes all tests on GitHub's machines, but nobody has tried it on a real PC with a real USB stick yet. There is no release yet: you [build it from source](docs/building.md). Back up your files before you install anything.
 
 ## What it does
 
@@ -161,11 +161,11 @@ The app gives the real answer for your exact parts. As a rough guide:
 | Graphics | Intel graphics up to 10th generation, most AMD Radeon RX 400 to RX 6900 | Radeon RX 6400, 6500 XT and RX 7000 or newer, Intel Arc |
 | NVIDIA | Older cards, on old versions of macOS or with extra steps | Most newer cards, on nearly every version |
 
-Newer Intel processors can work together with a supported graphics card. The rules and their sources are in [the compatibility document](docs/specs/02-compatibility.md).
+Newer Intel processors can work together with a supported graphics card. Hackbook tells you for each part of your PC.
 
 ## Try it
 
-You need Linux, Rust, and the developer files of GTK 3 and WebKitGTK 4.1. On Ubuntu or Debian:
+You need [Rust](https://rustup.rs/). On Windows also the C++ Build Tools of Visual Studio, on Linux the developer files of GTK 3 and WebKitGTK 4.1. For Ubuntu or Debian:
 
 ```bash
 sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
@@ -196,7 +196,7 @@ To look around without touching anything, start it with `HACKBOOK_DEMO=ready`. M
 
 What helps most is a report from a real PC, whether macOS started or not. [How to report and how to contribute](CONTRIBUTING.md)
 
-Known gaps: the driver for a processor clock fault that some laptops have is not added automatically yet, Windows is untested, and there are no packages.
+Known gaps: the driver for a processor clock fault that some laptops have is not added automatically yet, nobody has tried Hackbook on a real PC with Windows, and there is no release.
 
 ## Thanks
 

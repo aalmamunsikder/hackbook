@@ -1,6 +1,6 @@
 # Get started
 
-You need the PC, a USB stick that may be erased, and internet. Hackbook runs on Linux for now, see [Build and test](building.md).
+You need the PC, a USB stick that may be erased, and internet. Hackbook runs on Linux and Windows. There is no release yet, see [Build and test](building.md).
 
 > [!WARNING]
 > Installing a system can cost you your files if you choose the wrong drive. **Make a backup first**, on a drive that you then unplug.
@@ -21,7 +21,7 @@ Choose the drive for macOS here too. A second, empty drive is the safest choice.
 
 ## 3. Build
 
-It gets OpenCore and the drivers and puts them together with settings for your parts. The system may ask for your password, because the hardware tables of a PC are protected. OpenCore's own checking program has the last word.
+It gets OpenCore and the drivers and puts them together with settings for your parts. Linux may ask for your password, because the hardware tables of a PC are protected there. OpenCore's own checking program has the last word.
 
 Your files are kept in one folder. **Don't share them**, because they hold serial numbers.
 
@@ -29,7 +29,7 @@ Your files are kept in one folder. **Don't share them**, because they hold seria
 
 ## 4. Make the USB stick
 
-Hackbook shows the sticks that fit. **Everything on the one you choose is erased**, after you say yes. It then gets the installer from Apple and writes both to the stick.
+Hackbook shows the sticks that fit. **Everything on the one you choose is erased**, after you say yes. It then gets the installer from Apple and writes both to the stick. Windows asks once whether Hackbook may make changes: choose Yes, because only administrators can erase drives there.
 
 To use an external hard drive or SSD, allow it in Settings first.
 

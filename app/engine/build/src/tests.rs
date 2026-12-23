@@ -330,7 +330,8 @@ fn changes_from_outside_are_noticed() {
         (|efi| fs::write(efi.join("OC/OpenCore.efi"), b"x").unwrap(), ProblemKind::ChangedFile),
         (|efi| fs::remove_file(efi.join("OC/Drivers/HfsPlus.efi")).unwrap(), ProblemKind::MissingFile),
         (|efi| fs::write(efi.join("OC/new"), b"x").unwrap(), ProblemKind::ExtraFile),
-        (|efi| fs::write(efi.join("OC/a:b"), b"x").unwrap(), ProblemKind::StrangeFile),
+        // Windows makes a file `a` with something hidden behind it.
+        (|efi| fs::write(efi.join("OC/a:b"), b"x").unwrap(), if cfg!(windows) { ProblemKind::ExtraFile } else { ProblemKind::StrangeFile }),
     ];
     for (meddle, kind) in cases {
         let world = World::new();

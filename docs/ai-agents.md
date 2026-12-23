@@ -52,5 +52,3 @@ Plug the installer drive in and write in your own words:
 - **Private data.** Serial numbers, hardware addresses and drive ids are taken out of the logs before an agent sees them. The names of your parts are not. What an agent reads goes to its company, under the terms you have with it.
 
 Two limits to know. An agent that may also use your terminal can do what you can do there, and Hackbook can't stop it. And an agent can be wrong: read the changes before you say yes.
-
-The details are in [specification 12](specs/12-logs-and-agents.md).

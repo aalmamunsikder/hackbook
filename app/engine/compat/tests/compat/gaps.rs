@@ -1,4 +1,4 @@
-//! Gaps that the study of the reference found (docs/specs/09, section 6).
+//! Gaps that the study of the reference found.
 
 use hackbook_compat::{texts, why_not};
 use hackbook_types::CpuCodename as C;

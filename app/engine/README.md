@@ -4,6 +4,8 @@ The engine looks at a PC, says which macOS releases it can run, and prepares the
 
 State: it goes from the check of a PC to a finished EFI folder. It can check the USB ports of the PC, get macOS from Apple and write the USB stick. It never asks for administrator rights itself: for a stick, UDisks2 does. Only `fetch` uses the network. Only `fetch` and `build` write files, below folders that the app names, and only `usb` writes to a drive. **One real PC has started macOS with files from it**, an Intel laptop, after one driver was added by hand. Everything else is tested with made-up PCs only, and no result may say more than that.
 
+Numbers in comments, such as (07, section 3.7), are places in the working notes of the project. The notes are not in this repository.
+
 ## Crates
 
 ```
@@ -26,12 +28,12 @@ all but detect, ports and usb    <-  prepare
 | `kexts` | `hackbook-kexts` | Chooses the drivers, their order and the sound layout | `plan_kexts` |
 | `config` | `hackbook-config` | Makes one checked `config.plist` | `generate` |
 | `fetch` | `hackbook-fetch` | The catalogue, checked downloads, a cache and unpacking. See `fetch/CATALOGUE.md` | `Catalogue::bundled()`, `Fetcher`, `Cache` |
-| `ports` | `hackbook-ports` | Watches the USB ports while the person tries the sockets, and chooses the ports for the USB map. Reads only. See `docs/specs/10-usb-ports.md` | `read(root)`, `PortCheck` |
-| `plist` | `hackbook-plist` | Reads and changes property lists that somebody else made, and keeps every byte that is not changed. For the editor of startup files. See `docs/specs/11-ocat-end-to-end.md` | `Document`, `Change` |
-| `usb` | `hackbook-usb` | Finds USB sticks, erases one after a yes, writes and reads back. See `docs/specs/07` | `Drives`, `drives_of_this_computer` |
+| `ports` | `hackbook-ports` | Watches the USB ports while the person tries the sockets, and chooses the ports for the USB map. Reads only. | `read(root)`, `PortCheck` |
+| `plist` | `hackbook-plist` | Reads and changes property lists that somebody else made, and keeps every byte that is not changed. For the editor of startup files. | `Document`, `Change` |
+| `usb` | `hackbook-usb` | Finds USB sticks, erases one after a yes, writes and reads back. | `Drives`, `drives_of_this_computer` |
 | `efi` | `hackbook-efi` | The editor for finished startup files: opens them, finds mistakes, changes, undo, review, and saves with a way back. Holds the plain words for every OpenCore setting. No network: the app gives it the files of a new driver | `find`, `Editor`, `Edit`, `save::Copies` |
 | `build` | `hackbook-build` | Puts the planned files into one new folder and checks everything | `BuildFolder` |
-| `prepare` | `hackbook-prepare` | The one path from a checked PC to a finished EFI folder. Asks all the others in order and decides nothing. See `prepare/NOTES.md` | `rehearse`, `select`, `fetch_for_plan`, `plan` (writes nothing), `build` |
+| `prepare` | `hackbook-prepare` | The one path from a checked PC to a finished EFI folder. Asks all the others in order and decides nothing. | `rehearse`, `select`, `fetch_for_plan`, `plan` (writes nothing), `build` |
 
 What touches this computer in a real build (password window, folders, OpenCore's check program) is in `../host`. The maintainers' tool that makes the catalogue is in `../tools/catalogue`.
 
@@ -77,8 +79,6 @@ One owner for each decision. Everybody else only reads the result (00, section 6
 7. **Ids become text only in `types/src/ids.rs`.**
 8. **Data from others keeps its licence.** Each file names source, commit and licence, with the licence text beside it.
 9. As few packages as possible: `serde`, `serde_json` and `thiserror`, and where there is no way around it `ureq`, `zip` and `sha2` (downloads), `plist` and `rustix` (build) and `windows-sys` (check on Windows). Warnings are errors.
-
-The specs are in `docs/specs`, beside the folder `app`. Start with `00-review.md`: its sections 2, 3, 6 and 10 win over the others.
 
 ## Working on it
 

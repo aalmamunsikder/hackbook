@@ -10,7 +10,7 @@ This is worth more than anything else, because we have few PCs to try. Open an i
 
 1. [Build and test](docs/building.md) shows how to get it running.
 2. [How it is built](docs/architecture.md) shows where things are.
-3. For a new page or a change of the look, start with the design in `design/hackbook.figcraft`.
+3. For a new page or a change of the look, open an issue with a picture of your idea first.
 4. Run the tests of what you changed, and add one that fails without your change.
 
 ### What we hold to

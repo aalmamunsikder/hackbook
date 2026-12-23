@@ -326,6 +326,8 @@ impl<'h> BuildFolder<'h> {
     /// True if nothing with this id is left.
     fn clean_one(&self, id: &str) -> io::Result<bool> {
         let (folder, lock_file) = self.staging_paths(id);
+        // Our lock files are empty. Look before locking: Windows lets nobody read a locked file.
+        let content = self.host.read(&lock_file, 1);
         // Hold the lock while removing, so that nobody else does the same.
         let lock = match self.host.kind(&lock_file)? {
             Some(Kind::File) => Some(self.host.lock(&lock_file, false)?),
@@ -338,8 +340,7 @@ impl<'h> BuildFolder<'h> {
             Some(_) => return Ok(false),
         }
         if lock.is_some() {
-            // Our lock files are empty.
-            if !self.host.read(&lock_file, 1)?.is_empty() {
+            if !content?.is_empty() {
                 return Ok(false);
             }
             self.host.remove_file(&lock_file)?;
