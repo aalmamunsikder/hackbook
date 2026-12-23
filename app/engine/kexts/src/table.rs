@@ -120,6 +120,8 @@ pub(crate) enum When {
     SeveralSockets,
     NoAvx2,
     IntelBigPlatform,
+    /// Its BIOS changes the clocks of the cores.
+    AsusIceLakeLaptop,
     CpuNameNeeded,
     /// The Mac model shows false warnings about memory and cards.
     MacProWarnings,

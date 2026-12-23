@@ -2,14 +2,15 @@
 //! themselves. On Linux nobody does, so the page draws it inside a clear margin,
 //! and we tell the desktop that this margin is not part of the window.
 
-use tauri::{App, WebviewWindow};
+use tauri::{App, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 
 #[cfg(target_os = "linux")]
 pub const MARGIN: i32 = 32;
 
 #[cfg(not(target_os = "linux"))]
-pub fn prepare(_app: &mut App) -> tauri::Result<()> {
-    Ok(())
+pub fn prepare(app: &mut App) -> tauri::Result<()> {
+    let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
+    place(&window, 0.0)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -18,15 +19,34 @@ pub fn inset(_window: &WebviewWindow) -> bool {
 }
 
 /// Of the window without its margin. Below the usual height the pages scroll.
-#[cfg(target_os = "linux")]
-const HEIGHT: f64 = 660.0;
-#[cfg(target_os = "linux")]
-const LEAST_HEIGHT: f64 = 560.0;
+const SIZE: (f64, f64) = (1120.0, 660.0);
+const LEAST: (f64, f64) = (1040.0, 560.0);
+
+/// Of one side, in points: how long the window is, and how far from the start of the room.
+/// A window that is longer than the room begins where the room begins, so its buttons stay in reach.
+fn fit(room: f64, usual: f64, least: f64, around: f64) -> (f64, f64) {
+    let long = (room - around).clamp(least, usual) + around;
+    (long, ((room - long) / 2.0).max(0.0))
+}
+
+/// In the middle of the screen, without the part that the taskbar covers. A small screen, or
+/// one with large text, has less room than the usual size.
+fn place(window: &WebviewWindow, around: f64) -> tauri::Result<()> {
+    let Some(monitor) = window.primary_monitor()? else {
+        return window.set_size(LogicalSize::new(SIZE.0 + around, SIZE.1 + around));
+    };
+    let (area, k) = (*monitor.work_area(), monitor.scale_factor());
+    let (width, left) = fit(f64::from(area.size.width) / k, SIZE.0, LEAST.0, around);
+    let (height, top) = fit(f64::from(area.size.height) / k, SIZE.1, LEAST.1, around);
+    window.set_size(LogicalSize::new(width, height))?;
+    // The hidden window does not know its new size yet, so center() would use the old one.
+    window.set_position(PhysicalPosition::new(area.position.x + (left * k) as i32, area.position.y + (top * k) as i32))
+}
 
 #[cfg(target_os = "linux")]
 pub fn prepare(app: &mut App) -> tauri::Result<()> {
     use gtk::prelude::*;
-    use tauri::{Emitter, LogicalSize, Manager};
+    use tauri::Emitter;
 
     let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
     let gtk_window = window.gtk_window()?;
@@ -36,20 +56,7 @@ pub fn prepare(app: &mut App) -> tauri::Result<()> {
     let start = floating(&gtk_window);
     let around = if start { f64::from(2 * MARGIN) } else { 0.0 };
     least(&window, start)?;
-    let monitor = window.primary_monitor()?;
-    // A small screen, or one with large text, has less room than the usual height.
-    let room = monitor.as_ref().map_or(HEIGHT, |m| f64::from(m.work_area().size.height) / m.scale_factor() - around);
-    let height = room.clamp(LEAST_HEIGHT, HEIGHT);
-    window.set_size(LogicalSize::new(1120.0 + around, height + around))?;
-    // The hidden window does not know its new size yet, so center() would use the old one.
-    if let Some(m) = monitor {
-        let (area, k) = (*m.work_area(), m.scale_factor());
-        let middle = |at: i32, room: u32, size: f64| at + ((f64::from(room) - (size + around) * k) / 2.0) as i32;
-        window.set_position(tauri::PhysicalPosition::new(
-            middle(area.position.x, area.size.width, 1120.0),
-            middle(area.position.y, area.size.height, height),
-        ))?;
-    }
+    place(&window, around)?;
 
     gtk_window.connect_size_allocate(|w, _| shape(w));
     let page = window.clone();
@@ -78,7 +85,7 @@ pub fn prepare(app: &mut App) -> tauri::Result<()> {
 #[cfg(target_os = "linux")]
 fn least(window: &WebviewWindow, floating: bool) -> tauri::Result<()> {
     let around = if floating { f64::from(2 * MARGIN) } else { 0.0 };
-    window.set_min_size(Some(tauri::LogicalSize::new(1040.0 + around, LEAST_HEIGHT + around)))
+    window.set_min_size(Some(LogicalSize::new(LEAST.0 + around, LEAST.1 + around)))
 }
 
 /// Not maximised, full screen or snapped to a side.
@@ -109,4 +116,20 @@ fn shape(w: &gtk::ApplicationWindow) {
 #[cfg(target_os = "linux")]
 pub fn inset(window: &WebviewWindow) -> bool {
     window.gtk_window().map(|w| floating(&w)).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_stays_in_the_free_part_of_the_screen() {
+        // A usual screen, and a small one with a taskbar.
+        assert_eq!(fit(1032.0, 660.0, 560.0, 0.0), (660.0, 186.0));
+        assert_eq!(fit(612.0, 660.0, 560.0, 0.0), (612.0, 0.0));
+        // Too small for it: the top left corner is in reach.
+        assert_eq!(fit(1024.0, 1120.0, 1040.0, 0.0), (1040.0, 0.0));
+        // The margin for the shadow counts too.
+        assert_eq!(fit(1000.0, 660.0, 560.0, 64.0), (724.0, 138.0));
+    }
 }

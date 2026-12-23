@@ -95,7 +95,9 @@ pub(crate) fn maker_and_model(maker_name: Option<&str>, model: Option<&str>) -> 
             model = first.iter().chain([long]).copied().collect::<Vec<_>>().join(" ");
         }
     }
-    for own in [maker_name.unwrap_or_default(), &maker] {
+    // `Qualcomm Atheros` and `Qualcomm QCA61x4A`: the shorter name of the same maker.
+    let short = if maker == "Qualcomm Atheros" { "Qualcomm" } else { "" };
+    for own in [maker_name.unwrap_or_default(), &maker, short] {
         let rest = model.get(..own.len()).filter(|start| !own.is_empty() && start.eq_ignore_ascii_case(own));
         if let Some(rest) = rest.and_then(|_| model.get(own.len()..)).filter(|rest| rest.starts_with(' ')) {
             model = rest.trim().to_owned();
@@ -169,6 +171,7 @@ mod tests {
             ("Dell Inc.", "XPS 13 9300", "Dell XPS 13 9300"),
             ("HP", "HP EliteBook 840 G5", "HP EliteBook 840 G5"),
             ("HPE", "ProLiant", "HPE ProLiant"),
+            ("Qualcomm Atheros", "Qualcomm QCA61x4A Example", "Qualcomm Atheros QCA61x4A Example"),
             ("Example Works Co., Ltd.", "One", "Example Works One"),
         ] {
             assert_eq!(maker_and_model(Some(maker), Some(model)), expected);

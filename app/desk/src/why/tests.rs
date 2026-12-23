@@ -124,6 +124,16 @@ fn a_repair_is_only_offered_if_it_changes_something() {
 }
 
 #[test]
+fn clocks_get_one_more_driver() {
+    let log = [BEGIN, "00:002 00:001 OCCPU: TSC Adjust 18446744073533302235\n", MENU, MACOS].concat();
+    let (why, work) = explain(&starts(Some(&log), None), &files(), None, &ABOUT);
+    assert!(why.repair.as_ref().is_some_and(|repair| repair.get) && why.text.contains("One more driver"), "{why:?}");
+    assert!(matches!(work, Some(Work::Get(files)) if files == ["CpuTscSync.kext"]));
+    let (why, work) = explain(&starts(Some(&log), None), &Files { has_clock_driver: true, ..files() }, None, &ABOUT);
+    assert!(work.is_none() && !why.text.contains("One more driver"), "{why:?}");
+}
+
+#[test]
 fn a_drive_inside_the_pc_gets_no_false_promise() {
     let place = |outside| Place { id: String::new(), name: "Disk".into(), detail: "", outside };
     assert!(place(true).promise().contains("inside this PC are not touched") && !place(false).promise().contains("inside this PC"));

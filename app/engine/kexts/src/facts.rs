@@ -173,6 +173,7 @@ impl<'a> Facts<'a> {
                 Tri::Unknown => Tri::Unknown,
             }),
             When::IntelBigPlatform => whole(vendor == CpuVendor::Intel && cpu.is_hedt().is_yes() && self.tsc_kext_helps()),
+            When::AsusIceLakeLaptop => whole(self.laptop && cpu.generation() == CpuGeneration::IceLake && profile.board.has_word_start("ASUS")),
             When::CpuNameNeeded => whole(hackbook_types::needs_processor_name(cpu)),
             When::MacProWarnings => whole(self.input.smbios.hints.needs_restrict_events),
             When::TouchIdModel => whole(self.input.smbios.hints.needs_no_touch_id),

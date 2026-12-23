@@ -153,9 +153,10 @@
     },
     {
       "id": "CpuTscSync", "order": 130, "tier": "boot", "group": "tsc", "priority": 10, "requires": ["Lilu"],
-      "source": "github.com/acidanthera/CpuTscSync", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For high-end desktop and server boards, never for AMD (Dortania). Processors without MSR 03Bh are not supported from macOS 12 on (its README).",
+      "source": "github.com/acidanthera/CpuTscSync", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For high-end desktop and server boards, never for AMD (Dortania). Also for ASUS laptops with Ice Lake: seen on one, where macOS did not start without it. Processors without MSR 03Bh are not supported from macOS 12 on (its README).",
       "rules": [
-        {"rule": "04.CPU-6", "when": "intelBigPlatform", "reason": "kexts.why.clocks", "evidence": "referenceOnly"}
+        {"rule": "04.CPU-6", "when": "intelBigPlatform", "reason": "kexts.why.clocks", "evidence": "referenceOnly"},
+        {"rule": "04.CPU-7", "when": "asusIceLakeLaptop", "reason": "kexts.why.clocks", "evidence": "uncertain"}
       ],
       "builds": [
         {"component": "cputscsync", "bundles": [

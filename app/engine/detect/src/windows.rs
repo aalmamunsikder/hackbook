@@ -267,7 +267,7 @@ pub fn detect_snapshot(snapshot: &Snapshot, data: &HardwareData) -> Detection {
         drives,
         network: devices::network(devices, &pci, &usb_devices, data),
         usb: nodes.iter().filter(|node| is_usb_host(node)).map(usb_controller).collect(),
-        audio: devices::audio(devices, &pci, usb),
+        audio: devices::audio(devices, &pci, usb, data),
         bluetooth: radios,
         input: devices::input(devices, &usb_devices, portable, data),
         other,

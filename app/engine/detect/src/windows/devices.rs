@@ -66,7 +66,7 @@ pub(super) fn network(devices: &[Device], pci: &Pci, usb: &Usb, data: &HardwareD
 
 /// Sound chips are on the bus `HDAUDIO`, or on `INTELAUDIO` with Intel's newer driver.
 /// Windows shows neither the whole revision nor what the jacks are for.
-pub(super) fn audio(devices: &[Device], pci: &Pci, usb: &[UsbDevice]) -> Vec<AudioDevice> {
+pub(super) fn audio(devices: &[Device], pci: &Pci, usb: &[UsbDevice], data: &HardwareData) -> Vec<AudioDevice> {
     let mut chips = Vec::new();
     for (at, device) in devices.iter().enumerate().filter(|(_, device)| device.is_on("HDAUDIO") || device.is_on("INTELAUDIO")) {
         // 01 is sound. A modem is 02.
@@ -90,7 +90,7 @@ pub(super) fn audio(devices: &[Device], pci: &Pci, usb: &[UsbDevice]) -> Vec<Aud
                 Some(parent) => DeviceKey::child(parent, ChildKind::Codec, *number),
                 None => DeviceKey::numbered(ChildKind::Codec, *number),
             },
-            name: device.and_then(Device::display_name).unwrap_or_else(|| "Sound chip".into()),
+            name: chip_name(id, data).or_else(|| device.and_then(Device::display_name)).unwrap_or_else(|| "Sound chip".into()),
             bus: Bus::HdAudio,
             id: Some(HwId::Codec(id)),
             subsystem: device.and_then(|device| device.ids().find_map(|id| after(&id, "&SUBSYS_", 8))).filter(|id| *id != 0).map(SubsystemId::from_hda),
@@ -103,6 +103,28 @@ pub(super) fn audio(devices: &[Device], pci: &Pci, usb: &[UsbDevice]) -> Vec<Aud
     }
     found.extend(usb_sound(usb));
     found
+}
+
+/// Windows says "Realtek Audio" for every chip of this maker. The table of layouts knows them by name.
+fn chip_name(id: PciId, data: &HardwareData) -> Option<String> {
+    if id.vendor != 0x10EC {
+        return None;
+    }
+    // `ALC256`, `ALC269VB` or `ALC S1220A`.
+    let mut names: BTreeMap<String, usize> = BTreeMap::new();
+    for layout in data.codecs.get(&id)? {
+        for rest in layout.comment.split("ALC").skip(1) {
+            let rest = rest.trim_start();
+            let (kind, rest) = rest.strip_prefix('S').map_or(("", rest), |rest| ("S", rest));
+            let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            if (3..=4).contains(&number.len()) {
+                *names.entry(format!("ALC{kind}{number}")).or_default() += 1;
+            }
+        }
+    }
+    // Some chips have a second name for one maker of PCs. The shorter one is Realtek's.
+    let (name, _) = names.into_iter().max_by_key(|(name, count)| (*count, std::cmp::Reverse(name.len())))?;
+    Some(format!("Realtek {name}"))
 }
 
 /// Tablets and some laptops connect the radio in another way than USB.

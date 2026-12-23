@@ -110,7 +110,7 @@ fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
     }
     let mut kinds = pick.row.rules.iter().map(|rule| match &rule.when {
         When::Always if pick.row.tier == KextTier::Boot => Purpose::Base,
-        When::ArrowLake | When::SeveralSockets | When::NoAvx2 | When::IntelBigPlatform => Purpose::Processor,
+        When::ArrowLake | When::SeveralSockets | When::NoAvx2 | When::IntelBigPlatform | When::AsusIceLakeLaptop => Purpose::Processor,
         When::AmdCpu if pick.row.tier == KextTier::Boot => Purpose::Processor,
         When::UsbMap | When::NoUsbMap => Purpose::Usb,
         When::Pci(PciGroup::XhciUnsupported) => Purpose::Usb,

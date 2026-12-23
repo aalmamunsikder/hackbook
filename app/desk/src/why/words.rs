@@ -176,6 +176,7 @@ fn plain(cause: &Cause, finding: Option<&Finding>) -> (String, String) {
         "crashCores" => ("macOS can't count the cores of the processor", "This happens with an older BIOS. One setting helps with that."),
         "crashClock" => ("The graphics run at a speed that macOS does not accept", "One start option for Intel graphics helps with that."),
         "crashPowerIntel" => ("macOS and the BIOS both control the processor", "One setting stops macOS from doing that."),
+        "clocks" => ("The processor's clocks don't seem to agree", "The BIOS has changed one of them. macOS then waits for ever, right after it takes over. One more driver helps with that."),
         "crashMce" => ("macOS counts more than one processor", "It needs one more driver on this PC. The log has the details for an AI agent."),
         "crashNetwork" => ("The driver for the network cable crashed", "macOS has problems with this network adapter. Turn it off in the BIOS to see if macOS goes further."),
         "crashTable" => ("macOS crashed while it read the hardware tables", "They describe the parts of this PC. The log has the details for an AI agent."),
@@ -191,7 +192,7 @@ fn plain(cause: &Cause, finding: Option<&Finding>) -> (String, String) {
 }
 
 /// Ends of the texts above that only make sense with a button below them.
-const PROMISES: [&str; 6] = [" These changes help then.", " If that does not help, try these changes.", " One setting helps with that.", " One start option for Intel graphics helps with that.", " One setting stops macOS from doing that.", " Without Apple's secure start, that can't happen."];
+const PROMISES: [&str; 7] = [" One more driver helps with that.", " These changes help then.", " If that does not help, try these changes.", " One setting helps with that.", " One start option for Intel graphics helps with that.", " One setting stops macOS from doing that.", " Without Apple's secure start, that can't happen."];
 
 fn without_promise(text: &str) -> String {
     match PROMISES.iter().find_map(|end| text.strip_suffix(end)) {
@@ -202,6 +203,17 @@ fn without_promise(text: &str) -> String {
 
 /// The reasons that [`settings`] knows.
 pub(super) const BY_SETTING: [&str; 7] = ["secureBootModel", "secureBoot", "wrongCore", "handOver", "crashCores", "crashClock", "crashPowerIntel"];
+
+pub(super) const CLOCK_DRIVER: &str = "CpuTscSync.kext";
+
+/// A driver that solves a reason, if the files don't have it yet.
+fn driver(id: &str) -> Option<(Repair, Work)> {
+    if id != "clocks" {
+        return None;
+    }
+    let text = "Hackbook downloads it from the maker and puts it on the installer drive. The macOS installer stays as it is.";
+    Some((Repair { title: "Add the driver".into(), text: text.into(), get: true }, Work::Get(vec![CLOCK_DRIVER.into()])))
+}
 
 /// Settings that solve a reason, where the reason names them.
 pub(super) fn settings(id: &str, amd: bool) -> Option<Vec<Setting>> {
@@ -423,7 +435,7 @@ fn reason(why: &mut Why, cause: &Cause, files: &Files, tried: Option<&Tried>) ->
     why.make_again = matches!(cause.id, "runtime" | "installerDamaged" | "wrongMac");
     why.new_files = cause.id == "wrongMac";
     let by_setting = || settings(cause.id, files.amd).filter(|_| !files.settled.contains(&cause.id)).map(|all| (Repair { title: "Change the setting".into(), text: ON_THE_DRIVE.into(), get: false }, Work::Set(all)));
-    let work = offer(why, files, finding.and_then(repair_finding).or_else(by_setting));
+    let work = offer(why, files, finding.and_then(repair_finding).or_else(by_setting).or_else(|| driver(cause.id).filter(|_| !files.has_clock_driver)));
     // There is no version from before, or it would have been offered already.
     why.make_again |= cause.id == "settingsDamaged" && work.is_none();
     // One thing at a time: the repair first.

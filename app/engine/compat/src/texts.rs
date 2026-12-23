@@ -271,7 +271,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.device.no",
         "{device} will not work",
-        "We have no macOS driver for it. The rest of your PC is not affected, and it still works in Windows.",
+        "We have no macOS driver for it. The rest of your PC is not affected, and it still works in the system you use now.",
         "",
     ),
     t(

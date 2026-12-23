@@ -283,7 +283,8 @@ impl Pc {
 
     /// The words for this PC. `now` is the version that the message is about.
     pub(crate) fn words_for(&self, message: &Message, now: Option<Release>) -> Option<Words> {
-        words_for(message, now.map(mac), &self.choosable())
+        let words = words_for(message, now.map(mac), &self.choosable())?;
+        Some(if self.windows().is_no() { words.without_windows() } else { words })
     }
 
     pub(crate) fn says(&self, message: &Message, now: Option<Release>) -> Question {

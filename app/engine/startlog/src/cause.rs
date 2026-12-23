@@ -244,6 +244,8 @@ pub fn known_texts() -> Vec<&'static str> {
 }
 
 /// "OC: Prelinked injection Lilu.kext (Lilu) - Success"
+/// OpenCore writes it at every start, with the number of ticks.
+const CLOCK: &str = "OCCPU: TSC Adjust ";
 const REFUSED: (&str, &str) = ("OC: ", " injection ");
 
 fn has(text: &str, parts: &[&str]) -> bool {
@@ -274,6 +276,20 @@ fn refused(lines: &[Line]) -> Option<Cause> {
         id: "kextNotAdded", sure: Sure::Likely, title: "A driver was not added to macOS".into(),
         text: format!("OpenCore could not add {}. Often another driver that it needs is missing, comes after it, or is too old.", names.join(", ")),
         lines: found.clone(), settings: vec!["Kernel/Add"], fixes: vec!["order", "needs", "missing:Kexts"], tries: Vec::new(),
+    })
+}
+
+/// The BIOS has set the clock of a core to another time. If the cores then don't agree, macOS waits for them for
+/// ever, right after it took over. Seen on one laptop, where the driver has helped. A log that names the driver
+/// already has it.
+fn clocks(log: &Log) -> Option<Cause> {
+    let set = |line: &&Line| line.text.split_once(CLOCK).is_some_and(|(_, by)| by.trim().parse::<u64>().is_ok_and(|by| by != 0));
+    let lines: Vec<Line> = log.lines.iter().filter(set).take(1).cloned().collect();
+    let has_driver = log.lines.iter().any(|line| line.text.contains("CpuTscSync"));
+    (log.stage >= Stage::HandedOver && !lines.is_empty() && !has_driver).then(|| Cause {
+        id: "clocks", sure: Sure::Likely, title: "The clocks of the processor may not agree".into(),
+        text: "The BIOS has changed the clock of a core (TSC Adjust is not 0). If the cores differ, macOS stops right after it takes over. The driver CpuTscSync.kext makes them equal.".into(),
+        lines, settings: vec!["Kernel/Add"], fixes: Vec::new(), tries: Vec::new(),
     })
 }
 
@@ -317,6 +333,9 @@ pub fn diagnose(log: Option<&Log>, crash: Option<&Crash>) -> Diagnosis {
     causes.extend(search(RULES, &log.lines));
     causes.extend(search(APPLE, &log.lines));
     causes.extend(refused(&log.lines));
+    if crash.is_none() {
+        causes.extend(clocks(log));
+    }
     // Mistakes that did not hold it up are not why it stopped.
     let stopped_later = |cause: &Cause| match cause.id {
         "settingsDamaged" | "vault" | "secureBootModel" => log.stage >= Stage::Menu,

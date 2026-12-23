@@ -466,6 +466,10 @@ impl Desk {
     }
 
     /// Whether a start option is there: `npci`.
+    pub(crate) fn has_kext(&self, bundle: &str) -> bool {
+        self.with(|open| Ok(open.editor.has_kext(bundle))).unwrap_or(false)
+    }
+
     pub(crate) fn has_option(&self, word: &str) -> bool {
         self.with(|open| Ok(open.editor.has_option(word))).unwrap_or(false)
     }

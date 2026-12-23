@@ -111,13 +111,13 @@ fn bios(pc: &Pc, summary: &Summary, used: &[VariantId]) -> Bios {
     if let Some(drive) = profile.drive(&summary.resolved.install_drive).filter(|_| summary.resolved.pending_drive_mode_change) {
         let modes = || profile.storage.iter().map(|c| c.mode);
         let own = drive.controller.as_ref().and_then(|key| profile.storage_controller(key)).map(|c| c.mode);
-        let risk = "Windows may stop starting until you change it back.";
+        let risk = if pc.windows().is_no() { "" } else { " Windows may stop starting until you change it back." };
         if drive.behind_vmd_or_raid != Tri::Yes {
-            check.push(line(SATA_OR_VMD, format!("Only if RAID or VMD is on now, because macOS can't see your drive then. {risk}"), Some("Set to AHCI, VMD to Off")));
+            check.push(line(SATA_OR_VMD, format!("Only if RAID or VMD is on now, because macOS can't see your drive then.{risk}"), Some("Set to AHCI, VMD to Off")));
         } else if own == Some(StorageMode::Vmd) || (own != Some(StorageMode::RaidRst) && modes().any(|m| m == StorageMode::Vmd)) {
-            must.push(line(VMD, format!("It hides your drive from macOS now. {risk}"), OFF));
+            must.push(line(VMD, format!("It hides your drive from macOS now.{risk}"), OFF));
         } else {
-            must.push(line(SATA, format!("It says RAID now, and macOS can't see your drive then. {risk}"), Some("Set to AHCI")));
+            must.push(line(SATA, format!("It says RAID now, and macOS can't see your drive then.{risk}"), Some("Set to AHCI")));
         }
     }
     match profile.firmware.secure_boot.or_unknown() {

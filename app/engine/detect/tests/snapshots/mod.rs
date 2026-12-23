@@ -2,7 +2,7 @@
 //! from a real PC. Everything private is called SECRET.
 #![allow(dead_code)]
 
-use hackbook_data::{ChipsetTable, GpuFacts, GpuTable, HardwareData, PciGroup, TouchpadGroup};
+use hackbook_data::{AudioLayout, ChipsetTable, GpuFacts, GpuTable, HardwareData, PciGroup, TouchpadGroup};
 use hackbook_detect::cpu::{CpuidRegisters, RawCpuid};
 use hackbook_detect::windows::raw::{Cores, Descriptor, Names, Partition};
 use hackbook_detect::windows::{Device, Disk, MemoryWindow, Screen, Snapshot, Volumes};
@@ -41,6 +41,9 @@ pub fn data() -> HardwareData {
             ..ChipsetTable::default()
         },
         touchpads: [("SYN1234".into(), TouchpadGroup::SynapticsRmi)].into(),
+        codecs: [(PciId::new(0x10ec, 0x1168), ["Example - Realtek ALC S1220A", "Example - ALC S1220A for ALC9999", "Example"])]
+            .map(|(id, comments)| (id, comments.iter().zip(1..).map(|(comment, id)| AudioLayout { id, comment: (*comment).into() }).collect()))
+            .into(),
         ..HardwareData::default()
     }
 }

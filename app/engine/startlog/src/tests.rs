@@ -139,6 +139,24 @@ fn what_did_not_stop_it_comes_later() {
     assert!(late.next.iter().any(|next| next.contains("panic-")));
 }
 
+/// The BIOS has changed the clock of a core, and nothing in the files makes them equal.
+#[test]
+fn clocks_that_do_not_agree() {
+    let seen = |lines: &[&str]| diagnose(Some(&log(&[&[START], lines, &[CHOSEN, STARTER, KERNEL, OVER]].concat())), None);
+    let clock = |by: &str| format!("00:012 00:001 OCCPU: TSC Adjust {by}\n");
+    let changed = clock("18446744073533302235");
+    let found = seen(&[&changed]);
+    assert_eq!((found.causes[0].id, found.causes[0].sure), ("clocks", Sure::Likely));
+    assert_eq!(found.causes[0].lines.len(), 1);
+    let none = |lines: &[&str]| assert!(seen(lines).causes.iter().all(|cause| cause.id != "clocks"), "{lines:?}");
+    none(&[&clock("0")]);
+    none(&[&clock("?")]);
+    none(&[&changed, "00:013 00:001 OC: Prelinked injection CpuTscSync.kext (CpuTscSync) - Success\n"]);
+    // It stopped before macOS had anything to do with clocks.
+    let early = diagnose(Some(&log(&[START, &changed])), None);
+    assert!(early.causes.iter().all(|cause| cause.id != "clocks"));
+}
+
 const PANIC: &str = "\
 panic(cpu 2 caller 0xffffff8012345678): \"Invalid frame pointer\"@/x/y.c:12
 Backtrace (CPU 2), Frame : Return Address

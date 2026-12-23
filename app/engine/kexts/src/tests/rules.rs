@@ -21,6 +21,17 @@ fn other_processors() {
     assert_eq!(find(&two.plan(), "AppleMCEReporterDisabler").kernel, range("19.0.0", ""));
 }
 
+/// Seen on one ASUS laptop with Ice Lake. Nobody knows more about others, so nobody else gets it.
+#[test]
+fn an_asus_laptop_with_ice_lake_gets_the_clock_driver() {
+    let brand = "Intel(R) Core(TM) i5-1035G1 CPU @ 1.00GHz";
+    let pc = |form, maker: &str| Pc::new(form, brand, CpuCodename::IceLakeU, Ventura).board(maker, "Example").plan();
+    let asus = pc(FormFactor::Laptop, "ASUSTeK COMPUTER INC.");
+    assert_eq!(find(&asus, "CpuTscSync").evidence, Evidence::Uncertain);
+    assert!(!has(&pc(FormFactor::Laptop, "LENOVO"), "CpuTscSync") && !has(&pc(FormFactor::Desktop, "ASUSTeK COMPUTER INC."), "CpuTscSync"));
+    assert!(!has(&Pc::laptop(Ventura).board("ASUSTeK COMPUTER INC.", "Example").plan(), "CpuTscSync"));
+}
+
 /// 00, C03: the kext is there whenever `config` writes a name, on every macOS. The rule
 /// itself is tested in `hackbook-types`.
 #[test]

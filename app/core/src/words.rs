@@ -29,6 +29,17 @@ pub(crate) struct Words {
 }
 
 impl Words {
+    /// For a PC where no drive holds Windows: nothing about what may happen to it.
+    pub fn without_windows(self) -> Words {
+        let plain = |text: String| {
+            let text = text.replace(", and Windows may stop starting after that.", ".").replace("Windows may stop starting if you change it, and drives", "Drives");
+            let text = text.replace("your files and your BitLocker recovery key are safe", "your files are safe").replace("Back up your files and save your BitLocker recovery key first.", "Back up your files first.");
+            let parts: Vec<&str> = text.split_inclusive(". ").filter(|part| !part.starts_with("Windows may stop starting") && !part.starts_with("If Windows does not start")).collect();
+            parts.concat().trim_end().to_owned()
+        };
+        Words { title: self.title, body: plain(self.body), next: plain(self.next) }
+    }
+
     pub fn whole(self) -> Question {
         Question::new(self.title, format!("{} {}", self.body, self.next).trim())
     }
@@ -99,6 +110,22 @@ pub(crate) fn short(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pc_without_windows_reads_nothing_about_it() {
+        let mut seen = 0;
+        for text in rule_texts::TEXTS.iter().filter(|text| text.body.contains("Windows may stop starting")) {
+            let words = says_key(&text.key.parse().unwrap());
+            assert!(words.body.contains("Windows may stop"));
+            let words = Words { title: text.title.into(), body: text.body.into(), next: text.next.into() }.without_windows();
+            assert!(!words.body.is_empty() && !words.next.is_empty(), "{}", text.key);
+            for part in [&words.body, &words.next] {
+                assert!(!part.contains("Windows") && !part.contains("BitLocker") && part.ends_with('.') && !part.contains("  "), "{}: {part}", text.key);
+            }
+            seen += 1;
+        }
+        assert!(seen >= 9, "{seen}");
+    }
 
     /// Nobody may ever read a key instead of a sentence.
     #[test]

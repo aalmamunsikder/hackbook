@@ -231,6 +231,8 @@ struct Files {
     amd: bool,
     /// Reasons whose settings are right already, so a repair would change nothing.
     settled: Vec<&'static str>,
+    /// `CpuTscSync.kext` is there, so adding it again would not help.
+    has_clock_driver: bool,
     /// Tries that would change something here.
     tries: Vec<&'static str>,
     /// The newest version from before, if the settings are damaged.
@@ -272,7 +274,7 @@ impl Files {
             Setting::Option { word, .. } => desk.has_option(word),
         };
         let settled = words::BY_SETTING.into_iter().filter(|id| words::settings(id, amd).is_some_and(|all| all.iter().all(right))).collect();
-        Files { open: true, settled, can_change: frame.status.read_only.is_none(), logs: Some(frame.status.logs), findings: frame.findings, amd, tries, earlier: None }
+        Files { open: true, settled, can_change: frame.status.read_only.is_none(), logs: Some(frame.status.logs), findings: frame.findings, amd, has_clock_driver: desk.has_kext(words::CLOCK_DRIVER), tries, earlier: None }
     }
 
     fn finding(&self, name: &str) -> Option<&Finding> {

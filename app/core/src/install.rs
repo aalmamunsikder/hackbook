@@ -56,7 +56,7 @@ impl Pc {
     }
 
     /// Any Windows, also one on a drive that is erased: until then it may ask.
-    fn windows(&self) -> Tri {
+    pub(crate) fn windows(&self) -> Tri {
         self.profile().drives.iter().fold(Tri::No, |found, d| found.or(d.holds_windows))
     }
 

@@ -316,6 +316,11 @@ impl Editor {
         }
     }
 
+    /// Whether the folder has this driver, switched on or not: `Lilu.kext`.
+    pub fn has_kext(&self, bundle: &str) -> bool {
+        self.kext(bundle).is_some()
+    }
+
     /// Whether the start option `npci` is there, with any value.
     pub fn has_option(&self, word: &str) -> bool {
         edit::boot_line(&self.now.doc).ok().flatten().is_some_and(|line| edit::split_options(&line).iter().any(|known| known.split('=').next() == Some(word)))

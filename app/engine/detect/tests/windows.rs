@@ -58,6 +58,8 @@ fn an_intel_desktop_with_an_amd_card() {
     assert_eq!(p.storage.iter().map(|c| (c.mode, c.hides_nvme.value(), c.holds_running_os)).collect::<Vec<_>>(), [(StorageMode::Ahci, Some(&false), Tri::Yes)]);
 
     let sound = &p.audio[0];
+    // Windows only says "Realtek(R) Audio".
+    assert_eq!(sound.name, "Realtek ALCS1220");
     assert_eq!((sound.role, sound.id, sound.subsystem), (AudioRole::AnalogueCodec, Some(HwId::Codec(PciId::new(0x10ec, 0x1168))), Some(SubsystemId::new(0x1462, 1))));
     assert_eq!((sound.key.as_str(), sound.revision), ("pci:0000:00:1f.3/codec.0", None));
     assert_eq!((asked(&found), codes(&found)), (vec![], vec![]));
