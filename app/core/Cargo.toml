@@ -20,6 +20,10 @@ serde = { version = "1", features = ["derive"] }
 # The hashes of the made-up answer of Apple. Test builds only.
 sha2 = "0.10"
 
+# The saved answer of a made-up PC. Test builds only.
+[target.'cfg(windows)'.dependencies]
+serde_json = "1"
+
 [dev-dependencies]
 hackbook-acpi = { path = "../engine/acpi" }
 hackbook-host = { path = "../host" }
