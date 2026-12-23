@@ -483,8 +483,8 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.release.driveMayNotShow",
         "The installer may not show your drive",
-        "{release} does not know the SATA port that your drive uses. Hackbook adds a driver for it, but we can't tell whether it works here. If not, you can't choose the drive in the installer.",
-        "Try it before you buy anything. If the drive is missing there, use another SATA port or an internal NVMe drive.",
+        "{release} does not know the SATA port that your drive uses. Hackbook adds a driver, but it may not help here. Then the installer does not show the drive.",
+        "If so, use another SATA port or an NVMe drive.",
     ),
     t(
         "compat.release.tahoe",
@@ -627,6 +627,18 @@ pub const TEXTS: &[Text] = &[
         "",
     ),
     t(
+        "compat.surface",
+        "A Surface is an experiment",
+        "Its keyboard, touchpad and battery need a special driver. Hackbook adds it, but nobody has tried it with Hackbook yet. The cameras do not work.",
+        "Keep a USB keyboard and mouse ready.",
+    ),
+    t(
+        "compat.screenOnCard",
+        "This kind of laptop is an experiment",
+        "Its screen hangs on the graphics card. Few laptops like this have run macOS, and the screen may stay black.",
+        "Have another monitor ready to try.",
+    ),
+    t(
         "compat.panelGuessed",
         "We are not sure which chip runs your screen",
         "We expect {gpu}, which is the usual choice.",
@@ -677,8 +689,8 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.driveMayNotShow",
         "macOS may not see a drive",
-        "macOS Big Sur and newer do not know the SATA port of {drives}. Hackbook adds a driver for it, but we can't tell whether it works here. If not, the installer does not show the drive.",
-        "Try it before you buy anything. If the drive is missing there, use another SATA port or an internal NVMe drive.",
+        "macOS Big Sur and newer do not know the SATA port of {drives}. Hackbook adds a driver, but it may not help here. Then the installer does not show the drive.",
+        "If so, use another SATA port or an NVMe drive.",
     ),
     t(
         "compat.drive.intel600p",

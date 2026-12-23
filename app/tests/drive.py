@@ -674,7 +674,7 @@ def real_desktop(a):
     a.expect("the running system brings its own warning", "/system you are using now/.test(text('.panel h2')) && text('.panel .btn.primary') === 'Cancel'", "running system")
     a.press("Cancel")
     a.pick("EXAMPLE DATA 1TB")
-    a.expect("the warning speaks of the chosen drive", "/EXAMPLE DATA 1TB may have no driver/.test(text('.remarks')) && !/SSD 500/.test(text('.remarks')) && !buttons('1 More...').length")
+    a.expect("the warning speaks of the chosen drive", "/SATA port of EXAMPLE DATA 1TB/.test(text('.remarks')) && !/SSD 500/.test(text('.remarks')) && !buttons('1 More...').length")
     a.pick("macOS 26")
     a.expect("the version has its own notes", "/crash in Tahoe/.test(text('.remarks')) && on('2 More...')")
     fits_window(a, "notes of a version")
@@ -827,10 +827,10 @@ def real_build(a):
     a.expect("only settings that need a look are listed", "/Above 4G Decoding/.test(text('.lines')) && !/Secure Boot/.test(text('#page')) && /Save and exit/.test(text('.files aside'))")
     fits_window(a, "files bios")
     tries_page(a)
-    a.expect("the same thing to see is there once, with its changes in order", "$$('.fold details').length === 5 && /USB socket/.test($$('.fold summary').at(-1).textContent) && !!$('[data-find]') && $$('.fold details')[0].querySelectorAll('.try').length === 2 && !/In your files now/.test(text('#page'))")
-    a.js("$$('.fold summary').at(-2).focus()")
+    a.expect("the same thing to see is there once, with its changes in order", "$$('.fold details').length === 6 && /USB socket/.test($$('.fold summary').at(-1).textContent) && !!$('[data-find]') && $$('.fold details')[0].querySelectorAll('.try').length === 2 && !/In your files now/.test(text('#page'))")
+    a.js("$$('.fold summary').at(-3).focus()")
     a.key("Return", pause=.3)
-    a.expect("the keyboard opens one symptom and closes the other", "$$('.fold details[open]').length === 1 && $$('.fold details').at(-2).open && /sound/.test(text('.fold details[open] summary'))")
+    a.expect("the keyboard opens one symptom and closes the other", "$$('.fold details[open]').length === 1 && $$('.fold details').at(-3).open && /sound/.test(text('.fold details[open] summary'))")
     a.expect("each button says what it is for", "$$('.try button').every((b) => document.getElementById(b.getAttribute('aria-describedby')).textContent.length > 10)")
     fits_window(a, "files tries")
     a.js("window.print = () => { window.__printed = text('#print'); }")
@@ -1645,7 +1645,7 @@ def real_later(a):
 
 
 def real_not_yet(a):
-    """Hackbook can make files for the older versions only. This card also has a note about the whole PC."""
+    """An old card works by itself in the older versions, and with extra steps in the newer ones. It also has a note about the whole PC."""
     a.press("Check This PC", "check")
     result(a)
     a.press("Continue", "sheet")
@@ -1659,21 +1659,16 @@ def real_not_yet(a):
     a.check("the notes come only once", a.page() == "terms", a.page())
     a.pick("I understand")
     a.press("Continue", "choose")
-    a.expect("versions that can't be made are apart and have no radio button", "/Not in Hackbook yet.*Sequoia/.test(text('.others')) && !$('.others input') && $$('[name=version]').every((i) => !['sequoia', 'sonoma', 'tahoe'].includes(i.value))")
-    a.expect("one that can be made is chosen", "['big-sur', 'catalina', 'mojave', 'high-sierra'].includes($('[name=version]:checked').value)")
+    a.expect("all nine versions can be chosen, and the newer ones say what they ask for", "$$('[name=version]').length === 9 && !$('.others') && /Sequoia.{0,20}Needs extra steps/.test(text('.cards5')) && /Tahoe.{0,20}Experimental/.test(text('.cards5'))")
+    a.expect("one that needs nothing more is chosen", "['big-sur', 'catalina', 'mojave', 'high-sierra'].includes($('[name=version]:checked').value)")
     a.pick("EXAMPLE DATA 1TB")
     signs = "$$('.drives .warned').length"
     a.pick("Big Sur")
-    a.expect("Big Sur may not show the drives", f"{signs} === 2 && /may have no driver/.test(text('.remarks')) && /should see it/.test(text('.remarks'))")
+    a.expect("Big Sur may not show the drives", f"{signs} === 2 && /do not know the SATA port/.test(text('.remarks')) && /should see it/.test(text('.remarks'))")
     a.pick("Mojave")
-    a.expect("the caution is gone with a version that it is not about", f"{signs} === 0 && !/may have no driver/.test(text('.remarks'))")
+    a.expect("the caution is gone with a version that it is not about", f"{signs} === 0 && !/do not know the SATA port/.test(text('.remarks'))")
     a.pick("Big Sur")
     fits_window(a, "not yet")
-    a.js("$('.others button').focus()")
-    a.key("Return", pause=.4)
-    a.expect("the keyboard opens the reason", "sheet() && text('.panel p').length > 60", "why not")
-    a.key("Escape", pause=.4)
-    a.expect("Escape goes back to the same button", "!sheet() && document.activeElement === $('.others button')")
 
 
 def real_many(a):
@@ -1713,7 +1708,7 @@ def real_missing(a):
     a.expect("its note explains it", "/What will not work.*Nothing changes in the system you use now/.test(text('.check .note'))")
     fits_window(a, "missing")
     a.pick("Drives")
-    a.expect("the drives have their warning", "/may have no driver/.test(text('.check .note'))")
+    a.expect("the drives have their warning", "/do not know the SATA port/.test(text('.check .note'))")
     fits_window(a, "warning about a drive", ("usual",))
 
 
@@ -1868,7 +1863,7 @@ def real_editor(a):
     a.click("#toolbar [data-do='plus']")
     a.sheet("Add a driver")
     a.shot("add a driver")
-    a.type(".filter", "nvme")
+    a.type(".filter", "nvmefix")
     a.expect("the search in the list works", "$$('.offers label').filter(seen).length === 1 && off('Add')")
     a.pick("NVMeFix")
     a.press("Add")
@@ -3022,12 +3017,14 @@ def real_laptop(a):
 
 
 def real_laptop_screen(a):
-    """The most common no for a laptop: the screen hangs on the second graphics chip."""
+    """The screen hangs on the graphics card. Nobody has tried this, and the person hears it before the first decision."""
     a.press("Check This PC", "check")
     result(a)
-    a.expect("it says why", "/can't set up this laptop yet/.test(text('.head h2')) && /separate graphics chip/.test(text('.head p')) && $('.tower').dataset.kind === 'laptop'")
+    a.expect("the laptop is shown, and it can go on", "$('.tower').dataset.kind === 'laptop' && on('Continue')")
     a.js("$$('.parts [name=part]').at(-1).click()")
     fits_window(a, "result")
+    a.press("Continue", "sheet")
+    a.expect("it says that this is an experiment", "/screen hangs on the graphics card/.test(text('.panel')) && /experiment/.test(text('.panel'))", "note about the laptop")
 
 
 def layout(a):

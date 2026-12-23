@@ -919,6 +919,13 @@ fn warnings(pc: &Analysis) -> Vec<Message> {
     } else if profile.form_factor.or_unknown() == FormFactor::Server {
         found.push(Message::warning("compat.server"));
     }
+    let shape = profile.form_factor.or_unknown();
+    let on_card = |panel: &gpu::Panel| pc.gpus.iter().any(|view| *view.key() == panel.key && view.kind == GpuKind::Discrete);
+    if profile.board.is_surface() {
+        found.push(Message::warning("compat.surface"));
+    } else if shape == FormFactor::Laptop && pc.panel.as_ref().is_some_and(on_card) {
+        found.push(Message::warning("compat.screenOnCard"));
+    }
     if let Some(panel) = pc.panel.as_ref().filter(|panel| !panel.sure) {
         let message = Message::info("compat.panelGuessed").about([panel.key.clone()]);
         found.push(message.with("gpu", pc.gpu_name(&panel.key)));

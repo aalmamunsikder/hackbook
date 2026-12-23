@@ -220,10 +220,12 @@ fn plan(profile: &HardwareProfile, compat: &CompatReport, data: &HardwareData, r
 /// Warnings that mean this is not the PC to check.
 const WRONG_PC: [&str; 2] = ["compat.realMac", "compat.virtualMachine"];
 /// Warnings about the whole PC. The others are shown with the part, the drive or the version that they are about.
-const ABOUT_THE_PC: [&str; 5] = [
+const ABOUT_THE_PC: [&str; 7] = [
     "compat.legacyStart",
     "compat.repairSystem",
     "compat.server",
+    "compat.surface",
+    "compat.screenOnCard",
     "compat.keplerUnstable",
     // macOS uses every drive of this kind, not only the one that it is on.
     "compat.drive.samsung970",
