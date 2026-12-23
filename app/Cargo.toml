@@ -1,0 +1,52 @@
+[workspace]
+members = [
+    "core",
+    "src-tauri",
+    # What the window and the agent interface have in common.
+    "desk",
+    # The command line, and the same tools for AI agents.
+    "cli",
+    # The real engine. See engine/README.md.
+    "engine/types",
+    "engine/data",
+    "engine/detect",
+    "engine/compat",
+    "engine/smbios",
+    "engine/acpi",
+    "engine/fetch",
+    "engine/kexts",
+    "engine/config",
+    "engine/build",
+    "engine/prepare",
+    "engine/usb",
+    "engine/ports",
+    "engine/plist",
+    "engine/efi",
+    "engine/startlog",
+    # What a real build needs from this computer. See host/src/lib.rs.
+    "host",
+    # For maintainers only, never part of the app.
+    "tools/catalogue",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+
+# Used by the engine crates only (each has `[lints] workspace = true`).
+[workspace.lints.rust]
+warnings = "deny"
+
+[profile.dev]
+opt-level = 0
+debug = 1
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true

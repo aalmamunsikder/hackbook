@@ -1,0 +1,121 @@
+{
+ "schema": 1,
+ "table": "network_support",
+ "about": "Which network devices work, with which driver, on which release. Apple's installer and the finished macOS are two facts, because the installer has to download macOS.",
+ "asOf": "2026-12-22",
+ "madeBy": "hand",
+ "sources": [
+  {"project": "Hackbook specs", "url": "docs/specs/04-kexts.md, section 3.7", "version": "2026-12-22", "licence": "BSD-3-Clause"},
+  {"project": "Hackbook specs", "url": "docs/specs/00-review.md, B06 and C01", "version": "2026-12-22", "licence": "BSD-3-Clause"},
+  {"project": "Hackbook specs", "url": "docs/specs/02-compatibility.md, section 6.1, only for Broadcom Wi-Fi before Big Sur", "version": "2026-12-22", "licence": "BSD-3-Clause"}
+ ],
+ "evidence": "uncertain",
+ "corrections": ["FIX-28"],
+ "notes": [
+  "Nothing here was tested by us. The answers are about the drivers that this version of the app may add, so 'no' also means: a driver may exist, but we do not use it.",
+  "'unknown' means that the sources disagree, or that nobody we read says it.",
+  "A driver that OpenCore loads is also there in the installer. That is why wired rows have the same answer twice. It is our conclusion, not a test.",
+  "Tahoe is experimental: no row for it is better than uncertain, unless the answer is no.",
+  "04 lists drivers from Big Sur up. The rows for older releases follow the version limits of the drivers."
+ ],
+ "data": [
+  {"rule": "ethIntelMausi", "ids": {"pci": ["8086-0D4C", "8086-0D4D", "8086-0D4E", "8086-0D4F", "8086-0D53", "8086-0D55", "8086-10EA", "8086-10EB",
+   "8086-10EF", "8086-10F0", "8086-1502", "8086-1503", "8086-153A", "8086-153B", "8086-1559", "8086-155A",
+   "8086-156F", "8086-1570", "8086-15A0", "8086-15A1", "8086-15A2", "8086-15A3", "8086-15B7", "8086-15B8",
+   "8086-15B9", "8086-15BB", "8086-15BC", "8086-15BD", "8086-15BE", "8086-15D6", "8086-15D7", "8086-15D8",
+   "8086-15DF", "8086-15E0", "8086-15E1", "8086-15E2", "8086-15E3", "8086-15F4", "8086-15F5", "8086-15F9",
+   "8086-15FA", "8086-15FB", "8086-15FC", "8086-1A1C", "8086-1A1D", "8086-1A1E", "8086-1A1F", "8086-550A",
+   "8086-550B", "8086-550C", "8086-550D"]}, "releases": [
+   {"from": "highSierra", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "IntelMausi", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "IntelMausi", "evidence": "uncertain"}],
+   "note": "The part of the group ethernetIntelMausi that IntelMausi 1.0.8 lists itself."},
+  {"rule": "ethIntelMausiNewer", "ids": {"pci": ["8086-0DC5", "8086-0DC6", "8086-0DC7", "8086-0DC8", "8086-550E", "8086-550F", "8086-5510", "8086-5511"]}, "releases": [
+   {"from": "highSierra", "to": "mojave", "installer": "no", "macos": "no", "evidence": "verified"},
+   {"from": "catalina", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "IntelMausiEthernet", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "IntelMausiEthernet", "evidence": "uncertain"}],
+   "note": "The rest of that group. IntelMausi 1.0.8 does not list them. IntelMausiEthernet 3.0.1 does, and it asks for macOS 10.15 in its own Info.plist."},
+  {"rule": "ethIntelI225", "groups": {"pci": ["ethernetIntelI225"]}, "releases": [
+   {"from": "highSierra", "to": "mojave", "installer": "no", "macos": "no", "evidence": "verified"},
+   {"from": "catalina", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "AppleIGC", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "AppleIGC", "evidence": "uncertain"}]},
+  {"rule": "ethIntelIgb", "groups": {"pci": ["ethernetIntelIgb"]}, "releases": [
+   {"from": "highSierra", "to": "bigSur", "installer": "no", "macos": "no", "evidence": "verified"},
+   {"from": "monterey", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "AppleIGB", "evidence": "uncertain"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "AppleIGB", "evidence": "uncertain"}],
+   "note": "AppleIGB needs macOS 12. Its author reports lost connections on X570 and TRX40 boards, publishes it only as a DEBUG build, and is not sure about macOS 26. So it loads, but nobody may count on it. Big Sur needs another driver that we do not use."},
+  {"rule": "ethRealtek8111", "ids": {"pci": ["10EC-8168", "1186-8168"]}, "releases": [
+   {"from": "highSierra", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "RealtekRTL8111", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "RealtekRTL8111", "evidence": "uncertain"}],
+   "note": "Version 2.4.2 asks for macOS 10.14 in its own Info.plist, so High Sierra gets version 2.2.2, which lists only these two chips of the group ethernetRealtek8111."},
+  {"rule": "ethRealtek8111Newer", "ids": {"pci": ["10EC-2502", "10EC-2600"]}, "releases": [
+   {"from": "highSierra", "to": "highSierra", "installer": "no", "macos": "no", "evidence": "verified"},
+   {"from": "mojave", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "RealtekRTL8111", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "RealtekRTL8111", "evidence": "uncertain"}],
+   "note": "The rest of that group. Only version 2.4.2 lists them."},
+  {"rule": "ethRealtek8100", "groups": {"pci": ["ethernetRealtek8100"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "The driver RealtekRTL8100 exists, but its author closed the project without a release, so our catalogue does not have it. Name it here only once the catalogue does."},
+  {"rule": "ethRealtek812x", "groups": {"pci": ["ethernetRealtek812x"]}, "releases": [
+   {"from": "highSierra", "to": "mojave", "installer": "no", "macos": "no", "evidence": "verified"},
+   {"from": "catalina", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "RTL812xLucy", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "RTL812xLucy", "evidence": "uncertain"}]},
+  {"rule": "ethAtherosE2200", "groups": {"pci": ["ethernetAtherosE2200"]}, "releases": [
+   {"from": "highSierra", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "AtherosE2200Ethernet", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "AtherosE2200Ethernet", "evidence": "uncertain"}]},
+  {"rule": "ethAquantia", "groups": {"pci": ["ethernetAquantia"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "Apple has a driver, but PCs need kernel patches and BIOS settings for it. 05 leaves Aquantia out of version 1."},
+  {"rule": "ethIntelX500", "groups": {"pci": ["ethernetIntelX500"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "The driver IntelLucy needs more testing before we use it."},
+  {"rule": "ethBroadcom57xx", "groups": {"pci": ["ethernetBroadcom57xx"]}, "releases": [
+   {"from": "highSierra", "to": "catalina", "installer": "unknown", "macos": "unknown", "evidence": "uncertain"},
+   {"from": "bigSur", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "Some of these chips are in old Macs, so older releases may know them. CatalinaBCM5701Ethernet needs more testing."},
+
+  {"rule": "wifiIntel", "groups": {"pci": ["wifiIntel"]}, "releases": [
+   {"from": "highSierra", "to": "catalina", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "uncertain"},
+   {"from": "bigSur", "to": "ventura", "installer": "yes", "macos": "yes", "driver": "AirportItlwm", "evidence": "verified"},
+   {"from": "sonoma", "to": "sonoma", "installer": "unknown", "macos": "yes", "driver": "AirportItlwm", "evidence": "uncertain"},
+   {"from": "sequoia", "to": "sequoia", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "no", "macos": "unknown", "driver": "itlwm", "evidence": "uncertain"}],
+   "note": "AirportItlwm works in the installer, itlwm does not. Up to Catalina, AirportItlwm needs Apple Secure Boot or a forced system extension, so itlwm takes its place. On Sonoma we turn Secure Boot off, and nobody confirms the installer then (00, C01). itlwm on Tahoe is an open question (04, section 10 no. 2)."},
+
+  {"rule": "wifiBroadcomNative", "ids": {"pci": ["14E4-43A0", "14E4-43A3", "14E4-43BA"]}, "releases": [
+   {"from": "highSierra", "to": "ventura", "installer": "yes", "macos": "yes", "evidence": "verified"},
+   {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "verified"}],
+   "note": "Apple removed Broadcom Wi-Fi in Sonoma. Bringing it back needs changed system files."},
+  {"rule": "wifiBroadcomFixup", "ids": {"pci": ["14E4-43B1", "14E4-43B2", "14E4-4357"]}, "releases": [
+   {"from": "highSierra", "to": "ventura", "installer": "unknown", "macos": "yes", "driver": "AirportBrcmFixup", "evidence": "uncertain"},
+   {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "verified"}],
+   "note": "No source says whether AirportBrcmFixup is active in the installer."},
+  {"rule": "wifiBroadcom4331", "ids": {"pci": ["14E4-4331", "14E4-4353"]}, "releases": [
+   {"from": "highSierra", "to": "catalina", "installer": "yes", "macos": "yes", "evidence": "verified"},
+   {"from": "bigSur", "to": "ventura", "installer": "unknown", "macos": "yes", "driver": "AirportBrcmFixup", "evidence": "referenceOnly"},
+   {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "verified"}]},
+  {"rule": "wifiBroadcom432B", "ids": {"pci": ["14E4-432B"]}, "releases": [
+   {"from": "highSierra", "to": "mojave", "installer": "yes", "macos": "yes", "evidence": "verified"},
+   {"from": "catalina", "to": "ventura", "installer": "unknown", "macos": "unknown", "driver": "AirportBrcmFixup", "evidence": "uncertain"},
+   {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "verified"}],
+   "note": "02 says that it needs changed system files from Monterey, 04 says AirportBrcmFixup is enough."},
+  {"rule": "wifiBroadcomOld", "ids": {"pci": ["14E4-4311", "14E4-4312", "14E4-4313", "14E4-4318", "14E4-4319", "14E4-431A",
+   "14E4-4320", "14E4-4324", "14E4-4325", "14E4-4328", "14E4-432C", "14E4-432D"]}, "releases": [
+   {"from": "highSierra", "to": "ventura", "installer": "unknown", "macos": "unknown", "driver": "AirportBrcmFixup", "evidence": "uncertain"},
+   {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "verified"}],
+   "note": "The reference and 04 accept these. Dortania calls several of them El Capitan or older (02, rule N7)."},
+
+  {"rule": "wifiAtherosHighSierra", "groups": {"pci": ["wifiAtherosHighSierra"]}, "releases": [
+   {"from": "highSierra", "to": "highSierra", "installer": "yes", "macos": "yes", "evidence": "verified"},
+   {"from": "mojave", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "verified"}],
+   "note": "Apple removed Atheros Wi-Fi after High Sierra."},
+  {"rule": "wifiAtherosOther", "ids": {"pci": ["168C-0032", "168C-0033", "168C-0034", "168C-0036", "168C-0037"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "Needs ATH9KFixup, which we do not use."},
+  {"rule": "wifiRealtek", "groups": {"pci": ["wifiRtw88", "wifiRtw89"], "usb": ["wifiRtw88", "wifiRtw89"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "The drivers are previews or were tried on one chip only. We do not use them yet."},
+  {"rule": "wifiUsbSticks", "groups": {"usb": ["wifiOther"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "We only recognise these sticks. No driver is known to us."}
+ ]
+}

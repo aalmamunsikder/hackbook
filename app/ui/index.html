@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hackbook</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div id="window">
+  <div id="app">
+    <aside id="sidebar" data-tauri-drag-region></aside>
+    <main id="body">
+      <header id="toolbar" data-tauri-drag-region></header>
+      <section id="page" tabindex="-1"></section>
+      <footer id="foot"></footer>
+    </main>
+  </div>
+  <div id="lights"></div>
+  <div id="sheet"></div>
+</div>
+<div id="grips" aria-hidden="true"></div>
+<div id="live" role="status" aria-live="polite"></div>
+<article id="print"></article>
+</body>
+</html>

@@ -1,0 +1,196 @@
+{
+ "about": "What the Mac model table takes from OpenCorePkg. Made by convert.py --apple-models. No serial numbers.",
+ "source": {
+  "project": "OpenCorePkg",
+  "url": "https://github.com/acidanthera/OpenCorePkg",
+  "version": "f2b0aba812becc2b66659dabead73737230d2e69",
+  "licence": "BSD-3-Clause, Copyright (c) 2016-2020 Download-Fritz, savvas, vit9696 and others",
+  "licenceFile": "LICENSE-OpenCorePkg.txt",
+  "file": "AppleModels/DataBase"
+ },
+ "manual": {
+  "project": "OpenCorePkg",
+  "url": "https://github.com/acidanthera/OpenCorePkg",
+  "version": "f2b0aba812becc2b66659dabead73737230d2e69",
+  "licence": "BSD-3-Clause, Copyright (c) 2016-2020 Download-Fritz, savvas, vit9696 and others",
+  "licenceFile": "LICENSE-OpenCorePkg.txt",
+  "file": "Docs/Configuration.tex",
+  "symbols": ["SecureBootModel"]
+ },
+ "models": {
+  "MacBook10,1": {"boardIds": ["Mac-EE2EBD4B90B839A8"], "firstVersion": "10.12.5", "lastVersion": "13.7.8"},
+  "MacBook8,1": {"boardIds": ["Mac-BE0E8AC46FE800CC"], "firstVersion": "10.10.2", "lastVersion": "11.7.11"},
+  "MacBook9,1": {"boardIds": ["Mac-9AE82516C7C6B903"], "firstVersion": "10.11.4", "lastVersion": "12.7.6"},
+  "MacBookAir4,1": {"boardIds": ["Mac-C08A6BB70A942AC2"], "firstVersion": "10.7", "lastVersion": "10.13.6"},
+  "MacBookAir4,2": {"boardIds": ["Mac-742912EFDBEE19B3"], "firstVersion": "10.7.3", "lastVersion": "10.13.6"},
+  "MacBookAir5,1": {"boardIds": ["Mac-66F35F19FE2A0D05"], "firstVersion": "10.7.4", "lastVersion": "10.15.8"},
+  "MacBookAir5,2": {"boardIds": ["Mac-2E6FAB96566FE58C"], "firstVersion": "10.8.2", "lastVersion": "10.15.8"},
+  "MacBookAir6,1": {"boardIds": ["Mac-35C1E88140C3E6CF"], "firstVersion": "10.9.2", "lastVersion": "11.7.11"},
+  "MacBookAir6,2": {"boardIds": ["Mac-7DF21CB3ED6977E5"], "firstVersion": "10.9.2", "lastVersion": "11.7.11"},
+  "MacBookAir7,1": {"boardIds": ["Mac-9F18E312C5C2BF0B"], "firstVersion": "10.10.2", "lastVersion": "12.7.6"},
+  "MacBookAir7,2": {"boardIds": ["Mac-937CB26E2E02BB01"], "firstVersion": "10.12.5", "lastVersion": "12.7.6"},
+  "MacBookAir8,1": {
+   "boardIds": ["Mac-827FAC58A8FDFA22"],
+   "firstVersion": "10.14.1",
+   "lastVersion": "14.8.9",
+   "secureBootModel": "j140k"
+  },
+  "MacBookAir8,2": {
+   "boardIds": ["Mac-226CB3C6A851A671"],
+   "firstVersion": "10.14.5",
+   "lastVersion": "14.8.9",
+   "secureBootModel": "j140a"
+  },
+  "MacBookAir9,1": {
+   "boardIds": ["Mac-0CFF9C7C2B63DF8D"],
+   "firstVersion": "10.15.3",
+   "lastVersion": "15.8.1",
+   "secureBootModel": "j230k"
+  },
+  "MacBookPro10,1": {"boardIds": ["Mac-C3EC7CD22292981F"], "firstVersion": "10.8.2", "lastVersion": "10.15.8"},
+  "MacBookPro10,2": {"boardIds": ["Mac-AFD8A9D944EA4843"], "firstVersion": "10.8.2", "lastVersion": "10.15.8"},
+  "MacBookPro11,1": {"boardIds": ["Mac-189A3D4F975D5FFC"], "firstVersion": "10.9.4", "lastVersion": "11.7.11"},
+  "MacBookPro11,2": {"boardIds": ["Mac-3CBD00234E554E41"], "firstVersion": "10.9.4", "lastVersion": "11.7.11"},
+  "MacBookPro11,3": {"boardIds": ["Mac-2BD1B31983FE1663"], "firstVersion": "10.9.4", "lastVersion": "11.7.11"},
+  "MacBookPro11,4": {"boardIds": ["Mac-06F11FD93F0323C5"], "firstVersion": "10.10.3", "lastVersion": "12.7.6"},
+  "MacBookPro11,5": {"boardIds": ["Mac-06F11F11946D27C5"], "firstVersion": "10.10.3", "lastVersion": "12.7.6"},
+  "MacBookPro12,1": {"boardIds": ["Mac-E43C1C25D4880AD6"], "firstVersion": "10.10.2", "lastVersion": "12.7.6"},
+  "MacBookPro13,1": {"boardIds": ["Mac-473D31EABEB93F9B"], "firstVersion": "10.12", "lastVersion": "12.7.6"},
+  "MacBookPro13,2": {"boardIds": ["Mac-66E35819EE2D0D05"], "firstVersion": "10.12.1", "lastVersion": "12.7.6"},
+  "MacBookPro13,3": {"boardIds": ["Mac-A5C67F76ED83108C"], "firstVersion": "10.12.1", "lastVersion": "12.7.6"},
+  "MacBookPro14,1": {"boardIds": ["Mac-B4831CEBD52A0C4C"], "firstVersion": "10.12.5", "lastVersion": "13.7.8"},
+  "MacBookPro14,2": {"boardIds": ["Mac-CAD6701F7CEA0921"], "firstVersion": "10.12.5", "lastVersion": "13.7.8"},
+  "MacBookPro14,3": {"boardIds": ["Mac-551B86E5744E2388"], "firstVersion": "10.12.5", "lastVersion": "13.7.8"},
+  "MacBookPro15,1": {
+   "boardIds": ["Mac-937A206F2EE63C01"],
+   "firstVersion": "10.13.6",
+   "lastVersion": "15.8.1",
+   "secureBootModel": "j680"
+  },
+  "MacBookPro15,2": {
+   "boardIds": ["Mac-827FB448E656EC26"],
+   "firstVersion": "10.13.6",
+   "lastVersion": "15.8.1",
+   "secureBootModel": "j132"
+  },
+  "MacBookPro15,3": {
+   "boardIds": ["Mac-1E7E29AD0135F9BC"],
+   "firstVersion": "10.14.5",
+   "lastVersion": "15.8.1",
+   "secureBootModel": "j780"
+  },
+  "MacBookPro15,4": {
+   "boardIds": ["Mac-53FDB3D8DB8CA971"],
+   "firstVersion": "10.14.5",
+   "lastVersion": "15.8.1",
+   "secureBootModel": "j213"
+  },
+  "MacBookPro16,1": {
+   "boardIds": ["Mac-E1008331FDC96864"],
+   "firstVersion": "10.15.1",
+   "lastVersion": "26.7.1",
+   "secureBootModel": "j152f"
+  },
+  "MacBookPro16,2": {
+   "boardIds": ["Mac-5F9802EFE386AA28"],
+   "firstVersion": "10.15.4",
+   "lastVersion": "26.7.1",
+   "secureBootModel": "j214k"
+  },
+  "MacBookPro16,3": {
+   "boardIds": ["Mac-E7203C0F68AA0004"],
+   "firstVersion": "10.15.4",
+   "lastVersion": "15.8.1",
+   "secureBootModel": "j223"
+  },
+  "MacBookPro16,4": {
+   "boardIds": ["Mac-A61BADE1FDAD7B05"],
+   "firstVersion": "10.15.5",
+   "lastVersion": "26.7.1",
+   "secureBootModel": "j215"
+  },
+  "MacBookPro6,1": {"boardIds": ["Mac-F22589C8"], "firstVersion": "10.6.3", "lastVersion": "10.13.6"},
+  "MacBookPro6,2": {"boardIds": ["Mac-F22586C8"], "firstVersion": "10.6.3", "lastVersion": "10.13.6"},
+  "MacBookPro8,1": {"boardIds": ["Mac-94245B3640C91C81"], "firstVersion": "10.7.2", "lastVersion": "10.13.6"},
+  "MacBookPro8,2": {"boardIds": ["Mac-94245A3940C91C80"], "firstVersion": "10.7.2", "lastVersion": "10.13.6"},
+  "MacBookPro8,3": {"boardIds": ["Mac-942459F5819B171B"], "firstVersion": "10.7.2", "lastVersion": "10.13.6"},
+  "MacBookPro9,1": {"boardIds": ["Mac-4B7AC7E43945597E"], "firstVersion": "10.7.3", "lastVersion": "10.15.8"},
+  "MacBookPro9,2": {"boardIds": ["Mac-6F01561E16C75D06"], "firstVersion": "10.7.3", "lastVersion": "10.15.8"},
+  "MacPro5,1": {"boardIds": ["Mac-F221BEC8"], "firstVersion": "10.7.4", "lastVersion": "10.14.6"},
+  "MacPro6,1": {"boardIds": ["Mac-F60DEB81FF30ACF6"], "firstVersion": "10.9.1", "lastVersion": "12.7.6"},
+  "MacPro7,1": {
+   "boardIds": ["Mac-27AD2F918AE68F61"],
+   "firstVersion": "10.15.1",
+   "lastVersion": "26.7.1",
+   "secureBootModel": "j160"
+  },
+  "Macmini5,1": {"boardIds": ["Mac-8ED6AF5B48C039E1"], "firstVersion": "10.7", "lastVersion": "10.13.6"},
+  "Macmini5,2": {"boardIds": ["Mac-4BC72D62AD45599E"], "firstVersion": "10.7", "lastVersion": "10.13.6"},
+  "Macmini5,3": {"boardIds": ["Mac-7BA5B2794B2CDB12"], "firstVersion": "10.7", "lastVersion": "10.13.6"},
+  "Macmini6,1": {"boardIds": ["Mac-031AEE4D24BFF0B1"], "firstVersion": "10.8.1", "lastVersion": "10.15.8"},
+  "Macmini6,2": {"boardIds": ["Mac-F65AE981FFA204ED"], "firstVersion": "10.8.2", "lastVersion": "10.15.8"},
+  "Macmini7,1": {"boardIds": ["Mac-35C5E08120C7EEAF"], "firstVersion": "10.10", "lastVersion": "12.7.6"},
+  "Macmini8,1": {"boardIds": ["Mac-7BA5B2DFE22DDD8C"], "firstVersion": "10.14", "lastVersion": "15.8.1", "secureBootModel": "j174"},
+  "iMac11,1": {"boardIds": ["Mac-F2268DAE"], "firstVersion": "10.6.2", "lastVersion": "10.13.6"},
+  "iMac11,2": {"boardIds": ["Mac-F2238AC8"], "firstVersion": "10.6.3", "lastVersion": "10.13.6"},
+  "iMac11,3": {"boardIds": ["Mac-F2238BAE"], "firstVersion": "10.6.3", "lastVersion": "10.13.6"},
+  "iMac12,1": {"boardIds": ["Mac-942B5BF58194151B"], "firstVersion": "10.7.2", "lastVersion": "10.13.6"},
+  "iMac12,2": {"boardIds": ["Mac-942B59F58194171B"], "firstVersion": "10.6.6", "lastVersion": "10.13.6"},
+  "iMac13,1": {"boardIds": ["Mac-00BE6ED71E35EB86"], "firstVersion": "10.8.2", "lastVersion": "10.15.8"},
+  "iMac13,2": {"boardIds": ["Mac-FC02E91DDD3FA6A4"], "firstVersion": "10.8.2", "lastVersion": "10.15.8"},
+  "iMac13,3": {"boardIds": ["Mac-7DF2A3B5E5D671ED"], "firstVersion": "10.8.2", "lastVersion": "10.15.8"},
+  "iMac14,1": {"boardIds": ["Mac-031B6874CF7F642A"], "firstVersion": "10.8.4", "lastVersion": "10.15.8"},
+  "iMac14,2": {"boardIds": ["Mac-27ADBB7B4CEE8E61"], "firstVersion": "10.8.4", "lastVersion": "10.15.8"},
+  "iMac14,3": {"boardIds": ["Mac-77EB7D7DAF985301"], "firstVersion": "10.8.4", "lastVersion": "10.15.8"},
+  "iMac14,4": {"boardIds": ["Mac-81E3E92DD6088272"], "firstVersion": "10.9.3", "lastVersion": "11.7.11"},
+  "iMac15,1": {"boardIds": ["Mac-42FD25EABCABB274"], "firstVersion": "10.10.2", "lastVersion": "11.7.11"},
+  "iMac16,1": {"boardIds": ["Mac-A369DDC4E67F1C45"], "firstVersion": "10.11", "lastVersion": "12.7.6"},
+  "iMac16,2": {"boardIds": ["Mac-FFE5EF870D7BA81A"], "firstVersion": "10.11", "lastVersion": "12.7.6"},
+  "iMac17,1": {
+   "boardIds": ["Mac-65CE76090165799A", "Mac-B809C3757DA9BB8D", "Mac-DB15BD556843C820"],
+   "firstVersion": "10.11",
+   "lastVersion": "12.7.6"
+  },
+  "iMac18,1": {"boardIds": ["Mac-4B682C642B45593E"], "firstVersion": "10.12.4", "lastVersion": "13.7.8"},
+  "iMac18,2": {"boardIds": ["Mac-77F17D7DA9285301"], "firstVersion": "10.12.4", "lastVersion": "13.7.8"},
+  "iMac18,3": {"boardIds": ["Mac-BE088AF8C5EB4FA2"], "firstVersion": "10.12.4", "lastVersion": "13.7.8"},
+  "iMac19,1": {"boardIds": ["Mac-AA95B1DDAB278B95"], "firstVersion": "10.14.4", "lastVersion": "15.8.1"},
+  "iMac19,2": {"boardIds": ["Mac-63001698E7A34814"], "firstVersion": "10.14.4", "lastVersion": "15.8.1"},
+  "iMac20,1": {
+   "boardIds": ["Mac-CFF7D910A743CAAF"],
+   "firstVersion": "10.15.6",
+   "lastVersion": "26.7.1",
+   "secureBootModel": "j185"
+  },
+  "iMac20,2": {
+   "boardIds": ["Mac-AF89B6D9451A490B"],
+   "firstVersion": "10.15.6",
+   "lastVersion": "26.7.1",
+   "secureBootModel": "j185f"
+  },
+  "iMacPro1,1": {
+   "boardIds": ["Mac-7BA5B2D9E42DDD94"],
+   "firstVersion": "10.13.2",
+   "lastVersion": "15.8.1",
+   "secureBootModel": "j137"
+  }
+ },
+ "manualT2": {
+  "MacBookAir8,1": {"secureBootModel": "j140k", "firstVersion": "10.14.1", "build": "18B2084"},
+  "MacBookAir8,2": {"secureBootModel": "j140a", "firstVersion": "10.14.5", "build": "18F2058"},
+  "MacBookAir9,1": {"secureBootModel": "j230k", "firstVersion": "10.15.3", "build": "19D2064"},
+  "MacBookPro15,1": {"secureBootModel": "j680", "firstVersion": "10.13.6", "build": "17G2112"},
+  "MacBookPro15,2": {"secureBootModel": "j132", "firstVersion": "10.13.6", "build": "17G2112"},
+  "MacBookPro15,3": {"secureBootModel": "j780", "firstVersion": "10.14.5", "build": "18F132"},
+  "MacBookPro15,4": {"secureBootModel": "j213", "firstVersion": "10.14.5", "build": "18F2058"},
+  "MacBookPro16,1": {"secureBootModel": "j152f", "firstVersion": "10.15.1", "build": "19B2093"},
+  "MacBookPro16,2": {"secureBootModel": "j214k", "firstVersion": "10.15.4", "build": "19E2269"},
+  "MacBookPro16,3": {"secureBootModel": "j223", "firstVersion": "10.15.4", "build": "19E2265"},
+  "MacBookPro16,4": {"secureBootModel": "j215", "firstVersion": "10.15.5", "build": "19F96"},
+  "MacPro7,1": {"secureBootModel": "j160", "firstVersion": "10.15.1", "build": "19B88"},
+  "Macmini8,1": {"secureBootModel": "j174", "firstVersion": "10.14", "build": "18A2063"},
+  "iMac20,1": {"secureBootModel": "j185", "firstVersion": "10.15.6", "build": "19G2005"},
+  "iMac20,2": {"secureBootModel": "j185f", "firstVersion": "10.15.6", "build": "19G2005"},
+  "iMacPro1,1": {"secureBootModel": "j137", "firstVersion": "10.13.2", "build": "17C2111"}
+ }
+}

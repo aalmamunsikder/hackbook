@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "table": "nvme_names",
+ "about": "How the drives of nvme_unsupported call themselves. For a drive whose id is hidden.",
+ "asOf": "2026-12-22",
+ "madeBy": "hand",
+ "sources": [
+  {"project": "The PCI ID Project", "url": "https://pci-ids.ucw.cz/", "version": "2026.02.12", "licence": "3-clause BSD (chosen from GPL-2.0-or-later or BSD), Martin Mares and Albert Pool", "licenceFile": "LICENSE-pci-ids.txt"}
+ ],
+ "evidence": "uncertain",
+ "corrections": [],
+ "notes": [
+  "If the id of a drive is known, it decides and not the name.",
+  "unsupported: whole words. nvme_unsupported stops the Gold P31 (SHGP31) together with 1C5C-174A, so its name must not give a better answer than its id.",
+  "unclear: parts of a name. In these families the id and the maker of the card decide, so the name alone cannot. MEMPEK and HBRPEK are Intel's part numbers and not from pci.ids.",
+  "Part numbers of other makers are missing, such as HFS and MTFDHBA."
+ ],
+ "data": {
+  "unsupported": {
+   "2200S": "1344-5410",
+   "BC711": "1C5C-174A",
+   "PC601": "1C5C-1627",
+   "PC611": "1C5C-1639",
+   "PC711": "1C5C-174A",
+   "SHGP31": "1C5C-174A"
+  },
+  "unclear": {
+   "HBRPEK": ["8086-0975", "8086-09AD"],
+   "MEMPEK": ["8086-2522"],
+   "OPTANE": ["8086-0975", "8086-09AD", "8086-2522", "8086-2525", "8086-2700"]
+  }
+ }
+}

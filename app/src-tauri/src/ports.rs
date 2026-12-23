@@ -1,0 +1,116 @@
+//! The check of the USB ports: what the interface can ask for. The rules are in `hackbook-ports`,
+//! and the words in `hackbook-core`. Everything is only read, except for the result, which is
+//! kept beside the other things that Hackbook remembers about this PC.
+
+use crate::commands::{open, root, Pcs, Source};
+use crate::real::{kept_ports, open_store};
+use hackbook_core::pc::Pc;
+use hackbook_core::ports::{Page, Watch};
+use hackbook_host::PcKey;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::State;
+
+/// The check that has begun. It ends when its result is kept.
+#[derive(Default)]
+pub struct Checking(Mutex<Option<Arc<Mutex<Watch>>>>);
+
+type Shared<'a> = State<'a, Arc<Checking>>;
+
+const NOT_SAVED: &str = "Hackbook could not save what it has found. Check that your drive has free space, and try again.";
+
+impl Checking {
+    fn begin(&self, root: &Path) -> Option<Page> {
+        let watch = Watch::start(hackbook_ports::read(root))?;
+        let page = watch.page();
+        *open(&self.0) = Some(Arc::new(Mutex::new(watch)));
+        Some(page)
+    }
+
+    fn now(&self) -> Option<Arc<Mutex<Watch>>> {
+        open(&self.0).clone()
+    }
+
+    fn close(&self) {
+        *open(&self.0) = None;
+    }
+
+    /// Looks again and again until something changes or `longest` is over. `None` if there is no check any more.
+    fn wait(&self, root: &Path, pause: Duration, longest: Duration) -> Option<Page> {
+        let mine = self.now()?;
+        let until = Instant::now() + longest;
+        loop {
+            let (before, after) = {
+                let mut watch = open(&mine);
+                let before = watch.page();
+                watch.look(hackbook_ports::read(root));
+                (before, watch.page())
+            };
+            self.now().filter(|now| Arc::ptr_eq(now, &mine))?;
+            if before != after || Instant::now() >= until {
+                return Some(after);
+            }
+            std::thread::sleep(pause);
+        }
+    }
+}
+
+/// The ports of a report or a made-up PC are not in this computer.
+fn mine(source: &Source) -> Option<&Pc> {
+    match source {
+        Source::Real(pc) if !pc.opened => Some(pc),
+        _ => None,
+    }
+}
+
+/// The page about the USB ports. `null` if there is nothing to check on this PC, and the general
+/// set-up stays. It goes on with a check that has begun. `again`: look anew, also if there is a
+/// result from before.
+#[tauri::command(async)]
+pub fn ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize, again: bool) -> Result<Option<Page>, String> {
+    let source = pcs.get(pc)?;
+    let Some(real) = mine(&source) else { return Ok(None) };
+    if !again {
+        if let Some(watch) = checking.now() {
+            return Ok(Some(open(&watch).page()));
+        }
+        if let Some(kept) = open_store().and_then(|(_, store)| kept_ports(&store, real, &root())) {
+            return Ok(Some(kept.page()));
+        }
+    }
+    Ok(checking.begin(&root()))
+}
+
+/// The same page as soon as something is plugged in or pulled out, and otherwise after a few
+/// seconds. `null` if there is no check any more.
+#[tauri::command]
+pub async fn wait_for_ports(checking: Shared<'_>) -> Result<Option<Page>, String> {
+    let checking = checking.inner().clone();
+    let wait = move || checking.wait(&root(), Duration::from_millis(300), Duration::from_secs(10));
+    tauri::async_runtime::spawn_blocking(wait).await.map_err(|_| "Something went wrong on our side.".into())
+}
+
+/// The person goes on with what was found. The next startup files use it.
+#[tauri::command(async)]
+pub fn keep_ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize) -> Result<(), String> {
+    let source = pcs.get(pc)?;
+    let kept = checking.now().and_then(|watch| open(&watch).keep());
+    let (Some(real), Some(kept)) = (mine(&source), kept) else { return Err("There are no USB sockets to keep yet.".into()) };
+    let key = PcKey::of(&real.detection.profile).map_err(|_| NOT_SAVED)?;
+    let (_, store) = open_store().ok_or(NOT_SAVED)?;
+    store.remember_ports(&key, &kept).map_err(|_| NOT_SAVED)?;
+    checking.close();
+    Ok(())
+}
+
+/// The person wants the general set-up, so a result from before is not used any more either. True
+/// if there was one. The check that has begun stays, in case they come back.
+#[tauri::command(async)]
+pub fn skip_ports(pcs: State<Pcs>, pc: usize) -> Result<bool, String> {
+    let source = pcs.get(pc)?;
+    let Some(real) = mine(&source) else { return Ok(false) };
+    let key = PcKey::of(&real.detection.profile).map_err(|_| NOT_SAVED)?;
+    let (_, store) = open_store().ok_or(NOT_SAVED)?;
+    store.forget_ports(&key).map_err(|_| NOT_SAVED.into())
+}

@@ -1,0 +1,4506 @@
+{
+  "format": 1,
+  "status": "published",
+  "sequence": 6,
+  "publishedUtc": "2026-12-23T08:30:00Z",
+  "minAppVersion": "0.1.0",
+  "opencoreVersion": "1.0.8",
+  "configSchema": "1.0.8",
+  "components": [
+    {
+      "id": "opencore",
+      "displayName": "OpenCore",
+      "version": "1.0.8",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/OpenCorePkg",
+        "tag": "1.0.8"
+      },
+      "urls": [
+        "https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip"
+      ],
+      "size": 10544084,
+      "sha256": "2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/BOOT/BOOTx64.efi",
+            "output": "BOOTx64.efi",
+            "isDir": false,
+            "treeSha256": "c5a71e0c5e406643a44bf11e8c266df793d8fa53ab1ea0c992c1dc4484d01763"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/OpenCore.efi",
+            "output": "OpenCore.efi",
+            "isDir": false,
+            "treeSha256": "21dac10984a88f96d4c4a28c8d87230310944238924056c77c230a40fd02094b"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/OpenRuntime.efi",
+            "output": "OpenRuntime.efi",
+            "isDir": false,
+            "treeSha256": "a9592e0b20e598489f2185a8e3e5ddb120bcc4129f49c8df95f58ce021b31e4a"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/OpenCanopy.efi",
+            "output": "OpenCanopy.efi",
+            "isDir": false,
+            "treeSha256": "bd612c4b7f3487f7f41e3be9edaa61c8be3d71a62b664efb5b5471695a144893"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/OpenHfsPlus.efi",
+            "output": "OpenHfsPlus.efi",
+            "isDir": false,
+            "treeSha256": "eba6ee51ffb9dfc7667de90f8693615efa75515e0d72b01512ecfe55a7e57c74"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/ResetNvramEntry.efi",
+            "output": "ResetNvramEntry.efi",
+            "isDir": false,
+            "treeSha256": "9b2a106803f172101dbd4ac3ca86489abcf05b727c929bf96bdab0956bc55f6d"
+          },
+          {
+            "nestedZip": null,
+            "source": "Utilities/ocvalidate/ocvalidate.linux",
+            "output": "ocvalidate",
+            "isDir": false,
+            "treeSha256": "00842bca8d6dfded50e8352cfbe3101c023c04799c2eacfea98e7b2c05e06e83"
+          }
+        ],
+        "kexts": []
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "ocvalidate is the check program for Linux. The one for Windows is in the same archive and is not taken yet."
+      ]
+    },
+    {
+      "id": "opencore-debug",
+      "displayName": "OpenCore with start logs",
+      "version": "1.0.8",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/OpenCorePkg",
+        "tag": "1.0.8"
+      },
+      "urls": [
+        "https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-DEBUG.zip"
+      ],
+      "size": 11931199,
+      "sha256": "3f5f42b85703cf2c08e8dcd9245a52fb4326c9f4ef335c75b49f516cbbe131c6",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/BOOT/BOOTx64.efi",
+            "output": "BOOTx64.efi",
+            "isDir": false,
+            "treeSha256": "35ee94796e0391b375d297d8ea6b921601134b452d8c1a4a72e8dd9379650a89"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/OpenCore.efi",
+            "output": "OpenCore.efi",
+            "isDir": false,
+            "treeSha256": "5513d61266b5acec71248deb6269777f9adda85d1938c721fa299f650d347f9f"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/OpenRuntime.efi",
+            "output": "OpenRuntime.efi",
+            "isDir": false,
+            "treeSha256": "a5663691c54b6b28b5dec5d04b5796c96c88e25a82508de624482f7b6a2bee4f"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/OpenCanopy.efi",
+            "output": "OpenCanopy.efi",
+            "isDir": false,
+            "treeSha256": "75af48e2c844d6b6d979922f4c0cec8b90f74764d3a225a2dd32265e486676d1"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/OpenHfsPlus.efi",
+            "output": "OpenHfsPlus.efi",
+            "isDir": false,
+            "treeSha256": "5d7cf350456eada3158d6d6cf8b2c3df862d636e4aba1f91a0515f9895b224ea"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Drivers/ResetNvramEntry.efi",
+            "output": "ResetNvramEntry.efi",
+            "isDir": false,
+            "treeSha256": "cdbcb67b030b3703fdf8a7f7c496d2d81fb05211daa475fd4826355b92527989"
+          },
+          {
+            "nestedZip": null,
+            "source": "Utilities/ocvalidate/ocvalidate.linux",
+            "output": "ocvalidate",
+            "isDir": false,
+            "treeSha256": "00842bca8d6dfded50e8352cfbe3101c023c04799c2eacfea98e7b2c05e06e83"
+          }
+        ],
+        "kexts": []
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "The same version as opencore. This variant writes every step of a start to a log file; the other one writes only warnings and errors. OpenCore's check program comes with both."
+      ]
+    },
+    {
+      "id": "lilu",
+      "displayName": "Lilu",
+      "version": "1.7.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/Lilu",
+        "tag": "1.7.2"
+      },
+      "urls": [
+        "https://github.com/acidanthera/Lilu/releases/download/1.7.2/Lilu-1.7.2-RELEASE.zip"
+      ],
+      "size": 781360,
+      "sha256": "53967d7dcfaab01023a33df2e969a89522f13d6654a6a56ac4711b62dabf3ab8",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "Lilu.kext",
+            "output": "Lilu.kext",
+            "isDir": true,
+            "treeSha256": "4fa84f8aec73faafea3b2dc8489db89e1919ae938868bf6c09e62f59e48f2b4f"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "Lilu.kext",
+            "identifier": "as.vit9696.Lilu",
+            "bundleVersion": "1.7.2",
+            "executable": "Contents/MacOS/Lilu",
+            "libraries": {
+              "com.apple.kernel.6.0": "7.9.9",
+              "com.apple.kpi.bsd": "8.0.0",
+              "com.apple.kpi.iokit": "8.0.0",
+              "com.apple.kpi.libkern": "8.0.0",
+              "com.apple.kpi.mach": "8.0.0",
+              "com.apple.kpi.unsupported": "8.0.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/Lilu/blob/1.7.2/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "virtualsmc",
+      "displayName": "VirtualSMC",
+      "version": "1.3.8",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/VirtualSMC",
+        "tag": "1.3.8"
+      },
+      "urls": [
+        "https://github.com/acidanthera/VirtualSMC/releases/download/1.3.8/VirtualSMC-1.3.8-RELEASE.zip"
+      ],
+      "size": 1400933,
+      "sha256": "2e29a8aaf91b4eb0bcdf5913ed17e70f5cf76531122acd4132eff7813a54de8b",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "Kexts/VirtualSMC.kext",
+            "output": "VirtualSMC.kext",
+            "isDir": true,
+            "treeSha256": "c60a799674b89923d58ddaab36aa3416853c4ae1a5da1f36033a30085f161f9d"
+          },
+          {
+            "nestedZip": null,
+            "source": "Kexts/SMCProcessor.kext",
+            "output": "SMCProcessor.kext",
+            "isDir": true,
+            "treeSha256": "9af3e91dea4d68872fd4aed0e7ee3a24b43d298b72eb59a07c927abd819737c4"
+          },
+          {
+            "nestedZip": null,
+            "source": "Kexts/SMCSuperIO.kext",
+            "output": "SMCSuperIO.kext",
+            "isDir": true,
+            "treeSha256": "a6220c3f6d777e43cc3ef4cd00ce57889ccf91cca047d894335369f25b65ade7"
+          },
+          {
+            "nestedZip": null,
+            "source": "Kexts/SMCBatteryManager.kext",
+            "output": "SMCBatteryManager.kext",
+            "isDir": true,
+            "treeSha256": "a893ac765f1d17c6340c6f1487e1eb3eed5d41e97ebc66cc1b177da877bdd5fb"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "SMCBatteryManager.kext",
+            "identifier": "ru.usrsse2.SMCBatteryManager",
+            "bundleVersion": "1.3.8",
+            "executable": "Contents/MacOS/SMCBatteryManager",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "as.vit9696.VirtualSMC": "1.0.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.iokit.IOSMBusFamily": "1.0.0",
+              "com.apple.kpi.bsd": "8.0.0",
+              "com.apple.kpi.iokit": "8.0.0",
+              "com.apple.kpi.libkern": "8.0.0",
+              "com.apple.kpi.mach": "8.0.0",
+              "com.apple.kpi.unsupported": "8.0.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "SMCProcessor.kext",
+            "identifier": "as.vit9696.SMCProcessor",
+            "bundleVersion": "1.3.8",
+            "executable": "Contents/MacOS/SMCProcessor",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "as.vit9696.VirtualSMC": "1.0.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.bsd": "11.0.0",
+              "com.apple.kpi.dsep": "11.0.0",
+              "com.apple.kpi.iokit": "11.0.0",
+              "com.apple.kpi.libkern": "11.0.0",
+              "com.apple.kpi.mach": "11.0.0",
+              "com.apple.kpi.unsupported": "11.0.0"
+            },
+            "lowestKernel": "11.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "SMCSuperIO.kext",
+            "identifier": "ru.joedm.SMCSuperIO",
+            "bundleVersion": "1.3.8",
+            "executable": "Contents/MacOS/SMCSuperIO",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "as.vit9696.VirtualSMC": "1.0.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.bsd": "10.0.0",
+              "com.apple.kpi.dsep": "10.0.0",
+              "com.apple.kpi.iokit": "10.0.0",
+              "com.apple.kpi.libkern": "10.0.0",
+              "com.apple.kpi.mach": "10.0.0",
+              "com.apple.kpi.unsupported": "10.0.0"
+            },
+            "lowestKernel": "10.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VirtualSMC.kext",
+            "identifier": "as.vit9696.VirtualSMC",
+            "bundleVersion": "1.3.8",
+            "executable": "Contents/MacOS/VirtualSMC",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kernel.6.0": "7.9.9",
+              "com.apple.kpi.bsd": "8.0.0",
+              "com.apple.kpi.iokit": "8.0.0",
+              "com.apple.kpi.libkern": "8.0.0",
+              "com.apple.kpi.mach": "8.0.0",
+              "com.apple.kpi.unsupported": "8.0.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/VirtualSMC/blob/1.3.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "whatevergreen",
+      "displayName": "WhateverGreen",
+      "version": "1.7.1",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/WhateverGreen",
+        "tag": "1.7.1"
+      },
+      "urls": [
+        "https://github.com/acidanthera/WhateverGreen/releases/download/1.7.1/WhateverGreen-1.7.1-RELEASE.zip"
+      ],
+      "size": 567275,
+      "sha256": "1bfdd2d40290ecce237606db121cbc01d7041179f03394bd59660a2ed52e5c95",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "WhateverGreen.kext",
+            "output": "WhateverGreen.kext",
+            "isDir": true,
+            "treeSha256": "06ac6974cb87628efa52b702c20411a6983f6edc0829d61ecc52ec59804bc0f6"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "WhateverGreen.kext",
+            "identifier": "as.vit9696.WhateverGreen",
+            "bundleVersion": "1.7.1",
+            "executable": "Contents/MacOS/WhateverGreen",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOPCIFamily": "1.0.0b1",
+              "com.apple.kpi.bsd": "10.0.0",
+              "com.apple.kpi.dsep": "10.0.0",
+              "com.apple.kpi.iokit": "10.0.0",
+              "com.apple.kpi.libkern": "10.0.0",
+              "com.apple.kpi.mach": "10.0.0",
+              "com.apple.kpi.unsupported": "10.0.0"
+            },
+            "lowestKernel": "10.0.0",
+            "pciMatches": [
+              "0x000010de&0x0000ffff"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/WhateverGreen/blob/1.7.1/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "applealc",
+      "displayName": "AppleALC",
+      "version": "1.9.8",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/AppleALC",
+        "tag": "1.9.8"
+      },
+      "urls": [
+        "https://github.com/acidanthera/AppleALC/releases/download/1.9.8/AppleALC-1.9.8-RELEASE.zip"
+      ],
+      "size": 3780656,
+      "sha256": "d4d36cd2da7863cf7cbfcb0892d45c08457f4f4ddd065a073dd010e46bd63bcb",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AppleALC.kext",
+            "output": "AppleALC.kext",
+            "isDir": true,
+            "treeSha256": "959955fcb5e889dd25cd5d0fbeb839e5d10f8afcae26eb94903f98d3209b9071"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AppleALC.kext",
+            "identifier": "as.vit9696.AppleALC",
+            "bundleVersion": "1.9.8",
+            "executable": "Contents/MacOS/AppleALC",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOPCIFamily": "1.0.0b1",
+              "com.apple.kpi.bsd": "8.0.0",
+              "com.apple.kpi.iokit": "8.0.0",
+              "com.apple.kpi.libkern": "8.0.0",
+              "com.apple.kpi.mach": "8.0.0",
+              "com.apple.kpi.unsupported": "8.0.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/AppleALC/blob/1.9.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "nvmefix",
+      "displayName": "NVMeFix",
+      "version": "1.1.3",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/NVMeFix",
+        "tag": "1.1.3"
+      },
+      "urls": [
+        "https://github.com/acidanthera/NVMeFix/releases/download/1.1.3/NVMeFix-1.1.3-RELEASE.zip"
+      ],
+      "size": 108136,
+      "sha256": "e1d5657ab7ac31f69771708f7b80bf218ab9aa0b8e4c4fe6ff943983037e3dfb",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "NVMeFix.kext",
+            "output": "NVMeFix.kext",
+            "isDir": true,
+            "treeSha256": "d53036e70647e9cbbdbe946a24f5e3088dc55cc4fe096c03a23e393d9ecb1d3e"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "NVMeFix.kext",
+            "identifier": "org.acidanthera.NVMeFix",
+            "bundleVersion": "1.1.3",
+            "executable": "Contents/MacOS/NVMeFix",
+            "libraries": {
+              "as.vit9696.Lilu": "1.4.1",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": "https://github.com/acidanthera/NVMeFix/blob/1.1.3/LICENSE.txt",
+        "mayMirror": false,
+        "notice": "The licence file has a BSD 3-Clause text for the project and GPL-2.0 for parts from Linux. A person has to review which counts for the finished file."
+      },
+      "notes": []
+    },
+    {
+      "id": "restrictevents",
+      "displayName": "RestrictEvents",
+      "version": "1.1.6",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/RestrictEvents",
+        "tag": "1.1.6"
+      },
+      "urls": [
+        "https://github.com/acidanthera/RestrictEvents/releases/download/1.1.6/RestrictEvents-1.1.6-RELEASE.zip"
+      ],
+      "size": 109908,
+      "sha256": "98170dfae195ddd28b5d95e3f040125a13ca783bcb9bd1e5b8c588e217b14ee6",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RestrictEvents.kext",
+            "output": "RestrictEvents.kext",
+            "isDir": true,
+            "treeSha256": "39812bf8c3b60208a909e750d11976737a8717d7a6d0c60a9a1f1905b379bb44"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RestrictEvents.kext",
+            "identifier": "as.vit9696.RestrictEvents",
+            "bundleVersion": "1.1.6",
+            "executable": "Contents/MacOS/RestrictEvents",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": [
+              "0x1c418086",
+              "0x1c428086",
+              "0x1c438086",
+              "0x1c448086",
+              "0x1c468086",
+              "0x1c478086",
+              "0x1c498086",
+              "0x1c4a8086",
+              "0x1c4b8086",
+              "0x1c4c8086",
+              "0x1c4d8086",
+              "0x1c4e8086",
+              "0x1c4f8086",
+              "0x1c508086",
+              "0x1c528086",
+              "0x1c5c8086",
+              "0x1d418086",
+              "0x1e428086",
+              "0x1e448086",
+              "0x1e468086",
+              "0x1e478086",
+              "0x1e488086",
+              "0x1e498086",
+              "0x1e4a8086",
+              "0x1e538086",
+              "0x1e558086",
+              "0x1e568086",
+              "0x1e578086",
+              "0x1e588086",
+              "0x1e598086",
+              "0x1e5d8086",
+              "0x1e5e8086",
+              "0x1e5f8086",
+              "0x3b028086",
+              "0x3b038086",
+              "0x3b068086",
+              "0x3b078086",
+              "0x3b088086",
+              "0x3b098086",
+              "0x3b0a8086",
+              "0x3b0b8086",
+              "0x3b0f8086",
+              "0x3b128086",
+              "0x3b148086",
+              "0x3b168086",
+              "0x8c418086",
+              "0x8c428086",
+              "0x8c448086",
+              "0x8c468086",
+              "0x8c498086",
+              "0x8c4a8086",
+              "0x8c4b8086",
+              "0x8c4c8086",
+              "0x8c4e8086",
+              "0x8c4f8086",
+              "0x8c508086",
+              "0x8c528086",
+              "0x8c548086",
+              "0x8c568086",
+              "0x8c5c8086",
+              "0x8cc18086",
+              "0x8cc28086",
+              "0x8cc38086",
+              "0x8cc48086",
+              "0x8cc68086",
+              "0x8d448086",
+              "0x8d478086",
+              "0x9c418086",
+              "0x9c438086",
+              "0x9c458086",
+              "0x9cc18086",
+              "0x9cc28086",
+              "0x9cc38086",
+              "0x9cc58086",
+              "0x9cc68086",
+              "0x9cc78086",
+              "0x9cc98086",
+              "0x9d418086",
+              "0x9d438086",
+              "0x9d468086",
+              "0x9d488086",
+              "0x9d4b8086",
+              "0x9d4e8086",
+              "0xa1458086",
+              "0xa1518086",
+              "0xa3068086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/RestrictEvents/blob/1.1.6/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "usbtoolbox",
+      "displayName": "USBToolBox",
+      "version": "1.2.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "USBToolBox/kext",
+        "tag": "1.2.0"
+      },
+      "urls": [
+        "https://github.com/USBToolBox/kext/releases/download/1.2.0/USBToolBox-1.2.0-RELEASE.zip"
+      ],
+      "size": 60756,
+      "sha256": "c315a3a5acfd496dd97d0d19b4fbd1d487103d2fd541c5651583d4c9cebcfe07",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "USBToolBox.kext",
+            "output": "USBToolBox.kext",
+            "isDir": true,
+            "treeSha256": "beeff84face3d6365b9171cbada37c3883f0017e3b14958a75dba21b88784099"
+          },
+          {
+            "nestedZip": null,
+            "source": "UTBDefault.kext",
+            "output": "UTBDefault.kext",
+            "isDir": true,
+            "treeSha256": "c8071188015aaab08d77b192a33c2683c8d944e7ae29a2c0c5b3c6f15a0c5807"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "USBToolBox.kext",
+            "identifier": "com.dhinakg.USBToolBox.kext",
+            "bundleVersion": "1.2.0",
+            "executable": "Contents/MacOS/USBToolBox",
+            "libraries": {
+              "com.apple.driver.AppleUSBHostMergeProperties": "1.0",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.iokit": "15.0.0",
+              "com.apple.kpi.libkern": "15.0.0"
+            },
+            "lowestKernel": "15.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "UTBDefault.kext",
+            "identifier": "com.dhinakg.USBToolBox.injector",
+            "bundleVersion": "1.0",
+            "executable": null,
+            "libraries": {
+              "com.dhinakg.USBToolBox.kext": "1.0.0"
+            },
+            "lowestKernel": null,
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the author's own address."
+      },
+      "notes": []
+    },
+    {
+      "id": "intelmausi",
+      "displayName": "IntelMausi",
+      "version": "1.0.8",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/IntelMausi",
+        "tag": "1.0.8"
+      },
+      "urls": [
+        "https://github.com/acidanthera/IntelMausi/releases/download/1.0.8/IntelMausi-1.0.8-RELEASE.zip"
+      ],
+      "size": 869695,
+      "sha256": "cc02ea7e972ead536a51e5f6725e79f121026dbf36a766e97044ef2483fd29bc",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "IntelMausi.kext",
+            "output": "IntelMausi.kext",
+            "isDir": true,
+            "treeSha256": "55d3aca20407e9861bd3108e1fcb489a44e98dbafafa2a204cc7915effd487d3"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "IntelMausi.kext",
+            "identifier": "as.acidanthera.mieze.IntelMausi",
+            "bundleVersion": "1.0.8",
+            "executable": "Contents/MacOS/IntelMausi",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "8.10.0",
+            "pciMatches": [
+              "0x0d4c8086",
+              "0x0d4d8086",
+              "0x0d4e8086",
+              "0x0d4f8086",
+              "0x0d538086",
+              "0x0d558086",
+              "0x10ea8086",
+              "0x10eb8086",
+              "0x10ef8086",
+              "0x10f08086",
+              "0x15028086",
+              "0x15038086",
+              "0x153a8086",
+              "0x153b8086",
+              "0x15598086",
+              "0x155a8086",
+              "0x156f8086",
+              "0x15708086",
+              "0x15a08086",
+              "0x15a18086",
+              "0x15a28086",
+              "0x15a38086",
+              "0x15b78086",
+              "0x15b88086",
+              "0x15b98086",
+              "0x15bb8086",
+              "0x15bc8086",
+              "0x15bd8086",
+              "0x15be8086",
+              "0x15d68086",
+              "0x15d78086",
+              "0x15d88086",
+              "0x15df8086",
+              "0x15e08086",
+              "0x15e18086",
+              "0x15e28086",
+              "0x15e38086",
+              "0x15f48086",
+              "0x15f58086",
+              "0x15f98086",
+              "0x15fa8086",
+              "0x15fb8086",
+              "0x15fc8086",
+              "0x1a1c8086",
+              "0x1a1d8086",
+              "0x1a1e8086",
+              "0x1a1f8086",
+              "0x550a8086",
+              "0x550b8086",
+              "0x550c8086",
+              "0x550d8086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/acidanthera/IntelMausi/blob/1.0.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Knows 51 of the 59 devices in our table. Not in it: 0DC5 to 0DC8, 550E, 550F, 5510 and 5511."
+      ]
+    },
+    {
+      "id": "realtekrtl8111",
+      "displayName": "RealtekRTL8111",
+      "version": "2.4.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "Mieze/RTL8111_driver_for_OS_X",
+        "tag": "2.4.2"
+      },
+      "urls": [
+        "https://github.com/Mieze/RTL8111_driver_for_OS_X/releases/download/2.4.2/RealtekRTL8111-V2.4.2.zip"
+      ],
+      "size": 301740,
+      "sha256": "fa2a6a8435b4f7211fb503e30a2966017cf050c09e839a13e79c4a8a9cd2a8ba",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RealtekRTL8111-V2.4.2/Release/RealtekRTL8111.kext",
+            "output": "RealtekRTL8111.kext",
+            "isDir": true,
+            "treeSha256": "41786a7b41b71a0d6b1d0ddc5e95759e9b2cb89d3a67258e343c6f95fd8528d2"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RealtekRTL8111.kext",
+            "identifier": "com.insanelymac.RealtekRTL8111",
+            "bundleVersion": "2.4.2",
+            "executable": "Contents/MacOS/RealtekRTL8111",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": [
+              "0x250210ec",
+              "0x260010ec",
+              "0x816810ec",
+              "0x81681186"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": [
+        "2.4.2 for every PC with macOS 10.14 or newer. The author's README tells people with AMD processors to stay on it: AppleVTD is the only difference to 2.5.0. Hackbook leaves AppleVTD off.",
+        "Its Info.plist asks for macOS 10.14, and 3.0.0 asks for 10.15.",
+        "Both versions name the same four devices."
+      ]
+    },
+    {
+      "id": "realtekrtl8111-high-sierra",
+      "displayName": "RealtekRTL8111",
+      "version": "2.2.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "Mieze/RTL8111_driver_for_OS_X",
+        "tag": "v2.2.2"
+      },
+      "urls": [
+        "https://github.com/Mieze/RTL8111_driver_for_OS_X/releases/download/v2.2.2/RealtekRTL8111-V2.2.2.zip"
+      ],
+      "size": 275246,
+      "sha256": "23542dc0b6e0fae1f2b599de2ee90f2c082f55ad6b93531b05049ad8e231ecb1",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RealtekRTL8111-V2.2.2/Version 2.2.2/Release/RealtekRTL8111.kext",
+            "output": "RealtekRTL8111-HighSierra.kext",
+            "isDir": true,
+            "treeSha256": "4910221fc21207831441e3b11500200c5e06e8deb2c6f577e1d16fdda37bd3ce"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RealtekRTL8111-HighSierra.kext",
+            "identifier": "com.insanelymac.RealtekRTL8111",
+            "bundleVersion": "2.2.2",
+            "executable": "Contents/MacOS/RealtekRTL8111",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "8.10.0",
+            "pciMatches": [
+              "0x816810ec",
+              "0x81681186"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPLv2, and the archive has the text of GPL-2.0 in gpl.txt."
+      },
+      "notes": [
+        "Only for macOS 10.13, because 2.4.2 needs 10.14. The author's changelog says: requires 10.12 or newer.",
+        "It names only two of the four devices of 2.4.2: 10EC-8168 and 1186-8168.",
+        "Gets a name of its own, because 2.4.2 has the same one."
+      ]
+    },
+    {
+      "id": "voodoops2",
+      "displayName": "VoodooPS2",
+      "version": "2.3.7",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/VoodooPS2",
+        "tag": "2.3.7"
+      },
+      "urls": [
+        "https://github.com/acidanthera/VoodooPS2/releases/download/2.3.7/VoodooPS2Controller-2.3.7-RELEASE.zip"
+      ],
+      "size": 632757,
+      "sha256": "d5483298736ba4b3b82c7203d9a46968c668fb7af732b8b22c2096deb0acf83f",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "VoodooPS2Controller.kext",
+            "output": "VoodooPS2Controller.kext",
+            "isDir": true,
+            "treeSha256": "eadcb491d59d201e2ee2467451df0daf209dfc9d3f454b6891dc276eac34604f"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "VoodooPS2Controller.kext",
+            "identifier": "as.acidanthera.voodoo.driver.PS2Controller",
+            "bundleVersion": "2.3.7",
+            "executable": "Contents/MacOS/VoodooPS2Controller",
+            "libraries": {
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.bsd": "8.0.0",
+              "com.apple.kpi.iokit": "8.0.0",
+              "com.apple.kpi.libkern": "8.0.0",
+              "com.apple.kpi.mach": "8.0.0",
+              "com.apple.kpi.unsupported": "8.0.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext",
+            "identifier": "me.kishorprins.VoodooInput",
+            "bundleVersion": "1.1.6",
+            "executable": "Contents/MacOS/VoodooInput",
+            "libraries": {
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Keyboard.kext",
+            "identifier": "as.acidanthera.voodoo.driver.PS2Keyboard",
+            "bundleVersion": "2.3.7",
+            "executable": "Contents/MacOS/VoodooPS2Keyboard",
+            "libraries": {
+              "as.acidanthera.voodoo.driver.PS2Controller": "2.3.7",
+              "com.apple.iokit.IOHIDFamily": "1.0.0b1",
+              "com.apple.kpi.bsd": "8.0.0",
+              "com.apple.kpi.iokit": "8.0.0",
+              "com.apple.kpi.libkern": "8.0.0",
+              "com.apple.kpi.mach": "8.0.0",
+              "com.apple.kpi.unsupported": "8.0.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Mouse.kext",
+            "identifier": "as.acidanthera.voodoo.driver.PS2Mouse",
+            "bundleVersion": "2.3.7",
+            "executable": "Contents/MacOS/VoodooPS2Mouse",
+            "libraries": {
+              "as.acidanthera.voodoo.driver.PS2Controller": "2.3.7",
+              "com.apple.iokit.IOHIDFamily": "1.0.0b1",
+              "com.apple.kpi.iokit": "9.0.0",
+              "com.apple.kpi.libkern": "9.0.0",
+              "com.apple.kpi.mach": "9.0.0"
+            },
+            "lowestKernel": "9.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Trackpad.kext",
+            "identifier": "as.acidanthera.voodoo.driver.PS2Trackpad",
+            "bundleVersion": "2.3.7",
+            "executable": "Contents/MacOS/VoodooPS2Trackpad",
+            "libraries": {
+              "as.acidanthera.voodoo.driver.PS2Controller": "2.3.7",
+              "com.apple.iokit.IOHIDFamily": "1.0.0b1",
+              "com.apple.kpi.iokit": "9.0.0",
+              "com.apple.kpi.libkern": "9.0.0",
+              "com.apple.kpi.mach": "9.0.0"
+            },
+            "lowestKernel": "9.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "APSL-2.0",
+        "textUrl": "https://github.com/acidanthera/VoodooPS2/blob/2.3.7/LICENSE.md",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "brightnesskeys",
+      "displayName": "BrightnessKeys",
+      "version": "1.0.3",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/BrightnessKeys",
+        "tag": "1.0.3"
+      },
+      "urls": [
+        "https://github.com/acidanthera/BrightnessKeys/releases/download/1.0.3/BrightnessKeys-1.0.3-RELEASE.zip"
+      ],
+      "size": 66112,
+      "sha256": "c9a80f6275e39c18886087a70ba0fe615ce45f83b7afa254b74335f7a92b8544",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "BrightnessKeys.kext",
+            "output": "BrightnessKeys.kext",
+            "isDir": true,
+            "treeSha256": "1b9a92be7b2babf892acf74fe777dbf1ddafe878066df04edf1a5becf0d1a8a4"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "BrightnessKeys.kext",
+            "identifier": "as.acidanthera.BrightnessKeys",
+            "bundleVersion": "1.0.3",
+            "executable": "Contents/MacOS/BrightnessKeys",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.iokit.IOHIDFamily": "1.0.0b1",
+              "com.apple.kpi.bsd": "8.0.0",
+              "com.apple.kpi.iokit": "8.0.0",
+              "com.apple.kpi.libkern": "8.0.0",
+              "com.apple.kpi.mach": "8.0.0",
+              "com.apple.kpi.unsupported": "8.0.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/BrightnessKeys/blob/1.0.3/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "ecenabler",
+      "displayName": "ECEnabler",
+      "version": "1.0.6",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "averycblack/ECEnabler",
+        "tag": "1.0.6"
+      },
+      "urls": [
+        "https://github.com/averycblack/ECEnabler/releases/download/1.0.6/ECEnabler-1.0.6-RELEASE.zip"
+      ],
+      "size": 70625,
+      "sha256": "e21149519856308c6c4c06e0917aef9e3423ff3e23b6ea77989099f4f2cf0f0a",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "ECEnabler.kext",
+            "output": "ECEnabler.kext",
+            "isDir": true,
+            "treeSha256": "364e21cdff47b70d4cf8a54306457b5d3ee7e26b80e38281e051841e58021402"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "ECEnabler.kext",
+            "identifier": "com.1Revenger1.ECEnabler",
+            "bundleVersion": "1.0.6",
+            "executable": "Contents/MacOS/ECEnabler",
+            "libraries": {
+              "as.vit9696.Lilu": "1.4.9",
+              "com.apple.kpi.bsd": "11.0.0",
+              "com.apple.kpi.dsep": "11.0.0",
+              "com.apple.kpi.iokit": "11.0.0",
+              "com.apple.kpi.libkern": "11.0.0",
+              "com.apple.kpi.mach": "11.0.0",
+              "com.apple.kpi.unsupported": "11.0.0"
+            },
+            "lowestKernel": "11.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found."
+      },
+      "notes": [
+        "The repository was 1Revenger1/ECEnabler until its owner renamed it. GitHub sends the old address to this one."
+      ]
+    },
+    {
+      "id": "hfsplus",
+      "displayName": "HfsPlus",
+      "version": "c2a98980d30e",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "c2a98980d30e39a571a2843ab26aa8d2b9188094",
+        "path": "Drivers/HfsPlus.efi"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/c2a98980d30e39a571a2843ab26aa8d2b9188094/Drivers/HfsPlus.efi"
+      ],
+      "size": 37892,
+      "sha256": "a55b5fff36578864ba6792c4c6369c71f6f35b61dd5a853ddf8583cd36c31d8f",
+      "payload": {
+        "kind": "singleFile",
+        "output": "HfsPlus.efi"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "Made by Apple. Never pass it on. Only from the original repository."
+      },
+      "notes": [
+        "The commit is the last one that changed this file."
+      ]
+    },
+    {
+      "id": "hfspluslegacy",
+      "displayName": "HfsPlusLegacy",
+      "version": "c2a98980d30e",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "c2a98980d30e39a571a2843ab26aa8d2b9188094",
+        "path": "Drivers/HfsPlusLegacy.efi"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/c2a98980d30e39a571a2843ab26aa8d2b9188094/Drivers/HfsPlusLegacy.efi"
+      ],
+      "size": 22180,
+      "sha256": "39eb5d410f50c6e2a0308daf354f0bcdedfe6f85d8e4fca367602b9b8df9145e",
+      "payload": {
+        "kind": "singleFile",
+        "output": "HfsPlusLegacy.efi"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "Made by Apple. Never pass it on. Only from the original repository."
+      },
+      "notes": [
+        "For Sandy Bridge and older processors, which can't run HfsPlus.efi.",
+        "The same commit as HfsPlus.efi. Since August 2025 the project has a changed file under this name, and keeps this one as HfsPlusNoSimd.efi."
+      ]
+    },
+    {
+      "id": "apfs-aligned",
+      "displayName": "apfs_aligned",
+      "version": "2c5b9696ddaf",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "2c5b9696ddafe57364ceef5bb85a58868d034087",
+        "path": "Drivers/apfs_aligned.efi"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/2c5b9696ddafe57364ceef5bb85a58868d034087/Drivers/apfs_aligned.efi"
+      ],
+      "size": 718340,
+      "sha256": "1663fa54103cf808b45fda3f0385626d1f1899a9ed8258d21a827db4426ed408",
+      "payload": {
+        "kind": "singleFile",
+        "output": "apfs_aligned.efi"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "Made by Apple. Never pass it on. Only from the original repository."
+      },
+      "notes": [
+        "Apple's APFS driver from macOS 15.5. Acidanthera added it for problem 2499 in their list: on macOS 26 the password of an encrypted disk can be refused at start.",
+        "Only for the alternative V-08. Reports are mixed, so it is not our default.",
+        "The commit is the last one that changed this file."
+      ]
+    },
+    {
+      "id": "amd-vanilla",
+      "displayName": "AMD kernel patches",
+      "version": "eaf52ef292ab",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "AMD-OSX/AMD_Vanilla",
+        "commit": "eaf52ef292abf4ebec899df6d48626569ba50cc6",
+        "path": "patches.plist"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/AMD-OSX/AMD_Vanilla/eaf52ef292abf4ebec899df6d48626569ba50cc6/patches.plist"
+      ],
+      "size": 19661,
+      "sha256": "4bc820109b3d020c3c547fa23c49e0098e4f4a2c625ed6184dd54e390e84e1ab",
+      "payload": {
+        "kind": "patchPlist",
+        "output": "patches.plist"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the author's own address."
+      },
+      "notes": [
+        "The roles of the patches are in engine/config/data/amd_patches.json, for exactly this file."
+      ]
+    },
+    {
+      "id": "airportbrcmfixup",
+      "displayName": "AirportBrcmFixup",
+      "version": "2.2.1",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/AirportBrcmFixup",
+        "tag": "2.2.1"
+      },
+      "urls": [
+        "https://github.com/acidanthera/AirportBrcmFixup/releases/download/2.2.1/AirportBrcmFixup-2.2.1-RELEASE.zip"
+      ],
+      "size": 107347,
+      "sha256": "2432c8a62445ad2cdadcc59b73928f01f8bf42bcd3f4386e49bc63a1c91db06f",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AirportBrcmFixup.kext",
+            "output": "AirportBrcmFixup.kext",
+            "isDir": true,
+            "treeSha256": "a574bbcc52f81f61d0b7ae79717318091a26a5bc92bfb0b401548c4510fdc875"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AirportBrcmFixup.kext",
+            "identifier": "as.lvs1974.AirportBrcmFixup",
+            "bundleVersion": "2.2.1",
+            "executable": "Contents/MacOS/AirportBrcmFixup",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.6",
+              "com.apple.iokit.IOPCIFamily": "2.7",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": [
+              "0x431114e4",
+              "0x431214e4",
+              "0x431314e4",
+              "0x431814e4",
+              "0x431914e4",
+              "0x431a14e4",
+              "0x432014e4",
+              "0x432414e4",
+              "0x432514e4",
+              "0x432814e4",
+              "0x432b14e4",
+              "0x432c14e4",
+              "0x432d14e4",
+              "0x433114e4",
+              "0x435314e4",
+              "0x435714e4",
+              "0x43a014e4",
+              "0x43a314e4",
+              "0x43b114e4",
+              "0x43b214e4",
+              "0x43ba14e4"
+            ]
+          },
+          {
+            "path": "AirportBrcmFixup.kext/Contents/PlugIns/AirPortBrcm4360_Injector.kext",
+            "identifier": "as.lvs1974.AirportBrcm4360Injector",
+            "bundleVersion": "1.0",
+            "executable": null,
+            "libraries": {},
+            "lowestKernel": null,
+            "pciMatches": [
+              "0x433114e4",
+              "0x435314e4",
+              "0x435714e4",
+              "0x43a314e4",
+              "0x43b114e4",
+              "0x43b214e4"
+            ]
+          },
+          {
+            "path": "AirportBrcmFixup.kext/Contents/PlugIns/AirPortBrcmNIC_Injector.kext",
+            "identifier": "as.lvs1974.AirportBrcmNICInjector",
+            "bundleVersion": "1.0",
+            "executable": null,
+            "libraries": {},
+            "lowestKernel": null,
+            "pciMatches": [
+              "0x433114e4",
+              "0x435314e4",
+              "0x435714e4",
+              "0x43a014e4",
+              "0x43a314e4",
+              "0x43b114e4",
+              "0x43b214e4",
+              "0x43ba14e4"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/AirportBrcmFixup/blob/2.2.1/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "brcmpatchram",
+      "displayName": "BrcmPatchRAM",
+      "version": "2.7.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/BrcmPatchRAM",
+        "tag": "2.7.2"
+      },
+      "urls": [
+        "https://github.com/acidanthera/BrcmPatchRAM/releases/download/2.7.2/BrcmPatchRAM-2.7.2-RELEASE.zip"
+      ],
+      "size": 5422378,
+      "sha256": "e1c1c55347526d031a8ae2fdd1f52efa3019161e497fb38e1cfa809752f8af21",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "BlueToolFixup.kext",
+            "output": "BlueToolFixup.kext",
+            "isDir": true,
+            "treeSha256": "f384ce3404d652eb9c80f7921b4a50a5443fb3e05cbfe0405b6e4d165bb96c87"
+          },
+          {
+            "nestedZip": null,
+            "source": "BrcmBluetoothInjector.kext",
+            "output": "BrcmBluetoothInjector.kext",
+            "isDir": true,
+            "treeSha256": "bf20baa1de5afc0395e1d38e4e01f80155f511c13829c7372f00a0806437ef60"
+          },
+          {
+            "nestedZip": null,
+            "source": "BrcmFirmwareData.kext",
+            "output": "BrcmFirmwareData.kext",
+            "isDir": true,
+            "treeSha256": "02f76a4f37d4e982cdf1499f398e6e650365b989165d5af8cfe56d6d24caad6f"
+          },
+          {
+            "nestedZip": null,
+            "source": "BrcmPatchRAM2.kext",
+            "output": "BrcmPatchRAM2.kext",
+            "isDir": true,
+            "treeSha256": "9c19191aa7d9871651743aa0c324d29c91b657716c0041ff06a521e46c022570"
+          },
+          {
+            "nestedZip": null,
+            "source": "BrcmPatchRAM3.kext",
+            "output": "BrcmPatchRAM3.kext",
+            "isDir": true,
+            "treeSha256": "850c2d673c784b38a82ed020c64805e936821acfa169dfe62d549a4c6a52908f"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "BlueToolFixup.kext",
+            "identifier": "as.acidanthera.BlueToolFixup",
+            "bundleVersion": "2.7.2",
+            "executable": "Contents/MacOS/BlueToolFixup",
+            "libraries": {
+              "as.vit9696.Lilu": "1.4.7",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "BrcmBluetoothInjector.kext",
+            "identifier": "as.acidanthera.injector.BrcmBluetoothInjector",
+            "bundleVersion": "2.7.2",
+            "executable": null,
+            "libraries": {},
+            "lowestKernel": null,
+            "pciMatches": []
+          },
+          {
+            "path": "BrcmFirmwareData.kext",
+            "identifier": "as.acidanthera.BrcmFirmwareStore",
+            "bundleVersion": "2.7.2",
+            "executable": "Contents/MacOS/BrcmFirmwareData",
+            "libraries": {
+              "com.apple.kpi.iokit": "9.0",
+              "com.apple.kpi.libkern": "9.0",
+              "com.apple.kpi.mach": "9.0"
+            },
+            "lowestKernel": "9.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "BrcmPatchRAM2.kext",
+            "identifier": "as.acidanthera.BrcmPatchRAM2",
+            "bundleVersion": "2.7.2",
+            "executable": "Contents/MacOS/BrcmPatchRAM2",
+            "libraries": {
+              "as.acidanthera.BrcmFirmwareStore": "2.7.2",
+              "com.apple.iokit.IOUSBHostFamily": "1.0.1",
+              "com.apple.kpi.bsd": "8.0",
+              "com.apple.kpi.iokit": "8.0",
+              "com.apple.kpi.libkern": "8.0",
+              "com.apple.kpi.mach": "8.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "BrcmPatchRAM3.kext",
+            "identifier": "as.acidanthera.BrcmPatchRAM3",
+            "bundleVersion": "2.7.2",
+            "executable": "Contents/MacOS/BrcmPatchRAM3",
+            "libraries": {
+              "as.acidanthera.BrcmFirmwareStore": "2.7.2",
+              "com.apple.iokit.IOUSBHostFamily": "1.0.1",
+              "com.apple.kpi.bsd": "8.0",
+              "com.apple.kpi.iokit": "8.0",
+              "com.apple.kpi.libkern": "8.0",
+              "com.apple.kpi.mach": "8.0"
+            },
+            "lowestKernel": "8.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/acidanthera/BrcmPatchRAM/blob/2.7.2/LICENSE",
+        "mayMirror": false,
+        "notice": "BrcmFirmwareData holds firmware files made by Broadcom, which have terms of their own."
+      },
+      "notes": [
+        "Not taken: BrcmFirmwareRepo, which OpenCore can't load, BrcmPatchRAM for macOS 10.10 and older, and the BrcmNonPatchRAM kexts.",
+        "BlueToolFixup needs two NVRAM values on every macOS since 2.7.0, says its changelog. The planner asks for them."
+      ]
+    },
+    {
+      "id": "cputscsync",
+      "displayName": "CpuTscSync",
+      "version": "1.1.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/CpuTscSync",
+        "tag": "1.1.2"
+      },
+      "urls": [
+        "https://github.com/acidanthera/CpuTscSync/releases/download/1.1.2/CpuTscSync-1.1.2-RELEASE.zip"
+      ],
+      "size": 73893,
+      "sha256": "bc289f780c52015ae788827b3db8e6c2ab9f512992b3a157a4a5c15df1eb4ed3",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "CpuTscSync.kext",
+            "output": "CpuTscSync.kext",
+            "isDir": true,
+            "treeSha256": "fbcc863d452e9992a46066fd28324a4c5c027816c335d0384b9ace182f4c9601"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "CpuTscSync.kext",
+            "identifier": "org.lvs1974.driver.CpuTscSync",
+            "bundleVersion": "1.1.2",
+            "executable": "Contents/MacOS/CpuTscSync",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/CpuTscSync/blob/1.1.2/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "cryptexfixup",
+      "displayName": "CryptexFixup",
+      "version": "1.0.5",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/CryptexFixup",
+        "tag": "1.0.5"
+      },
+      "urls": [
+        "https://github.com/acidanthera/CryptexFixup/releases/download/1.0.5/CryptexFixup-1.0.5-RELEASE.zip"
+      ],
+      "size": 69703,
+      "sha256": "25041d94a0fe9a0261caf0ba89b36dfcb21682bf3c697a34bcaddc839576ab30",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "CryptexFixup.kext",
+            "output": "CryptexFixup.kext",
+            "isDir": true,
+            "treeSha256": "b6576782225ca92ddf951fca9a3f612da0bb0783dc01c65f817ec7fba209c69a"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "CryptexFixup.kext",
+            "identifier": "com.khronokernel.CryptexFixup",
+            "bundleVersion": "1.0.5",
+            "executable": "Contents/MacOS/CryptexFixup",
+            "libraries": {
+              "as.vit9696.Lilu": "1.4.7",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/CryptexFixup/blob/1.0.5/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "notouchid",
+      "displayName": "NoTouchID",
+      "version": "1.0.3",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "al3xtjames/NoTouchID",
+        "tag": "1.0.3"
+      },
+      "urls": [
+        "https://github.com/al3xtjames/NoTouchID/releases/download/1.0.3/NoTouchID-1.0.3-RELEASE.zip"
+      ],
+      "size": 12221,
+      "sha256": "0ca2f49dba0e15dd0cef69347d9a2331e0eb332163fb50dcd018a449944dc318",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "NoTouchID.kext",
+            "output": "NoTouchID.kext",
+            "isDir": true,
+            "treeSha256": "14adc3c83e82284af46757aab892f5e6cfa2f31c3f508fff7805878309007059"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "NoTouchID.kext",
+            "identifier": "xyz.racermaster.NoTouchID",
+            "bundleVersion": "1.0.3",
+            "executable": "Contents/MacOS/NoTouchID",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "17.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "Apache-2.0",
+        "textUrl": "https://github.com/al3xtjames/NoTouchID/blob/1.0.3/LICENSE.md",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Its source allows macOS 10.13 to 10.15."
+      ]
+    },
+    {
+      "id": "airportitlwm-big-sur",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0"
+      },
+      "urls": [
+        "https://github.com/OpenIntelWireless/itlwm/releases/download/v2.3.0/AirportItlwm_v2.3.0_stable_BigSur.kext.zip"
+      ],
+      "size": 15112575,
+      "sha256": "0d89fe4f515023a81cea16bbc3540d2ceb2d0dc312cc6f1050038e47fea31fdc",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-BigSur.kext",
+            "isDir": true,
+            "treeSha256": "61e3558325f9fb74bd45e17767317e7ee04e1f059202915227c04ad59434a522"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AirportItlwm-BigSur.kext",
+            "identifier": "com.zxystd.AirportItlwm",
+            "bundleVersion": "2.3.0",
+            "executable": "Contents/MacOS/AirportItlwm",
+            "libraries": {
+              "com.apple.iokit.IO80211Family": "1200.12.2b1",
+              "com.apple.iokit.IONetworkingFamily": "3.2",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.bsd": "16.7",
+              "com.apple.kpi.iokit": "16.7",
+              "com.apple.kpi.libkern": "16.7",
+              "com.apple.kpi.mach": "16.7"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": [
+              "0x00608086",
+              "0x00648086",
+              "0x00828086",
+              "0x00838086",
+              "0x00848086",
+              "0x00858086",
+              "0x00878086",
+              "0x00898086",
+              "0x008a8086",
+              "0x008b8086",
+              "0x00908086",
+              "0x00918086",
+              "0x00a08086",
+              "0x00a48086",
+              "0x02608086",
+              "0x02648086",
+              "0x02a08086",
+              "0x02f08086",
+              "0x06f08086",
+              "0x08878086",
+              "0x08888086",
+              "0x088e8086",
+              "0x088f8086",
+              "0x08908086",
+              "0x08918086",
+              "0x08928086",
+              "0x08938086",
+              "0x08948086",
+              "0x08958086",
+              "0x08968086",
+              "0x08978086",
+              "0x08ae8086",
+              "0x08af8086",
+              "0x08b18086",
+              "0x08b28086",
+              "0x08b38086",
+              "0x08b48086",
+              "0x095a8086",
+              "0x095b8086",
+              "0x24f38086",
+              "0x24f48086",
+              "0x24f58086",
+              "0x24f68086",
+              "0x24fb8086",
+              "0x24fd8086",
+              "0x25268086",
+              "0x271b8086",
+              "0x271c8086",
+              "0x27208086",
+              "0x27238086",
+              "0x27258086",
+              "0x27268086",
+              "0x27298086",
+              "0x30dc8086",
+              "0x31658086",
+              "0x31668086",
+              "0x31dc8086",
+              "0x34f08086",
+              "0x3df08086",
+              "0x40a48086",
+              "0x42298086",
+              "0x422b8086",
+              "0x422c8086",
+              "0x42308086",
+              "0x42328086",
+              "0x42358086",
+              "0x42368086",
+              "0x42378086",
+              "0x42388086",
+              "0x42398086",
+              "0x423a8086",
+              "0x423b8086",
+              "0x423c8086",
+              "0x423d8086",
+              "0x42a48086",
+              "0x43f08086",
+              "0x4df08086",
+              "0x51f08086",
+              "0x51f18086",
+              "0x54f08086",
+              "0x7a708086",
+              "0x7af08086",
+              "0x7e408086",
+              "0x7f708086",
+              "0x9df08086",
+              "0xa0f08086",
+              "0xa3708086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-monterey",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0"
+      },
+      "urls": [
+        "https://github.com/OpenIntelWireless/itlwm/releases/download/v2.3.0/AirportItlwm_v2.3.0_stable_Monterey.kext.zip"
+      ],
+      "size": 15112645,
+      "sha256": "da4a7468bb92fbe873513e0cd0d037d367f65051339d73b726d4c40b6167f923",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Monterey.kext",
+            "isDir": true,
+            "treeSha256": "6acab7656ff420152f3d5c705b7c2ca94e384e871c671ba226a2531fd9828054"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AirportItlwm-Monterey.kext",
+            "identifier": "com.zxystd.AirportItlwm",
+            "bundleVersion": "2.3.0",
+            "executable": "Contents/MacOS/AirportItlwm",
+            "libraries": {
+              "com.apple.iokit.IO80211FamilyLegacy": "600.0",
+              "com.apple.iokit.IONetworkingFamily": "3.2",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.bsd": "16.7",
+              "com.apple.kpi.iokit": "16.7",
+              "com.apple.kpi.libkern": "16.7",
+              "com.apple.kpi.mach": "16.7"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": [
+              "0x00608086",
+              "0x00648086",
+              "0x00828086",
+              "0x00838086",
+              "0x00848086",
+              "0x00858086",
+              "0x00878086",
+              "0x00898086",
+              "0x008a8086",
+              "0x008b8086",
+              "0x00908086",
+              "0x00918086",
+              "0x00a08086",
+              "0x00a48086",
+              "0x02608086",
+              "0x02648086",
+              "0x02a08086",
+              "0x02f08086",
+              "0x06f08086",
+              "0x08878086",
+              "0x08888086",
+              "0x088e8086",
+              "0x088f8086",
+              "0x08908086",
+              "0x08918086",
+              "0x08928086",
+              "0x08938086",
+              "0x08948086",
+              "0x08958086",
+              "0x08968086",
+              "0x08978086",
+              "0x08ae8086",
+              "0x08af8086",
+              "0x08b18086",
+              "0x08b28086",
+              "0x08b38086",
+              "0x08b48086",
+              "0x095a8086",
+              "0x095b8086",
+              "0x24f38086",
+              "0x24f48086",
+              "0x24f58086",
+              "0x24f68086",
+              "0x24fb8086",
+              "0x24fd8086",
+              "0x25268086",
+              "0x271b8086",
+              "0x271c8086",
+              "0x27208086",
+              "0x27238086",
+              "0x27258086",
+              "0x27268086",
+              "0x27298086",
+              "0x30dc8086",
+              "0x31658086",
+              "0x31668086",
+              "0x31dc8086",
+              "0x34f08086",
+              "0x3df08086",
+              "0x40a48086",
+              "0x42298086",
+              "0x422b8086",
+              "0x422c8086",
+              "0x42308086",
+              "0x42328086",
+              "0x42358086",
+              "0x42368086",
+              "0x42378086",
+              "0x42388086",
+              "0x42398086",
+              "0x423a8086",
+              "0x423b8086",
+              "0x423c8086",
+              "0x423d8086",
+              "0x42a48086",
+              "0x43f08086",
+              "0x4df08086",
+              "0x51f08086",
+              "0x51f18086",
+              "0x54f08086",
+              "0x7a708086",
+              "0x7af08086",
+              "0x7e408086",
+              "0x7f708086",
+              "0x9df08086",
+              "0xa0f08086",
+              "0xa3708086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-ventura",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0"
+      },
+      "urls": [
+        "https://github.com/OpenIntelWireless/itlwm/releases/download/v2.3.0/AirportItlwm_v2.3.0_stable_Ventura.kext.zip"
+      ],
+      "size": 15110181,
+      "sha256": "7ea19307ef9ae08991d911e6f1de59e682444e21dbcd6342b5e0a037f19c860e",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Ventura.kext",
+            "isDir": true,
+            "treeSha256": "b538de71e4a7b1e1d1f067839a118a07090ea2b79400d8829f028d8d2eb994fb"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AirportItlwm-Ventura.kext",
+            "identifier": "com.zxystd.AirportItlwm",
+            "bundleVersion": "2.3.0",
+            "executable": "Contents/MacOS/AirportItlwm",
+            "libraries": {
+              "com.apple.iokit.IO80211FamilyLegacy": "600.0",
+              "com.apple.iokit.IONetworkingFamily": "3.2",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.bsd": "16.7",
+              "com.apple.kpi.iokit": "16.7",
+              "com.apple.kpi.libkern": "16.7",
+              "com.apple.kpi.mach": "16.7"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": [
+              "0x00608086",
+              "0x00648086",
+              "0x00828086",
+              "0x00838086",
+              "0x00848086",
+              "0x00858086",
+              "0x00878086",
+              "0x00898086",
+              "0x008a8086",
+              "0x008b8086",
+              "0x00908086",
+              "0x00918086",
+              "0x00a08086",
+              "0x00a48086",
+              "0x02608086",
+              "0x02648086",
+              "0x02a08086",
+              "0x02f08086",
+              "0x06f08086",
+              "0x08878086",
+              "0x08888086",
+              "0x088e8086",
+              "0x088f8086",
+              "0x08908086",
+              "0x08918086",
+              "0x08928086",
+              "0x08938086",
+              "0x08948086",
+              "0x08958086",
+              "0x08968086",
+              "0x08978086",
+              "0x08ae8086",
+              "0x08af8086",
+              "0x08b18086",
+              "0x08b28086",
+              "0x08b38086",
+              "0x08b48086",
+              "0x095a8086",
+              "0x095b8086",
+              "0x24f38086",
+              "0x24f48086",
+              "0x24f58086",
+              "0x24f68086",
+              "0x24fb8086",
+              "0x24fd8086",
+              "0x25268086",
+              "0x271b8086",
+              "0x271c8086",
+              "0x27208086",
+              "0x27238086",
+              "0x27258086",
+              "0x27268086",
+              "0x27298086",
+              "0x30dc8086",
+              "0x31658086",
+              "0x31668086",
+              "0x31dc8086",
+              "0x34f08086",
+              "0x3df08086",
+              "0x40a48086",
+              "0x42298086",
+              "0x422b8086",
+              "0x422c8086",
+              "0x42308086",
+              "0x42328086",
+              "0x42358086",
+              "0x42368086",
+              "0x42378086",
+              "0x42388086",
+              "0x42398086",
+              "0x423a8086",
+              "0x423b8086",
+              "0x423c8086",
+              "0x423d8086",
+              "0x42a48086",
+              "0x43f08086",
+              "0x4df08086",
+              "0x51f08086",
+              "0x51f18086",
+              "0x54f08086",
+              "0x7a708086",
+              "0x7af08086",
+              "0x7e408086",
+              "0x7f708086",
+              "0x9df08086",
+              "0xa0f08086",
+              "0xa3708086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-sonoma-14.0",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0"
+      },
+      "urls": [
+        "https://github.com/OpenIntelWireless/itlwm/releases/download/v2.3.0/AirportItlwm_v2.3.0_stable_Sonoma14.0.kext.zip"
+      ],
+      "size": 15120535,
+      "sha256": "d795fc5844e9126f4327c4be5ceae9297ebf8a0977377a28c4a24346643609bb",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Sonoma14.0.kext",
+            "isDir": true,
+            "treeSha256": "1aac6bd798241b950388e498148856d3a9f70535a620fd27d52ab8431b17a04a"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AirportItlwm-Sonoma14.0.kext",
+            "identifier": "com.zxystd.AirportItlwm",
+            "bundleVersion": "2.3.0",
+            "executable": "Contents/MacOS/AirportItlwm",
+            "libraries": {
+              "com.apple.driver.corecapture": "1.0.0",
+              "com.apple.iokit.IO80211Family": "1.5.0",
+              "com.apple.iokit.IONetworkingFamily": "3.2",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.iokit.IOSkywalkFamily": "1.0",
+              "com.apple.kpi.bsd": "16.7",
+              "com.apple.kpi.iokit": "16.7",
+              "com.apple.kpi.libkern": "16.7",
+              "com.apple.kpi.mach": "16.7"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": [
+              "0x00608086",
+              "0x00648086",
+              "0x00828086",
+              "0x00838086",
+              "0x00848086",
+              "0x00858086",
+              "0x00878086",
+              "0x00898086",
+              "0x008a8086",
+              "0x008b8086",
+              "0x00908086",
+              "0x00918086",
+              "0x00a08086",
+              "0x00a48086",
+              "0x02608086",
+              "0x02648086",
+              "0x02a08086",
+              "0x02f08086",
+              "0x06f08086",
+              "0x08878086",
+              "0x08888086",
+              "0x088e8086",
+              "0x088f8086",
+              "0x08908086",
+              "0x08918086",
+              "0x08928086",
+              "0x08938086",
+              "0x08948086",
+              "0x08958086",
+              "0x08968086",
+              "0x08978086",
+              "0x08ae8086",
+              "0x08af8086",
+              "0x08b18086",
+              "0x08b28086",
+              "0x08b38086",
+              "0x08b48086",
+              "0x095a8086",
+              "0x095b8086",
+              "0x24f38086",
+              "0x24f48086",
+              "0x24f58086",
+              "0x24f68086",
+              "0x24fb8086",
+              "0x24fd8086",
+              "0x25268086",
+              "0x271b8086",
+              "0x271c8086",
+              "0x27208086",
+              "0x27238086",
+              "0x27258086",
+              "0x27268086",
+              "0x27298086",
+              "0x30dc8086",
+              "0x31658086",
+              "0x31668086",
+              "0x31dc8086",
+              "0x34f08086",
+              "0x3df08086",
+              "0x40a48086",
+              "0x42298086",
+              "0x422b8086",
+              "0x422c8086",
+              "0x42308086",
+              "0x42328086",
+              "0x42358086",
+              "0x42368086",
+              "0x42378086",
+              "0x42388086",
+              "0x42398086",
+              "0x423a8086",
+              "0x423b8086",
+              "0x423c8086",
+              "0x423d8086",
+              "0x42a48086",
+              "0x43f08086",
+              "0x4df08086",
+              "0x51f08086",
+              "0x51f18086",
+              "0x54f08086",
+              "0x7a708086",
+              "0x7af08086",
+              "0x7e408086",
+              "0x7f708086",
+              "0x9df08086",
+              "0xa0f08086",
+              "0xa3708086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-sonoma-14.4",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0"
+      },
+      "urls": [
+        "https://github.com/OpenIntelWireless/itlwm/releases/download/v2.3.0/AirportItlwm_v2.3.0_stable_Sonoma14.4.kext.zip"
+      ],
+      "size": 15120597,
+      "sha256": "7ef12a8037eb9bc795828c348f4fa0728b8ade57aa0984b037816ef91c2d5119",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Sonoma14.4.kext",
+            "isDir": true,
+            "treeSha256": "7d83ff4576de1d92709df5fe052a6ab02f144720a1c964c07e505e77965c3146"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AirportItlwm-Sonoma14.4.kext",
+            "identifier": "com.zxystd.AirportItlwm",
+            "bundleVersion": "2.3.0",
+            "executable": "Contents/MacOS/AirportItlwm",
+            "libraries": {
+              "com.apple.driver.corecapture": "1.0.0",
+              "com.apple.iokit.IO80211Family": "1.5.0",
+              "com.apple.iokit.IONetworkingFamily": "3.2",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.iokit.IOSkywalkFamily": "1.0",
+              "com.apple.kpi.bsd": "16.7",
+              "com.apple.kpi.iokit": "16.7",
+              "com.apple.kpi.libkern": "16.7",
+              "com.apple.kpi.mach": "16.7"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": [
+              "0x00608086",
+              "0x00648086",
+              "0x00828086",
+              "0x00838086",
+              "0x00848086",
+              "0x00858086",
+              "0x00878086",
+              "0x00898086",
+              "0x008a8086",
+              "0x008b8086",
+              "0x00908086",
+              "0x00918086",
+              "0x00a08086",
+              "0x00a48086",
+              "0x02608086",
+              "0x02648086",
+              "0x02a08086",
+              "0x02f08086",
+              "0x06f08086",
+              "0x08878086",
+              "0x08888086",
+              "0x088e8086",
+              "0x088f8086",
+              "0x08908086",
+              "0x08918086",
+              "0x08928086",
+              "0x08938086",
+              "0x08948086",
+              "0x08958086",
+              "0x08968086",
+              "0x08978086",
+              "0x08ae8086",
+              "0x08af8086",
+              "0x08b18086",
+              "0x08b28086",
+              "0x08b38086",
+              "0x08b48086",
+              "0x095a8086",
+              "0x095b8086",
+              "0x24f38086",
+              "0x24f48086",
+              "0x24f58086",
+              "0x24f68086",
+              "0x24fb8086",
+              "0x24fd8086",
+              "0x25268086",
+              "0x271b8086",
+              "0x271c8086",
+              "0x27208086",
+              "0x27238086",
+              "0x27258086",
+              "0x27268086",
+              "0x27298086",
+              "0x30dc8086",
+              "0x31658086",
+              "0x31668086",
+              "0x31dc8086",
+              "0x34f08086",
+              "0x3df08086",
+              "0x40a48086",
+              "0x42298086",
+              "0x422b8086",
+              "0x422c8086",
+              "0x42308086",
+              "0x42328086",
+              "0x42358086",
+              "0x42368086",
+              "0x42378086",
+              "0x42388086",
+              "0x42398086",
+              "0x423a8086",
+              "0x423b8086",
+              "0x423c8086",
+              "0x423d8086",
+              "0x42a48086",
+              "0x43f08086",
+              "0x4df08086",
+              "0x51f08086",
+              "0x51f18086",
+              "0x54f08086",
+              "0x7a708086",
+              "0x7af08086",
+              "0x7e408086",
+              "0x7f708086",
+              "0x9df08086",
+              "0xa0f08086",
+              "0xa3708086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "itlwm",
+      "displayName": "itlwm",
+      "version": "2.3.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0"
+      },
+      "urls": [
+        "https://github.com/OpenIntelWireless/itlwm/releases/download/v2.3.0/itlwm_v2.3.0_stable.kext.zip"
+      ],
+      "size": 15094333,
+      "sha256": "31ed2e5b4bca92645bfab0a397a1f50212c72a04ea15591c061fe74233e4f82b",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "itlwm.kext",
+            "output": "itlwm.kext",
+            "isDir": true,
+            "treeSha256": "b1b17e9a9b06118baaf762bbc0e581229fdf166d277b521e615298e1d8418451"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "itlwm.kext",
+            "identifier": "com.zxystd.itlwm",
+            "bundleVersion": "2.3.0",
+            "executable": "Contents/MacOS/itlwm",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "8.10.0",
+            "pciMatches": [
+              "0x00008086&0x0000ffff"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Its Info.plist holds sample networks. The build takes them out."
+      ]
+    },
+    {
+      "id": "intelbluetoothfirmware",
+      "displayName": "IntelBluetoothFirmware",
+      "version": "2.5.0",
+      "origin": {
+        "kind": "dortaniaBuild",
+        "product": "IntelBluetoothFirmware",
+        "commit": "a414375505fa3b014be32f8fca31b5bbfdf9f10f"
+      },
+      "urls": [
+        "https://github.com/dortania/build-repo/releases/download/IntelBluetoothFirmware-a414375/IntelBluetoothFirmware-2.5.0-RELEASE.zip"
+      ],
+      "size": 11428635,
+      "sha256": "53a81964a2f7c2a20c885b8f327b4d427174f322c0094462df33eac8ecdc7ba1",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "IntelBluetoothFirmware.kext",
+            "output": "IntelBluetoothFirmware.kext",
+            "isDir": true,
+            "treeSha256": "1c30acad07c2505729199e8f6c38fcb253aaee3fc65ce3e9db577996f48aa4f1"
+          },
+          {
+            "nestedZip": null,
+            "source": "IntelBluetoothInjector.kext",
+            "output": "IntelBluetoothInjector.kext",
+            "isDir": true,
+            "treeSha256": "9d3f7cad8c492ef1556a9f79be7394c23ad38851a27a571042b26d293aae6a11"
+          },
+          {
+            "nestedZip": null,
+            "source": "IntelBTPatcher.kext",
+            "output": "IntelBTPatcher.kext",
+            "isDir": true,
+            "treeSha256": "432800fa693fd4fcd57a21f346191e831dc52f38d08ad6d0553c8a425345e386"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "IntelBTPatcher.kext",
+            "identifier": "com.zxystd.IntelBTPatcher",
+            "bundleVersion": "2.5.0",
+            "executable": "Contents/MacOS/IntelBTPatcher",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOUSBHostFamily": "1.2",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "IntelBluetoothFirmware.kext",
+            "identifier": "com.zxystd.IntelBluetoothFirmware",
+            "bundleVersion": "2.5.0",
+            "executable": "Contents/MacOS/IntelBluetoothFirmware",
+            "libraries": {
+              "com.apple.iokit.IOUSBHostFamily": "1.2",
+              "com.apple.kpi.iokit": "16.7",
+              "com.apple.kpi.libkern": "16.7",
+              "com.apple.kpi.mach": "16.7"
+            },
+            "lowestKernel": "16.7.0",
+            "pciMatches": []
+          },
+          {
+            "path": "IntelBluetoothInjector.kext",
+            "identifier": "com.zxystd.IntelBluetoothInjector",
+            "bundleVersion": "2.5.0",
+            "executable": null,
+            "libraries": {},
+            "lowestKernel": null,
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-3.0-only",
+        "textUrl": "https://github.com/OpenIntelWireless/IntelBluetoothFirmware/blob/a414375505fa3b014be32f8fca31b5bbfdf9f10f/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Not the official release: in 2.4.0, the newest one, the source of IntelBTPatcher ends with macOS 14, so it stays off on macOS 15 and 26. This commit of the same project allows them.",
+        "The version names are 2.5.0, but the project has not released a 2.5.0."
+      ]
+    },
+    {
+      "id": "voodooi2c",
+      "displayName": "VoodooI2C",
+      "version": "2.9.1",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "VoodooI2C/VoodooI2C",
+        "tag": "v2.9.1"
+      },
+      "urls": [
+        "https://github.com/VoodooI2C/VoodooI2C/releases/download/v2.9.1/VoodooI2C-2.9.1-RELEASE.zip"
+      ],
+      "size": 1338392,
+      "sha256": "368e5eb60794583c340764813bd7e8244e94d3d3c06ea5b67034addd539487f4",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "VoodooI2C.kext",
+            "output": "VoodooI2C.kext",
+            "isDir": true,
+            "treeSha256": "ef186de0eb5fc6cc72c8afc1750f4771643359a1547eed5ac676b8b5f4e11eef"
+          },
+          {
+            "nestedZip": null,
+            "source": "VoodooI2CHID.kext",
+            "output": "VoodooI2CHID.kext",
+            "isDir": true,
+            "treeSha256": "60ce5a7089498d819170253f285e076a4a682341c2b314413c3744bd6be4339c"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "VoodooI2C.kext",
+            "identifier": "com.alexandred.VoodooI2C",
+            "bundleVersion": "2.9.1",
+            "executable": "Contents/MacOS/VoodooI2C",
+            "libraries": {
+              "com.alexandred.VoodooI2CServices": "1.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.bsd": "8.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "14",
+              "org.coolstar.VoodooGPIO": "1.1"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": [
+              "0x02e88086&0xfffcffff",
+              "0x06e88086&0xfffcffff",
+              "0x34e88086&0xfffcffff",
+              "0x9d608086&0xfffcffff",
+              "0x9de88086&0xfffcffff",
+              "0xa1608086&0xfffcffff",
+              "0xa3688086&0xfffcffff"
+            ]
+          },
+          {
+            "path": "VoodooI2C.kext/Contents/PlugIns/VoodooGPIO.kext",
+            "identifier": "org.coolstar.VoodooGPIO",
+            "bundleVersion": "1.1",
+            "executable": "Contents/MacOS/VoodooGPIO",
+            "libraries": {
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.kpi.iokit": "13.0",
+              "com.apple.kpi.libkern": "13.0",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "13.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2C.kext/Contents/PlugIns/VoodooI2CServices.kext",
+            "identifier": "com.alexandred.VoodooI2CServices",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CServices",
+            "libraries": {
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2C.kext/Contents/PlugIns/VoodooInput.kext",
+            "identifier": "me.kishorprins.VoodooInput",
+            "bundleVersion": "1.1.6",
+            "executable": "Contents/MacOS/VoodooInput",
+            "libraries": {
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2CHID.kext",
+            "identifier": "com.alexandred.VoodooI2CHID",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CHID",
+            "libraries": {
+              "com.alexandred.VoodooI2C": "2.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-3.0-only",
+        "textUrl": "https://github.com/VoodooI2C/VoodooI2C/blob/v2.9.1/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "VoodooGPIO, VoodooI2CServices and VoodooInput are inside VoodooI2C.kext.",
+        "Not taken: the parts for single touchpads and touch screens by Atmel, ELAN, FTE and Synaptics. The kext table has no rule for them."
+      ]
+    },
+    {
+      "id": "voodoormi",
+      "displayName": "VoodooRMI",
+      "version": "1.4.3",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "VoodooSMBus/VoodooRMI",
+        "tag": "1.4.3"
+      },
+      "urls": [
+        "https://github.com/VoodooSMBus/VoodooRMI/releases/download/1.4.3/VoodooRMI-1.4.3-RELEASE.zip"
+      ],
+      "size": 701509,
+      "sha256": "8c55d92b5cb23423e332d60f4d3d1e33efaf697c8afaa8441a7f305af3e367f9",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "VoodooRMI.kext",
+            "output": "VoodooRMI.kext",
+            "isDir": true,
+            "treeSha256": "3938ec81d44f81ec2b458629c290177a9d4625077434d62b34cb92b74d2dad94"
+          },
+          {
+            "nestedZip": null,
+            "source": "VoodooSMBus.kext",
+            "output": "VoodooSMBus-RMI.kext",
+            "isDir": true,
+            "treeSha256": "09e259a6c301f50d239f174a47189e959ed3162039eddac2fc0401489a05190c"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "VoodooRMI.kext",
+            "identifier": "com.1Revenger1.VoodooRMI",
+            "bundleVersion": "1.4.3",
+            "executable": "Contents/MacOS/VoodooRMI",
+            "libraries": {
+              "com.apple.kpi.iokit": "11",
+              "com.apple.kpi.libkern": "11",
+              "com.apple.kpi.mach": "11"
+            },
+            "lowestKernel": "11.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooRMI.kext/Contents/PlugIns/RMII2C.kext",
+            "identifier": "com.1Revenger1.RMII2C",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/RMII2C",
+            "libraries": {
+              "com.1Revenger1.VoodooRMI": "1.0",
+              "com.alexandred.VoodooI2C": "2.5",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.iokit": "11",
+              "com.apple.kpi.libkern": "11",
+              "com.apple.kpi.mach": "11"
+            },
+            "lowestKernel": "11.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooRMI.kext/Contents/PlugIns/RMISMBus.kext",
+            "identifier": "com.1Revenger1.RMISMBus",
+            "bundleVersion": "1.0",
+            "executable": "Contents/MacOS/RMISMBus",
+            "libraries": {
+              "com.1Revenger1.VoodooRMI": "1.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.iokit": "11",
+              "com.apple.kpi.libkern": "11",
+              "com.apple.kpi.mach": "11",
+              "de.leo-labs.VoodooSMBus": "3.0"
+            },
+            "lowestKernel": "11.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext",
+            "identifier": "me.kishorprins.VoodooInput",
+            "bundleVersion": "1.1.7",
+            "executable": "Contents/MacOS/VoodooInput",
+            "libraries": {
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooSMBus-RMI.kext",
+            "identifier": "de.leo-labs.VoodooSMBus",
+            "bundleVersion": "3.0",
+            "executable": "Contents/MacOS/VoodooSMBus",
+            "libraries": {
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.iokit": "15",
+              "com.apple.kpi.libkern": "15",
+              "com.apple.kpi.mach": "15"
+            },
+            "lowestKernel": "15.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/VoodooSMBus/VoodooRMI/blob/1.4.3/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "VoodooInput, RMISMBus and RMII2C are inside VoodooRMI.kext. VoodooSMBus lies beside it.",
+        "This VoodooSMBus is 3.0. RMISMBus needs it, and the release of VoodooSMBus itself is only 2.2. It gets a name of its own, because both have the same one."
+      ]
+    },
+    {
+      "id": "voodoosmbus",
+      "displayName": "VoodooSMBus",
+      "version": "2.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "VoodooSMBus/VoodooSMBus",
+        "tag": "v2.2"
+      },
+      "urls": [
+        "https://github.com/VoodooSMBus/VoodooSMBus/releases/download/v2.2/VoodooSMBus-v2.2.zip"
+      ],
+      "size": 87396,
+      "sha256": "a65d68b112ef89e262cb713af1f821d7eaa5978d3ef1a47f9d4d2338cbc6aa8e",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "VoodooSMBus-v2.2/kext/VoodooSMBus.kext",
+            "output": "VoodooSMBus.kext",
+            "isDir": true,
+            "treeSha256": "869bbc6e86bda6b214edbc00e39662fbc1091548775b78344fb9224b6179cf4b"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "VoodooSMBus.kext",
+            "identifier": "de.leo-labs.VoodooSMBus",
+            "bundleVersion": "2.2",
+            "executable": "Contents/MacOS/VoodooSMBus",
+            "libraries": {
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.iokit": "18.5",
+              "com.apple.kpi.libkern": "18.5",
+              "com.apple.kpi.mach": "18.5"
+            },
+            "lowestKernel": "18.5.0",
+            "pciMatches": [
+              "0x9d238086",
+              "0x9d608086",
+              "0xa3238086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/VoodooSMBus/VoodooSMBus/blob/v2.2/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "For ELAN touchpads only. It holds no VoodooInput.",
+        "Knows only the SMBus controllers 8086:9D23 and 8086:A323.",
+        "Its libraries ask for Darwin 18.5, which is macOS 10.14.4."
+      ]
+    },
+    {
+      "id": "appleigc",
+      "displayName": "AppleIGC",
+      "version": "1.9",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "SongXiaoXi/AppleIGC",
+        "tag": "v1.9"
+      },
+      "urls": [
+        "https://github.com/SongXiaoXi/AppleIGC/releases/download/v1.9/AppleIGC.kext.zip"
+      ],
+      "size": 36217,
+      "sha256": "3398c5cf609b26be9485445c4f10fe2ef2c43554db1c25f406d8bc955c399466",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AppleIGC.kext",
+            "output": "AppleIGC.kext",
+            "isDir": true,
+            "treeSha256": "f30f1b785ed1a0ad1df9606ab32ac017080f7959d1b7e6a715af46695a2b0983"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AppleIGC.kext",
+            "identifier": "com.sxx.AppleIGC",
+            "bundleVersion": "1.9d2",
+            "executable": "Contents/MacOS/AppleIGC",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "17.0.0",
+            "pciMatches": [
+              "0x125b8086",
+              "0x125c8086",
+              "0x125d8086",
+              "0x15f28086",
+              "0x15f38086",
+              "0x15f88086",
+              "0x31028086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. Made from the Linux driver igc, which is GPL-2.0."
+      },
+      "notes": [
+        "The kext calls itself 1.9d2 in CFBundleVersion.",
+        "Its author tested only macOS 12.6.1."
+      ]
+    },
+    {
+      "id": "atherose2200ethernet",
+      "displayName": "AtherosE2200Ethernet",
+      "version": "2.4.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "Mieze/AtherosE2200Ethernet",
+        "tag": "v2.4.0"
+      },
+      "urls": [
+        "https://github.com/Mieze/AtherosE2200Ethernet/releases/download/v2.4.0/AtherosE2200Ethernet-V2.4.0.zip"
+      ],
+      "size": 44805,
+      "sha256": "4702edfcda5cc1b9c7e2ec1278130bb02c5c5a42c77f39b525fa5ac1ca900bfb",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AtherosE2200Ethernet-V2.4.0/Release/AtherosE2200Ethernet.kext",
+            "output": "AtherosE2200Ethernet.kext",
+            "isDir": true,
+            "treeSha256": "3100a341e5825c4fbf10d03cdbdbc0603b3e82245508eabc46429faf97c3589b"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AtherosE2200Ethernet.kext",
+            "identifier": "com.insanelymac.AtherosE2200Ethernet",
+            "bundleVersion": "2.4.0",
+            "executable": "Contents/MacOS/AtherosE2200Ethernet",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "17.0.0",
+            "pciMatches": [
+              "0x10901969",
+              "0x10911969",
+              "0x10a01969",
+              "0x10a11969",
+              "0xe0911969",
+              "0xe0a11969",
+              "0xe0b11969"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": []
+    },
+    {
+      "id": "intelmausiethernet",
+      "displayName": "IntelMausiEthernet",
+      "version": "3.0.1",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "Mieze/IntelMausiEthernet",
+        "tag": "v3.0.1"
+      },
+      "urls": [
+        "https://github.com/Mieze/IntelMausiEthernet/releases/download/v3.0.1/IntelMausiEthernet-V3.0.1.zip"
+      ],
+      "size": 83664,
+      "sha256": "b22c2e857c1e7225ba9bad3935f3cf9042e7097a3a5c677f9d6ea8cfe322ebc8",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "IntelMausiEthernet-V3.0.1/Release/IntelMausiEthernet.kext",
+            "output": "IntelMausiEthernet.kext",
+            "isDir": true,
+            "treeSha256": "430db023fee31813f4b40128ea857daa8261cd8371271c5e42b773090ad7bb1e"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "IntelMausiEthernet.kext",
+            "identifier": "com.insanelymac.IntelMausiEthernet",
+            "bundleVersion": "3.0.100",
+            "executable": "Contents/MacOS/IntelMausiEthernet",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": [
+              "0x0d4c8086",
+              "0x0d4d8086",
+              "0x0d4e8086",
+              "0x0d4f8086",
+              "0x0d538086",
+              "0x0d558086",
+              "0x0dc58086",
+              "0x0dc68086",
+              "0x0dc78086",
+              "0x0dc88086",
+              "0x10ea8086",
+              "0x10eb8086",
+              "0x10ef8086",
+              "0x10f08086",
+              "0x15028086",
+              "0x15038086",
+              "0x153a8086",
+              "0x153b8086",
+              "0x15598086",
+              "0x155a8086",
+              "0x156f8086",
+              "0x15708086",
+              "0x15a08086",
+              "0x15a18086",
+              "0x15a28086",
+              "0x15a38086",
+              "0x15b78086",
+              "0x15b88086",
+              "0x15b98086",
+              "0x15bb8086",
+              "0x15bc8086",
+              "0x15bd8086",
+              "0x15be8086",
+              "0x15d68086",
+              "0x15d78086",
+              "0x15d88086",
+              "0x15df8086",
+              "0x15e08086",
+              "0x15e18086",
+              "0x15e28086",
+              "0x15e38086",
+              "0x15f48086",
+              "0x15f58086",
+              "0x15f98086",
+              "0x15fa8086",
+              "0x15fb8086",
+              "0x15fc8086",
+              "0x1a1c8086",
+              "0x1a1d8086",
+              "0x1a1e8086",
+              "0x1a1f8086",
+              "0x550a8086",
+              "0x550b8086",
+              "0x550c8086",
+              "0x550d8086",
+              "0x550e8086",
+              "0x550f8086",
+              "0x55108086",
+              "0x55118086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": [
+        "Knows all 59 devices in our table, also the 8 that IntelMausi doesn't know.",
+        "Needs macOS 10.15."
+      ]
+    },
+    {
+      "id": "rtl812xlucy",
+      "displayName": "RTL812xLucy",
+      "version": "1.1.4",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "Mieze/RTL812xLucy",
+        "tag": "v.1.1.4"
+      },
+      "urls": [
+        "https://github.com/Mieze/RTL812xLucy/releases/download/v.1.1.4/RTL812xLucy-V1.1.4.zip"
+      ],
+      "size": 134419,
+      "sha256": "ce04fc255b42a2de7e6c439af4d6c868ba5115e16d3078aef12eaf117ea56f2d",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RTL812xLucy-V1.1.4/Release/RTL812xLucy.kext",
+            "output": "RTL812xLucy.kext",
+            "isDir": true,
+            "treeSha256": "28ba4049e6e3c07b1684721e6f8824ce88a326c954da97149a00ffaf7b1b4690"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RTL812xLucy.kext",
+            "identifier": "com.insanelymac.RTL812xLucy",
+            "bundleVersion": "1.1.402",
+            "executable": "Contents/MacOS/RTL812xLucy",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.8.0",
+              "com.apple.iokit.IOPCIFamily": "2.6",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": [
+              "0x300010ec",
+              "0x500010ec",
+              "0x812510ec",
+              "0x81251186",
+              "0x812610ec",
+              "0x816210ec"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": [
+        "The tag really has a point after the v."
+      ]
+    },
+    {
+      "id": "simplehda",
+      "displayName": "SimpleHDA",
+      "version": "1.0.3",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "laobamac/SimpleHDA",
+        "tag": "v1.0.3"
+      },
+      "urls": [
+        "https://github.com/laobamac/SimpleHDA/releases/download/v1.0.3/SimpleHDA-Tahoe-v1.0.3-RELEASE.zip"
+      ],
+      "size": 3982876,
+      "sha256": "b7876d9dc18da056d9dd9467fc4a2efc6bc8b64daeccf6a023770096c0a8dc3e",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "SimpleHDA-Tahoe-v1.0.3-RELEASE/SimpleHDA.kext",
+            "output": "SimpleHDA.kext",
+            "isDir": true,
+            "treeSha256": "1bdd9414cbdff6fa614eada2900f2246dc04005e7a03be9c342daf7beb11921c"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "SimpleHDA.kext",
+            "identifier": "cn.laobamac.SimpleHDA",
+            "bundleVersion": "1.0.3",
+            "executable": "Contents/MacOS/SimpleHDA",
+            "libraries": {
+              "as.vit9696.Lilu": "1.7.1",
+              "com.apple.iokit.IOPCIFamily": "1.1",
+              "com.apple.kpi.bsd": "10.0.0",
+              "com.apple.kpi.iokit": "10.0.0",
+              "com.apple.kpi.libkern": "10.0.0",
+              "com.apple.kpi.mach": "10.0.0",
+              "com.apple.kpi.unsupported": "10.0.0"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": "https://github.com/laobamac/SimpleHDA/blob/v1.0.3/NOTICE.md",
+        "mayMirror": false,
+        "notice": "No licence for the whole. Its author says that it holds parts made by Apple. Never pass it on. Only from the author's own address. A person has to decide whether we want to offer it."
+      },
+      "notes": [
+        "Its README says that playing and recording sound were not checked on a real PC.",
+        "The installer for macOS in the archive is an extra, and is not taken."
+      ]
+    },
+    {
+      "id": "realtekcardreader",
+      "displayName": "RealtekCardReader",
+      "version": "0.9.8",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "0xFireWolf/RealtekCardReader",
+        "tag": "v0.9.8"
+      },
+      "urls": [
+        "https://github.com/0xFireWolf/RealtekCardReader/releases/download/v0.9.8/RealtekCardReader_0.9.8_380819f_RELEASE.zip"
+      ],
+      "size": 135928,
+      "sha256": "46c8bccdb1fad730b3dfd06ac1b0b986df04c3b0b5a83bd9505d7c8c927026e1",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RealtekCardReader.kext",
+            "output": "RealtekCardReader.kext",
+            "isDir": true,
+            "treeSha256": "def4e55fb44ab943f283e1d2f0e17c162c359f9d55c9cb43f4b913007f583ec1"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RealtekCardReader.kext",
+            "identifier": "science.firewolf.rtsx",
+            "bundleVersion": "0.9.8",
+            "executable": "Contents/MacOS/RealtekCardReader",
+            "libraries": {
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.iokit.IOStorageFamily": "2.1",
+              "com.apple.iokit.IOUSBHostFamily": "1.2",
+              "com.apple.kpi.iokit": "16.4",
+              "com.apple.kpi.libkern": "16.4"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": [
+              "0x520910ec",
+              "0x522710ec",
+              "0x522910ec",
+              "0x522a10ec",
+              "0x524910ec",
+              "0x524a10ec",
+              "0x525a10ec",
+              "0x526010ec",
+              "0x528610ec",
+              "0x528710ec",
+              "0x528910ec"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/0xFireWolf/RealtekCardReader/blob/v0.9.8/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "applemcereporterdisabler",
+      "displayName": "AppleMCEReporterDisabler",
+      "version": "1.2",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "dortania/OpenCore-Legacy-Patcher",
+        "commit": "6589decf739a6cdde5ff559b1d5f8fe951952269",
+        "path": "payloads/Kexts/Misc/AppleMCEReporterDisabler-v1.0.0.zip"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/dortania/OpenCore-Legacy-Patcher/6589decf739a6cdde5ff559b1d5f8fe951952269/payloads/Kexts/Misc/AppleMCEReporterDisabler-v1.0.0.zip"
+      ],
+      "size": 2882,
+      "sha256": "79fb8659a4e8776fb3c8706d3e54e6f212579fb863d3823241ba0eca8ecb2a78",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AppleMCEReporterDisabler.kext",
+            "output": "AppleMCEReporterDisabler.kext",
+            "isDir": true,
+            "treeSha256": "fcd4013f5d162cc5d63f7fdffe97742e6866d12a13405d712aa0224c03cecad3"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AppleMCEReporterDisabler.kext",
+            "identifier": "org.xlnc.disabler.MCEReporter",
+            "bundleVersion": "1.2",
+            "executable": null,
+            "libraries": {},
+            "lowestKernel": null,
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author XLNC gave it to everybody in Acidanthera's list of problems, with no licence. Only from this address."
+      },
+      "notes": [
+        "Has no program, only an Info.plist. It is the same file, byte by byte, as in the attachment 3703498 that Dortania's guide names.",
+        "The number in the name of the archive is not the version. The kext itself says 1.2.",
+        "The commit is the last one that changed this file."
+      ]
+    },
+    {
+      "id": "xhci-unsupported",
+      "displayName": "XHCI-unsupported",
+      "version": "0.9.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "daliansky/OS-X-USB-Inject-All",
+        "tag": "v0.8.1"
+      },
+      "urls": [
+        "https://github.com/daliansky/OS-X-USB-Inject-All/releases/download/v0.8.1/XHCI-unsupported.zip"
+      ],
+      "size": 2206,
+      "sha256": "e4492975e24c60ec4ea107a207a2ec7199a1efca4b843b45967eb5157a0638e7",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "XHCI-unsupported.kext",
+            "output": "XHCI-unsupported.kext",
+            "isDir": true,
+            "treeSha256": "f6d635f38f1a958fead5ab2ce24cc5f4d771aac1e0cb73fd9d00a040e5f60ad8"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "XHCI-unsupported.kext",
+            "identifier": "org.rehabman.injector.XHCI.unsupported",
+            "bundleVersion": "0.9.2",
+            "executable": null,
+            "libraries": {},
+            "lowestKernel": null,
+            "pciMatches": [
+              "0x02ed8086",
+              "0x06ed8086",
+              "0x34ed8086",
+              "0x43ed8086",
+              "0x51ed8086",
+              "0x7a608086",
+              "0x7ae08086",
+              "0x7e7d8086",
+              "0x7ec08086",
+              "0x7f6e8086",
+              "0x8cb18086",
+              "0x8d318086",
+              "0x9ded8086",
+              "0xa0ed8086",
+              "0xa2af8086",
+              "0xa36d8086",
+              "0xa3af8086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/daliansky/OS-X-USB-Inject-All/blob/v0.8.1/License.md",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "The project of RehabMan, continued by daliansky. The kext has a version of its own.",
+        "Knows all 14 controllers in our table, and also 8086:7E7D, 8086:7EC0 and 8086:7F6E."
+      ]
+    },
+    {
+      "id": "appleigb",
+      "displayName": "AppleIGB",
+      "version": "5.11.4",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "donatengit/AppleIGB",
+        "tag": "v5.11"
+      },
+      "urls": [
+        "https://github.com/donatengit/AppleIGB/releases/download/v5.11/AppleIGB.kext.DEBUG.zip"
+      ],
+      "size": 96976,
+      "sha256": "9708c35b5f7cd79c689d9494d83683cc8657e13021e1fb79446e66a571c505cf",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "AppleIGB.kext",
+            "output": "AppleIGB.kext",
+            "isDir": true,
+            "treeSha256": "59e42100156c18633c83e993dd15bdb37d7ad680fbb0bd508c2b9e63e4b9b060"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "AppleIGB.kext",
+            "identifier": "com.amdosx.driver.AppleIGB",
+            "bundleVersion": "5.11.4",
+            "executable": "Contents/MacOS/AppleIGB",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "21.0.0",
+            "pciMatches": [
+              "0x034a8086",
+              "0x04388086",
+              "0x043c8086",
+              "0x04408086",
+              "0x10a78086",
+              "0x10a98086",
+              "0x10c98086",
+              "0x10d68086",
+              "0x10e68086",
+              "0x10e78086",
+              "0x10e88086",
+              "0x150a8086",
+              "0x150d8086",
+              "0x150e8086",
+              "0x150f8086",
+              "0x15108086",
+              "0x15118086",
+              "0x15168086",
+              "0x15188086",
+              "0x15218086",
+              "0x15228086",
+              "0x15238086",
+              "0x15248086",
+              "0x15268086",
+              "0x15278086",
+              "0x15338086",
+              "0x15348086",
+              "0x15358086",
+              "0x15368086",
+              "0x15378086",
+              "0x15388086",
+              "0x15398086",
+              "0x15468086",
+              "0x157b8086",
+              "0x157c8086",
+              "0x1f408086",
+              "0x1f418086",
+              "0x1f458086"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. Made from Intel's Linux driver igb, which is GPL-2.0."
+      },
+      "notes": [
+        "The author publishes this version only as a DEBUG build. It writes more messages, and works the same.",
+        "Dortania's guide names this project. Its author calls it finished, and reports lost connections on X570 and TRX40 boards.",
+        "Needs macOS 12."
+      ]
+    },
+    {
+      "id": "menu-cursor",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Cursor.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Cursor.icns"
+      ],
+      "size": 2256,
+      "sha256": "2fdd703e619f9f6e20f3885c779ac05b3ab81951531f417c88db25383c8ec837",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Cursor.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-selected",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Selected.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Selected.icns"
+      ],
+      "size": 110021,
+      "sha256": "eb185c5cde33b1e2bfbf5633398987bb9776122e0f6873adaacd407beac1954a",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Selected.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-selector",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Selector.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Selector.icns"
+      ],
+      "size": 4965,
+      "sha256": "31b1f58c27a83f79a73b6fa31be1f3fd1fbc4d2e208accffa3576da421d440a6",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Selector.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-setdefault",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/SetDefault.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/SetDefault.icns"
+      ],
+      "size": 5469,
+      "sha256": "201918a19773f5881831fc7c2dfe4b9c1f186c08fee3d864ffad2ff556baa4b5",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/SetDefault.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-left",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Left.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Left.icns"
+      ],
+      "size": 3473,
+      "sha256": "9a19b200ea6e28896ede6872e5a99a4cab01d882dd54157b1302350a5758e4b9",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Left.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-right",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Right.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Right.icns"
+      ],
+      "size": 3393,
+      "sha256": "e68e6aaa8052ff3e63bd553d9b6942b0900ddc2c38ca5c786f3df3b286d6ef42",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Right.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-shutdown",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ShutDown.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ShutDown.icns"
+      ],
+      "size": 4122,
+      "sha256": "c2076edade0014ea9b2fdda294317c76f68cdeddd1cc91dfbf237d0f79472eaa",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ShutDown.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-restart",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Restart.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Restart.icns"
+      ],
+      "size": 4002,
+      "sha256": "1f33922ffa269ece4dee6c5a79fc501e409d64d30b0788f95f7d62008c18c532",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Restart.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-btnfocus",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/BtnFocus.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/BtnFocus.icns"
+      ],
+      "size": 5232,
+      "sha256": "4d3ce40037bab197a3fe02eb0ad7c4be5e2c678f95c2af82cbde633a1fc36c36",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/BtnFocus.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-password",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Password.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Password.icns"
+      ],
+      "size": 3825,
+      "sha256": "cee4353fa03824111420454fc07fe5f1dbc4be4af45d75d7ee321396e0387f82",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Password.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-dot",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Dot.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Dot.icns"
+      ],
+      "size": 1228,
+      "sha256": "c213b68fa8d6bd2fd79ef5719a756aebbeca4654a231305ba1dac48e7912f9fa",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Dot.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-enter",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Enter.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Enter.icns"
+      ],
+      "size": 3729,
+      "sha256": "f661fb690e425e87d9a413fcea4025c7deefa78eb0300e5b6c2a3b8832adb215",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Enter.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-lock",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Lock.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Lock.icns"
+      ],
+      "size": 8265,
+      "sha256": "ccf3c9ad262393c06c9488cbb3ed7e93496723aaaa6af2339d7d432ca1fea36c",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Lock.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-harddrive",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/HardDrive.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/HardDrive.icns"
+      ],
+      "size": 10245,
+      "sha256": "0d2e78ab118f77c02eadff800798c5c27ad13cce7bad83ef84664917e32eee23",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/HardDrive.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-extharddrive",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ExtHardDrive.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ExtHardDrive.icns"
+      ],
+      "size": 10696,
+      "sha256": "a1e024b8091224d46000834416009f67f6f7b7611f6bd8659587c589c919b413",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ExtHardDrive.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-apple",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Apple.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Apple.icns"
+      ],
+      "size": 9062,
+      "sha256": "a4965e4daae56711705d17401a7549514e5eee4f6ff200d2195c0181e4ff160f",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Apple.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-applerecv",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/AppleRecv.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/AppleRecv.icns"
+      ],
+      "size": 12883,
+      "sha256": "31482efe822398c702f376097b42eb223c020a00a80d67642b68a796b8ed99be",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/AppleRecv.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-appletm",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/AppleTM.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/AppleTM.icns"
+      ],
+      "size": 10491,
+      "sha256": "6c8e5b1d88cdb306f962bb1fb7effc2bba47ca5474128f4fa152fe8313d22295",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/AppleTM.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-windows",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Windows.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Windows.icns"
+      ],
+      "size": 10078,
+      "sha256": "28cda8092f63b6fbe9ae463940adb531587e9588353a7dfdf8961f056d83d92c",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Windows.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-tool",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Tool.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Tool.icns"
+      ],
+      "size": 12335,
+      "sha256": "f12b6cc88eb1fdcf078b994de78720ebb85470e74816a4c7b50453564ed7bd44",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Tool.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-resetnvram",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ResetNVRAM.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ResetNVRAM.icns"
+      ],
+      "size": 13291,
+      "sha256": "d20d52a0be1f866cc0fdeb9bac30b38ed2b9fa41f96300509fc39743008a222b",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ResetNVRAM.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-shell",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/Shell.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/Shell.icns"
+      ],
+      "size": 8745,
+      "sha256": "d92ccd8d5a46900034ae78e13268231741dcc00a7f57a117d30a0968e2abe788",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/Shell.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-extapple",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ExtApple.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ExtApple.icns"
+      ],
+      "size": 9577,
+      "sha256": "bd7d04d0812b141ef12aff89e3bc4bddb356781ea4d419b6e55a2356eed278b6",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ExtApple.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-extapplerecv",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ExtAppleRecv.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ExtAppleRecv.icns"
+      ],
+      "size": 13461,
+      "sha256": "14462d184105650c51aead29f1f489102e0d23810f9701ba35da6d28280c210f",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ExtAppleRecv.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-extappletm",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ExtAppleTM.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ExtAppleTM.icns"
+      ],
+      "size": 11019,
+      "sha256": "cbf3121d8c6389f42522e901b906e606f3a4c00ec13b6dc8195d9597e311b0d4",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ExtAppleTM.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-extwindows",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ExtWindows.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ExtWindows.icns"
+      ],
+      "size": 10567,
+      "sha256": "a0d62158487c30024fe5759632f63d3195b3352934d5acf0227702add361835a",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ExtWindows.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-extshell",
+      "displayName": "Start menu pictures",
+      "version": "0b5aae635eec",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "blackosx/BsxM1",
+        "commit": "0b5aae635eece3c8c906445a56749aee93fa073e",
+        "path": "Blackosx/BsxM1/ExtShell.icns"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/blackosx/BsxM1/0b5aae635eece3c8c906445a56749aee93fa073e/Blackosx/BsxM1/ExtShell.icns"
+      ],
+      "size": 9291,
+      "sha256": "63adc801e4d76d49b173091598b831ef2f1dd08ace695335873a368eceaedb9d",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Image/Blackosx/BsxM1/ExtShell.icns"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author gives no licence. Only from the author's own address."
+      },
+      "notes": [
+        "The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."
+      ]
+    },
+    {
+      "id": "menu-font-1x-bin",
+      "displayName": "Start menu font",
+      "version": "4e7e1b7465aa",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917",
+        "path": "Resources/Font/Font_1x.bin"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/4e7e1b7465aae297d706afe5de5c4d1572d86917/Resources/Font/Font_1x.bin"
+      ],
+      "size": 1985,
+      "sha256": "5c25792248d6d2d6e538ab795d05cdc96cb871ca28fe38fa040ff98fec624e95",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Font/Font_1x.bin"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the original repository."
+      },
+      "notes": [
+        "OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."
+      ]
+    },
+    {
+      "id": "menu-font-1x-png",
+      "displayName": "Start menu font",
+      "version": "4e7e1b7465aa",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917",
+        "path": "Resources/Font/Font_1x.png"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/4e7e1b7465aae297d706afe5de5c4d1572d86917/Resources/Font/Font_1x.png"
+      ],
+      "size": 3426,
+      "sha256": "702a639bdef7cf93d6145d08af7a8092c4707c08cfba3769253f1c0bb19b1b94",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Font/Font_1x.png"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the original repository."
+      },
+      "notes": [
+        "OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."
+      ]
+    },
+    {
+      "id": "menu-font-2x-bin",
+      "displayName": "Start menu font",
+      "version": "4e7e1b7465aa",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917",
+        "path": "Resources/Font/Font_2x.bin"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/4e7e1b7465aae297d706afe5de5c4d1572d86917/Resources/Font/Font_2x.bin"
+      ],
+      "size": 1988,
+      "sha256": "b36ad2b2dcdde146759452d2514b7f7800b9c6898fa284566965d69f611bb188",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Font/Font_2x.bin"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the original repository."
+      },
+      "notes": [
+        "OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."
+      ]
+    },
+    {
+      "id": "menu-font-2x-png",
+      "displayName": "Start menu font",
+      "version": "4e7e1b7465aa",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917",
+        "path": "Resources/Font/Font_2x.png"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/4e7e1b7465aae297d706afe5de5c4d1572d86917/Resources/Font/Font_2x.png"
+      ],
+      "size": 7424,
+      "sha256": "4fb45cd7c411a0fa2fca0ea4c1fc2a0130f8af0bcdc71274ec80fbb19f14ac4e",
+      "payload": {
+        "kind": "singleFile",
+        "output": "Resources/Font/Font_2x.png"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the original repository."
+      },
+      "notes": [
+        "OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."
+      ]
+    }
+  ],
+  "recovery": [
+    {
+      "macos": "highSierra",
+      "boardId": "Mac-7BA5B2D9E42DDD94",
+      "mlb": "00000000000J80300",
+      "osType": "default",
+      "seen": {
+        "product": "091-63921",
+        "size": 486219126,
+        "chunklistSha256": "04191f707f652b17fb70fab4994cdc8666bc50359e065b8e16ceeff78268ce5d"
+      }
+    },
+    {
+      "macos": "mojave",
+      "boardId": "Mac-7BA5B2DFE22DDD8C",
+      "mlb": "00000000000KXPG00",
+      "osType": "default",
+      "seen": {
+        "product": "041-94410",
+        "size": 480292242,
+        "chunklistSha256": "45bacef5022f86947095aa5f4bc5c16ee187b827d144379ecbe45386698b8574"
+      }
+    },
+    {
+      "macos": "catalina",
+      "boardId": "Mac-00BE6ED71E35EB86",
+      "mlb": "00000000000000000",
+      "osType": "default",
+      "seen": {
+        "product": "2Z694-25616",
+        "size": 498626206,
+        "chunklistSha256": "1c5a28204cc2406e4eef9b6831b6a8e164fd946554f58448960e392cbdd0498c"
+      }
+    },
+    {
+      "macos": "bigSur",
+      "boardId": "Mac-2BD1B31983FE1663",
+      "mlb": "00000000000000000",
+      "osType": "default",
+      "seen": {
+        "product": "694-35959",
+        "size": 668153735,
+        "chunklistSha256": "34df4fda94d567f0d087eef8ad1a91702c15b31eb427fa540d2283fb3e233f63"
+      }
+    },
+    {
+      "macos": "monterey",
+      "boardId": "Mac-E43C1C25D4880AD6",
+      "mlb": "00000000000000000",
+      "osType": "default",
+      "seen": {
+        "product": "694-54378",
+        "size": 653691436,
+        "chunklistSha256": "7ff09b6da279e30bba9971ad2f3a98431213b508bf8be860ef53126824c38908"
+      }
+    },
+    {
+      "macos": "ventura",
+      "boardId": "Mac-B4831CEBD52A0C4C",
+      "mlb": "00000000000000000",
+      "osType": "default",
+      "seen": {
+        "product": "042-01871",
+        "size": 706568592,
+        "chunklistSha256": "877a167496302466fc2b6ede76ed6371c9009c4a83f1bda6976ed9673e26e80b"
+      }
+    },
+    {
+      "macos": "sonoma",
+      "boardId": "Mac-827FAC58A8FDFA22",
+      "mlb": "00000000000000000",
+      "osType": "default",
+      "seen": {
+        "product": "696-08090",
+        "size": 789568598,
+        "chunklistSha256": "63c553b845d70b7b6855d123e71cb76c2a312da65bbbbf508198ab1f873befb0"
+      }
+    },
+    {
+      "macos": "sequoia",
+      "boardId": "Mac-7BA5B2D9E42DDD94",
+      "mlb": "00000000000000000",
+      "osType": "default",
+      "seen": {
+        "product": "696-28424",
+        "size": 884317790,
+        "chunklistSha256": "dbf262b83a16d55f1b2d8ce8ce95986561f8e889719524ea4b7aa22a2417ca27"
+      }
+    },
+    {
+      "macos": "tahoe",
+      "boardId": "Mac-CFF7D910A743CAAF",
+      "mlb": "00000000000000000",
+      "osType": "latest",
+      "seen": {
+        "product": "140-93589",
+        "size": 960530321,
+        "chunklistSha256": "06f7c498f856341f467ba1faedf2717fb2c172ae0aff4658a1467cbf46b711f9"
+      }
+    }
+  ],
+  "revokedSha256": []
+}

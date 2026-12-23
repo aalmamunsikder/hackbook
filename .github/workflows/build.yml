@@ -1,0 +1,149 @@
+# Tests Hackbook and builds its packages for Linux and Windows.
+# Every push and pull request: the packages are under "Artifacts" of the run.
+# A tag like v0.1.0: a draft release with the packages, which a person then checks and publishes.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  RUST: "1.93.1"
+  TAURI_CLI: "2.13.1"
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+    working-directory: app
+
+jobs:
+  test:
+    name: Test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-24.04 }
+          - { name: Windows, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the libraries of the window
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Get Rust
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: app }
+      - name: Test
+        run: cargo test --locked --workspace --no-fail-fast
+
+  package:
+    name: Package (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu that has WebKitGTK 4.1, so that the program starts on more systems.
+          - { name: Linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "deb,rpm" }
+          - { name: Windows, os: windows-2025, target: x86_64-pc-windows-msvc, bundles: nsis }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the libraries of the window
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Get Rust
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: app }
+      - name: Build the command line and collect the licences
+        run: |
+          cargo build --locked --release -p hackbook-cli
+          mkdir -p target/package
+          exe=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          cp "target/release/hackbook-cli$exe" "target/package/hackbook-cli-${{ matrix.target }}$exe"
+          python3 tools/licences.py target/package/LICENCES.txt || python tools/licences.py target/package/LICENCES.txt
+      - name: Build the window and the installers
+        working-directory: app/src-tauri
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI" build --config tauri.package.json --bundles "${{ matrix.bundles }}" -- --locked
+      - name: Put the files together
+        run: |
+          version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
+          out=target/out; mkdir -p "$out"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/bundle/nsis/*.exe "$out/Hackbook-$version-windows-x64-setup.exe"
+            mkdir "Hackbook-$version"
+            cp target/release/hackbook.exe target/release/hackbook-cli.exe target/package/LICENCES.txt "Hackbook-$version/"
+            7z a -bso0 "$out/Hackbook-$version-windows-x64.zip" "Hackbook-$version"
+          else
+            cp target/release/bundle/deb/*.deb "$out/hackbook-$version-linux-x64.deb"
+            cp target/release/bundle/rpm/*.rpm "$out/hackbook-$version-linux-x64.rpm"
+            mkdir "hackbook-$version"
+            cp target/release/hackbook target/release/hackbook-cli target/package/LICENCES.txt "hackbook-$version/"
+            tar czf "$out/hackbook-$version-linux-x64.tar.gz" "hackbook-$version"
+          fi
+          ls -l "$out"
+      - name: Install and start it (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb "./$(ls target/out/*.deb)"
+          test "$(dirname "$(command -v hackbook)")" = "$(dirname "$(command -v hackbook-cli)")"
+          hackbook-cli --help
+          # It has to stay open. 124 means that only the time limit ended it.
+          code=0; HACKBOOK_DEMO=ready timeout 15 xvfb-run -a dbus-run-session -- hackbook || code=$?
+          test "$code" = 124
+      - name: Install and start it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/out/*-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $folder = Get-ChildItem "$env:LOCALAPPDATA" -Directory -Filter Hackbook | Select-Object -First 1
+          Get-ChildItem $folder.FullName
+          & "$($folder.FullName)/hackbook-cli.exe" --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$($folder.FullName)/hackbook-cli.exe" check-pc
+          Write-Host "check-pc ended with $LASTEXITCODE"
+          $env:HACKBOOK_DEMO = 'ready'
+          $app = Start-Process "$($folder.FullName)/hackbook.exe" -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { Write-Host "It closed by itself with $($app.ExitCode)"; exit 1 }
+          Stop-Process $app
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hackbook-${{ matrix.name }}
+          path: app/target/out/*
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: [test, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    defaults:
+      run: { working-directory: . }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: files, merge-multiple: true }
+      - name: Make the draft
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd files && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Hackbook ${GITHUB_REF_NAME#v}" --generate-notes -- *

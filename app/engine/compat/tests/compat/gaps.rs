@@ -1,0 +1,396 @@
+//! Gaps that the study of the reference found (docs/specs/09, section 6).
+
+use hackbook_compat::{texts, why_not};
+use hackbook_types::CpuCodename as C;
+use hackbook_types::MacRelease::*;
+use hackbook_types::*;
+
+use crate::pcs::*;
+
+fn desktop() -> Pc {
+    Pc::desktop(C::CoffeeLakeS, "Intel Core i5-8400").igpu("8086-3E92")
+}
+
+/// Title, meaning and next step in one line.
+fn words(message: &Message) -> String {
+    let text = texts::fill(message).unwrap();
+    format!("{}. {} {}", text.title, text.body, text.next)
+}
+
+fn verdict(report: &CompatReport, category: DeviceCategory) -> &DeviceVerdict {
+    report.devices.iter().find(|device| device.category == category).unwrap()
+}
+
+fn warning<'a>(report: &'a CompatReport, key: &str) -> &'a Message {
+    report.warnings.iter().find(|message| message.key.as_str() == key).unwrap()
+}
+
+// --- AMD processors with macOS 26 -----------------------------------------------------
+
+/// KC-07: the patch file ends before 26.4, and the installer takes the newest one.
+#[test]
+fn tahoe_is_never_offered_on_an_amd_processor() {
+    let old = Pc::desktop(C::Vermeer, "AMD FX-8350").no_avx2().edit(|p| {
+        p.cpu.codename = Fact::default();
+        p.cpu.signature = Some(CpuSignature { family: 0x15, model: 2, stepping: 0 });
+    });
+    // The maker is missing in some reports, but the code name tells it.
+    let nameless = Pc::desktop(C::Raphael, "AMD Ryzen 5 7600").edit(|p| p.cpu.vendor = Fact::default());
+    let pcs = [
+        Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("1002-73FF"),
+        Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("10DE-1004"),
+        Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("10DE-2503"),
+        Pc::laptop(C::Cezanne, "AMD Ryzen 5 5600H").igpu("1002-1638").panel(igpu()),
+        old.card("1002-67DF"),
+        nameless.card("1002-73BF"),
+    ];
+    for pc in pcs {
+        let report = pc.assess();
+        let tahoe = report.release(Tahoe).unwrap();
+        // The hardware could, so the fact stays. Only we do not offer it.
+        assert_eq!(tahoe.status, ReleaseStatus::Experimental);
+        let Offer::Never { reason } = &tahoe.offer else { panic!("{:?}", tahoe.offer) };
+        assert!(words(&Message::new(Severity::Info, reason.clone())).contains("AMD"));
+        assert_ne!(report.suggested, Some(Tahoe));
+        assert!(report.consents.iter().all(|request| !request.releases.contains(&Tahoe)), "nobody agrees for nothing");
+    }
+    let intel = desktop().assess();
+    assert!(matches!(intel.release(Tahoe).unwrap().offer, Offer::NotYet { .. }));
+    assert!(intel.consents.iter().any(|request| request.releases.contains(&Tahoe)));
+}
+
+// --- graphics that need a driver from volunteers ------------------------------------------
+
+#[test]
+fn graphics_with_a_driver_from_volunteers_do_not_simply_work() {
+    let cards = [
+        (Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638"), Sonoma),
+        (Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("1002-73DF"), Sequoia),
+        (Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("10DE-2503"), Sequoia),
+    ];
+    for (pc, release) in cards {
+        let report = pc.assess();
+        let device = verdict(&report, DeviceCategory::Graphics);
+        assert_eq!(device.message.key.as_str(), "compat.device.graphicsHard");
+        assert!(!words(&device.message).contains("should work"));
+        // The facts stay.
+        assert!(device.support.contains_key(&release));
+        assert_ne!(report.release(release).unwrap().features.graphics, FeatureState::Good);
+        for key in ["compat.reason.notExperimental", "compat.reason.appleGraphics"] {
+            assert!(!report.suggestion_reasons.iter().any(|reason| reason.as_str() == key), "{key}");
+        }
+    }
+    let report = Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("1002-73DF").assess();
+    assert!(has_problem(&report, Sequoia, "compat.release.communityGraphics"));
+    // Apple has a driver for these up to some release, and the text names only those.
+    for (pc, last) in [
+        (Pc::desktop(C::Haswell, "Intel Core i5-4590").igpu("8086-0412"), "Monterey"),
+        (desktop().card("10DE-1004").edit(|p| p.gpus.retain(|gpu| gpu.key == card())), "Big Sur"),
+    ] {
+        let message = verdict(&pc.assess(), DeviceCategory::Graphics).message.clone();
+        assert_eq!((message.key.as_str(), message.args["releases"].as_str()), ("compat.device.some", &*format!("High Sierra to {last}")));
+    }
+}
+
+// --- small devices ---------------------------------------------------------------------------
+
+#[test]
+fn small_devices_say_what_will_not_work() {
+    let other = |kind, id| PeripheralDevice {
+        key: DeviceKey::usb(1, &[3]),
+        name: "Example part".into(),
+        kind,
+        bus: Bus::Usb,
+        id,
+        subsystem: None,
+        pci: None,
+        acpi_hid: None,
+    };
+    let category = |kind| if kind == PeripheralKind::CardReader { DeviceCategory::CardReader } else { DeviceCategory::FingerprintReader };
+    let look = |kind, id| {
+        let report = desktop().edit(|p| p.other.push(other(kind, id))).assess();
+        let device = verdict(&report, category(kind));
+        (device.known, device.support.is_empty(), device.message.key.to_string())
+    };
+    // Even without a number: macOS has a driver for none of them.
+    assert_eq!(look(PeripheralKind::FingerprintReader, None), (true, true, "compat.device.fingerprintNo".into()));
+    let reader = Some(HwId::Usb(UsbId::new(0x0bda, 0x0129)));
+    assert_eq!(look(PeripheralKind::CardReader, reader), (true, false, "compat.device.cardReaderBeta".into()));
+    // Nobody knows this one, and that is not a no.
+    assert_eq!(look(PeripheralKind::CardReader, None), (false, true, "compat.device.notKnown".into()));
+
+    let bluetooth = |vendor, product| {
+        let report = desktop().bluetooth(vendor, product).assess();
+        let device = verdict(&report, DeviceCategory::Bluetooth);
+        (device.known, device.message.key.to_string())
+    };
+    assert_eq!(bluetooth(0x0489, 0xe036), (true, "compat.device.bluetoothNo".into()));
+    assert_eq!(bluetooth(0x8087, 0x0029), (true, "compat.device.yes".into()));
+    // Made by Intel as well, but the driver does not take it.
+    assert_eq!(bluetooth(0x8087, 0x07da), (false, "compat.device.notKnown".into()));
+    assert_eq!(bluetooth(0x0bda, 0xffff), (false, "compat.device.notKnown".into()));
+
+    let report = desktop().edit(|p| p.audio[0].role = AudioRole::DspMicrophones).assess();
+    assert_eq!(verdict(&report, DeviceCategory::Audio).message.key.as_str(), "compat.device.microphonesNo");
+}
+
+#[test]
+fn intel_wifi_says_the_result_for_each_macos() {
+    let report = desktop().wifi("8086-2723").assess();
+    let about = |release| {
+        let problems = &report.release(release).unwrap().problems;
+        let mut found = problems.iter().filter(|p| p.key.as_str().starts_with("compat.release.intelWifi"));
+        let message = found.next().unwrap();
+        assert!(found.next().is_none() && words(message).contains("AirDrop will not work"), "{release}");
+        (message.key.to_string(), words(message).contains("HeliPort"))
+    };
+    let key = |end: &str| format!("compat.release.intelWifi{end}");
+    for release in [BigSur, Monterey, Ventura] {
+        assert_eq!(about(release), (key(""), false), "{release}");
+    }
+    // The planner uses the driver with its own app there (kexts, row itlwm).
+    for release in [HighSierra, Mojave, Catalina, Sequoia] {
+        assert_eq!(about(release), (key("Afterwards"), true), "{release}");
+    }
+    // The limit from 14.4 on is in this text, so no other macOS may get it.
+    assert_eq!(about(Sonoma), (key("InstallerOpen"), false));
+    assert_eq!(about(Tahoe), (key("Open"), false));
+
+    let text = words(&verdict(&report, DeviceCategory::WiFi).message);
+    let spans = "macOS Big Sur to Sonoma. In macOS High Sierra to Catalina and Sequoia, it works only after";
+    assert!(text.contains(spans) && text.contains("USB network adapter made for Mac"), "{text}");
+}
+
+/// The Realtek chip for 100 Mbit has a driver that nobody can download. So it is like any other
+/// socket without a driver: every macOS stays possible, and the person needs an adapter.
+#[test]
+fn a_cable_without_a_driver_needs_an_adapter() {
+    let report = desktop().no_network().cable("10EC-8136").assess();
+    let device = verdict(&report, DeviceCategory::Ethernet);
+    assert_eq!(device.message.key.as_str(), "compat.device.cableNo");
+    assert!(words(&device.message).contains("USB network adapter made for Mac"));
+    for release in [Mojave, Ventura, Sequoia] {
+        assert!(report.release(release).unwrap().status != ReleaseStatus::NotPossible, "{release}");
+        assert!(has_problem(&report, release, "compat.release.noInternet"), "{release}");
+    }
+}
+
+/// The table says that this driver is not stable on every PC. That is no plain "should work".
+#[test]
+fn a_cable_with_an_unstable_driver_is_no_plain_yes() {
+    let alone = desktop().cable("8086-1539");
+    let report = alone.assess();
+    let device = verdict(&report, DeviceCategory::Ethernet);
+    assert_eq!(device.message.key.as_str(), "compat.device.cableUnstable");
+    assert_eq!(device.message.args["releases"], "Monterey to Tahoe");
+    assert!(words(&device.message).contains("USB network adapter made for Mac"));
+    for release in [Monterey, Sonoma, Sequoia] {
+        assert!(has_problem(&report, release, "compat.release.cableUnstable"), "{release}");
+    }
+    assert!(!has_problem(&report, BigSur, "compat.release.cableUnstable"), "it has no driver there at all");
+    // Another cable socket keeps the connection.
+    let mut other = desktop().0.network;
+    other[0].key = pci(5, 0);
+    let both = alone.edit(|p| p.network.extend(other)).assess();
+    assert!(!has_problem(&both, Sonoma, "compat.release.cableUnstable"));
+}
+
+/// The installer can't use this Wi-Fi, and the socket works nowhere. A cable is no advice then.
+#[test]
+fn nobody_is_sent_to_a_socket_that_does_not_work() {
+    let report = Pc::laptop(C::CometLakeU, "Intel Core i5-10210U").igpu("8086-9B41").cable("10EC-8136").wifi("8086-02F0").assess();
+    let problem = |key: &str| report.release(Sequoia).unwrap().problems.iter().find(|p| p.key.as_str() == key).unwrap();
+    let text = words(problem("compat.release.noInternetInInstaller"));
+    assert!(text.contains("Get a USB network adapter made for Mac") && !text.contains("cable"), "{text}");
+    // These come with every kind of socket.
+    for text in texts::TEXTS.iter().filter(|text| text.key.contains("ntelWifi") && text.next.contains("cable")) {
+        assert!(text.next.starts_with("Have a USB network adapter") && text.next.contains("that works in macOS"), "{}", text.key);
+    }
+}
+
+/// These limits follow from the PC alone, so nobody should learn them only after the build.
+#[test]
+fn limits_are_told_before_the_build() {
+    let says = |report: &CompatReport, key: &str| -> Vec<MacRelease> {
+        MacRelease::ALL.into_iter().filter(|release| has_problem(report, *release, key)).collect()
+    };
+    let (sound, unsure) = ("compat.release.oldLaptopSound", "compat.release.processorNotSure");
+    let old = Pc::laptop(C::IvyBridge, "Intel Core i5-3320M").no_avx2().igpu("8086-0166");
+    assert!(says(&old.assess(), sound).contains(&Catalina) && !says(&old.assess(), sound).contains(&Tahoe));
+    let silent = old.edit(|p| p.audio.clear());
+    let new = Pc::laptop(C::CometLakeU, "Intel Core i5-10210U").igpu("8086-9B41");
+    for pc in [silent, new, Pc::desktop(C::Haswell, "Intel Core i5-4590").igpu("8086-0412")] {
+        let report = pc.assess();
+        assert!(says(&report, sound).is_empty() && says(&report, unsure).is_empty());
+    }
+
+    let small = |code, name: &str| {
+        Pc::desktop(code, name).card("1002-67DF").edit(|p| p.cpu.segment = Fact::measured(CpuSegment::Desktop, "test")).assess()
+    };
+    let pentium = small(C::KabyLake, "Intel Pentium G4560");
+    assert_eq!(says(&pentium, unsure).len(), MacRelease::ALL.iter().filter(|r| pentium.release(**r).unwrap().status != ReleaseStatus::NotPossible).count());
+    assert!(says(&pentium, unsure).contains(&Monterey));
+    // It gets the id of a processor that macOS knows, and a source says so.
+    assert_eq!(says(&small(C::CometLakeS, "Intel Pentium G6400"), unsure).first(), Some(&Catalina));
+    assert!(says(&small(C::IvyBridge, "Intel Pentium G2020"), unsure).is_empty());
+}
+
+#[test]
+fn a_part_that_nobody_can_do_without_gets_other_advice() {
+    let report = Pc::desktop(C::GraniteRidge, "AMD Ryzen 7 9700X").card("1002-73FF").assess();
+    let message = &verdict(&report, DeviceCategory::Processor).message;
+    assert_eq!(message.key.as_str(), "compat.device.processorHard");
+    let bad = desktop().no_drives().nvme(2, "144D-A808", "PM981").assess();
+    let drive = &verdict(&bad, DeviceCategory::Drive).message;
+    for message in [message, drive] {
+        assert!(!words(message).contains("do without it"), "{message:?}");
+    }
+}
+
+/// There is no guide in the app that a person could follow at this point.
+#[test]
+fn the_way_out_of_raid_stands_in_the_text() {
+    for (key, setting) in [("compat.intelVmd", "VMD to Off"), ("compat.intelRaid", "AHCI"), ("compat.amdRaid", "AHCI")] {
+        let next = texts::TEXTS.iter().find(|text| text.key == key).unwrap().next;
+        for part in ["Back up your files", "BitLocker recovery key", "open the BIOS", setting, "check this PC again", "If Windows does not start"] {
+            assert!(next.contains(part), "{key}: {part}");
+        }
+    }
+    assert!(texts::TEXTS.iter().all(|text| !text.next.contains("our guide") && !text.next.contains("can again")));
+}
+
+/// AppleALC takes some chips only in some versions. The number alone does not say that sound works.
+#[test]
+fn a_sound_chip_in_another_version_has_no_sound() {
+    let with = |revision| {
+        desktop().edit(|p| {
+            p.audio[0].id = Some(HwId::Codec(id("10EC-0892")));
+            p.audio[0].revision = revision;
+        }).assess()
+    };
+    let (taken, other, unread) = (with(Some(0x10_0302)), with(Some(0x10_0303)), with(None));
+    let look = |report: &CompatReport| {
+        let device = verdict(report, DeviceCategory::Audio);
+        (device.message.key.to_string(), device.support.get(&Sequoia).map(|cell| cell.evidence))
+    };
+    assert_eq!(look(&other), ("compat.device.soundVersionNo".into(), None));
+    assert_eq!(other.release(Sequoia).unwrap().features.audio, FeatureState::No);
+    // An older macOS is no way to get it back.
+    assert!(!has_problem(&other, Tahoe, "compat.release.tahoeSound") && has_problem(&taken, Tahoe, "compat.release.tahoeSound"));
+    assert_eq!(look(&taken).1, Some(Evidence::ReferenceOnly));
+    // Nobody could read the version: that is no "no", and no plain "yes" either.
+    assert_eq!(look(&unread).1, Some(Evidence::Uncertain));
+    assert_ne!(look(&unread).0, look(&other).0);
+}
+
+/// The box says RX 580, and most cards with that name work.
+#[test]
+fn an_rx_580_with_another_chip_is_explained() {
+    let message = |id: &str| {
+        let report = Pc::desktop(C::CoffeeLakeS, "Intel Core i5-8400").card(id).assess();
+        verdict(&report, DeviceCategory::Graphics).message.clone()
+    };
+    assert_eq!(message("1002-6FDF").key.as_str(), "compat.device.radeonOtherChip");
+    assert!(words(&message("1002-6FDF")).contains("RX 580"));
+    assert_ne!(message("1002-67DF").key.as_str(), "compat.device.radeonOtherChip");
+}
+
+#[test]
+fn an_open_question_about_a_network_device_stays_open() {
+    let report = desktop().wifi("14E4-4311").assess();
+    let message = &verdict(&report, DeviceCategory::WiFi).message;
+    assert_eq!(message.key.as_str(), "compat.device.networkOpen");
+    assert!(words(message).contains("may work or not") && !words(message).contains("unfinished"));
+}
+
+// --- drives -----------------------------------------------------------------------------------
+
+/// KC-14: Big Sur has no driver for some SATA controllers.
+#[test]
+fn a_drive_on_some_sata_ports_may_stay_invisible() {
+    let on = |controller: &str| {
+        desktop().no_drives().sata(2, "Example SATA SSD").edit(|p| p.storage[0].id = Some(id(controller)))
+    };
+    let report = on("1022-7901").assess();
+    let drive = device(&report, &drive_key(2));
+    assert_eq!(drive.message.key.as_str(), "compat.device.driveMayNotShow");
+    let text = words(&drive.message);
+    assert!(text.contains("may stay invisible") && text.contains("NVMe drive") && text.contains("another SATA port"));
+    assert_eq!(warning(&report, "compat.driveMayNotShow").devices, [drive_key(2)]);
+    for release in MacRelease::ALL {
+        let old = release < BigSur;
+        assert_eq!(has_problem(&report, release, "compat.release.driveMayNotShow"), !old, "{release}");
+        assert_eq!(drive.support[&release].evidence == Evidence::Uncertain, !old, "{release}");
+    }
+    // It is a doubt and no "no": most of these ports work for many people.
+    assert_eq!((states(&report).as_str(), report.outcome), ("WWWWWWWWX", Outcome::Ready));
+
+    // A better drive beside it is enough for the release. The drive itself keeps its note.
+    let report = desktop().sata(6, "Example SATA SSD").edit(|p| p.storage[1].id = Some(id("1022-7901"))).assess();
+    assert!(!has_problem(&report, Sequoia, "compat.release.driveMayNotShow"));
+    assert_eq!(report.release(Sequoia).unwrap().evidence, desktop().assess().release(Sequoia).unwrap().evidence);
+    assert_eq!(warning(&report, "compat.driveMayNotShow").devices, [drive_key(6)]);
+
+    assert!(!has_warning(&on("1B21-0612").assess(), "compat.driveMayNotShow"));
+    // RAID mode is in the same list, and there another text is right.
+    assert!(!has_warning(&on("8086-2822").assess(), "compat.driveMayNotShow"));
+}
+
+#[test]
+fn a_drive_that_shares_its_number_is_not_called_bad() {
+    let with = |model| desktop().no_drives().nvme(2, "1C5C-174A", model);
+    for model in ["SHGP31-1000GM", "Example drive"] {
+        let alone = with(model).assess();
+        let device = device(&alone, &drive_key(2));
+        assert_eq!(device.message.key.as_str(), "compat.device.driveShared", "{model}");
+        let stop = why_not(&alone).unwrap();
+        assert_eq!(stop.key.as_str(), "compat.noUsableDriveShared");
+        let second = with(model).nvme(6, "15B7-5006", "Example SSD").assess();
+        assert_eq!(codes(&second), [BlockerCode::ProblemDrivePresent]);
+        for message in [&device.message, stop, why_not(&second).unwrap()] {
+            let text = words(message);
+            assert!(text.contains("same number") && text.contains("SK hynix PC711"), "{text}");
+            assert!(text.contains(model) && text.contains("slot"), "{text}");
+        }
+    }
+    // Here the name says that it is the bad one.
+    for model in ["PC711 NVMe SK hynix 1TB", "BC711 NVMe SK hynix 512GB"] {
+        let report = with(model).assess();
+        assert_eq!(device(&report, &drive_key(2)).message.key.as_str(), "compat.device.driveNo");
+        assert_eq!(why_not(&report).unwrap().key.as_str(), "compat.noUsableDrive");
+    }
+    // Another bad drive has nothing to do with that number.
+    let other = desktop().no_drives().nvme(2, "1344-5410", "Example drive").assess();
+    assert_eq!(why_not(&other).unwrap().key.as_str(), "compat.noUsableDrive");
+}
+
+#[test]
+fn hints_say_what_they_are_about() {
+    let pc = desktop().sata(6, "Example SSD").edit(|p| p.drives[1].bytes = Some(64_000_000_000));
+    assert_eq!(warning(&pc.assess(), "compat.driveTight").devices, [drive_key(6)]);
+    // Two drives with one name are one word in the text and two places in the app.
+    let twins = desktop().sata(2, "Example SSD").sata(6, "Example SSD").edit(|p| {
+        p.drives.iter_mut().for_each(|drive| drive.bytes = None);
+        p.drives.remove(0);
+    });
+    let report = twins.assess();
+    let message = warning(&report, "compat.driveSizeNotKnown");
+    assert_eq!((message.args["drives"].as_str(), &message.devices[..]), ("Example SSD", &[drive_key(2), drive_key(6)][..]));
+
+    let haswell = Pc::desktop(C::Haswell, "Intel Core i5-4590").igpu("8086-0412").assess();
+    assert_eq!(warning(&haswell, "compat.newerPossible").release, Some(Sequoia));
+    assert_eq!(warning(&haswell, "compat.suggestionHasNoUpdates").release, haswell.suggested);
+}
+
+/// Before Catalina, these processors get an id that no source names for them (config, 05.CE-09).
+#[test]
+fn new_processors_are_uncertain_before_catalina() {
+    for name in [C::IceLakeU, C::TigerLakeH, C::RocketLakeS, C::AlderLakeS, C::RaptorLakeS, C::ArrowLakeS] {
+        let report = Pc::desktop(name, "Intel Core i5").card("1002-67DF").assess();
+        let cells = &verdict(&report, DeviceCategory::Processor).support;
+        assert!([HighSierra, Mojave].iter().all(|release| cells[release].evidence == Evidence::Uncertain), "{name:?}");
+        assert!(cells[&Sonoma].evidence > Evidence::Uncertain, "{name:?}");
+    }
+    let report = Pc::desktop(C::CoffeeLakeS, "Intel Core i5").card("1002-67DF").assess();
+    assert_eq!(verdict(&report, DeviceCategory::Processor).support[&HighSierra].evidence, Evidence::Verified);
+}

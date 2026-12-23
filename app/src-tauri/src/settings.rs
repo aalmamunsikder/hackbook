@@ -1,0 +1,176 @@
+//! What the Settings sheet shows and does. The choices themselves (appearance, external drives)
+//! are kept by the window.
+
+use crate::commands::{Jobs, Pcs, Source};
+use crate::real::{host, open_cache, TURN};
+use crate::show::open_folder;
+use crate::stick::Bench;
+use hackbook_build::{BuildFolder, RealHost};
+use hackbook_core::make::{Failure, FailureKind};
+use hackbook_core::pc::Pc;
+use hackbook_host::{Folders, IdentityStore, PcKey};
+use serde::Serialize;
+use std::sync::{Arc, MutexGuard, TryLockError};
+use tauri::State;
+
+/// What is on this computer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Kept {
+    pub version: &'static str,
+    /// "859 MB". `None` if there is nothing, or if a job is using it.
+    pub downloads: Option<String>,
+    /// There are finished startup files.
+    pub files: bool,
+    /// The PC can get a new serial number.
+    pub serial: bool,
+}
+
+fn in_words(failure: Failure) -> String {
+    format!("{}. {}", failure.title, failure.body)
+}
+
+fn folders() -> Result<Folders, String> {
+    Folders::of_this_user().map_err(|e| in_words(host(e.user_error())))
+}
+
+fn size_text(bytes: u64) -> String {
+    match bytes.div_ceil(1_000_000) {
+        mb if mb < 1000 => format!("{mb} MB"),
+        mb => format!("{:.1} GB", mb as f64 / 1000.0),
+    }
+}
+
+/// A saved report comes from another PC, and a sample PC is made up.
+fn this_pc(source: &Source) -> Option<&Pc> {
+    match source {
+        Source::Real(pc) if !pc.opened => Some(pc),
+        _ => None,
+    }
+}
+
+pub fn kept(folders: &Folders, pc: Option<&Pc>) -> Kept {
+    let downloads = || {
+        let _turn = TURN.try_lock().ok()?;
+        open_cache(folders).ok()?.1.size().ok()
+    };
+    let builds = BuildFolder::open(&RealHost, &folders.builds).and_then(|builds| builds.finished());
+    Kept {
+        version: env!("CARGO_PKG_VERSION"),
+        downloads: downloads().filter(|bytes| *bytes > 0).map(size_text),
+        files: builds.is_ok_and(|builds| !builds.is_empty()),
+        serial: pc.is_some(),
+    }
+}
+
+/// A build or a download has the files. Also one that was stopped a moment ago.
+fn turn() -> Result<MutexGuard<'static, ()>, Failure> {
+    match TURN.try_lock() {
+        Ok(turn) => Ok(turn),
+        Err(TryLockError::Poisoned(turn)) => Ok(turn.into_inner()),
+        Err(TryLockError::WouldBlock) => Err(Failure::new(FailureKind::Other, "Hackbook is still working", "It is using these files right now. Try again when it is finished. After Stop, that can take half a minute.")),
+    }
+}
+
+pub fn delete(folders: &Folders, bench: &Bench) -> Result<(), Failure> {
+    let _turn = turn()?;
+    let (_, cache) = open_cache(folders)?;
+    // The page with the sticks would look for the image of macOS.
+    bench.forget_macos();
+    cache.clear().map(drop).map_err(|e| Failure::known(&hackbook_fetch::FetchFailure::from(e).user_error()))
+}
+
+pub fn renew(folders: &Folders, pc: &Pc) -> Result<bool, Failure> {
+    let _turn = turn()?;
+    let wrong = |e: hackbook_host::StoreError| host(e.user_error());
+    IdentityStore::open(&folders.identities).map_err(wrong)?.renew(&PcKey::of(&pc.detection.profile).map_err(wrong)?).map_err(wrong)
+}
+
+#[tauri::command(async)]
+pub fn kept_here(pcs: State<Pcs>, pc: Option<usize>) -> Result<Kept, String> {
+    let source = pc.map(|pc| pcs.get(pc)).transpose()?;
+    Ok(kept(&folders()?, source.as_deref().and_then(this_pc)))
+}
+
+#[tauri::command(async)]
+pub fn delete_downloads(jobs: State<Jobs>, bench: State<Arc<Bench>>) -> Result<(), String> {
+    // The stick gets its copy from there.
+    if jobs.makes_stick() {
+        return Err("A USB stick is being made right now. Wait until it is finished.".into());
+    }
+    delete(&folders()?, &bench).map_err(in_words)
+}
+
+/// `false` if this PC had no serial number yet, so there was nothing to change.
+#[tauri::command(async)]
+pub fn new_serial_number(pcs: State<Pcs>, pc: usize) -> Result<bool, String> {
+    let source = pcs.get(pc)?;
+    let pc = this_pc(&source).ok_or("This works only for the PC that Hackbook runs on.")?;
+    renew(&folders()?, pc).map_err(in_words)
+}
+
+/// The folder with everything that Hackbook has made.
+#[tauri::command(async)]
+pub fn show_builds() -> Result<(), String> {
+    open_folder(&folders()?.builds)
+}
+
+/// What a person copies to connect an AI agent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Agents {
+    pub claude_code: String,
+    pub codex: String,
+    /// For every agent that starts a program itself.
+    pub command: String,
+    /// The form that most agents have in their settings file.
+    pub json: String,
+}
+
+/// One word for the terminal of this system, whatever is in the path.
+fn word(path: &str, windows: bool) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+:".contains(c) || (windows && c == '\\');
+    if path.chars().all(plain) {
+        path.to_owned()
+    } else if windows {
+        format!("\"{path}\"")      // a file name can't have this mark there
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    }
+}
+
+fn agents(program: &str, windows: bool) -> Agents {
+    let quoted = serde_json::Value::from(program);
+    let program = word(program, windows);
+    Agents {
+        claude_code: format!("claude mcp add --scope user hackbook -- {program} mcp"),
+        codex: format!("codex mcp add hackbook -- {program} mcp"),
+        command: format!("{program} mcp"),
+        json: format!("{{ \"mcpServers\": {{ \"hackbook\": {{\n  \"command\": {quoted},\n  \"args\": [\"mcp\"] }} }} }}"),
+    }
+}
+
+/// `None` if the program for agents is not beside this one.
+#[tauri::command(async)]
+pub fn for_agents() -> Option<Agents> {
+    let program = std::env::current_exe().ok()?.with_file_name(format!("hackbook-cli{}", std::env::consts::EXE_SUFFIX));
+    program.is_file().then(|| program.to_str().map(|path| agents(path, cfg!(windows))))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_is_one_word_in_the_terminal() {
+        assert_eq!(agents("/opt/hackbook/hackbook-cli", false).claude_code, "claude mcp add --scope user hackbook -- /opt/hackbook/hackbook-cli mcp");
+        assert_eq!(word("/home/a b/it's $(x)/hackbook-cli", false), r"'/home/a b/it'\''s $(x)/hackbook-cli'");
+        assert_eq!(word(r"C:\Program Files\Hackbook\hackbook-cli.exe", true), "\"C:\\Program Files\\Hackbook\\hackbook-cli.exe\"");
+        assert_eq!(agents("/a/hackbook-cli", false).codex, "codex mcp add hackbook -- /a/hackbook-cli mcp");
+        let others: serde_json::Value = serde_json::from_str(&agents(r"C:\a b\hackbook-cli.exe", true).json).unwrap();
+        assert_eq!(others["mcpServers"]["hackbook"]["command"], r"C:\a b\hackbook-cli.exe");
+    }
+
+    #[test]
+    fn sizes_are_short() {
+        assert_eq!([1, 859_000_000, 999_000_001, 1_250_000_000].map(size_text), ["1 MB", "859 MB", "1.0 GB", "1.2 GB"]);
+    }
+}

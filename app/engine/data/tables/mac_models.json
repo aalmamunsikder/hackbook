@@ -1,0 +1,603 @@
+{
+ "schema": 1,
+ "table": "mac_models",
+ "about": "Mac models and the macOS versions they can run. No serial numbers.",
+ "asOf": "2026-12-22",
+ "madeBy": "convert.py",
+ "sources": [
+  {
+   "project": "OpenCorePkg",
+   "url": "https://github.com/acidanthera/OpenCorePkg",
+   "version": "f2b0aba812becc2b66659dabead73737230d2e69",
+   "licence": "BSD-3-Clause, Copyright (c) 2016-2020 Download-Fritz, savvas, vit9696 and others",
+   "licenceFile": "LICENSE-OpenCorePkg.txt",
+   "file": "AppleModels/DataBase"
+  },
+  {
+   "project": "OpenCorePkg",
+   "url": "https://github.com/acidanthera/OpenCorePkg",
+   "version": "f2b0aba812becc2b66659dabead73737230d2e69",
+   "licence": "BSD-3-Clause, Copyright (c) 2016-2020 Download-Fritz, savvas, vit9696 and others",
+   "licenceFile": "LICENSE-OpenCorePkg.txt",
+   "file": "Docs/Configuration.tex",
+   "symbols": ["SecureBootModel"]
+  },
+  {
+   "project": "OpCore Simplify",
+   "url": "https://github.com/lzhoang2801/OpCore-Simplify",
+   "version": "14a09b815a2125b6ac080542338a1117759098b8",
+   "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
+   "licenceFile": "LICENSE-OpCore-Simplify.txt",
+   "file": "Scripts/datasets/mac_model_data.py",
+   "symbols": ["mac_devices"]
+  }
+ ],
+ "evidence": "verified",
+ "corrections": ["FIX-23", "FIX-24", "FIX-25", "FIX-26", "FIX-29", "FIX-30", "FIX-31", "FIX-32"],
+ "notes": [
+
+  "Board ids, first and last versions: AppleModels in OpenCorePkg. The converter compares them with the reference and stops at every difference that corrections.json does not name.",
+  "The evidence is about the releases that we cover. For some old models the sources name different first versions before High Sierra (FIX-32), which changes no answer.",
+  "AppleModels sometimes gives the first version of a later edition with the same name. That is the careful side: the model is never offered for a version that is too old for it.",
+  "Models with a T2 chip: first version and secureBootModel are the same in AppleModels and in the OpenCore manual.",
+  "maxRelease of the six macOS 26 models: Apple's compatibility page (03, section 3.5).",
+  "hasTouchId: 03, section 3.6. UNCERTAIN for MacBookAir8,1 and MacBookAir8,2."
+ ],
+ "data": {
+  "MacBook10,1": {
+   "maxRelease": "ventura",
+   "minMacos": "10.12.5",
+   "hasTouchId": false,
+   "boardIds": ["Mac-EE2EBD4B90B839A8"],
+   "evidence": "verified"
+  },
+  "MacBook8,1": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.10.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-BE0E8AC46FE800CC"],
+   "evidence": "verified"
+  },
+  "MacBook9,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.11.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-9AE82516C7C6B903"],
+   "evidence": "verified"
+  },
+  "MacBookAir4,1": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7",
+   "hasTouchId": false,
+   "boardIds": ["Mac-C08A6BB70A942AC2"],
+   "evidence": "verified"
+  },
+  "MacBookAir4,2": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-742912EFDBEE19B3"],
+   "evidence": "verified"
+  },
+  "MacBookAir5,1": {
+   "maxRelease": "catalina",
+   "minMacos": "10.7.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-66F35F19FE2A0D05"],
+   "evidence": "verified"
+  },
+  "MacBookAir5,2": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-2E6FAB96566FE58C"],
+   "evidence": "verified"
+  },
+  "MacBookAir6,1": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.9.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-35C1E88140C3E6CF"],
+   "evidence": "verified"
+  },
+  "MacBookAir6,2": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.9.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-7DF21CB3ED6977E5"],
+   "evidence": "verified"
+  },
+  "MacBookAir7,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.10.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-9F18E312C5C2BF0B"],
+   "evidence": "verified"
+  },
+  "MacBookAir7,2": {
+   "maxRelease": "monterey",
+   "minMacos": "10.12.5",
+   "hasTouchId": false,
+   "boardIds": ["Mac-937CB26E2E02BB01"],
+   "evidence": "verified"
+  },
+  "MacBookAir8,1": {
+   "maxRelease": "sonoma",
+   "minMacos": "10.14.1",
+   "hasTouchId": true,
+   "secureBootModel": "j140k",
+   "boardIds": ["Mac-827FAC58A8FDFA22"],
+   "evidence": "uncertain"
+  },
+  "MacBookAir8,2": {
+   "maxRelease": "sonoma",
+   "minMacos": "10.14.5",
+   "hasTouchId": true,
+   "secureBootModel": "j140a",
+   "boardIds": ["Mac-226CB3C6A851A671"],
+   "evidence": "uncertain"
+  },
+  "MacBookAir9,1": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.15.3",
+   "hasTouchId": true,
+   "secureBootModel": "j230k",
+   "boardIds": ["Mac-0CFF9C7C2B63DF8D"],
+   "evidence": "verified"
+  },
+  "MacBookPro10,1": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-C3EC7CD22292981F"],
+   "evidence": "verified"
+  },
+  "MacBookPro10,2": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-AFD8A9D944EA4843"],
+   "evidence": "verified"
+  },
+  "MacBookPro11,1": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.9.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-189A3D4F975D5FFC"],
+   "evidence": "verified"
+  },
+  "MacBookPro11,2": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.9.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-3CBD00234E554E41"],
+   "evidence": "verified"
+  },
+  "MacBookPro11,3": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.9.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-2BD1B31983FE1663"],
+   "evidence": "verified"
+  },
+  "MacBookPro11,4": {
+   "maxRelease": "monterey",
+   "minMacos": "10.10.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-06F11FD93F0323C5"],
+   "evidence": "verified"
+  },
+  "MacBookPro11,5": {
+   "maxRelease": "monterey",
+   "minMacos": "10.10.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-06F11F11946D27C5"],
+   "evidence": "verified"
+  },
+  "MacBookPro12,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.10.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-E43C1C25D4880AD6"],
+   "evidence": "verified"
+  },
+  "MacBookPro13,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.12",
+   "hasTouchId": false,
+   "boardIds": ["Mac-473D31EABEB93F9B"],
+   "evidence": "verified"
+  },
+  "MacBookPro13,2": {
+   "maxRelease": "monterey",
+   "minMacos": "10.12.1",
+   "hasTouchId": true,
+   "boardIds": ["Mac-66E35819EE2D0D05"],
+   "evidence": "verified"
+  },
+  "MacBookPro13,3": {
+   "maxRelease": "monterey",
+   "minMacos": "10.12.1",
+   "hasTouchId": true,
+   "boardIds": ["Mac-A5C67F76ED83108C"],
+   "evidence": "verified"
+  },
+  "MacBookPro14,1": {
+   "maxRelease": "ventura",
+   "minMacos": "10.12.5",
+   "hasTouchId": false,
+   "boardIds": ["Mac-B4831CEBD52A0C4C"],
+   "evidence": "verified"
+  },
+  "MacBookPro14,2": {
+   "maxRelease": "ventura",
+   "minMacos": "10.12.5",
+   "hasTouchId": true,
+   "boardIds": ["Mac-CAD6701F7CEA0921"],
+   "evidence": "verified"
+  },
+  "MacBookPro14,3": {
+   "maxRelease": "ventura",
+   "minMacos": "10.12.5",
+   "hasTouchId": true,
+   "boardIds": ["Mac-551B86E5744E2388"],
+   "evidence": "verified"
+  },
+  "MacBookPro15,1": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.14",
+   "hasTouchId": true,
+   "secureBootModel": "j680",
+   "boardIds": ["Mac-937A206F2EE63C01"],
+   "evidence": "verified"
+  },
+  "MacBookPro15,2": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.14",
+   "hasTouchId": true,
+   "secureBootModel": "j132",
+   "boardIds": ["Mac-827FB448E656EC26"],
+   "evidence": "verified"
+  },
+  "MacBookPro15,3": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.14.5",
+   "hasTouchId": true,
+   "secureBootModel": "j780",
+   "boardIds": ["Mac-1E7E29AD0135F9BC"],
+   "evidence": "verified"
+  },
+  "MacBookPro15,4": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.14.5",
+   "hasTouchId": true,
+   "secureBootModel": "j213",
+   "boardIds": ["Mac-53FDB3D8DB8CA971"],
+   "evidence": "verified"
+  },
+  "MacBookPro16,1": {
+   "maxRelease": "tahoe",
+   "minMacos": "10.15.1",
+   "hasTouchId": true,
+   "secureBootModel": "j152f",
+   "boardIds": ["Mac-E1008331FDC96864"],
+   "evidence": "verified"
+  },
+  "MacBookPro16,2": {
+   "maxRelease": "tahoe",
+   "minMacos": "10.15.4",
+   "hasTouchId": true,
+   "secureBootModel": "j214k",
+   "boardIds": ["Mac-5F9802EFE386AA28"],
+   "evidence": "verified"
+  },
+  "MacBookPro16,3": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.15.4",
+   "hasTouchId": true,
+   "secureBootModel": "j223",
+   "boardIds": ["Mac-E7203C0F68AA0004"],
+   "evidence": "verified"
+  },
+  "MacBookPro16,4": {
+   "maxRelease": "tahoe",
+   "minMacos": "10.15.5",
+   "hasTouchId": true,
+   "secureBootModel": "j215",
+   "boardIds": ["Mac-A61BADE1FDAD7B05"],
+   "evidence": "verified"
+  },
+  "MacBookPro6,1": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.6.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F22589C8"],
+   "evidence": "verified"
+  },
+  "MacBookPro6,2": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.6.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F22586C8"],
+   "evidence": "verified"
+  },
+  "MacBookPro8,1": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-94245B3640C91C81"],
+   "evidence": "verified"
+  },
+  "MacBookPro8,2": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-94245A3940C91C80"],
+   "evidence": "verified"
+  },
+  "MacBookPro8,3": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-942459F5819B171B"],
+   "evidence": "verified"
+  },
+  "MacBookPro9,1": {
+   "maxRelease": "catalina",
+   "minMacos": "10.7.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-4B7AC7E43945597E"],
+   "evidence": "verified"
+  },
+  "MacBookPro9,2": {
+   "maxRelease": "catalina",
+   "minMacos": "10.7.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-6F01561E16C75D06"],
+   "evidence": "verified"
+  },
+  "MacPro5,1": {
+   "maxRelease": "mojave",
+   "minMacos": "10.7.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F221BEC8"],
+   "evidence": "verified"
+  },
+  "MacPro6,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.9.1",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F60DEB81FF30ACF6"],
+   "evidence": "verified"
+  },
+  "MacPro7,1": {
+   "maxRelease": "tahoe",
+   "minMacos": "10.15.1",
+   "hasTouchId": false,
+   "secureBootModel": "j160",
+   "boardIds": ["Mac-27AD2F918AE68F61"],
+   "evidence": "verified"
+  },
+  "Macmini5,1": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7",
+   "hasTouchId": false,
+   "boardIds": ["Mac-8ED6AF5B48C039E1"],
+   "evidence": "verified"
+  },
+  "Macmini5,2": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7",
+   "hasTouchId": false,
+   "boardIds": ["Mac-4BC72D62AD45599E"],
+   "evidence": "verified"
+  },
+  "Macmini5,3": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7",
+   "hasTouchId": false,
+   "boardIds": ["Mac-7BA5B2794B2CDB12"],
+   "evidence": "verified"
+  },
+  "Macmini6,1": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.1",
+   "hasTouchId": false,
+   "boardIds": ["Mac-031AEE4D24BFF0B1"],
+   "evidence": "verified"
+  },
+  "Macmini6,2": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F65AE981FFA204ED"],
+   "evidence": "verified"
+  },
+  "Macmini7,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.10",
+   "hasTouchId": false,
+   "boardIds": ["Mac-35C5E08120C7EEAF"],
+   "evidence": "verified"
+  },
+  "Macmini8,1": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.14",
+   "hasTouchId": false,
+   "secureBootModel": "j174",
+   "boardIds": ["Mac-7BA5B2DFE22DDD8C"],
+   "evidence": "verified"
+  },
+  "iMac11,1": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.6.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F2268DAE"],
+   "evidence": "verified"
+  },
+  "iMac11,2": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.6.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F2238AC8"],
+   "evidence": "verified"
+  },
+  "iMac11,3": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.6.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-F2238BAE"],
+   "evidence": "verified"
+  },
+  "iMac12,1": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.7.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-942B5BF58194151B"],
+   "evidence": "verified"
+  },
+  "iMac12,2": {
+   "maxRelease": "highSierra",
+   "minMacos": "10.6.6",
+   "hasTouchId": false,
+   "boardIds": ["Mac-942B59F58194171B"],
+   "evidence": "verified"
+  },
+  "iMac13,1": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-00BE6ED71E35EB86"],
+   "evidence": "verified"
+  },
+  "iMac13,2": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-FC02E91DDD3FA6A4"],
+   "evidence": "verified"
+  },
+  "iMac13,3": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-7DF2A3B5E5D671ED"],
+   "evidence": "verified"
+  },
+  "iMac14,1": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-031B6874CF7F642A"],
+   "evidence": "verified"
+  },
+  "iMac14,2": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-27ADBB7B4CEE8E61"],
+   "evidence": "verified"
+  },
+  "iMac14,3": {
+   "maxRelease": "catalina",
+   "minMacos": "10.8.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-77EB7D7DAF985301"],
+   "evidence": "verified"
+  },
+  "iMac14,4": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.9.3",
+   "hasTouchId": false,
+   "boardIds": ["Mac-81E3E92DD6088272"],
+   "evidence": "verified"
+  },
+  "iMac15,1": {
+   "maxRelease": "bigSur",
+   "minMacos": "10.10.2",
+   "hasTouchId": false,
+   "boardIds": ["Mac-42FD25EABCABB274"],
+   "evidence": "verified"
+  },
+  "iMac16,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.11",
+   "hasTouchId": false,
+   "boardIds": ["Mac-A369DDC4E67F1C45"],
+   "evidence": "verified"
+  },
+  "iMac16,2": {
+   "maxRelease": "monterey",
+   "minMacos": "10.11",
+   "hasTouchId": false,
+   "boardIds": ["Mac-FFE5EF870D7BA81A"],
+   "evidence": "verified"
+  },
+  "iMac17,1": {
+   "maxRelease": "monterey",
+   "minMacos": "10.11",
+   "hasTouchId": false,
+   "boardIds": ["Mac-65CE76090165799A", "Mac-B809C3757DA9BB8D", "Mac-DB15BD556843C820"],
+   "evidence": "verified"
+  },
+  "iMac18,1": {
+   "maxRelease": "ventura",
+   "minMacos": "10.12.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-4B682C642B45593E"],
+   "evidence": "verified"
+  },
+  "iMac18,2": {
+   "maxRelease": "ventura",
+   "minMacos": "10.12.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-77F17D7DA9285301"],
+   "evidence": "verified"
+  },
+  "iMac18,3": {
+   "maxRelease": "ventura",
+   "minMacos": "10.12.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-BE088AF8C5EB4FA2"],
+   "evidence": "verified"
+  },
+  "iMac19,1": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.14.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-AA95B1DDAB278B95"],
+   "evidence": "verified"
+  },
+  "iMac19,2": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.14.4",
+   "hasTouchId": false,
+   "boardIds": ["Mac-63001698E7A34814"],
+   "evidence": "verified"
+  },
+  "iMac20,1": {
+   "maxRelease": "tahoe",
+   "minMacos": "10.15.6",
+   "hasTouchId": false,
+   "secureBootModel": "j185",
+   "boardIds": ["Mac-CFF7D910A743CAAF"],
+   "evidence": "verified"
+  },
+  "iMac20,2": {
+   "maxRelease": "tahoe",
+   "minMacos": "10.15.6",
+   "hasTouchId": false,
+   "secureBootModel": "j185f",
+   "boardIds": ["Mac-AF89B6D9451A490B"],
+   "evidence": "verified"
+  },
+  "iMacPro1,1": {
+   "maxRelease": "sequoia",
+   "minMacos": "10.13.2",
+   "hasTouchId": false,
+   "secureBootModel": "j137",
+   "boardIds": ["Mac-7BA5B2D9E42DDD94"],
+   "evidence": "verified"
+  }
+ }
+}

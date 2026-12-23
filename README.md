@@ -1,0 +1,209 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
+  <img alt="Hackbook, a desktop app that prepares a PC for macOS" src="docs/images/hero-light.webp" width="100%">
+</picture>
+
+<h1>Hackbook</h1>
+
+<p><b>Check your PC, build its OpenCore files and make the macOS installer drive.<br>In one app, in plain words.</b></p>
+
+<p>
+<a href="docs/getting-started.md">Get started</a> ·
+<a href="docs/if-macos-does-not-start.md">If macOS does not start</a> ·
+<a href="docs/ai-agents.md">AI agents</a> ·
+<a href="docs/README.md">All documents</a>
+</p>
+
+<p>
+<a href="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml"><img alt="Build" src="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml/badge.svg"></a>
+<img alt="Licence: BSD 3-Clause" src="https://img.shields.io/badge/licence-BSD_3--Clause-2f6fed">
+<img alt="macOS 10.13 to 26" src="https://img.shields.io/badge/macOS-10.13_to_26-1d1d1f">
+<img alt="Runs on Linux, Windows is not tested" src="https://img.shields.io/badge/runs_on-Linux_(Windows_untested)-1d1d1f">
+<img alt="Early version 0.1" src="https://img.shields.io/badge/state-early_0.1-c96442">
+</p>
+
+</div>
+
+A PC needs OpenCore and a set of files made for its exact parts before macOS can start on it. Making them by hand means days of guides. Hackbook reads your hardware, tells you honestly what will and won't work, and does the rest with you, step by step.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/steps-dark.webp">
+  <img alt="The steps: check this PC, choose macOS, build the files, make the USB stick, install" src="docs/images/steps-light.webp" width="100%">
+</picture>
+
+> [!IMPORTANT]
+> **This is an early version.** So far, macOS has started with it on one real PC, an Intel laptop, after one more driver was added by hand. It has never run on Windows. There is nothing to download yet: you [build it from source](docs/building.md). Back up your files before you install anything.
+
+## What it does
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-choose-dark.webp">
+  <img alt="Choosing a version of macOS" src="docs/images/feature-choose-light.webp" width="100%">
+</picture>
+
+### Shows what fits your PC
+From High Sierra to Tahoe. Each version says what works on your parts, what needs more steps, and what never will.
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-build-dark.webp">
+  <img alt="Building the startup files" src="docs/images/feature-build-light.webp" width="100%">
+</picture>
+
+### Builds files for your parts
+Drivers, settings, hardware tables and a fitting Mac model. Everything is downloaded while it builds and checked by OpenCore's own program.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-usb-dark.webp">
+  <img alt="Making the installer drive" src="docs/images/feature-usb-light.webp" width="100%">
+</picture>
+
+### Makes the installer drive
+It gets the installer from Apple and writes the USB stick. External hard drives and SSDs work too, once you allow them in Settings.
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-why-dark.webp">
+  <img alt="Finding out why macOS did not start" src="docs/images/feature-why-light.webp" width="100%">
+</picture>
+
+### Finds out why macOS did not start
+OpenCore writes a log at every start. Hackbook reads it, says in plain words what went wrong and offers the repair.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-editor-dark.webp">
+  <img alt="The editor for startup files" src="docs/images/feature-editor-light.webp" width="100%">
+</picture>
+
+### Edits every setting
+No build is right for every PC. The editor explains the settings, finds mistakes, updates drivers and always keeps the version from before.
+
+</td>
+<td width="50%" valign="top">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-agent-dark.webp">
+  <img alt="hackbook-cli reading a start log in a terminal" src="docs/images/feature-agent-light.webp" width="100%">
+</picture>
+
+### Works in a terminal too
+`hackbook-cli` uses the same engine: check, build, read logs, change and restore.
+
+</td>
+</tr>
+</table>
+
+There is also a USB port check that builds the port map while you try your sockets, and a guide with the BIOS settings for your PC.
+
+## Let an AI agent help
+
+Hackbook has a built-in MCP server. Claude, ChatGPT or another agent can read the start log, find the fault and repair the files, and it is told to ask you before it saves anything.
+
+**Claude**
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-claude-dark-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-claude-light-still.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-claude-dark.webp">
+  <img alt="Demo: Claude reads the start log with Hackbook, finds two faults, asks, and repairs the startup files" src="docs/images/demo-claude-light.webp" width="100%">
+</picture>
+
+**ChatGPT**
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-chatgpt-dark-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-chatgpt-light-still.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-chatgpt-dark.webp">
+  <img alt="Demo: ChatGPT does the same repair with Hackbook" src="docs/images/demo-chatgpt-light.webp" width="100%">
+</picture>
+
+<sub>An illustration, drawn in FigCraft after the two apps. The conversation is an example. The log, the two faults and the repair are what Hackbook really answers on a made-up PC in <a href="app/tests/agent.py">our tests</a>.</sub>
+
+Connect it once:
+
+```bash
+claude mcp add --scope user hackbook -- hackbook-cli mcp
+```
+
+```bash
+codex mcp add hackbook -- hackbook-cli mcp
+```
+
+Through Hackbook, an agent can't erase a drive and never sees your serial numbers. [How it works, and how to set up other agents](docs/ai-agents.md)
+
+## Will it work on my PC?
+
+The app gives the real answer for your exact parts. As a rough guide:
+
+| Part | Good | Not possible |
+|---|---|---|
+| Processor | Intel Core up to 10th generation, AMD Ryzen desktop | Very old processors without SSE4 |
+| Graphics | Intel graphics up to 10th generation, most AMD Radeon RX 400 to RX 6900 | Radeon RX 6400, 6500 XT and RX 7000 or newer, Intel Arc |
+| NVIDIA | Older cards, on old versions of macOS or with extra steps | Most newer cards, on nearly every version |
+
+Newer Intel processors can work together with a supported graphics card. The rules and their sources are in [the compatibility document](docs/specs/02-compatibility.md).
+
+## Try it
+
+You need Linux, Rust, and the developer files of GTK 3 and WebKitGTK 4.1. On Ubuntu or Debian:
+
+```bash
+sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+```
+
+```bash
+git clone https://github.com/aalmamunsikder/hackbook.git
+```
+
+```bash
+cd hackbook/app && cargo build --release -p hackbook -p hackbook-cli
+```
+
+```bash
+./target/release/hackbook
+```
+
+To look around without touching anything, start it with `HACKBOOK_DEMO=ready`. More in [Build and test](docs/building.md).
+
+## Safe by design
+
+- **Nothing is erased without your yes.** You see the drive's name, size and what is on it first. The drive that your system runs from is never offered.
+- **Every change can be undone.** The files from before are kept.
+- **Your PC's data stays with you.** There is no account and no tracking. Hackbook goes online only for downloads, from GitHub and from Apple.
+- **It doesn't promise.** What nobody has tested is called untested.
+
+## Take part
+
+What helps most is a report from a real PC, whether macOS started or not. [How to report and how to contribute](CONTRIBUTING.md)
+
+Known gaps: the driver for a processor clock fault that some laptops have is not added automatically yet, Windows is untested, and there are no packages.
+
+## Thanks
+
+Hackbook stands on the work of others: [OpenCore](https://github.com/acidanthera/OpenCorePkg) and many drivers by [acidanthera](https://github.com/acidanthera), the guides by [Dortania](https://dortania.github.io/), [OpCore Simplify](https://github.com/lzhoang2801/OpCore-Simplify) by lzhoang2801, which gave the idea, [USBToolBox](https://github.com/USBToolBox/tool), [OCAT](https://github.com/ic005k/OCAuxiliaryTools), the theme [BsxM1](https://github.com/blackosx/BsxM1) by blackosx, and the authors of every driver it downloads. The engine is our own. [All sources and licences](THIRD_PARTY.md)
+
+## Licence
+
+[BSD 3-Clause](LICENSE) for our own work. Pictures of macOS versions belong to Apple and are not covered by it.
+
+Apple's licence allows macOS only on Apple computers. Whether you may use it on your PC is for you to decide. Hackbook contains no part of macOS. It is not connected to Apple, Anthropic or OpenAI, and their names and marks are theirs.

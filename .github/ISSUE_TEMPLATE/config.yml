@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: macOS does not start
+    url: https://github.com/aalmamunsikder/hackbook/blob/main/docs/if-macos-does-not-start.md
+    about: Look here first. Hackbook can often find the reason.

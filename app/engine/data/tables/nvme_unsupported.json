@@ -1,0 +1,39 @@
+{
+ "schema": 1,
+ "table": "nvme_unsupported",
+ "about": "NVMe drives that macOS cannot use, by id and subsystem.",
+ "asOf": "2026-12-22",
+ "madeBy": "convert.py",
+ "sources": [
+  {
+   "project": "OpCore Simplify",
+   "url": "https://github.com/lzhoang2801/OpCore-Simplify",
+   "version": "14a09b815a2125b6ac080542338a1117759098b8",
+   "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
+   "licenceFile": "LICENSE-OpCore-Simplify.txt",
+   "file": "Scripts/datasets/pci_data.py",
+   "symbols": ["UnsupportedNVMeSSDIDs"]
+  }
+ ],
+ "evidence": "referenceOnly",
+ "corrections": ["FIX-14", "FIX-15"],
+ "notes": ["An empty list means every subsystem. 144D-A808 is shared with good retail drives, so the subsystem decides."],
+ "data": {
+  "1344-5410": [],
+  "144D-A808": [{"vendor": "144D", "device": "A811"}],
+  "1C5C-1627": [{"vendor": "1C5C", "device": "1627"}],
+  "1C5C-1639": [{"vendor": "1C5C", "device": "1639"}],
+  "1C5C-174A": [],
+  "8086-0975": [{"vendor": "8086", "device": "8410"}, {"vendor": "8086", "device": "8510"}],
+  "8086-09AD": [{"vendor": "8086", "device": "8410"}, {"vendor": "8086", "device": "8510"}],
+  "8086-2522": [
+   {"vendor": "8086", "device": "0000"},
+   {"vendor": "8086", "device": "3802"},
+   {"vendor": "8086", "device": "3806"},
+   {"vendor": "8086", "device": "3810"},
+   {"vendor": "8086", "device": "3811"}
+  ],
+  "8086-2525": [{"vendor": "8086", "device": "380A"}],
+  "8086-2700": [{"vendor": "8086", "device": "3900"}, {"vendor": "8086", "device": "3901"}, {"vendor": "8086", "device": "3902"}]
+ }
+}

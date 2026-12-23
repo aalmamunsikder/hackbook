@@ -1,0 +1,40 @@
+{
+ "schema": 1,
+ "table": "touchpads",
+ "about": "Touchpads by ACPI name, or by USB vendor and product.",
+ "asOf": "2026-12-22",
+ "madeBy": "convert.py",
+ "sources": [
+  {
+   "project": "OpCore Simplify",
+   "url": "https://github.com/lzhoang2801/OpCore-Simplify",
+   "version": "14a09b815a2125b6ac080542338a1117759098b8",
+   "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
+   "licenceFile": "LICENSE-OpCore-Simplify.txt",
+   "file": "Scripts/datasets/pci_data.py",
+   "symbols": ["InputIDs"]
+  }
+ ],
+ "evidence": "referenceOnly",
+ "corrections": ["FIX-22"],
+ "notes": [],
+ "data": {
+  "alps": [
+   "044E1207", "044E120A", "044E120B", "044E120C", "044E120D", "044E1215", "044E1216", "044E1217", "044E121E",
+   "044E121F", "044E1220", "ALP0001", "ALP000D", "ALP000E", "ALP000F", "ALP0011", "ALP0012", "ALP0013", "ALP0015",
+   "ALP0016", "ALP001C", "ALPS07AP", "ALPS121E", "AUI1657", "AUI165C", "AUI1661", "AUI1664", "AUI1665", "AUI1666",
+   "AUI1667", "AUI1669", "DELL07B7", "DELL07B8", "DELL080E", "DELL080F", "DELL0810", "DELL0811", "DELL0812",
+   "DELL0814", "DELL0815", "DELL0816", "DELL0817", "DELL0818", "DELL0819", "DELL081A", "DELL081B", "DELL081C",
+   "DELL0820", "DELL0823", "DELL0831", "DELL0832", "DELL0839", "DELL083A", "DELL0848", "DELL0849", "DELL0879",
+   "DELL087A", "DELL08B6", "DELL08B7", "DELL0926", "DELL0927", "DELL099E", "DELL099F", "DLL079F", "DLL07A0",
+   "DLL07A6", "DLL07A7", "DLL07A8", "DLL07A9", "DLL07AA", "DLL07AB", "DLL07B0", "DLL07B1", "DLL07D0", "DLL07D1",
+   "DLL07F3", "O44E1220"
+  ],
+  "elanSmbus": ["ELAN001D", "ELAN0028", "ELAN0200"],
+  "synapticsRmi": [
+   "SYN1B7F", "SYN3054", "SYNA0000", "SYNA1202", "SYNA2393", "SYNA2B2C", "SYNA2B31", "SYNA2B33", "SYNA2B34",
+   "SYNA2B5A", "SYNA2B61", "SYNA3083", "SYNA3105", "SYNA328B", "SYNA328E", "SYNA3602", "SYNA7500", "SYNA7501",
+   "SYNA7DAB", "SYNA7DB5"
+  ]
+ }
+}

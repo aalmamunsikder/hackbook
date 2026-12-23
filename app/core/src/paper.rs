@@ -1,0 +1,154 @@
+//! `START HERE.html`: the guide, to read later or to print. It goes into the folder with the
+//! startup files, and from there to the USB stick.
+
+use crate::advice::{Advice, Try};
+use crate::guide::{Guide, Line};
+use crate::versions::Release;
+use std::io::Read;
+use std::path::Path;
+
+/// Stands in every page that has the whole guide.
+const MARK: &str = "<meta name=\"hackbook\" content=\"guide 1\">";
+
+/// The folder is from a Hackbook that wrote the guide into it.
+pub(crate) fn has_guide(folder: &Path) -> bool {
+    let mut start = Vec::new();
+    let read = std::fs::File::open(folder.join("START HERE.html")).and_then(|file| file.take(4096).read_to_end(&mut start));
+    read.is_ok() && String::from_utf8_lossy(&start).contains(MARK)
+}
+
+const STYLE: &str = "body{font:16px/1.5 system-ui,sans-serif;max-width:42em;margin:3em auto;padding:0 1em;color:#1d1d1f;background:#fff}\
+h1,h2{line-height:1.2}h2{margin-top:2em}li,tr{break-inside:avoid}li{margin:.6em 0}h2,h3{break-after:avoid}\
+.box{border:2px solid #1d1d1f;border-radius:8px;padding:.8em 1em;margin:1.5em 0}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ccc;padding:.5em .8em .5em 0;vertical-align:top}td:last-child{white-space:nowrap}\
+@media print{body{font-size:11pt;margin:0;max-width:none}}";
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+fn item(title: &str, body: &str) -> String {
+    format!("<li><b>{}</b><br>{}</li>\n", escape(title), escape(body))
+}
+
+fn list(lines: impl Iterator<Item = String>) -> String {
+    format!("<ul>\n{}</ul>\n", lines.collect::<String>())
+}
+
+fn lines(tag: &str, lines: &[Line]) -> String {
+    format!("<{tag}>\n{}</{tag}>\n", lines.iter().map(|l| item(&l.title, &l.detail)).collect::<String>())
+}
+
+fn settings(title: &str, lines: &[Line]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let row = |l: &Line| format!("<tr><td><b>{}</b><br>{}</td><td>{}</td></tr>\n", escape(&l.title), escape(&l.detail), escape(l.value.as_deref().unwrap_or_default()));
+    format!("<h3>{title}</h3>\n<table>\n{}</table>\n", lines.iter().map(row).collect::<String>())
+}
+
+/// What is in the files stands with its own name. The others stand with what the person sees.
+fn change(one: &Try) -> String {
+    let Try { title, body, purpose, symptom, symptom_text, .. } = one;
+    match one.used {
+        true => item(&format!("{title} (used in these files)"), &format!("{purpose} {body}")),
+        false => item(symptom, &format!("{symptom_text} {title}: {body}")),
+    }
+}
+
+/// `pc` is the name of the PC. Everything that comes from outside is escaped here.
+pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -> String {
+    let Advice { notes, bios, tries, .. } = advice;
+    let mut page = format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\">{MARK}<title>Start here</title>\n<style>{STYLE}</style></head>\n<body>\n\
+         <h1>Install macOS {}</h1>\n\
+         <p>Hackbook made these files for one PC: <b>{}</b>. They do not fit another PC. Don't share them, because the serial numbers in them are made for this PC.</p>\n\
+         <p>The files belong on a USB stick. If you read this in a folder on your PC, open Hackbook there and let it make the stick first. Don't put the files on a drive of this PC.</p>\n",
+        release.name(),
+        escape(pc),
+    );
+    page += "<p>Print this page, or open it on your phone. You can't see it on this PC while you install.</p>\n";
+    page += &format!("<div class=\"box\"><b>Erase only this drive: {}</b>", escape(&guide.target));
+    page += &guide.keep.iter().map(|k| format!("<br>Do not erase {}. {}", escape(&k.title), escape(&k.detail))).collect::<String>();
+    page += "</div>\n";
+    page += &format!("<h2>1. Change settings in the BIOS</h2>\n<p>{}</p>\n", escape(&bios.open));
+    if let Some(key) = &guide.key {
+        page += &format!("<p><b>{}</b><br>{}</p>\n", escape(&key.title), escape(&key.detail));
+    }
+    page += &settings("Change these", &bios.must);
+    page += &settings("Look at these. If you can't find one, just go on", &bios.check);
+    page += &format!("<p><b>{}</b>. {}</p>\n", escape(&bios.save.title), escape(&bios.save.detail));
+    page += &format!("<h2>2. Install macOS</h2>\n<p>Allow an hour or more. The screen can stay dark for a while.</p>\n{}", lines("ol", &guide.install));
+    page += &format!("<h2>3. After macOS is installed</h2>\n{}", lines("ul", &guide.after));
+    page += &format!("<h2>If something goes wrong</h2>\n<p>{}</p>\n", escape(&guide.undo));
+    if !tries.is_empty() {
+        page += "<h2>If macOS does not start, or a part does not work</h2>\n\
+                 <p>Hackbook can make the files again with one of these changes. Try one at a time, from top to bottom.</p>\n\
+                 <p>To get back to them, open Hackbook on this PC and choose Check This PC, then Open Last Files, then the tab If it does not start.</p>\n";
+        page += &list(tries.iter().map(change));
+    }
+    if !notes.is_empty() {
+        page += "<h2>Good to know</h2>\n";
+        page += &list(notes.iter().map(|n| item(&n.title, &n.body)));
+    }
+    page + "</body>\n</html>\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::advice::Bios;
+    use crate::guide::line;
+    use crate::words::Question;
+
+    fn advice(text: &str) -> Advice {
+        let l = || line(text, text, Some("Set to Off"));
+        let one = |used| Try { id: "a".into(), title: text.into(), body: text.into(), purpose: text.into(), symptom: text.into(), symptom_text: text.into(), used };
+        Advice {
+            notes: vec![Question::new(text, text)],
+            bios: Bios { must: vec![l()], check: vec![], save: l(), open: text.into() },
+            next: vec![l()],
+            tries: vec![one(true), one(false)],
+        }
+    }
+
+    fn guide(text: &str) -> Guide {
+        let l = || line(text, text, None);
+        Guide {
+            must: vec![], good: vec![], save: l(), install: vec![l()], after: vec![l()], target: text.into(), keep: vec![l()], undo: text.into(), bios: text.into(),
+            key: Some(l()),
+        }
+    }
+
+    #[test]
+    fn every_text_is_escaped() {
+        let bad = "<script>\"x\" & 'y'</script>";
+        let html = page(bad, Release::Sequoia, &advice(bad), &guide(bad));
+        assert!(!html.contains("<script") && !html.contains("\"x\"") && !html.contains("'y'"), "{html}");
+        // The name, one note, one setting, the last line of the settings and how to open them: 1, 2, 2, 2, 1.
+        // Three and four texts of the two changes. Of the guide: the drive, one to keep, the way
+        // back, the key and one line in two lists: 1, 2, 1, 2, 4.
+        assert_eq!(html.matches("&lt;script&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/script&gt;").count(), 8 + 7 + 10);
+    }
+
+    #[test]
+    fn it_has_every_part_and_no_empty_table() {
+        let html = page("Home PC", Release::Sonoma, &advice("Something"), &guide("Something"));
+        for part in ["macOS Sonoma", "Home PC", "1. Change settings in the BIOS", "2. Install macOS", "3. After macOS is installed", "Erase only this drive", "Do not erase", "If something goes wrong", "Good to know", "Change these", "Set to Off", "(used in these files)", "@media print", "Check This PC, then Open Last Files"] {
+            assert!(html.contains(part), "{part}");
+        }
+        assert!(!html.contains("Look at these") && !html.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn a_page_without_the_guide_is_noticed() {
+        let folder = std::env::temp_dir().join(format!("hackbook-page-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(!has_guide(&folder));
+        let file = folder.join("START HERE.html");
+        std::fs::write(&file, "<!doctype html><title>Start here</title>The USB stick is still missing").unwrap();
+        assert!(!has_guide(&folder));
+        std::fs::write(&file, page("Home PC", Release::Sonoma, &advice("a"), &guide("a"))).unwrap();
+        assert!(has_guide(&folder));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

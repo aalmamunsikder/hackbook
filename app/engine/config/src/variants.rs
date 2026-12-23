@@ -1,0 +1,282 @@
+//! Safe alternatives for when the first try does not start (05, 3.14). Each changes one
+//! thing, starting from the normal config.
+
+use std::fmt;
+use std::str::FromStr;
+
+use hackbook_types::{
+    Bytes, CpuVendor, Evidence, Gpu, GpuFamily, GpuRole, GpuVendor, MacRelease, Message, MessageKey, ParseError, RuleId,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::draft::{argument_name, u32_bytes, why, Draft};
+use crate::pc::Pc;
+use crate::plist::Value;
+use crate::schema::Driver;
+use crate::tables::Shape;
+use crate::{devices, ConfigError, ConfigInput};
+
+/// The driver for macOS 26 drives that V-08 loads instead of Apple's own.
+pub const APFS_DRIVER: &str = "apfs_aligned.efi";
+
+/// One alternative.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VariantId {
+    /// V-01: the other set of three memory settings (00, R02).
+    OtherMemorySettings,
+    /// V-02: flips `SetupVirtualMap`.
+    FlipVirtualMap,
+    /// V-03: only if the BIOS has no setting "Above 4G Decoding". Never both.
+    PciAddresses,
+    /// V-04: the next platform id for Intel's built-in graphics.
+    NextPlatformId,
+    /// V-05: no white text while macOS starts.
+    NoStartText,
+    /// V-06: another sound layout from the kext plan.
+    SoundLayout(u16),
+    /// V-07: one of two sets of settings for the second screen.
+    SecondScreenA,
+    SecondScreenB,
+    /// V-08: another driver for macOS 26 drives.
+    DriveDriver,
+    /// V-09: faster graphics memory on AMD processors. May break sound over the screen cable.
+    FastGraphicsMemory,
+    /// V-10: `DevirtualiseMmio` off, for boards that would need a list that nobody can know in advance.
+    FewerMemoryChanges,
+}
+
+/// All without a number. Only used to read a name.
+const PLAIN: [VariantId; 10] = [
+    VariantId::OtherMemorySettings,
+    VariantId::FlipVirtualMap,
+    VariantId::PciAddresses,
+    VariantId::NextPlatformId,
+    VariantId::NoStartText,
+    VariantId::SecondScreenA,
+    VariantId::SecondScreenB,
+    VariantId::DriveDriver,
+    VariantId::FastGraphicsMemory,
+    VariantId::FewerMemoryChanges,
+];
+
+/// The name outside the engine, such as `noStartText` or `soundLayout:7`. Apps save it, so it
+/// never changes.
+impl fmt::Display for VariantId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            VariantId::OtherMemorySettings => "otherMemorySettings",
+            VariantId::FlipVirtualMap => "flipVirtualMap",
+            VariantId::PciAddresses => "pciAddresses",
+            VariantId::NextPlatformId => "nextPlatformId",
+            VariantId::NoStartText => "noStartText",
+            VariantId::SoundLayout(layout) => return write!(f, "soundLayout:{layout}"),
+            VariantId::SecondScreenA => "secondScreenA",
+            VariantId::SecondScreenB => "secondScreenB",
+            VariantId::DriveDriver => "driveDriver",
+            VariantId::FastGraphicsMemory => "fastGraphicsMemory",
+            VariantId::FewerMemoryChanges => "fewerMemoryChanges",
+        })
+    }
+}
+
+impl FromStr for VariantId {
+    type Err = ParseError;
+
+    fn from_str(text: &str) -> Result<Self, ParseError> {
+        let layout = text.strip_prefix("soundLayout:").and_then(|layout| layout.parse().ok()).map(VariantId::SoundLayout);
+        // Only the one way to write it, so `soundLayout:+7` is not a name.
+        let found = layout.into_iter().chain(PLAIN).find(|id| id.to_string() == text);
+        found.ok_or_else(|| ParseError::new("alternative", text))
+    }
+}
+
+impl VariantId {
+    /// What it changes, in the words of a person. What they see before is [`Variant::symptom`].
+    pub fn change(self) -> Message {
+        match self {
+            VariantId::OtherMemorySettings => Message::info("config.change.otherMemorySettings"),
+            VariantId::FlipVirtualMap => Message::info("config.change.flipVirtualMap"),
+            VariantId::PciAddresses => Message::info("config.change.pciAddresses"),
+            VariantId::NextPlatformId => Message::info("config.change.nextPlatformId"),
+            VariantId::NoStartText => Message::info("config.change.noStartText"),
+            VariantId::SoundLayout(layout) => Message::info("config.change.soundLayout").with("layout", layout),
+            VariantId::SecondScreenA => Message::info("config.change.secondScreenA"),
+            VariantId::SecondScreenB => Message::info("config.change.secondScreenB"),
+            VariantId::DriveDriver => Message::info("config.change.driveDriver"),
+            VariantId::FastGraphicsMemory => Message::info("config.change.fastGraphicsMemory"),
+            VariantId::FewerMemoryChanges => Message::info("config.change.fewerMemoryChanges"),
+        }
+    }
+}
+
+/// An alternative that fits this PC, for the question "What do you see?".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Variant {
+    pub id: VariantId,
+    pub rule: RuleId,
+    /// What the user sees when this may help.
+    pub symptom: MessageKey,
+    pub evidence: Evidence,
+}
+
+fn is_used(input: &ConfigInput, gpu: &Gpu) -> bool {
+    input.plan.gpu.role(&gpu.key).is_some_and(|role| role != GpuRole::Disabled)
+}
+
+/// Every alternative for this PC, in the order to try them. Those in use are left out.
+pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc) -> Vec<Variant> {
+    use Evidence::{ReferenceOnly, Uncertain, Verified};
+    use VariantId as V;
+    let display = input.profile.gpu(&input.plan.gpu.display);
+    let family = display.map(|gpu| gpu.family.or_unknown()).unwrap_or_default();
+    let used_amd = input.profile.gpus.iter().any(|gpu| gpu.vendor() == GpuVendor::Amd && is_used(input, gpu));
+
+    let mut list = Vec::new();
+    let mut add = |id, rule, symptom, evidence| {
+        if !input.variants.contains(&id) {
+            let (rule, symptom) = (RuleId::from_static(rule), MessageKey::from_static(symptom));
+            list.push(Variant { id, rule, symptom, evidence });
+        }
+    };
+    if draft.notices.iter().any(|notice| notice.key.as_str() == "config.memoryExceptionsMissing") {
+        add(V::FewerMemoryChanges, "05.V-10", "config.symptom.stopsAtOnce", Verified);
+    }
+    add(V::OtherMemorySettings, "05.V-01", "config.symptom.stopsAtOnce", Verified);
+    add(V::FlipVirtualMap, "05.V-02", "config.symptom.stopsAtOnce", Verified);
+    add(V::PciAddresses, "05.V-03", "config.symptom.stopsAtPci", Verified);
+    if draft.igpu.as_ref().is_some_and(|igpu| igpu.next.is_some()) {
+        let sure = matches!(family, GpuFamily::CoffeeLake | GpuFamily::CometLake) && pc.shape == Shape::Desktop;
+        add(V::NextPlatformId, "05.V-04", "config.symptom.blackIntel", if sure { Verified } else { ReferenceOnly });
+    }
+    if matches!(family, GpuFamily::Navi21 | GpuFamily::Navi23) && draft.args.iter().any(|arg| arg == "-v") {
+        add(V::NoStartText, "05.V-05", "config.symptom.blackRadeon", ReferenceOnly);
+    }
+    for layout in input.kexts.audio.iter().flat_map(|audio| &audio.alternatives) {
+        add(V::SoundLayout(*layout), "05.V-06", "config.symptom.noSound", Verified);
+    }
+    if pc.is_laptop() && family == GpuFamily::KabyLake {
+        add(V::SecondScreenA, "05.V-07", "config.symptom.freezesWithScreen", ReferenceOnly);
+        add(V::SecondScreenB, "05.V-07", "config.symptom.freezesWithScreen", ReferenceOnly);
+    }
+    if input.plan.target.release == MacRelease::Tahoe && input.settings.has_apfs_driver {
+        add(V::DriveDriver, "05.V-08", "config.symptom.passwordRefused", Uncertain);
+    }
+    if pc.vendor == CpuVendor::Amd && used_amd {
+        add(V::FastGraphicsMemory, "05.V-09", "config.symptom.slowRadeon", Verified);
+    }
+    list
+}
+
+/// Applies the variants that the user keeps, and the new one. A variant that does not fit
+/// this PC is an error: it must have come from another PC or macOS.
+pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(), ConfigError> {
+    let fitting = available(draft, &ConfigInput { variants: &[], ..*input }, pc);
+    let mut done = Vec::new();
+    for id in input.variants {
+        let variant = fitting.iter().find(|variant| variant.id == *id);
+        let variant = variant.filter(|_| !done.contains(&excludes(*id))).ok_or(ConfigError::VariantDoesNotFit { id: *id })?;
+        done.push(excludes(*id));
+        change(draft, input, pc, variant)?;
+    }
+    Ok(())
+}
+
+/// Variants with the same number change the same setting, so only one can be used.
+fn excludes(id: VariantId) -> VariantId {
+    match id {
+        VariantId::SoundLayout(_) => VariantId::SoundLayout(0),
+        VariantId::SecondScreenB => VariantId::SecondScreenA,
+        other => other,
+    }
+}
+
+fn change(draft: &mut Draft, input: &ConfigInput, pc: &Pc, variant: &Variant) -> Result<(), ConfigError> {
+    let reason = || crate::draft::Why {
+        rule: variant.rule.clone(),
+        reason: MessageKey::from_static("config.triedAlternative"),
+        evidence: variant.evidence,
+    };
+    let quirks = &mut draft.config.Booter.Quirks;
+    match variant.id {
+        VariantId::OtherMemorySettings => {
+            let old = !quirks.EnableWriteUnprotector;
+            quirks.EnableWriteUnprotector = old;
+            quirks.RebuildAppleMemoryMap = !old;
+            quirks.SyncRuntimePermissions = !old;
+            for name in ["EnableWriteUnprotector", "RebuildAppleMemoryMap", "SyncRuntimePermissions"] {
+                replace_note(draft, &["Booter", "Quirks", name], reason());
+            }
+        }
+        VariantId::FlipVirtualMap => {
+            quirks.SetupVirtualMap = !quirks.SetupVirtualMap;
+            replace_note(draft, &["Booter", "Quirks", "SetupVirtualMap"], reason());
+        }
+        VariantId::FewerMemoryChanges => {
+            quirks.DevirtualiseMmio = false;
+            replace_note(draft, &["Booter", "Quirks", "DevirtualiseMmio"], reason());
+            draft.notices.retain(|notice| notice.key.as_str() != "config.memoryExceptionsMissing");
+        }
+        VariantId::PciAddresses => {
+            draft.argument(if pc.is_amd() { "npci=0x3000" } else { "npci=0x2000" }, reason())?;
+        }
+        VariantId::NextPlatformId => {
+            if let Some((path, key, next)) = draft.igpu.as_ref().and_then(|i| Some((&i.path, &i.key, i.next.clone()?))) {
+                let (path, key) = (path.clone(), key.clone());
+                draft.config.DeviceProperties.Add.entry(path.clone()).or_default().insert(key.clone(), Value::Data(next));
+                replace_note(draft, &["DeviceProperties", "Add", &path, &key], reason());
+            }
+        }
+        VariantId::NoStartText => {
+            let quiet = |argument: &str| ["-v", "debug", "keepsyms"].contains(&argument_name(argument));
+            draft.args.retain(|argument| !quiet(argument));
+            draft.notes.retain(|note| !note.value.as_deref().is_some_and(quiet));
+            draft.notices.retain(|notice| notice.key.as_str() != "config.whiteText");
+        }
+        VariantId::SoundLayout(layout) => {
+            for properties in draft.config.DeviceProperties.Add.values_mut() {
+                properties.remove("layout-id");
+            }
+            draft.config.DeviceProperties.Add.retain(|_, properties| !properties.is_empty());
+            draft.args.retain(|argument| argument_name(argument) != "alcid");
+            draft.notes.retain(|note| note.rule.as_str() != "05.DP-10");
+            devices::sound(draft, input, Some(layout))?;
+        }
+        VariantId::SecondScreenA => second_screen(draft, "01050A00000800008701000002040A000008000087010000", reason())?,
+        VariantId::SecondScreenB => second_screen(draft, "01050A00000800008701000003060A000004000087010000", reason())?,
+        VariantId::DriveDriver => {
+            draft.config.UEFI.APFS.EnableJumpstart = false;
+            let after_runtime = draft.config.UEFI.Drivers.len().min(1);
+            let driver = Driver { Path: APFS_DRIVER.to_owned(), ..Driver::default() };
+            draft.config.UEFI.Drivers.insert(after_runtime, driver);
+            draft.note("UEFI/APFS/EnableJumpstart", reason());
+            draft.note("UEFI/Drivers", reason());
+        }
+        VariantId::FastGraphicsMemory => {
+            input.amd_patches.ok_or(ConfigError::AmdPatchesMissing)?.use_fast_memory(&mut draft.config.Kernel.Patch);
+            draft.note("Kernel/Patch", reason());
+        }
+    }
+    Ok(())
+}
+
+fn second_screen(draft: &mut Draft, port: &str, reason: crate::draft::Why) -> Result<(), ConfigError> {
+    let Some(path) = draft.igpu.as_ref().map(|igpu| igpu.path.clone()) else { return Ok(()) };
+    let port: Bytes = port.parse().map_err(|_| ConfigError::Tables { problem: "second screen".to_owned() })?;
+    draft.property(&path, "framebuffer-con1-enable", Value::Data(u32_bytes(1)), reason.clone())?;
+    draft.property(&path, "framebuffer-con1-alldata", Value::Data(port), reason)?;
+    let patch = why("05.V-07", "config.triedAlternative", Evidence::Verified);
+    draft.property(&path, "framebuffer-patch-enable", Value::Data(u32_bytes(1)), patch)
+}
+
+fn replace_note(draft: &mut Draft, path: &[&str], reason: crate::draft::Why) {
+    draft.notes.retain(|note| note.path != path);
+    let path: Vec<String> = path.iter().map(|part| (*part).to_owned()).collect();
+    draft.notes.push(crate::draft::Note {
+        path,
+        value: None,
+        rule: reason.rule,
+        reason: reason.reason,
+        evidence: reason.evidence,
+    });
+}

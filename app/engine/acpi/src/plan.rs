@@ -1,0 +1,228 @@
+//! From tables to the finished plan.
+
+use hackbook_types::{
+    AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, CpuGeneration, CpuVendor, Evidence, HardwareProfile, MacModelId,
+    ResolvedPlan, Tri,
+};
+
+use crate::aml::reader::{read, Namespace};
+use crate::aml::writer::{int, name, Maker};
+use crate::aml::Stop;
+use crate::check::{bad_parts, in_order};
+use crate::pc::Pc;
+use crate::rules::{self, Part};
+use crate::simulate::apply;
+use crate::table::{has_known_maker, load, LoadError, Loaded, RawTable, TableSource, PATCHED_NAMES};
+
+/// Everything the plan depends on.
+#[derive(Clone, Copy, Debug)]
+pub struct AcpiInput<'a> {
+    /// Every table we could read, in the firmware's order, the DSDT among them.
+    pub tables: &'a [RawTable],
+    pub source: TableSource,
+    /// The user has confirmed that this PC was started from its own boot menu and not
+    /// through OpenCore. Needed whenever the tables and the profile can't prove it.
+    pub direct_start_confirmed: bool,
+    pub profile: &'a HardwareProfile,
+    pub resolved: &'a ResolvedPlan,
+    /// The chosen Mac model. It sets the USB power values.
+    pub model: Option<&'a MacModelId>,
+}
+
+const TABLES_RULE: &str = "06.R0";
+const START_RULE: &str = "06.R0.5";
+const PLATFORM_RULE: &str = "06.8.1";
+const MARK_RULE: &str = "00.B09";
+/// The name that marks a build without any other table.
+const MARK: &[u8; 4] = b"HKBK";
+
+/// Plans all ACPI changes for one PC. It never fails: what went wrong is in the
+/// results, and a blocked plan contains no tables, patches or deletes.
+pub fn plan(input: &AcpiInput) -> AcpiPlan {
+    plan_with(input, Maker::OURS, &Stop::never())
+}
+
+/// Like [`plan`], but it asks `stopped` again and again and gives up soon after the
+/// first yes. `None` then: half a plan is no plan. Tables of a real PC take a moment,
+/// but the largest that we accept can take many seconds.
+pub fn plan_unless(input: &AcpiInput, stopped: &dyn Fn() -> bool) -> Option<AcpiPlan> {
+    let stop = Stop::when(stopped);
+    let plan = plan_with(input, Maker::OURS, &stop);
+    (!stop.now()).then_some(plan)
+}
+
+/// Were these tables changed by a build for OpenCore, ours included? `other_signs` is
+/// what the rest of the profile says. Without any sign the answer stays `Unknown`,
+/// because no list of table makers is complete. Never read that as "no" (00, B09).
+pub fn started_through_opencore(tables: &[RawTable], other_signs: Tri) -> Tri {
+    let Ok(loaded) = load(tables, TableSource::LivePc) else { return other_signs };
+    match read(&loaded.tables, &Stop::never()) {
+        Ok(ns) => patched(&ns, other_signs),
+        Err(_) => other_signs,
+    }
+}
+
+fn patched(ns: &Namespace, other_signs: Tri) -> Tri {
+    let new_name = |node: &crate::aml::reader::Node| PATCHED_NAMES.contains(&ns.last_name(node.path));
+    if ns.tables.iter().any(has_known_maker) || ns.nodes.iter().any(new_name) { Tri::Yes } else { other_signs }
+}
+
+pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPlan {
+    let refuse = |reason, notice| finish(vec![Part::failed(TABLES_RULE, true, reason, notice)], AcpiHints::default());
+    let Loaded { tables, bad_checksums } = match load(input.tables, input.source) {
+        Ok(loaded) => loaded,
+        Err(LoadError::NoDsdt) => return refuse("acpi.reason.noMainTable", "acpi.tablesNotRead"),
+        Err(LoadError::SeveralDsdts) => return refuse("acpi.reason.severalMainTables", "acpi.tablesDamaged"),
+        Err(LoadError::Damaged) => return refuse("acpi.reason.tableCutOff", "acpi.tablesDamaged"),
+        Err(LoadError::BadChecksum) => return refuse("acpi.reason.checksum", "acpi.tablesDamaged"),
+        Err(LoadError::TooLarge) => return refuse("acpi.reason.tablesTooLarge", "acpi.tablesDamaged"),
+    };
+    let Ok(original) = read(&tables, stop) else { return refuse("acpi.reason.tablesTooLarge", "acpi.tablesDamaged") };
+
+    let mut parts = vec![source(input, bad_checksums), start(input, &original), platform(input.profile)];
+    if parts.iter().any(|part| part.result.outcome == AcpiOutcome::Blocked) {
+        return finish(parts, AcpiHints::default());
+    }
+
+    // Repairs come first, so that all other rules see the tables without the mistake.
+    let repairs = rules::firmware::repairs(&original);
+    let mut repaired = tables.clone();
+    repairs.iter().flat_map(|part| &part.renames).for_each(|rename| apply(&rename.patch, &mut repaired));
+    let Ok(ns) = read(&repaired, stop) else { return refuse("acpi.reason.tablesTooLarge", "acpi.tablesDamaged") };
+    let pc = Pc::new(input.profile, input.resolved, input.model, &ns, maker);
+    let mut hints = rules::hints::hints(&pc);
+
+    parts.push(rules::firmware::scopes(&ns));
+    parts.extend(repairs);
+    parts.extend([
+        rules::ec::rule(&pc),
+        rules::usbx::rule(&pc),
+        rules::plug::rule(&pc),
+        rules::clock::rule(&pc),
+        rules::pmc::rule(&pc),
+        rules::imei::rule(&pc),
+    ]);
+    parts.extend(rules::backlight::rules(&pc));
+    parts.push(rules::xosi::rule(&pc));
+    let hub = parts.len();
+    parts.push(rules::usb_hub::rule(&pc));
+    let drives = parts.len();
+    let (hide, switched_off) = rules::hide_nvme::rule(&pc);
+    parts.push(hide);
+    parts.push(rules::old_cpu::rule(&pc));
+    parts.push(rules::hints::old_laptop_sound(&pc));
+    parts.push(rules::hints::two_batteries(&pc));
+    if parts.iter().all(|part| part.table.is_none()) {
+        parts.push(mark(&pc));
+    }
+    keep_only_good(&original, &mut parts);
+
+    let made = |at: usize| parts.get(at).is_some_and(|part| part.result.outcome == AcpiOutcome::Generated);
+    hints.rhub_disabled = made(hub);
+    if made(drives) {
+        hints.switched_off = switched_off;
+    }
+    finish(parts, hints)
+}
+
+/// Takes back every part that the final check refuses, with all that belongs to it.
+pub(crate) fn keep_only_good(original: &Namespace, parts: &mut [Part]) {
+    // Each round takes back at least one part, so this ends.
+    for _ in 0..=parts.len() {
+        let bad = bad_parts(original, parts);
+        if bad.is_empty() {
+            return;
+        }
+        for at in bad {
+            if let Some(part) = parts.get_mut(at) {
+                let rule = part.result.rule.clone();
+                let notice = if part.essential { "acpi.ownResultWrong" } else { "acpi.optionalLeftOut" };
+                *part = Part::failed(TABLES_RULE, part.essential, "acpi.reason.ownCheckFailed", notice);
+                part.result.rule = rule;
+            }
+        }
+    }
+}
+
+/// Puts the parts together. A blocked plan has no files that somebody could use.
+fn finish(parts: Vec<Part>, hints: AcpiHints) -> AcpiPlan {
+    let patches = in_order(&parts).into_iter().map(|(_, rename)| rename.patch).collect();
+    let mut plan = AcpiPlan { patches, quirks: AcpiQuirks::default(), hints, ..AcpiPlan::default() };
+    for part in parts {
+        plan.tables.extend(part.table);
+        plan.deletes.extend(part.deletes);
+        plan.results.push(part.result);
+    }
+    if plan.is_blocked() {
+        plan.tables.clear();
+        plan.deletes.clear();
+        plan.patches.clear();
+        plan.hints.rhub_disabled = false;
+        plan.hints.switched_off.clear();
+    }
+    plan
+}
+
+/// R0.2 and R0.4.
+fn source(input: &AcpiInput, bad_checksums: bool) -> Part {
+    let same_pc = match input.source {
+        TableSource::LivePc => Tri::Yes,
+        TableSource::ImportedFolder { same_pc } => same_pc,
+    };
+    match same_pc {
+        Tri::No => Part::failed(TABLES_RULE, true, "acpi.reason.otherComputer", "acpi.otherComputer"),
+        Tri::Unknown => Part::failed(TABLES_RULE, false, "acpi.reason.computerNotCompared", "acpi.checkComputer"),
+        // Some firmware ships like that, and OpenCore repairs the sum.
+        Tri::Yes if bad_checksums => {
+            Part::failed(TABLES_RULE, false, "acpi.reason.checksum", "acpi.tablesUnusual")
+        }
+        Tri::Yes => Part::not_needed(TABLES_RULE, "acpi.reason.tablesRead"),
+    }
+}
+
+/// R0.5 and 00 B09. Patching patched tables again gives wrong results.
+fn start(input: &AcpiInput, ns: &Namespace) -> Part {
+    match patched(ns, input.profile.started_through_opencore) {
+        Tri::Yes => Part::failed(START_RULE, true, "acpi.reason.alreadyPatched", "acpi.alreadyPatched"),
+        Tri::Unknown if !input.direct_start_confirmed => {
+            Part::failed(START_RULE, true, "acpi.reason.startNotKnown", "acpi.confirmDirectStart")
+        }
+        Tri::Unknown => {
+            Part::not_needed(START_RULE, "acpi.reason.startConfirmedByUser").evidence(Evidence::Uncertain)
+        }
+        Tri::No => Part::not_needed(START_RULE, "acpi.reason.startedDirectly"),
+    }
+}
+
+/// Why no tables of this PC could give a plan. `None` if it depends on the tables. So a PC can
+/// be told before anybody reads them.
+pub fn refused_without_tables(profile: &HardwareProfile) -> Option<AcpiResult> {
+    Some(platform(profile).result).filter(|result| result.outcome == AcpiOutcome::Blocked)
+}
+
+/// Platforms that need additions which we can't make yet (06, 8.2 and M-14).
+fn platform(profile: &HardwareProfile) -> Part {
+    let (generation, cpu) = (profile.cpu.generation(), &profile.cpu);
+    let vendor = match generation.vendor() {
+        CpuVendor::Other => cpu.vendor.or_unknown(),
+        vendor => vendor,
+    };
+    let unknown = vendor == CpuVendor::Other || (vendor == CpuVendor::Intel && generation == CpuGeneration::Unknown);
+    if unknown {
+        return Part::failed(PLATFORM_RULE, true, "acpi.reason.processorNotKnown", "acpi.processorNotKnown");
+    }
+    if vendor == CpuVendor::Intel && cpu.is_hedt().is_yes() {
+        return Part::failed(PLATFORM_RULE, true, "acpi.reason.highEndDesktop", "acpi.highEndDesktop");
+    }
+    Part::not_needed(PLATFORM_RULE, "acpi.reason.platformCovered")
+}
+
+/// A table that does nothing, for a PC that needs no other. By its maker we recognise
+/// later that Windows was started through our menu (00, B09).
+fn mark(pc: &Pc) -> Part {
+    if !pc.is_free(&crate::aml::Path(vec![*MARK])) {
+        return Part::failed(MARK_RULE, true, "acpi.reason.nameNotCertain", "acpi.ownResultWrong");
+    }
+    let part = Part::made(MARK_RULE, "acpi.reason.markAdded", Evidence::Uncertain).essential(true);
+    part.table(pc, "HACKBOOK", "HACKBOOK", 0, "Mark of the app, without any effect", name(*MARK, int(1)))
+}

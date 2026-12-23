@@ -1,0 +1,25 @@
+{
+  "about": "Memory settings by chipset class (spec 05, 3.6). The first row that fits is used. Names are OpenCore's. RebuildAppleMemoryMap and SyncRuntimePermissions are always the opposite of EnableWriteUnprotector. newCore means a 9th generation processor or newer. 'generations' is for processors whose boards have no class. 'weaker' names the settings with weaker evidence than the row.",
+  "sources": ["Dortania OpenCore Install Guide, commit 6680f2df86de (facts only, no text copied)", "WhateverGreen, commit 17a78749cde1", "OpenCorePkg Docs/Configuration.tex, commit f2b0aba812be", "OpCore Simplify, commit 14a09b815a2125b6ac080542338a1117759098b8 (BSD 3-Clause, see LICENSE-OpCore-Simplify.txt)"],
+  "rows": [
+    {"classes": [], "generations": ["amdFamily15h", "amdFamily16h"], "DevirtualiseMmio": false, "EnableWriteUnprotector": true, "SetupVirtualMap": true, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["intelOld", "intelHedtOld"], "DevirtualiseMmio": false, "EnableWriteUnprotector": true, "SetupVirtualMap": true, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["intel300"], "shapes": ["laptop"], "newCore": true, "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "verified"},
+    {"classes": ["intel300"], "shapes": ["laptop"], "DevirtualiseMmio": false, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["intel300"], "chipsets": ["Z390"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "verified"},
+    {"classes": ["intel300"], "newCore": true, "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "verified", "weaker": {"ProtectUefiServices": "referenceOnly"}},
+    {"classes": ["intel300"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["intel400"], "shapes": ["laptop"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "verified"},
+    {"classes": ["intel400"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": true, "evidence": "verified"},
+    {"classes": ["iceLake"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": true, "evidence": "verified", "mmio": [{"rule": "05.BM-01", "address": 4284481536, "evidence": "referenceOnly"}]},
+    {"classes": ["intel500", "intel600", "intel700"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "referenceOnly", "weaker": {"SetupVirtualMap": "uncertain"}},
+    {"classes": ["intelHedtModern"], "maker": "asus", "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["intelHedtModern"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["amd300"], "DevirtualiseMmio": false, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["amd400"], "DevirtualiseMmio": false, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": false, "evidence": "verified", "weaker": {"SetupVirtualMap": "uncertain"}},
+    {"classes": ["amd500"], "DevirtualiseMmio": false, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": false, "evidence": "verified"},
+    {"classes": ["trx40"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": false, "evidence": "verified", "mmioFromLog": true},
+    {"classes": ["amdHedtModern"], "DevirtualiseMmio": false, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": false, "evidence": "uncertain"},
+    {"classes": ["amd600", "amd800"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": false, "evidence": "referenceOnly", "mmio": [{"rule": "05.BM-02", "address": 4244635648, "evidence": "referenceOnly"}]}
+  ]
+}

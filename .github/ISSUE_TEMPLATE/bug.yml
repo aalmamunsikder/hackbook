@@ -1,0 +1,19 @@
+name: Something is wrong in Hackbook
+description: A button, a text or a step does not do what it should
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Please don't add your EFI folder, `config.plist` or a full log.** They hold serial numbers. The answer of `hackbook-cli read-start-logs` has them taken out."
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: "What did you do, and what did you expect?" }
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes: { label: Your system, placeholder: "Ubuntu 24.04, GNOME" }
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes: { label: Picture or message }

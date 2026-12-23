@@ -1,0 +1,359 @@
+//! What the rules and the job know about a drive, and the only way to touch one.
+
+use std::any::Any;
+use std::fmt;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use hackbook_types::{RelPath, Tri};
+use sha2::{Digest, Sha256};
+
+use crate::error::Problem;
+
+/// Who a drive is. Compared before every step that changes something (07, P4).
+///
+/// It holds serial numbers and device paths, so it prints as `[hidden]` and has no JSON.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Identity {
+    pub(crate) hardware: Hardware,
+    /// SHA-256 of everything that is known about the volumes. Changes with the erase.
+    pub(crate) table: [u8; 32],
+}
+
+/// The part of [`Identity`] that stays the same when the drive is erased.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Hardware {
+    /// The name of the drive in the service of the system.
+    pub drive: String,
+    /// The name of the whole disk in the same service. Only this one is ever erased.
+    pub block: String,
+    pub number: u64,
+    pub id: String,
+    pub vendor: String,
+    pub model: String,
+    pub revision: String,
+    pub serial: String,
+    pub size: u64,
+    pub sector: u32,
+    /// When the system saw the drive, and when it saw its medium.
+    pub seen_at: u64,
+    pub medium_at: u64,
+}
+
+impl Hardware {
+    /// "SanDisk Ultra". Empty if the drive doesn't say.
+    pub fn name(&self) -> String {
+        let (vendor, model) = (clean(&self.vendor), clean(&self.model));
+        if model.starts_with(&vendor) { model } else { format!("{vendor} {model}").trim().to_owned() }
+    }
+}
+
+impl fmt::Debug for Identity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("[hidden]")
+    }
+}
+
+impl fmt::Debug for Hardware {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("[hidden]")
+    }
+}
+
+/// A text from a drive as it can be shown: one line, no control characters, no characters
+/// that turn the direction of the writing, and not endless.
+pub(crate) fn clean(text: &str) -> String {
+    let odd = |c: char| {
+        c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    let line: String = text.chars().map(|c| if odd(c) { ' ' } else { c }).collect();
+    let words = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut short: String = words.chars().take(60).collect();
+    if short.len() < words.len() {
+        short.push_str("...");
+    }
+    short
+}
+
+/// Everything the rules look at (07, U2). What could not be read is `Unknown` or `None`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Facts {
+    /// One whole physical disk, not a partition, image, RAID or the like.
+    pub whole_disk: Tri,
+    /// The running system, this app or its files use a part of it.
+    pub in_use: Tri,
+    /// All sources say that it is connected by USB.
+    pub usb: Tri,
+    pub removable: Tri,
+    pub has_medium: Tri,
+    /// In bytes, and all sources agree.
+    pub size: Option<u64>,
+    pub read_only: Tri,
+    /// Logical sector size in bytes.
+    pub sector: Option<u32>,
+    pub encrypted: Tri,
+    /// An installed system or a backup.
+    pub important: Tri,
+    /// A volume that also uses another disk, or that could.
+    pub shared: Tri,
+}
+
+/// One partition, or the whole disk if it has a file system without partitions.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Volume {
+    /// The name in the service of the system.
+    pub object: String,
+    pub number: u64,
+    pub part: Option<Part>,
+    pub size: u64,
+    /// `filesystem`, `crypto`, `raid`, `other`, or empty if the system knows nothing.
+    pub usage: String,
+    /// `vfat`, `ntfs` and so on.
+    pub kind: String,
+    pub version: String,
+    pub label: String,
+    pub uuid: String,
+    pub mounts: Vec<PathBuf>,
+    pub can_mount: bool,
+    /// The system was told to leave it alone, so nobody sees it.
+    pub ignored: bool,
+}
+
+/// Where a partition is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Part {
+    pub number: u32,
+    pub offset: u64,
+    pub size: u64,
+    pub kind: String,
+    pub uuid: String,
+    /// Only holds other partitions.
+    pub container: bool,
+}
+
+impl fmt::Debug for Volume {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Volume").field("kind", &self.kind).field("size", &self.size).finish_non_exhaustive()
+    }
+}
+
+/// One drive as it is right now.
+#[derive(Clone, Debug)]
+pub struct Drive {
+    pub(crate) identity: Identity,
+    pub(crate) facts: Facts,
+    pub(crate) volumes: Vec<Volume>,
+    /// `gpt`, `dos`, or empty.
+    pub(crate) table_kind: String,
+    /// The kernel uses the disk or a part of it in some folder. The volumes may not know of it.
+    pub(crate) kernel_mounts: bool,
+}
+
+impl Drive {
+    pub(crate) fn new(hardware: Hardware, facts: Facts, volumes: Vec<Volume>, table_kind: String) -> Self {
+        let mut lines = vec![table_kind.clone()];
+        for v in &volumes {
+            let place = v.part.as_ref().map(|p| (p.number, p.offset, p.size, &p.kind, &p.uuid, p.container));
+            // Debug puts quotes around every text, so two different lists can't look the same.
+            lines.push(format!("{:?}", (&v.object, v.number, place, v.size, &v.usage, &v.kind, &v.version, &v.uuid)));
+        }
+        lines.sort();
+        let table = Sha256::digest(lines.join("\n")).into();
+        Drive { identity: Identity { hardware, table }, facts, volumes, table_kind, kernel_mounts: false }
+    }
+}
+
+/// All drives at one moment.
+#[derive(Clone, Default)]
+pub struct Reading {
+    pub(crate) drives: Vec<Drive>,
+    /// Drives of which not even the size or the disk was clear, by their name in the service.
+    /// They are only counted.
+    pub(crate) unclear: Vec<String>,
+    /// Which run of the service told us. After a restart it reports every drive as new.
+    pub(crate) service: String,
+}
+
+impl fmt::Debug for Reading {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Reading({} drives, {} unclear)", self.drives.len(), self.unclear.len())
+    }
+}
+
+/// A volume in a folder.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Mounted {
+    pub(crate) folder: PathBuf,
+    /// The device number that every file in it must have.
+    pub(crate) number: u64,
+}
+
+impl fmt::Debug for Mounted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Mounted([hidden])")
+    }
+}
+
+/// The one partition that we make.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewVolume {
+    pub(crate) offset: u64,
+    pub(crate) size: u64,
+    /// Lower case, as in the partition table.
+    pub(crate) kind: &'static str,
+    pub(crate) uuid: String,
+    pub(crate) label: &'static str,
+}
+
+/// What the system answered. No texts of the system, because they hold names and paths.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum DriveError {
+    #[error("making a stick is not there yet on this system")]
+    NotYetHere,
+    #[error("the drive service of the system does not answer")]
+    NoService,
+    /// So it has not even heard the question.
+    #[error("there is no drive service")]
+    NotRunning,
+    #[error("the system does not allow it")]
+    Refused,
+    #[error("another program is using the volume")]
+    Busy,
+    #[error("the volume is mounted already")]
+    Mounted,
+    #[error("the volume is not mounted")]
+    NotMounted,
+    #[error("the drive is gone")]
+    Gone,
+    #[error("the system could not do it")]
+    Failed,
+}
+
+/// A new file on the stick.
+pub trait Output: Write {
+    /// Returns when the stick has the bytes, not only the memory of the system.
+    fn flush_to_stick(&mut self) -> io::Result<()>;
+}
+
+impl Output for File {
+    fn flush_to_stick(&mut self) -> io::Result<()> {
+        self.sync_all()
+    }
+}
+
+/// Tells whether a drive was taken out since the watch began.
+pub trait Watch: Send {
+    fn is_gone(&self) -> bool;
+    /// Nobody can tell any more.
+    fn is_deaf(&self) -> bool {
+        false
+    }
+}
+
+impl dyn Watch + '_ {
+    pub(crate) fn still_there(&self) -> Result<(), Problem> {
+        if self.is_gone() {
+            Err(Problem::Removed)
+        } else if self.is_deaf() {
+            Err(Problem::NoService)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// The drives of a computer. The rules and the order of the steps are not in here: an
+/// implementation only does what it is told, and never tries again or in another way.
+///
+/// For Windows this will be the program with administrator rights of 07, section 7.4. It
+/// has to do the checks of `erase` once more by itself.
+pub trait Drives: Send + Sync {
+    /// Reads all drives. Changes nothing.
+    fn read(&self) -> Result<Reading, DriveError>;
+    /// Waits until something may have changed, or until `limit` is over.
+    fn wait_for_change(&self, limit: Duration);
+    fn watch(&self, drive: &Drive) -> Box<dyn Watch>;
+    /// Without programs, devices and special rights.
+    fn mount(&self, volume: &str, read_only: bool) -> Result<Mounted, DriveError>;
+    /// Never by force.
+    fn unmount(&self, volume: &str) -> Result<(), DriveError>;
+    /// Everything on the drive is gone after this. Leaves an empty partition table.
+    fn erase(&self, drive: &Identity) -> Result<(), DriveError>;
+    /// Makes one partition with FAT32 and gives its name in the service.
+    fn make_volume(&self, drive: &Identity, new: &NewVolume) -> Result<String, DriveError>;
+    /// Makes it safe to take the stick out.
+    fn release(&self, drive: &Identity) -> Result<(), DriveError>;
+    /// The computer does not go to sleep until this is dropped. `None` if it can't be asked.
+    fn keep_awake(&self) -> Option<Box<dyn Any + Send>>;
+
+    /// A new file below a mounted volume. Fails if it is there, or if the folder does not
+    /// belong to that volume any more.
+    fn create(&self, on: &Mounted, path: &RelPath) -> io::Result<Box<dyn Output>> {
+        create_file(on, path).map(|file| Box::new(file) as Box<dyn Output>)
+    }
+}
+
+pub(crate) fn create_file(on: &Mounted, path: &RelPath) -> io::Result<File> {
+    // Looked at before, so that nothing is made in a folder that the stick has left, and
+    // after, because the stick could have left it in between.
+    belongs(on, &fs::symlink_metadata(&on.folder)?)?;
+    let file = OpenOptions::new().write(true).create_new(true).open(on.folder.join(path.as_str()))?;
+    belongs(on, &file.metadata()?)?;
+    Ok(file)
+}
+
+/// The folder still shows this volume and not the drive below it.
+pub(crate) fn is_there(on: &Mounted) -> bool {
+    fs::symlink_metadata(&on.folder).is_ok_and(|data| data.is_dir() && belongs(on, &data).is_ok())
+}
+
+fn belongs(on: &Mounted, data: &fs::Metadata) -> io::Result<()> {
+    if device_of(data) == Some(on.number) { Ok(()) } else { Err(io::ErrorKind::NotFound.into()) }
+}
+
+#[cfg(unix)]
+pub(crate) fn device_of(data: &fs::Metadata) -> Option<u64> {
+    Some(std::os::unix::fs::MetadataExt::dev(data))
+}
+
+/// Nothing is written there yet.
+#[cfg(not(unix))]
+pub(crate) fn device_of(_: &fs::Metadata) -> Option<u64> {
+    None
+}
+
+/// Bytes that can still be written.
+#[cfg(target_os = "linux")]
+pub(crate) fn free_bytes(folder: &Path) -> Option<u64> {
+    let stat = rustix::fs::statvfs(folder).ok()?;
+    stat.f_bavail.checked_mul(stat.f_frsize)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn used_bytes(folder: &Path) -> Option<u64> {
+    let stat = rustix::fs::statvfs(folder).ok()?;
+    stat.f_blocks.checked_sub(stat.f_bfree)?.checked_mul(stat.f_frsize)
+}
+
+/// Everything that was written to this volume is on the stick after this.
+#[cfg(target_os = "linux")]
+pub(crate) fn flush_volume(folder: &Path) -> io::Result<()> {
+    Ok(rustix::fs::syncfs(File::open(folder)?)?)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn free_bytes(_: &Path) -> Option<u64> {
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn used_bytes(_: &Path) -> Option<u64> {
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn flush_volume(_: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}

@@ -1,0 +1,299 @@
+//! Making a new stick: check, erase, write, read back (07, 7.5 and 7.6).
+
+use std::time::{Duration, Instant};
+
+use hackbook_types::{MessageKey, RelPath};
+use serde::{Deserialize, Serialize};
+
+use crate::contents::look;
+use crate::drive::{Drive, DriveError, NewVolume, Watch};
+use crate::error::{Problem, StickState, UsbError};
+use crate::load::{bytes, Load, StickFile, BOOT_FILE};
+use crate::marker::{Marker, MarkerState};
+use crate::progress::{Run, Step, StickEvent, Stop};
+use crate::rules::{partition_size, LABEL, PART_KIND, PART_START};
+use crate::sticks::{random_uuid, Confirmed, Sticks, Task};
+use crate::write::Stick;
+
+/// So long the system may take to show what we have just made.
+const SETTLE_LIMIT: Duration = Duration::from_secs(10);
+const SETTLE_PAUSE: Duration = Duration::from_millis(200);
+
+/// The stick is written, and every file on it was read back and compared. Nobody has started
+/// a PC with it, so never say more than that.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Made {
+    pub what: MadeWhat,
+    /// The stick can be pulled out. Otherwise the person has to eject it first.
+    pub released: bool,
+    /// Only after an update: the person had changed the startup files, so the old ones were
+    /// kept on the stick in the folder with this name.
+    pub kept_old: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MadeWhat {
+    NewStick,
+    Updated,
+    /// An interrupted update was finished.
+    RepairedNew,
+    /// An interrupted update was taken back.
+    RepairedOld,
+}
+
+impl Made {
+    /// What to tell the person, in this order. The texts are in [`crate::texts`].
+    pub fn messages(&self) -> Vec<MessageKey> {
+        let what = match self.what {
+            MadeWhat::NewStick => "usb.done.newStick",
+            MadeWhat::Updated => "usb.done.updated",
+            MadeWhat::RepairedNew => "usb.done.repairedNew",
+            MadeWhat::RepairedOld => "usb.done.repairedOld",
+        };
+        let kept = self.kept_old.is_some().then_some("usb.done.keptOld");
+        let eject = if self.released { "usb.done.released" } else { "usb.done.ejectFirst" };
+        [Some(what), kept, Some(eject)].into_iter().flatten().map(MessageKey::from_static).collect()
+    }
+}
+
+impl Sticks {
+    /// Erases the confirmed stick and makes the installer. `listener` gets every event on
+    /// this thread, so it should be quick. Everything that can fail before the erase is done
+    /// before the erase.
+    pub fn make(
+        &self,
+        confirmed: Confirmed,
+        load: &Load<'_>,
+        stop: &Stop,
+        listener: &dyn Fn(&StickEvent),
+    ) -> Result<Made, UsbError> {
+        let _working = self.start_work()?;
+        self.accept(&confirmed, Task::Erase)?;
+        let mut state = StickState::NothingChanged;
+        self.new_stick(&confirmed, load, &Run { stop, listener }, &mut state).map_err(|problem| UsbError { problem, state })
+    }
+
+    fn new_stick(
+        &self,
+        confirmed: &Confirmed,
+        load: &Load<'_>,
+        run: &Run<'_>,
+        state: &mut StickState,
+    ) -> Result<Made, Problem> {
+        run.step(Step::CheckFiles, Some(load.bytes()), |counter| load.check(counter))?;
+        let watch = run.step(Step::CheckStick, None, |_| self.free_stick(confirmed, load.needed()))?;
+        // Held until the end, on every way out.
+        let _awake = self.drives.keep_awake();
+        let volume = run.step(Step::Erase, None, |_| self.erase(confirmed, load.needed(), &*watch, state))?;
+
+        let mut stick = self.stick(confirmed, &*watch, volume);
+        let written = write_all(&mut stick, load, run, state);
+        if written.is_err() {
+            // It must not start a PC. If this fails too, the text still says "not ready".
+            let _ = disarm(&mut stick, load);
+            let _ = stick.unmount();
+        }
+        written?;
+        let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, confirmed)))?;
+        Ok(Made { what: MadeWhat::NewStick, released, kept_old: None })
+    }
+
+    /// Checks that this is still the stick, begins to watch it, and unmounts its volumes.
+    pub(crate) fn free_stick(&self, confirmed: &Confirmed, needed: u64) -> Result<Box<dyn Watch>, Problem> {
+        let drive = self.recheck(confirmed, needed)?;
+        let watch = self.drives.watch(&drive);
+        // Files can come at any time, also after the question was answered.
+        let now = look(&*self.drives, &drive)?;
+        let same = if confirmed.task == Task::Erase { confirmed.seen.is_still(&now) } else { now.marker == confirmed.marker };
+        if !same {
+            return Err(Problem::NewFiles);
+        }
+        for volume in &drive.volumes {
+            for _ in &volume.mounts {
+                match self.drives.unmount(&volume.object) {
+                    Ok(()) | Err(DriveError::NotMounted) => {}
+                    Err(DriveError::Failed) => return Err(Problem::Busy),
+                    Err(error) => return Err(error.into()),
+                }
+            }
+        }
+        Ok(watch)
+    }
+
+    /// The last look, the point of no return, and the new partition.
+    fn erase(
+        &self,
+        confirmed: &Confirmed,
+        needed: u64,
+        watch: &dyn Watch,
+        state: &mut StickState,
+    ) -> Result<(String, String), Problem> {
+        let new = NewVolume {
+            offset: PART_START,
+            size: partition_size(confirmed.identity.hardware.size),
+            kind: PART_KIND,
+            uuid: random_uuid()?,
+            label: LABEL,
+        };
+        let drive = self.recheck(confirmed, needed)?;
+        // The service does not tell of every mount, so the kernel has a say too.
+        if drive.kernel_mounts || drive.volumes.iter().any(|volume| !volume.mounts.is_empty()) {
+            return Err(Problem::Busy);
+        }
+        watch.still_there()?;
+        // Nothing may come between the look above and this call.
+        let erased = self.drives.erase(&confirmed.identity);
+        let result = match erased {
+            Ok(()) => {
+                *state = StickState::Erased;
+                self.format(confirmed, needed, watch, &new)
+            }
+            // The system asks for permission before it begins, and without a service or a stick
+            // nothing begins.
+            Err(error @ (DriveError::Refused | DriveError::NotRunning | DriveError::Gone)) => return Err(error.into()),
+            Err(_) => {
+                *state = StickState::MaybeErased;
+                Err(Problem::Format)
+            }
+        };
+        result.map_err(|problem| self.after_erase(confirmed, watch, problem))
+    }
+
+    /// Makes the partition on the empty stick and gives its name and its id.
+    fn format(
+        &self,
+        confirmed: &Confirmed,
+        needed: u64,
+        watch: &dyn Watch,
+        new: &NewVolume,
+    ) -> Result<(String, String), Problem> {
+        self.settle(confirmed, needed, watch, |drive| {
+            (drive.table_kind == "gpt" && drive.volumes.is_empty()).then_some(true)
+        })?;
+        let made = self.drives.make_volume(&confirmed.identity, new).map_err(|_| Problem::Format)?;
+        let drive = self.settle(confirmed, needed, watch, |drive| {
+            let [volume] = drive.volumes.as_slice() else { return None };
+            let part = volume.part.as_ref()?;
+            // The system reads the new file system a moment later.
+            if volume.kind.is_empty() || !volume.can_mount {
+                return None;
+            }
+            Some(
+                volume.object == made
+                    && (part.offset, part.size, part.kind.as_str()) == (new.offset, new.size, new.kind)
+                    && !part.uuid.is_empty()
+                    && volume.usage == "filesystem"
+                    && volume.kind == "vfat"
+                    && volume.version == "FAT32",
+            )
+        })?;
+        // An older service ignores the id that we asked for, so take the real one.
+        let uuid = drive.volumes.first().and_then(|volume| volume.part.as_ref()).map(|part| part.uuid.clone());
+        Ok((made, uuid.ok_or(Problem::Format)?))
+    }
+
+    /// Waits until the stick looks as it should. `None` means "not yet", `false` means "wrong".
+    fn settle(
+        &self,
+        confirmed: &Confirmed,
+        needed: u64,
+        watch: &dyn Watch,
+        is_ready: impl Fn(&Drive) -> Option<bool>,
+    ) -> Result<Drive, Problem> {
+        let start = Instant::now();
+        loop {
+            watch.still_there()?;
+            // For a moment the system and the kernel may not agree. That is "not yet" too.
+            match self.recheck_hardware(confirmed, needed, false) {
+                Ok(drive) => match is_ready(&drive) {
+                    Some(true) => return Ok(drive),
+                    Some(false) => return Err(Problem::Format),
+                    None => {}
+                },
+                Err(Problem::NotAllowed(_)) => {}
+                Err(problem) => return Err(problem),
+            }
+            if start.elapsed() > SETTLE_LIMIT {
+                return Err(Problem::Format);
+            }
+            std::thread::sleep(SETTLE_PAUSE);
+        }
+    }
+
+    fn after_erase(&self, confirmed: &Confirmed, watch: &dyn Watch, problem: Problem) -> Problem {
+        if matches!(problem, Problem::Changed | Problem::NoService) {
+            return problem;
+        }
+        if let Err(lost) = watch.still_there() {
+            return lost;
+        }
+        match self.drives.read() {
+            Err(_) => Problem::NoService,
+            Ok(now) if now.drives.iter().any(|drive| drive.identity.hardware == confirmed.identity.hardware) => Problem::Format,
+            Ok(_) => Problem::Removed,
+        }
+    }
+
+    pub(crate) fn stick<'a>(&'a self, confirmed: &Confirmed, watch: &'a dyn Watch, volume: (String, String)) -> Stick<'a> {
+        Stick {
+            drives: &*self.drives,
+            watch,
+            hardware: confirmed.identity.hardware.clone(),
+            service: confirmed.service.clone(),
+            volume: volume.0,
+            uuid: volume.1,
+            mounted: None,
+        }
+    }
+
+    /// Everything is written and checked. If this fails, the person ejects the stick.
+    pub(crate) fn finish(&self, stick: &mut Stick<'_>, confirmed: &Confirmed) -> bool {
+        stick.unmount().is_ok() && self.drives.release(&confirmed.identity).is_ok()
+    }
+}
+
+/// In the order of rule V1, and then everything back from the stick. The marker says that the
+/// stick is complete only after that.
+fn write_all(stick: &mut Stick<'_>, load: &Load<'_>, run: &Run<'_>, state: &mut StickState) -> Result<(), Problem> {
+    let (macos, startup): (Vec<&StickFile>, Vec<&StickFile>) = load.files.iter().partition(|file| file.is_macos());
+    let marker = |state| Marker::new(load.info(), &stick.uuid.clone(), &load.files, state);
+    let (begin, complete) = (marker(MarkerState::Incomplete), marker(MarkerState::Complete));
+
+    stick.mount(false)?;
+    *state = StickState::PartlyWritten;
+    stick.write_marker(&begin)?;
+    if !macos.is_empty() {
+        run.step(Step::CopyMacos, Some(bytes(macos.iter().copied())), |counter| {
+            macos.iter().try_for_each(|file| stick.write(file, &file.path, counter))
+        })?;
+    }
+    run.step(Step::CopyStartup, Some(bytes(startup.iter().copied())), |counter| {
+        startup.iter().try_for_each(|file| stick.write(file, &file.path, counter))?;
+        stick.flush()
+    })?;
+    run.step(Step::CheckCopy, Some(load.bytes()), |counter| {
+        let files: Vec<(RelPath, &StickFile)> = load.files.iter().map(|file| (file.path.clone(), file)).collect();
+        stick.verify("", &files, counter)?;
+        // The marker is not in the list.
+        stick.has_marker(&begin)?;
+        counter.check()?;
+        // Only now: a stick that is pulled out before must never count as finished.
+        stick.mount(false)?;
+        stick.write_marker(&complete)?;
+        stick.flush()?;
+        stick.mount(true)?;
+        stick.has_marker(&complete)?;
+        counter.check()
+    })
+}
+
+/// Takes away the file that the firmware starts, and says in the marker that the stick is
+/// not complete.
+fn disarm(stick: &mut Stick<'_>, load: &Load<'_>) -> Result<(), Problem> {
+    stick.mount(false)?;
+    stick.remove_file(&BOOT_FILE.parse().map_err(|_| Problem::Write)?)?;
+    stick.write_marker(&Marker::new(load.info(), &stick.uuid, &load.files, MarkerState::Incomplete))?;
+    stick.flush()
+}

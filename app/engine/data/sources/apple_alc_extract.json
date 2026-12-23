@@ -1,0 +1,885 @@
+{
+ "about": "The layouts of AppleALC 1.9.8 for each sound chip, and the pins with the comments of their authors. Made by convert.py --apple-alc.",
+ "source": {
+  "project": "AppleALC",
+  "url": "https://github.com/acidanthera/AppleALC",
+  "version": "c44a22fb41876e9c19a93e89454e2efa18006735",
+  "licence": "BSD-3-Clause, Copyright (c) 2016-2017, vit9696",
+  "licenceFile": "LICENSE-AppleALC.txt",
+  "file": "Resources"
+ },
+ "chips": {
+  "1013-4206": {
+   "revisions": ["100103", "100301", "100302"],
+   "layouts": [1, 3, 9, 11, 13, 18, 24, 28, 29, 31, 32, 33, 35, 39, 61, 71, 75, 76, 77, 78, 79, 81, 84, 91, 98, 99],
+   "pins": [[32, "Cirrus Logic CS4206 - iMac12,2 - By italomoraes"]]
+  },
+  "1013-4210": {"revisions": ["100101"], "layouts": [13], "pins": [[13, "InsanelyDeepak - Cirrus Logic CS4210"]]},
+  "1013-4213": {"revisions": ["100100"], "layouts": [28], "pins": [[28, "InsanelyDeepak - Cirrus Logic -CS4213"]]},
+  "10EC-0215": {"revisions": ["100002"], "layouts": [18], "pins": [[18, "ALC215 for HP 830 G6 for 965987400abc"]]},
+  "10EC-0221": {
+   "revisions": ["100003", "100103"],
+   "layouts": [11, 15, 88],
+   "pins": [
+    [11, "Goldfish64 - ALC221 for HP Compaq Pro 4300/Pro 6300/Elite 8300 (All Form Factors)"],
+    [15, "MacPeet - ALC221 for HP ELITE DESK 800 G1"],
+    [88, "ALC221 for HP ProDesk 400 G2 Desktop Mini PC by dragonbbc"]
+   ]
+  },
+  "10EC-0222": {
+   "revisions": ["100001"],
+   "layouts": [11, 12],
+   "pins": [
+    [11, "ALC222 aka ALC3205-CG for HP EliteDesk 800 G6 Mini"],
+    [12, "ALC222 for Lenovo Tianyi 510s-07IMB Desktop PC by hgs v1"]
+   ]
+  },
+  "10EC-0225": {
+   "revisions": [],
+   "layouts": [28, 30, 33, 90],
+   "pins": [
+    [28, "ALC225/ALC3253 on dell 7579 by ChalesYu"],
+    [30, "Custom ALC225/ALC3253 for Dell Inspiron 17-7779 by Constanta"], [33, "Custom ALC225/ALC3253 by ChalesYu"],
+    [90, "Custom ALC225/ALC3253 for Dell Inspiron 15-5379 by fast900"]
+   ]
+  },
+  "10EC-0230": {
+   "revisions": [],
+   "layouts": [13, 20],
+   "pins": [[13, "Andres Laptop Patch ALC230 Lenovo 310-14ISK"], [20, "Realtek ALC230 for Lenovo Ideapad 320 by maiconjs"]]
+  },
+  "10EC-0233": {
+   "revisions": ["100003"],
+   "layouts": [3, 4, 5, 13, 21, 27, 28, 29, 32, 33],
+   "pins": [
+    [3, "Mirone - Realtek ALC233"], [4, "Custom Realtek ALC233 (3236)"], [5, "Mirone - Realtek ALC233/ALC3236"],
+    [11, "Custom IDT 92HD81B1X5 by Andres ZeroCross"], [13, "InsanelyDeepak - Realtek ALC233 for Asus X550LC"],
+    [21, "Andres ZeroCross - Realtek ALC233 for Asus A451LB-WX076D"],
+    [27, "Custom for Realtek ALC233 for SONY VAIO Fit 14E(SVF14316SCW) by SquallATF"],
+    [28, "Custom for Realtek ALC3236 for Asus TP500LN by Mohamed Khairy"],
+    [29, "Custom by Mirone - Realtek ALC233 (ALC3236) for Asus X550LDV"],
+    [32, "MacPeet - ALC233 (ALC3236) for ASUS VIVOBOOK S301LA"],
+    [33, "MacPeet - ALC233 (ALC3236) for ASUS VIVOBOOK S451LA"]
+   ]
+  },
+  "10EC-0235": {
+   "revisions": [],
+   "layouts": [3, 8, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 24, 28, 29, 33, 35, 36, 37, 55, 72, 88, 99],
+   "pins": [
+    [3, "Mirone - Realtek ALC235"], [8, "Realtek ALC235 Intel NUC 8"], [11, "Realtek ALC235 for Ienovo by soto2080"],
+    [12, "ALC235 for Lenovo Rescuer 15ISK by Z39"], [13, "Deskmini H470 ALC235 by dumk1217"],
+    [14, "the-braveknight - Realtek ALC235 for Lenovo Legion Y520"],
+    [15, "qiuchenly - Realtek ALC235 for ASUS FX53VD"], [16, "MacPeet - Realtek ALC235 for ASUS GL553VD"],
+    [17, "Realtek ALC235 for Lenovo ThinkCentre Tiny M720q by marian"], [18, "ALC235 for Asrock_bb_310 by_vio"],
+    [20, "ALC235 for Lenovo ThinkCentre M920x-N000 by Xezun"],
+    [21, "ALC235 for Lenovo C530 Desktop PC by Andres ZeroCross"],
+    [22, "ALC235 for Asus ROG GL553VD-FY380 by Andres ZeroCross"],
+    [24, "ALC235 for Asus TUF FX705GM by TheRealGudv1n"], [28, "vusun123 - Realtek ALC235 for Lenovo Legion Y520"],
+    [29, "hla63 - Realtek ALC235 for Msi Modern 15 A10M"], [33, "Custom by fuzzyrock for ALC235 Lenovo A340-22IWL"],
+    [35, "Realtek ALC235 for Lenovo Qitian M420 by Cryse Hillmes"],
+    [36, "ALC235 for Lenovo Tianyi 510 pro-18ICB Desktop PC by hgs v1"],
+    [37, "Realtek ALC235 for Lenovo Ideacentre Mini 5"], [55, "Lenovo Yoga 500-14IBD ALC235 by gabimariz"],
+    [72, "Realtek ALC235 for Lenovo M920x by meloay"], [88, "NUC8I5BEH JUST MIC"],
+    [99, "ALC235 for Lenovo TianYi 510s Mini by DalianSky"]
+   ]
+  },
+  "10EC-0236": {
+   "revisions": ["100001", "100002"],
+   "layouts": [3, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 36, 54, 55, 68, 69, 99],
+   "pins": [
+    [3, "Mirone - Realtek ALC236"], [11, "Jake Lo - Realtek ALC236"],
+    [12, "ALC236 for Lenovo Xiaoxin Air 14IKBR by AlexanderLake"],
+    [13, "Custom - Realtek ALC236 for Lenovi Air 13 Pro by rexx0520"],
+    [14, "erinviegas - ALC236 for Lenovo Ideapad 330S"], [15, "MacPeet - ALC236 for Lenovo Ideapad 500-15ISK"],
+    [16, "RodionS - ALC236 for Lenovo Ideapad 320s 14ikb"], [17, "ALC236 for Lenovo IdeaPad 330S-14IKB by Ab2774"],
+    [18, "ALC236 for Lenovo LEGION Y7000/Y530 by xiaoM"], [19, "wolf606 - ALC236 for Lenovo Ideapad 500-14ISK"],
+    [23, "JudySL - ALC236 for Lenovo Air 13 IML(S530-13IML)"],
+    [36, "volcbs - ALC236 for Lenovo Ideapad 510s 14isk (modified from MacPeet's)"],
+    [54, "ALC236 for DELL-5488 by Daggeryu"], [55, "ALC236 for HP-240G8 by 8DireZ3"],
+    [68, "ALC236 for Dell Vostro 5401 for Lorys89"], [69, "ALC236 for Dell ICL for Lorys89 by Vorshim"],
+    [99, "ALC236 for Lenovo Air 13 IWL by DalianSky"]
+   ]
+  },
+  "10EC-0245": {
+   "revisions": [],
+   "layouts": [11, 12, 13],
+   "pins": [
+    [11, "Realtek ALC245 for Ienovo by soto2080"], [12, "Realtek ALC245 for Ienovo by soto2080"],
+    [13, "lunjielee - Realtek ALC245 for HP Omen 2020"]
+   ]
+  },
+  "10EC-0255": {
+   "revisions": [],
+   "layouts": [
+    3, 11, 12, 13, 15, 16, 17, 18, 20, 21, 22, 23, 27, 28, 29, 30, 31, 37, 66, 69, 71, 80, 82, 86, 89, 96, 99, 100,
+    255
+   ],
+   "pins": [
+    [3, "Mirone - Realtek ALC255"], [11, "Realtek ALC255(3234) for Dell Optiplex series by Heporis"],
+    [12, "ALC255, Dell Optiplex 7040 MT"], [13, "InsanelyDeepak - Realtek ALC255_v1"],
+    [15, "Realtek ALC255 Gigabyte Brix BRI5(H) by Najdanovic Ivan"],
+    [16, "Custom - Realtek ALC255 for Gigabyte Aorus 15G (warm-reboot/sleep audio fix) by Andergraw"],
+    [17, "InsanelyDeepak - Realtek ALC255_v2"], [18, "DuNe - Realtek ALC255 for Aorus X5V7"],
+    [20, "Realtek ALC255 for Dell 7447 by was3912734"], [21, "ALC255 for Asus X441UA-WX096D by Andres ZeroCross"],
+    [22, "Realtek ALC255(3234) for Asus N752VX by Feartech"], [23, "Realtek ALC255 for Acer Aspire A515-54G"],
+    [27, "ALC255 for Asus X556UA m-dudarev"], [28, "Realtek ALC255 for Lenovo B470 - vusun123"],
+    [29, "dhinakg - Realtek ALC255 for Acer Predator G3-571"], [30, "HongyuS - Realtek ALC255 for XiaoMiAir 13.3"],
+    [31, "cowpod - Realtek ALC255 for UX360CA"], [37, "Imoize - Realtek ALC255 for Acer Nitro 5 AN515-52-73Y8"],
+    [66, "ALC255 for Dell Optiplex7060/7070MT(Separate LineOut)"],
+    [69, "juniorcaesar - Acer Aspire A315-56-327T ALC255"],
+    [71, "DoctorStrange96 - Realtek ALC255 for Acer Aspire A51x"],
+    [80, "Realtek ALC255 for Acer Aspire 7 A715-42G AMD by Long"],
+    [82, "Realtek ALC255 for minisforum U820 by DalianSky"], [86, "Armênio - Realtek ALC255/ALC3234 - Dell 7348"],
+    [89, "ALC3234/ALC255 Layout 89 - Dell OptiPlex 3060 MFF - Lorys89"], [96, "Bhavin dell 5559 alc255"],
+    [99, "DalianSky - Realtek ALC255 (3246) for XiaoMi Air"],
+    [100, "DalianSky - Realtek ALC255 (3246) for alienware alpha r2"],
+    [255, "Realtek ALC255(3234) for Dell Inspiron 5548 by CynCYX"]
+   ]
+  },
+  "10EC-0256": {
+   "revisions": ["100002"],
+   "layouts": [
+    5, 11, 12, 13, 14, 16, 17, 19, 20, 21, 22, 23, 24, 28, 33, 38, 41, 48, 49, 56, 57, 66, 67, 68, 69, 70, 76, 77,
+    88, 95, 97, 99, 100
+   ],
+   "pins": [
+    [5, "Realtek ALC256"], [11, "Rockjesus - Realtek ALC256 (3246) - dell 7559"],
+    [12, "HafidzRadhival - DELL Vostro 5468 ALC256 (3246)"],
+    [13, "Insanelydeepak - Realtek ALC256 (3246) for Dell Series"],
+    [14, "Insanelydeepak - Realtek ALC256 (3246) for Dell Series with subwoofer"],
+    [16, "VicQ - Realtek ALC256 (3246) for Dell 7000 Series with 2.1Ch"],
+    [17, "hjmmc - Realtek ALC256 (3246) for Magicbook 2018 with 4CH"],
+    [19, "Wanwu - Realtek ALC256 (3246) for MateBook X Pro 2019"],
+    [20, "Andres ZeroCross for Asus AIO PC V222UAK-WA541T"], [21, "Andres ZeroCross for Dell 5570"],
+    [22, "Andres ZeroCross for Asus VivoBook Pro 17 N705UDR"],
+    [23, "Andres ZeroCross for Razer Blade 15 RZ09-02705E75"], [24, "Andres ZeroCross - Intel NUC NUC10i5FNH"],
+    [28, "vusun123 - ALC256 for Asus X555UJ"], [33, "insanelyme - ALC256 for Huawei Matebook D15 2018 (MRC-W10)"],
+    [38, "lshbluesky - Realtek ALC256 for Samsung Galaxy Book NT750XDA-KF59U"],
+    [41, "auq3l - Realtek ALC256 for ASUS X412FAG"], [48, "nikich768 - Realtek ALC256 ASUS-X515JF-EJ012 var1"],
+    [49, "nikich768 - Realtek ALC256 ASUS-X515JF-EJ012 var2"],
+    [56, "DalianSky - Realtek ALC256 (3246) for Dell 7000 Series"], [57, "Kk Realtek ALC256 (3246) for magicbook"],
+    [66, "lgs3137 - Realtek ALC256 for ASUS Y5000U X507UBR"], [67, "Realtek ALC256 for Dell OptiPlex 7080"],
+    [68, "Littlesum - Realtek ALC256 (3246) for Intel NUC9"],
+    [69, "agasecond - Realtek ALC256 (3246) for Xiaomi Pro Enhanced 2019"],
+    [70, "b0ltun/agasecond - Realtek ALC256 (3246) for Hasee KingBook X57S1"],
+    [76, "Durian - Realtek ALC256 (3246) for MateBook X Pro 2019（4CH）"], [77, "Asus x430_s4300FN by fangf2018"],
+    [88, "Asus x430_s4300FN by fangf2018 (mic in and line in mic in separated)"],
+    [95, "Floron - Realtek ALC256 (3246) for Honor MagicBook Pro HBB-WAH9"],
+    [97, "DalianSky - Realtek ALC256 (3246) for MateBook X Pro 2019"],
+    [99, "Hoping - Realtek ALC256 (3246) for XiaoMiPro 2020"],
+    [100, "nikich768 - Realtek ALC256 Dell Latitude 5490 var1"]
+   ]
+  },
+  "10EC-0257": {
+   "revisions": ["100001"],
+   "layouts": [11, 18, 86, 96, 97, 99, 100, 101],
+   "pins": [
+    [11, "MacPeet - Realtek ALC257 for Lenovo T480"], [18, "Realtek ALC257 for Lenovo Legion Y540 and Y7000-2019"],
+    [86, "Armênio - Realtek ALC257 - Lenovo T480"], [96, "antoniomcr96 - Realtek ALC257 for Lenovo Thinkpad L390"],
+    [97, "savvamitrofanov - Realtek ALC257 for Lenovo Thinkpad T490"],
+    [99, "Realtek ALC257 for Lenovo XiaoXin Pro 2019(81XB/81XD) by DalianSky"],
+    [100, "Realtek ALC257 for Lenovo XiaoXin Pro 2019(81XB/81XD) by DalianSky"],
+    [101, "Hoping - Realtek ALC257 for Lenovo XiaoXin Air14ALC"]
+   ]
+  },
+  "10EC-0260": {
+   "revisions": [],
+   "layouts": [11, 12],
+   "pins": [[11, "MacPeet ALC260 for Fujitsu Celsius M 450"], [12, "Custom ALC260"]]
+  },
+  "10EC-0262": {
+   "revisions": ["100100", "100202", "100302"],
+   "layouts": [7, 11, 12, 13, 14, 28, 66],
+   "pins": [
+    [7, "DalianSky - ALC262 for MS-7480N1"], [11, "MacPeet - ALC262"],
+    [12, "Goldfish64 - ALC262 for HP Compaq dc7700 SFF"], [13, "MacPeet - ALC262 for Fujitsu Celsius H270"],
+    [14, "Goldfish64 - ALC262 for Dell Studio One 19 1909"], [28, "MacPeet - ALC262 for HP Z800-Z600 series"],
+    [66, "ALC262 for MS-7847"]
+   ]
+  },
+  "10EC-0268": {
+   "revisions": [],
+   "layouts": [3, 11],
+   "pins": [[3, "Mirone - Realtek ALC268"], [11, "Goldfish64 - ALC268 for Dell Inspiron Mini 9"]]
+  },
+  "10EC-0269": {
+   "revisions": ["100004", "100100", "100202", "100203"],
+   "layouts": [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 44, 45, 47, 55, 58, 66, 69, 76, 77, 88, 89, 91, 93, 99, 100, 111, 120,
+    127, 128, 138, 188
+   ],
+   "pins": [
+    [1, "Mirone Laptop patch ALC269 Asus N53J"], [2, "Mirone - Realtek ALC269-VB v1"],
+    [3, "Mirone - Realtek ALC269 for Asus K53SJ, Asus G73s"], [4, "Mirone - Realtek ALC269-VB v2"],
+    [5, "Mirone - Realtek ALC269-VB v3"], [6, "Mirone - Realtek ALC269-VC v1"], [7, "Mirone - Realtek ALC269-VC v2"],
+    [8, "Mirone - Realtek ALC269VC-v3"], [9, "Mirone - Realtek ALC269VB v4"], [10, "Toleda ALC269 patch for Brix"],
+    [11, "Mosser - ALC269VB Dell Precision Workstation T1600"], [12, "Asus Vivobook S200CE - Realtek ALC269VB"],
+    [13, "InsanelyDeepak - Realtek ALC269VC for Samsung NP350V5C-S08IT"],
+    [14, "Custom ALC269VC for Samsung NT550P7C-S65 with subwoofer 2.1ch by Rockjesus"],
+    [15, "MacPeet - ALC269VB for Dell Optiplex 790"], [16, "MacPeet - ALC269VB for Dell Optiplex 790 Version2"],
+    [17, "MacPeet - Latte Panda"], [18, "Hypereitan - ALC269VC for Thinkpad X230 i7"],
+    [19, "Asus Vivobook S300CA - Realtek ALC269VB"], [20, "Custom ALC269 Sony Vaio VPCEB3M1R by Rodion"],
+    [21, "Goldfish64 - ALC269VB for Dell Optiplex 7010"],
+    [22, "Andres ZeroCross - ALC269VC for Acer Veriton Z4640G"], [23, "Custom ALC269VD for ThinkPad T430"],
+    [24, "ALC269VC for Hasee U45S1 by zero816"], [25, "hua0512 - Realtek ALC269 for Medium Akoya P6653"],
+    [26, "Andres ZeroCross - ALC269 for Infinix X1 XL11"], [27, "Custom ALC269 for Acer Aspire by Andrey1970"],
+    [28, "ALC269VC for Lenovo Z580, John"], [29, "ALC269VC for Lenovo V580, ar4er"],
+    [30, "ALC269VC for Hasee Z6SL7R3 by HF"], [31, "Custom ALC271x Acer Aspire s3-951"],
+    [32, "Custom ALC269 Samsung np880z5e-x01ru by Constanta"],
+    [33, "Custom ALC269VC for Samsung NP530U3C-A0F by BblDE3HAP"],
+    [34, "Custom ALC269-VC Samsung np540U4E by majonez"], [35, "Mirone - Realtek ALC269VC - Samsung NP350V5C-S0URU"],
+    [36, "Realtek ALC269 - Samsung R780"], [37, "Ar4eR07 - ALC269VB for Tecno T1 IceLake"],
+    [38, "jayveeballesteros - ALC269 for Fujitsu Esprimo D552"], [39, "5T33Z0 - Lenoco T530 with Dock 4337/4338"],
+    [40, "vusun123 - Realtek ALC269VC for Lenovo W530"], [44, "Laptop patch ALC269VC Samsung _NP350V5C - Giesteira"],
+    [45, "maiconjs (Wolfield) - Asus A45A 269VB1"], [47, "ALC269VC for Hasee K790s"],
+    [55, "ALC269VC for Thinkpad X230 with Dock4338"], [58, "HASEE Z6-i78154S2 ALC269 by lianny"],
+    [66, "ALC269VC for Clevo N155RD by DalianSky"], [69, "Vorshim92 - Realtek ALC269 - GF63 Thin 9SEXR"],
+    [76, "Custom ALC269VB for ENZ C16B by jimmy19990"], [77, "ALC269 for Thunderobot-G7000S-9300H by Phoenix-L"],
+    [88, "ALC269 for MECHREVO X8Ti Plus by DalianSky"], [89, "Talha - ALC269VB for Acer Aspire Z3-715"],
+    [91, "Custom ALC269 for Chuwi CoreBox by Luca91"],
+    [93, "ALC269 Asus K53SJ, Asus G73s Mod by Andrey1970 (No input boost - no noise in Siri)"],
+    [99, "ALC269-VB v4 Mod by Andrey1970 (No input boost - no noise in Siri)"],
+    [100, "ALC269 for GPD P2 Max by DalianSky"], [111, "ALC269 for minisforum NAG6 by DalianSky"],
+    [120, "ALC269 for Infinix XBOOK B15 by kodeaqua"],
+    [127, "Custom ALC269 Acer Aspire by Andrey1970 (No input boost - no noise in Siri)"],
+    [128, "Custom ALC269 by ryahpalma for Laptop NS4SL01"], [138, "aa820t - Realtek ALC269VC for Lenovo G480"],
+    [188, "ALC269 for Lenovo Y500 by BaoStorm (No input boost - no noise in Siri)"]
+   ]
+  },
+  "10EC-0270": {
+   "revisions": ["100100"],
+   "layouts": [3, 4, 21, 27, 28],
+   "pins": [
+    [3, "Mirone - Realtek ALC270 v1"], [4, "Mirone - Realtek ALC270 v2"],
+    [21, "ALC270 for Asus A46CB-WX024D Laptop by Andres ZeroCross"],
+    [27, "ALC270 for Asus Laptop with alternative microphone"], [28, "ALC270 for Asus Laptop"]
+   ]
+  },
+  "10EC-0272": {
+   "revisions": ["100001", "100002"],
+   "layouts": [3, 11, 12, 18, 21],
+   "pins": [
+    [3, "Mirone - Realtek ALC272"], [11, "ALC 272 - Lenovo B470 - Sam Chen"],
+    [12, "Realtek ALC 272 for Lenovo Y470 by amu_1680c"], [18, "Sniki - Realtek ALC 272 for Lenovo B570 and B570e"],
+    [21, "Andres ZeroCross - Lenovo All In One PC C440"]
+   ]
+  },
+  "10EC-0274": {
+   "revisions": ["100004"],
+   "layouts": [11, 21, 28, 35, 39],
+   "pins": [
+    [11, "Realtek ALC274 for Optiplex 7470 AIO"],
+    [21, "Andres ZeroCross - Realtek ALC274 for Dell Inspiron 27-7777 AIO Series"],
+    [28, "Andres ZeroCross - Realtek ALC274 for Dell Inspiron 27-7777 AIO Series"],
+    [35, "jackjack1-su Realtek ALC274 for Microsoft Surface Pro 7"],
+    [39, "Harahi - Realtek ALC274 for Mechrevo UmiPro3 (Tongfang GM5MG0Y)"]
+   ]
+  },
+  "10EC-0275": {
+   "revisions": ["100005", "100008"],
+   "layouts": [3, 13, 15, 28],
+   "pins": [
+    [3, "Mirone - Realtek ALC275"], [13, "InsanelyDeepak - Realtek ALC275"],
+    [15, "Piscean - ALC275 for Sony Vaio SVD11225PXB"], [28, "Custom ALC275 for Sony Vaio - vusun123"]
+   ]
+  },
+  "10EC-0280": {
+   "revisions": [],
+   "layouts": [3, 4, 11, 13, 15, 16, 17, 18, 21],
+   "pins": [
+    [3, "Mirone - Realtek ALC280"], [4, "Mirone - Realtek ALC280 - ComboJack"],
+    [11, "Alienware alpha - Realtek ALC280"], [13, "MacPeet - Realtek ALC280 - Dell T20 - Version1 - ManualMode"],
+    [15, "MacPeet - Realtek ALC280 - Dell T20 - Version2 - SwitchMode"],
+    [16, "cowpod - Realtek ALC280 - Optiplex 9020SFF"], [17, "Realtek ALC280 - Optiplex 9020SFF - ManualMode"],
+    [18, "james090500 - Dell OptiPlex 9020 AIO"],
+    [21, "Dell Precision T7610 Workstation ALC280 by Andres ZeroCross"]
+   ]
+  },
+  "10EC-0282": {
+   "revisions": ["100003"],
+   "layouts": [3, 4, 13, 21, 22, 27, 28, 29, 30, 41, 43, 51, 69, 76, 86, 127],
+   "pins": [
+    [3, "Mirone - Realtek ALC282_v1"], [4, "Mirone - Realtek ALC282_v2"], [13, "InsanelyDeepak - Realtek ALC282"],
+    [21, "ALC282 for TinyMonster ECO by DalianSky"], [22, "Custom ALC282 lenovo y430p by loverto"],
+    [27, "Skvo ALC282 Acer Aspire on IvyBridge by Andrey1970"], [28, "Custom ALC282 Acer Aspire E1-572G"],
+    [29, "Custom ALC282 Dell Inspirion 3521 by Generation88"], [30, "Custom ALC282 Soarsea S210H by Jokerman1991"],
+    [41, "Custom ALC282 Lenovo Y410P by yunsur"], [43, "Custom ALC282 Lenovo Y430P by yunsur"],
+    [51, "Custom ALC282 Lenovo Y510P by yunsur"], [69, "Custom ALC282 Lenovo-IdeaPad-Z510 by hoseinrez"],
+    [76, "Custom ALC282 Hasee K580C by YM2008"], [86, "Custom ALC282 for Asus x200la"],
+    [127, "No input boost ALC282 Acer Aspire on IvyBridge by Andrey1970"]
+   ]
+  },
+  "10EC-0283": {
+   "revisions": [],
+   "layouts": [1, 3, 11, 12, 13, 15, 44, 45, 66, 73, 88],
+   "pins": [
+    [1, "Toleda NUC/BRIX patch ALC283"], [3, "Mirone - Realtek ALC283"], [11, "Custom by Slbomber ALC283 (V3-371)"],
+    [12, "ThinkCentre M73(10AX) ALC283 by dumk1217"], [13, "ALC283 for AlldoCube/Cube Mix Plus by Aldo97"],
+    [15, "MacPeet - alc283 for LENOVO IDEAPAD 14"],
+    [44, "Realtek ALC283 for ThinkCentre M93z 10AF ALC283 by giesteira"], [45, "Realtek ALC283 for NUC7 by mikes"],
+    [66, "ASRock DeskMini 110(H110M-STX) ALC283 by licheedev"],
+    [73, "UHDbits - Realtek ALC283/ALC3239 for the Lenovo ThinkCentre M73 Tiny"],
+    [88, "Realtek ALC283 for DELL R14 3437 by xiaoleGun(zoran)"]
+   ]
+  },
+  "10EC-0284": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - Realtek ALC284"]]},
+  "10EC-0285": {
+   "revisions": [],
+   "layouts": [11, 21, 31, 33, 52, 61, 66, 71, 88],
+   "pins": [
+    [11, "Rover Realtek ALC285 for X1C6th"], [21, "Andres - Realtek ALC285 for Lenovo X1 Carbon 6th"],
+    [31, "Flymin - Realtek ALC285 for Thinkpad X1E"], [33, "PIut02 - Realtek ALC285 for ROG-Zephyrus-G14"],
+    [52, "Z Realtek ALC285 for thinkpad p52"], [61, "Realtek ALC285 for Yoga C740 by fewtarius"],
+    [66, "Realtek ALC285 for Lenovo Legion S740 15-IRH (Y9000X 2020) by R-a-s-c-a-l"],
+    [71, "jpuxdev - Realtek ALC285 for Spectre x360 13-ap0xxx"],
+    [88, "Realtek ALC285 for Yoga S740 14IIL by frozenzero123"]
+   ]
+  },
+  "10EC-0286": {
+   "revisions": ["100002", "100003"],
+   "layouts": [3, 11, 69],
+   "pins": [[3, "Mirone - Realtek ALC286"], [11, "Lenovo YOGA3 pro ALC286 - gdllzkusi"], [69, "HP-Pavilion-Wave-600-A058cn"]]
+  },
+  "10EC-0287": {
+   "revisions": [],
+   "layouts": [11, 13, 21],
+   "pins": [
+    [11, "Realtek ALC287"], [13, "ALC287 for Legion 5 Pro(R9000p)"],
+    [21, "ALC287 for Lenovo Yoga Slim 7-14IIL05 by Andres ZeroCross"]
+   ]
+  },
+  "10EC-0288": {
+   "revisions": [],
+   "layouts": [3, 13, 23],
+   "pins": [
+    [3, "Mirone - Realtek ALC288"], [13, "InsanelyDeepak - Realtek ALC288 for Dell XPS 9343"],
+    [23, "yyfn - Realtek ALC288 for Dell XPS 9343"]
+   ]
+  },
+  "10EC-0289": {
+   "revisions": [],
+   "layouts": [11, 12, 13, 15, 23, 33, 68, 69, 87, 93, 99],
+   "pins": [
+    [11, "leeoem - Realtek ALC289 for alienware m17r2"], [12, "ALC289 for Dell XPS 13 9300"],
+    [13, "ALC289 for Dell XPS 15 9500 4 Speakers"], [15, "MacPeet - ALC289 for Dell 7730 Precision CM240"],
+    [23, "Realtek ALC289 for Acer PT515-51 By Bugprogrammer and Rover"],
+    [33, "PIut02 - Realtek ALC289 for ROG-Zephyrus-G14"], [68, "ALC289 for Dell XPS 7390 ICL 2in1 By Lorys89"],
+    [69, "ALC289 for Dell XPS 2in1 7390 Vorshim"], [87, "naufalkharits - Realtek ALC289 for Alienware m15"],
+    [93, "sweet3c - ALC289 for XPS 9500 4k"], [99, "Realtek ALC289 for Dell XPS 13 9300 by DalianSky"]
+   ]
+  },
+  "10EC-0290": {
+   "revisions": [],
+   "layouts": [3, 4, 10, 15, 28],
+   "pins": [
+    [3, "Mirone - Realtek ALC290"], [4, "macpeetALC ALC290 aka ALC3241"],
+    [10, "ALC3241 - HP Envy 15t-k200 Beats Audio 2.1"], [15, "MacPeet - ALC290 for HP m6 n015dx"],
+    [28, "vusun123 - ALC 290 for Dell Vostro 5480"]
+   ]
+  },
+  "10EC-0292": {
+   "revisions": [],
+   "layouts": [12, 15, 18, 28, 32, 55, 59],
+   "pins": [
+    [12, "Custom ALC292"], [15, "MacPeet - alc292 for LENOVO THINKPAD T450_T450s_X240 - ManualMode"],
+    [18, "vanquybn - ALC 292 for Dell M4800"], [28, "vusun123 - ALC 292 for Lenovo T440"],
+    [32, "ALC292 for Lenovo T450s By Echo"], [55, "baesar0 -ALC 292 for e6540 with dock"],
+    [59, "ALC 292 for Dell M4800 with Dock"]
+   ]
+  },
+  "10EC-0293": {
+   "revisions": [],
+   "layouts": [11, 28, 29, 30, 31],
+   "pins": [
+    [11, "ALC293 Dell E7450 by Andres ZeroCross"],
+    [28, "tluck - ALC 293 for Lenovo T460/T560 - extra LineOut on Dock"],
+    [29, "tluck - ALC 293 for Lenovo T460/T560"],
+    [30, "ALC 293 for Hasee ZX8-CT5DA/Clevo N9x0TD_TF by RushiaBoingBoing"],
+    [31, "ALC 293 for Hasee Z7-CT7NA by lgh07711"]
+   ]
+  },
+  "10EC-0294": {
+   "revisions": [],
+   "layouts": [11, 12, 13, 15, 21, 22, 24, 28, 44, 66, 99],
+   "pins": [
+    [11, "Rover - Realtek ALC294 for Asus FL8000U"], [12, "MacPeet - Realtek ALC294 for Lenovo M710Q"],
+    [13, "InsanelyDeepak - Realtek ALC294"], [15, "Realtek ALC294, ZenBook UX434"],
+    [21, "Andres ZeroCross - ALC294 ASUS ZenBook Flip 14 UX461UA"],
+    [22, "cowpod - Realtek ALC294 for ASUS ROG GL504GW"],
+    [24, "Theroadw - Realtek ALC294 for Asus rog strix g512li"],
+    [28, "Ayat Kyo - Realtek ALC294 for Asus ROG G531GD"], [44, "narcyzzo - Realtek ALC294 for ASUS UX534FAC"],
+    [66, "KKKIIINNN - ALC294 ASUS X542UQR"], [99, "hoping - Realtek ALC294 for ASUS ROG GU502LV"]
+   ]
+  },
+  "10EC-0295": {
+   "revisions": [],
+   "layouts": [1, 3, 11, 13, 14, 15, 21, 22, 23, 24, 28, 33, 69, 75, 77],
+   "pins": [
+    [1, "Damon - Realtek ALC 295 for HP Envy x360 15-bp107tx"], [3, "Mirone - Realtek ALC295/ALC3254"],
+    [11, "Realtek ALC295, ZenBook UX581"], [13, "DalianSky - Realtek ALC295/ALC3254 Dell7570"],
+    [14, "InsanelyDeepak - Realtek ALC295 v2 Asus UX430UA"], [15, "InsanelyDeepak - Realtek ALC295/ALC3254"],
+    [21, "Andres - ALC295 Acer Nitro 5 Spin (NP515-51)"], [22, "Realtek ALC295 by aleix"],
+    [23, "Lancet-X—Realtek ALC295/ALC3254 for HP OMEN 15-AX000"], [24, "zty199 - ALC295 for HP Pavilion / OMEN-2"],
+    [28, "vusun123 - ALC 295 for Skylake HP Pavilion"],
+    [33, "Lorys89 - Realtek ALC295/ALC3254 for Dell Latitude 7210 2-in-1"],
+    [69, "Baio77 - ALC295 Lenovo_X1_Tablet_3°Gen"], [75, "Lorys89 - Realtek ALC295/ALC3254 for Dell Inspiron 7590"],
+    [77, "Unbelievable9 - Realtek ALC295/ALC3254 for Dell Latitude 5290"]
+   ]
+  },
+  "10EC-0298": {
+   "revisions": ["100101", "100103"],
+   "layouts": [3, 11, 13, 15, 16, 17, 21, 22, 25, 28, 29, 30, 32, 33, 47, 66, 69, 72, 94, 98, 99],
+   "pins": [
+    [3, "Mirone - Realtek ALC298 SP4 - ComboJack"], [11, "Rockjesus.cn - Realtek ALC298 for Alienware 17 R4 2.1ch"],
+    [13, "InsanelyDeepak - Realtek ALC298"], [15, "Piscean - Realtek ALC298 for Dell Precision 5540"],
+    [16, "Ping - Realtek ALC298 for Dell Precision 5520"], [17, "skyfever - Realtek ALC298 for SAMSUNG NT950SBE"],
+    [21, "Lenovo 720S-15IKB ALC298 by Andres ZeroCross"], [22, "Razer Blade 14 2017 by Andres ZeroCross"],
+    [25, "hoaug - ALC295 - Razer Blade 15 2018 Advanced"], [28, "vusun123 - Realtek ALC298 for Dell XPS 9x50"],
+    [29, "vusun123 - Realtek ALC298 for Lenovo X270"],
+    [30, "Constanta - Realtek ALC298 for Xiaomi Mi Notebook Air 13.3 Fingerprint 2018"],
+    [32, "smallssnow xps 9570 - Realtek ALC298"], [33, "RockJesus.cn - Realtek ALC298 for surface laptop 1gen"],
+    [47, "Daliansky - Realtek ALC298 ThinkPad T470p"], [66, "lgs3137 - Realtek ALC298 MECHREVO S1"],
+    [69, "mbarbierato - Realtek ALC298 for Microsoft Surface GO 2"],
+    [72, "Custom - Realtek ALC298 for Dell XPS 9560 by KNNSpeed"],
+    [94, "Custom - Realtek ALC298 for Lenovo Yoga C940 by idalin"],
+    [98, "sunbo - Realtek ALC298 for Lenovo Yoga 9 15IMH5"], [99, "Daliansky - Realtek ALC298 XiaoMi Pro"]
+   ]
+  },
+  "10EC-0299": {
+   "revisions": ["100002"],
+   "layouts": [21, 22],
+   "pins": [[21, "Andres - ALC299 Acer Helios 500"], [22, "Andres - ALC299 Dell XPS13"]]
+  },
+  "10EC-0623": {
+   "revisions": ["100000"],
+   "layouts": [13, 21],
+   "pins": [[13, "Pinokyo-H - Lenovo ThinkCentre SFF M720e"], [21, "Andres ZeroCross - ALC623 Lenovo M70T"]]
+  },
+  "10EC-0662": {
+   "revisions": ["100101", "100300"],
+   "layouts": [5, 7, 11, 12, 13, 15, 16, 17, 18, 19, 66],
+   "pins": [
+    [5, "Mirone - Realtek ALC662"], [7, "Mirone - Realtek ALC662"],
+    [11, "Custom ALC662 by Irving23 for Lenovo ThinkCentre M8400t-N000"],
+    [12, "Custom ALC662 by stich86 for Lenovo ThinkCentre M800"], [13, "Custom ALC662 by Vandroiy for Asus X66Ic"],
+    [15, "MacPeet - ALC662 for Acer Aspire A7600U All in One"],
+    [16, "phucnguyen.2411 - ALC662v3 for Lenovo ThinkCentre M92P SFF"],
+    [17, "Custom ALC662 by aloha_cn for HP Compaq Elite 8000 SFF"],
+    [18, "Custom ALC662 by ryahpalma for MP67-DI/Esprimo Q900"], [19, "Custom ALC662 for MSI X79A-GD65"],
+    [66, "ALC662v3 for Lenovo M415-D339 by Eric"]
+   ]
+  },
+  "10EC-0663": {
+   "revisions": ["100001", "100002"],
+   "layouts": [3, 4, 15, 28, 99],
+   "pins": [
+    [3, "Mirone - Realtek ALC663"], [4, "Mirone - Realtek ALC663_V2"],
+    [15, "MacPeet - ALC663 for Fujitsu Celsius r670"], [28, "Custom ALC663 for Asus N56/76 by m-dudarev"],
+    [99, "Custom by alex1960 for ASUS N71J"]
+   ]
+  },
+  "10EC-0665": {
+   "revisions": [],
+   "layouts": [12, 13],
+   "pins": [[12, "InsanelyDeepak - Realtek ALC665"], [13, "InsanelyDeepak - Realtek ALC665"]]
+  },
+  "10EC-0668": {
+   "revisions": ["100003"],
+   "layouts": [3, 20, 27, 28, 29],
+   "pins": [
+    [3, "ALC668 Mirone Laptop Patch"], [20, "Custom ALC668 by lazzy for laptop ASUS G551JM"],
+    [27, "ALC668 syscl Laptop Patch (DELL Precision M3800)"], [28, "ALC668 Mirone Laptop Patch (Asus N750Jk)"],
+    [29, "ALC668 Custom (Asus N750JV)"]
+   ]
+  },
+  "10EC-0670": {"revisions": ["100002"], "layouts": [12], "pins": [[12, "Custom ALC670 by Alex Auditore"]]},
+  "10EC-0671": {
+   "revisions": [],
+   "layouts": [12, 15, 16, 88],
+   "pins": [
+    [12, "MacPeet - ALC671 for Fujitsu-Siemens D3433-S (Q170 chip)"],
+    [15, "MacPeet - ALC671 for Fujitsu Esprimo C720"], [16, "Sisumara - ALC671 for Fujitsu Q558"],
+    [88, "alc671 for HP 280 Pro G4 by Lcp"]
+   ]
+  },
+  "10EC-0700": {"revisions": [], "layouts": [11, 22], "pins": [[11, "osy86 - Realtek ALC700"], [22, "Baio77 - Realtek ALC700"]]},
+  "10EC-0867": {
+   "revisions": ["100002"],
+   "layouts": [11, 13],
+   "pins": [[11, "MacPeet - ALC891 for HP Pavilion Power 580-030ng"], [13, "InsanelyDeepak - Realtek ALC891"]]
+  },
+  "10EC-0882": {"revisions": [], "layouts": [5, 7], "pins": [[5, "Mirone - Realtek ALC882"], [7, "Mirone - Realtek ALC882"]]},
+  "10EC-0883": {
+   "revisions": ["100002"],
+   "layouts": [7, 20],
+   "pins": [[7, "Mirone - Realtek ALC883 by Andrey1970"], [20, "Realtek ALC883 for Atermiter X79G by SamCabral"]]
+  },
+  "10EC-0885": {
+   "revisions": ["100101", "100103"],
+   "layouts": [1, 12, 13, 15, 48, 50, 53, 56, 58, 60, 62, 63, 64, 65, 67, 70, 73, 74],
+   "pins": [[1, "toleda ALC885"], [12, "Custom ALC885 by alex1960"], [15, "MacPeet - ALC885 for GA-G33M-DS2R"]]
+  },
+  "10EC-0887": {
+   "revisions": ["100202", "100302"],
+   "layouts": [1, 2, 3, 5, 7, 11, 12, 13, 17, 18, 20, 33, 40, 50, 52, 53, 87, 99],
+   "pins": [
+    [1, "Toleda ALC887"], [2, "Toleda ALC887"], [3, "Toleda ALC887"], [5, "Mirone - Realtek ALC887-VD"],
+    [7, "Mirone - Realtek ALC887-VD"], [11, "InsanelyDeepak - Realtek ALC887-VD"],
+    [12, "VictorXu - ALC887-VD for ASUS H81M-D"], [13, "InsanelyDeepak - Realtek ALC887-VD"],
+    [17, "InsanelyDeepak - Realtek ALC887-VD"], [18, "InsanelyDeepak - Realtek ALC887-VD"],
+    [20, "Realtek ALC887-VD AD0 for Asus Z97M-PLUS/BR by maiconjs"], [33, "Custom by klblk ALC887 for GA-Q87TN"],
+    [40, "Realtek ALC887-VD for Asus B85-ME by maiconjs"], [50, "0th3r ALC887 for PRIME B250-PLUS"],
+    [52, "ALC887 for Asus PRIME Z270-P (full Rear and Front, non auto-switch) by ctich"],
+    [53, "ALC887 for Asus PRIME Z270-P (Rear LineOut1, Mic - LineOut2, LineIn - LineOut3 - 5.1 and Front, non auto-switch) by ctich"],
+    [87, "Realtek ALC887-VD GA-Z97 HD3 ver2.1 by varrtix"], [99, "Custom Realtek ALC887-VD by Constanta"]
+   ]
+  },
+  "10EC-0888": {
+   "revisions": ["100001", "100101", "100202", "100302"],
+   "layouts": [1, 2, 3, 4, 5, 7, 11, 27, 28, 29],
+   "pins": [
+    [1, "toleda ALC888"], [2, "toleda ALC888"], [3, "toleda ALC888"], [4, "Mirone - Realtek ALC888 for Laptop"],
+    [5, "Mirone - Realtek ALC888 3 ports (Pink, Green, Blue)"],
+    [7, "Mirone - Realtek ALC888 5/6 ports (Gray, Black, Orange, Pink, Green, Blue)"],
+    [11, "ALC888S-VD Version1 for MedionP9614 by MacPeet"], [27, "ALC888 for Acer Aspire 7738G by MacPeet"],
+    [28, "ALC888S-VD Version2 for MedionE7216 by MacPeet"], [29, "ALC888S-VD Version3 for MedionP8610 by MacPeet"]
+   ]
+  },
+  "10EC-0889": {
+   "revisions": ["100004"],
+   "layouts": [1, 2, 3, 11, 12],
+   "pins": [
+    [1, "ALC889, Toleda"], [2, "ALC889, Toleda"], [3, "ALC889, Toleda"], [11, "MacPeet ALC889 Medion P4020 D"],
+    [12, "alc889, Custom by Sergey_Galan"]
+   ]
+  },
+  "10EC-0892": {
+   "revisions": ["100302"],
+   "layouts": [1, 2, 3, 4, 5, 7, 11, 12, 15, 16, 17, 18, 20, 21, 22, 23, 28, 31, 32, 66, 90, 92, 97, 98, 99, 100],
+   "pins": [
+    [1, "ALC892, Toleda"], [2, "ALC892, Toleda"], [3, "ALC892, Toleda"], [4, "Mirone - Realtek ALC892 for Laptop"],
+    [5, "ALC892, Mirone"], [7, "ALC892, Mirone"], [11, "ALC892 for MSI GF72-8RE"], [12, "MSI GP70/CR70 by Slava77"],
+    [15, "MacPeet - alc892 for MSi Z97S SLI Krait Edition"], [16, "MacPeet - alc892 for MSI GL73-8RD"],
+    [17, "MacPeet - alc892 for MSI B150M MORTAR - SwitchMode"],
+    [18, "MacPeet - alc892 for MSI B150M MORTAR - ManualMode"],
+    [20, "Custom ALC892 for GIGABYTE Z390M GAMING - Manual - by Bokey"],
+    [21, "Custom ALC892 for GIGABYTE B365M AORUS ELITE"], [22, "ASRock Z390m-ITX/ac by imEgo"],
+    [23, "ALC892 for ASRock B365 Pro4 By TheHackGuy"], [28, "ALC892 for Clevo P751DMG by Cryse Hillmes"],
+    [31, "ALC892 for Clevo P65xSE/SA by Derek Zhu"], [32, "Custom ALC892 for G4/G5mod by ATL"],
+    [66, "MSI GE60 2OC/2OE/2OD"], [90, "Custom ALC892 for GIGABYTE B360 M AORUS PRO"],
+    [92, "Custom ALC892 for GA-Z87-HD3 by BIM167"], [97, "Custom ALC892 for HASEE K770e i7 D1 by gitawake"],
+    [98, "ALC892 with working SPDIF"], [99, "Custom ALC892 DNS P150EM by Constanta"],
+    [100, "GeorgeWan - ALC892 for MSI-Z370-A PRO"]
+   ]
+  },
+  "10EC-0897": {
+   "revisions": ["100402", "100500"],
+   "layouts": [11, 12, 13, 21, 22, 23, 31, 66, 69, 77, 97, 98, 99],
+   "pins": [
+    [11, "Custom ALC897 by Sergey_Galan for GIGABYTE Z590M"],
+    [12, "Custom ALC897 by Sergey_Galan for GIGABYTE Z590 Gaming X"], [13, "GeorgeWan - ALC897 for MSI-Z590-A-PRO"],
+    [21, "OPS Computer ALC897 by Andres ZeroCross"], [22, "Asus VivoBook 15 OLED M513UA by Andres ZeroCross"],
+    [23, "ALC897 for Chuwi-CoreBookX14 by weachy"], [31, "Msi X670E Gaming Wifi ALC897 by ycg31"],
+    [66, "Asus_PRIME_B460M-K_ALC897"], [69, "ALC297 for MSI Z490-A Pro by MathCampbell"],
+    [77, "ONDA H510D4 IPC ALC897"], [97, "Realtek ALC897 for ASUS B560M Tuf Gaming Plus"],
+    [98, "liangyi - ALC897 for MSI PRO B760M-P DDR4"], [99, "Custom ALC897 by Marcos_Vinicios for HUANANZHI QD4"]
+   ]
+  },
+  "10EC-0899": {
+   "revisions": ["100003"],
+   "layouts": [1, 2, 3, 5, 7, 11, 13, 28, 64, 65, 66, 98, 99, 101],
+   "pins": [
+    [1, "ALC898, Toleda"], [2, "ALC898, Toleda"], [3, "ALC898, Toleda"], [5, "Mirone - Realtek ALC898"],
+    [7, "Mirone - Realtek ALC898"], [11, "Custom ALC898 by Irving23 for MSI GT72S 6QF-065CN"],
+    [13, "InsanelyDeepak - Realtek ALC898 for MSI GS40"], [28, "ALC898, Toleda"],
+    [64, "Realtek ALC898 for ASRock Z77 Fatal1ty Professional with Front Panel by AndrewK2685"],
+    [65, "Realtek ALC898 for CLEVO P65xRS(-G) by datasone"], [66, "Realtek ALC898 for Clevo P750DM2-G"],
+    [98, "Realtek ALC898 for MSI GE62 7RE Apache Pro by spectra"],
+    [99, "Realtek ALC898 for MSI GP62-6QG Leopard Pro"], [101, "ALC898, 4 Line Out by Andrey1970"]
+   ]
+  },
+  "10EC-0900": {
+   "revisions": ["100001"],
+   "layouts": [1, 2, 3, 5, 7, 11, 99],
+   "pins": [
+    [1, "toleda - ALC1150"], [2, "toleda - ALC1150"], [3, "toleda - ALC1150"], [5, "Mirone - Realtek ALC1150"],
+    [7, "Mirone - Realtek ALC1150"], [11, "Mirone - Realtek ALC1150 (mic boost)"],
+    [99, "ALC1150 for Gigabyte GA-Z97X-UD5H by DalianSky"]
+   ]
+  },
+  "10EC-0B00": {
+   "revisions": ["100001"],
+   "layouts": [1, 2, 3, 7, 11, 12, 23, 31, 49, 50, 51, 52, 69],
+   "pins": [
+    [1, "toleda - Realtek ALCS1200A"], [2, "toleda - Realtek ALCS1200A"], [3, "toleda - Realtek ALCS1200A"],
+    [7, "ALCS1200A for B550M Gaming Carbon WIFI by Kila2"], [11, "owen0o0 - Realtek ALCS1200A"],
+    [12, "mobilestebu - Realtek ALCS1200A for ASUS TUF-Z390M-Gaming (based on owen0o0 layout 11)"],
+    [23, "VictorXu - Realtek ALCS1200A for MSI B460I GAMING EDGE WIFI"],
+    [31, "Custom ALCS1200A Asus B550M Plus by ycg31"], [49, "VictorXu - Realtek ALCS1200A for Asrock Z490M-ITX"],
+    [50, "VictorXu - Realtek ALCS1200A for Gigabyte B460M Aorus Pro"],
+    [51, "GeorgeWan - ALCS1200A for ASROCK-Z490-Steel-Legend"], [52, "GeorgeWan - ALCS1200A for MSI-Mortar-B460M"],
+    [69, "Lorys89 and Vorshim92 - ALCS1200A for ASROCK Z490M ITX AC"]
+   ]
+  },
+  "10EC-1168": {
+   "revisions": ["100003", "100101"],
+   "layouts": [1, 2, 3, 5, 7, 8, 11, 13, 15, 20, 21, 88, 89, 99],
+   "pins": [
+    [1, "Toleda - Realtek ALC S1220A"], [2, "Toleda - Realtek ALC S1220A"], [3, "Toleda - Realtek ALC S1220A"],
+    [5, "Mirone - Realtek ALC S1220A"], [7, "Mirone - Realtek ALC S1220A"],
+    [8, "Realtek ALC S1220P_MSI_Z490i_UNIFY_ by_vio"],
+    [11, "Realtek ALC S1220A Kushamot for Asus Z270G mb (based on Mirone's layout 7)"],
+    [13, "Realtek ALC S1220A for Asus ProArt Z690-Creator WiFi (CaseySJ)"],
+    [15, "Realtek ALC S1220A for Asus ROG Strix X570-F Gaming (based on Mirone's layout 7)"],
+    [20, "Realtek ALC S1220A RodionS, Nacho 2.0 outputs(green), 2 inputs (blue)+front panel (mic fr.panel), mic (pink), headphones(lime), SPDIF/Optical"],
+    [21, "Realtek ALC S1220A RodionS, Nacho 5.1 outputs(green, black, orange), 2 inputs (blue)+front panel (mic fr.panel), mic (pink), headphones(lime), SPDIF/Optical"],
+    [88, "MSI MPG Z390 Gaming Pro Carbon AC - Realtek ALC1220P-VB2 - Separate Outputs - Layout 88 - by Tahsin Faiyaz"],
+    [89, "Realtek ALC S1220A for Asus Z890 ProArt Creator WiFi (caley13)"],
+    [99, "Realtek ALC S1220A Hoangtu92, 7.1 outputs (MSI X470 Gaming Pro Carbon)"]
+   ]
+  },
+  "10EC-1220": {
+   "revisions": ["100003", "100101"],
+   "layouts": [1, 2, 3, 5, 7, 11, 13, 15, 16, 17, 18, 20, 21, 25, 27, 28, 29, 30, 34, 35, 69, 98, 99, 100],
+   "pins": [
+    [1, "Toleda - Realtek ALC1220"], [2, "Toleda - Realtek ALC1220"], [3, "Toleda - Realtek ALC1220"],
+    [5, "Mirone - Realtek ALC1220"], [7, "Mirone - Realtek ALC1220"], [11, "Custom Realtek ALC1220 by truesoldier"],
+    [13, "MacPeet - ALC1220 for Clevo P950HR"], [15, "fleaplus - ALC1220 for MSI WT75"],
+    [16, "MacPeet - ALC1220 for Gigabyte Z390"], [17, "NIBLIZE - ALC1220 for Gigabyte Z490 Vision G manual SP/HP"],
+    [18, "hgsshaanxi- ALC1220 for Gigabyte Z490 Aorus Master"], [20, "CaseySJ - ALC1220 for Gigabyte B550 Vision D"],
+    [21, "ALC1220 for MSI GE63 Raider RGB 8RF"], [25, "Realtek ALC1220 for MSI GE73 Raider RGB 8RF by Ardhi96"],
+    [27, "lostwolf - ALC1220 for Gigabyte Z370-HD3P"],
+    [28, "MacPeet- ALC1220 for Z390 Aorus Ultra - Output SP/HP Manualmode"],
+    [29, "MacPeet- ALC1220 for Z390 Aorus Ultra - Output SP/HP SwitchMode"],
+    [30, "MacPeet- ALC1220 for Z370 AORUS Gaming 7 - Output SP/HP SwitchMode"],
+    [34, "Custom ALC1220 for MSI P65 Creator by CleverCoder"], [35, "Custom ALC1220 for MSI GP75 9SD by Win7GM"],
+    [69, "Lorys89 ALC1220 for AMD B450/B550 - SwitchMode"],
+    [98, "Custom ALC1220 for Mi Gaming Notebook Creator by Xsixu"], [99, "MiBook 2019 by Dynamix1997"],
+    [100, "Hasee_G8-CU7PK"]
+   ]
+  },
+  "1102-0011": {
+   "revisions": ["100918"],
+   "layouts": [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 99],
+   "pins": [
+    [0, "Creative CA0132, default"], [1, "Creative CA0132: Alienware 15 R2"],
+    [2, "Creative CA0132: Alienware 17, Desktop 2xIn 3xOut"], [3, "Creative CA0132, 2.0 + rear line-out"],
+    [4, "Creative CA0132: R3Di default"], [5, "Creative CA0132, 2.0 front HP + Mic"],
+    [6, "Creative CA0132, 5.1 with front HP"], [7, "Creative CA0132: ZxRi"],
+    [9, "Creative CA0132 by Andres ZeroCross"], [10, "Creative CA0132 by Andres ZeroCross"],
+    [11, "Custom Creative CA0132 5.1 channel"], [12, "Custom Creative CA0132"],
+    [99, "Creative CA0132 5.1 channel for Alienware-M17X-R4 by DalianSky"]
+   ]
+  },
+  "1106-0441": {
+   "revisions": ["100100"],
+   "layouts": [5, 7, 9, 13],
+   "pins": [
+    [5, "Mirone - VIA VT2021"], [7, "Mirone - VIA VT2021"], [9, "SonicBSV - VIA VT2020/2021"],
+    [13, "Enrico - GA-Z77X-D3Hrev1.0 - VIA VT2020/2021"]
+   ]
+  },
+  "1106-4760": {"revisions": ["100000"], "layouts": [21], "pins": [[21, "VIA VT1705 ECS H81H3-M4 (1.0A) by Andres ZeroCross"]]},
+  "1106-8446": {
+   "revisions": ["100000"],
+   "layouts": [3, 33, 35, 65],
+   "pins": [
+    [3, "Mirone - VIA VT1802"], [33, "ChalesYu - VIA VT1802"], [35, "nickleby92 - VIA VT1802 for Vit P2402"],
+    [65, "VIA VT1802 for hasee k650d"]
+   ]
+  },
+  "111D-7603": {"revisions": [], "layouts": [3, 11], "pins": [[3, "Mirone - IDT 92HD75B3X5"], [11, "Mirone - IDT 92HD75B3X5"]]},
+  "111D-7605": {
+   "revisions": [],
+   "layouts": [3, 11, 12, 20, 21, 28, 76],
+   "pins": [
+    [3, "Mirone - IDT 92HD81B1X5"], [3, "Mirone - IDT 92HD87B1"], [12, "RehabMan - IDT 92HD81B1X5"],
+    [20, "Custom IDT 92HD81B1X5 by Sergey_Galan for HP ProBook 4520s"],
+    [21, "Custom IDT 92HD81B1X5 by Sergey_Galan for HP DV6-6169er"],
+    [28, "Custom IDT 92HD81B1X5 by Gujiangjiang for HP Pavilion g4 1000 series"],
+    [76, "IDT 92HD81B1X5 by SkyrilHD for HP Elitebook 8x70 series"]
+   ]
+  },
+  "111D-7608": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - IDT 92HD75B2X5"]]},
+  "111D-7675": {
+   "revisions": [],
+   "layouts": [19, 21],
+   "pins": [
+    [19, "Dell Studio 1535 - IDT 92HD73C1X5 by chunnann"],
+    [21, "Andres ZeroCross - IDT 92HD73C1X5 for Alienware M17X R2"]
+   ]
+  },
+  "111D-7676": {"revisions": [], "layouts": [15], "pins": [[15, "MacPeet - IDT92HD73E1X5 for HP Envy h8 1425eg"]]},
+  "111D-7695": {
+   "revisions": [],
+   "layouts": [11, 12, 14],
+   "pins": [
+    [11, "Toshiba Satellite Pro C50"], [12, "Custom IDT92HD95 by RehabMan"],
+    [14, "Custom IDT92HD95 - LenovoG710 by Svilen Ivanov layout14"]
+   ]
+  },
+  "111D-76B2": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - IDT 92HD71B7X"]]},
+  "111D-76D1": {
+   "revisions": ["100205"],
+   "layouts": [12, 13],
+   "pins": [[12, "Custom IDT 92HD87B1/3 by RehabMan"], [13, "InsanelyDeepak - IDT92HD87B1/3"]]
+  },
+  "111D-76D5": {
+   "revisions": [],
+   "layouts": [3, 11],
+   "pins": [[3, "Mirone - IDT 92HD81B1C5"], [11, "Goldfish64 - IDT 92HD81B1C5 for Dell Latitude E6410"]]
+  },
+  "111D-76D9": {"revisions": [], "layouts": [13], "pins": [[13, "Custom IDT92HD87B2/4 by RehabMan"]]},
+  "111D-76DF": {"revisions": ["100203"], "layouts": [12], "pins": [[12, "Custom - IDT 92HD93BXX Dell Latitude E6430"]]},
+  "111D-76E0": {
+   "revisions": ["100102", "100303"],
+   "layouts": [3, 12, 13, 33, 84],
+   "pins": [
+    [3, "Mirone - IDT 92HD91BXX"], [12, "RehabMan - IDT 92HD91BXX for HP Envy"],
+    [13, "MacPeet - IDT92HD91BXX for HP Envy 6 1171-SG"], [33, "jl4c - IDT 92HD91BXX for HP Envy"],
+    [84, "macish - IDT 92HD91BXX for HP Elitebook G1"]
+   ]
+  },
+  "111D-76E5": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - IDT 92HD99BXX"]]},
+  "111D-76E7": {"revisions": [], "layouts": [3, 12], "pins": [[3, "Mirone - IDT 92HD90BXX"], [12, "vusun123 - IDT 92HD90BXX"]]},
+  "111D-76F3": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - IDT 92HD66C3/65"]]},
+  "11D4-1884": {"revisions": [], "layouts": [11], "pins": [[11, "Goldfish64 - AD1884 - Panasonic Toughbook CF-30"]]},
+  "11D4-194A": {
+   "revisions": ["100400"],
+   "layouts": [11, 13, 44],
+   "pins": [[11, "MacPeet - AD1984A"], [13, "MacPeet - AD1984A - Version2"], [44, "AD1984A - giesteira"]]
+  },
+  "11D4-1984": {"revisions": ["100400"], "layouts": [11], "pins": [[11, "MacPeet - AD1984 - for_IBM_Lenovo_ThinkPad_T61_T61p"]]},
+  "11D4-1988": {"revisions": [], "layouts": [12], "pins": [[12, "AD1988A by chrome"]]},
+  "11D4-198B": {
+   "revisions": [],
+   "layouts": [5, 7, 12],
+   "pins": [[5, "Mirone - ADI-1988B"], [7, "Mirone - ADI-1988B"], [12, "Custom AD1988B by Rodion"]]
+  },
+  "11D4-989B": {"revisions": [], "layouts": [5, 7], "pins": [[5, "Mirone - ADI-2000B"], [7, "Mirone - ADI-2000B"]]},
+  "14F1-1F72": {
+   "revisions": [],
+   "layouts": [3, 13],
+   "pins": [[3, "Mirone - Conexant CX8050"], [13, "Conexant CX8050 for ASUS S410U/X411U by cowpod"]]
+  },
+  "14F1-1F86": {
+   "revisions": [],
+   "layouts": [15, 21],
+   "pins": [
+    [15, "MacPeet - Conexant CX8070 (CX11880) for Lenovo ThinkPad E590"],
+    [21, "Andres ZeroCross - Conexant CX8070 for Lenovo ThinkPad E14"]
+   ]
+  },
+  "14F1-1FD6": {
+   "revisions": [],
+   "layouts": [21, 22],
+   "pins": [
+    [21, "Asus VivoBook Pro 15 CX8150 by Andres ZeroCross"],
+    [22, "ASUS VivoBook S405UA-EB906T - CX8150 by Andres ZeroCross"]
+   ]
+  },
+  "14F1-2008": {
+   "revisions": [],
+   "layouts": [3, 15, 21, 23, 80],
+   "pins": [
+    [3, "Mirone - Conexant CX8200"], [15, "MacPeet - Conexant CX8200 for HP ZbooK 15UG4"],
+    [21, "Andres ZeroCross - HP Spectre 13-V130NG"], [23, "frankiezdh - Conexant CX8200 for HP Probook 440 G5"],
+    [80, "Conexant CX8200 for LG Gram Z990/Z90N"]
+   ]
+  },
+  "14F1-20D0": {
+   "revisions": [],
+   "layouts": [12, 13, 14],
+   "pins": [
+    [12, "Conexant CX8400"], [13, "Conexant CX11970 (CX8400) for Acer Swift 3 SF313 (Ice Lake) by b0ltun"],
+    [14, "Conexant CX8400 for Zbook G5 - theroadw"]
+   ]
+  },
+  "14F1-5051": {"revisions": ["100000"], "layouts": [11], "pins": [[11, "Conexant CX20561"]]},
+  "14F1-5067": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - Conexant CX20583"]]},
+  "14F1-5069": {
+   "revisions": [],
+   "layouts": [3, 13],
+   "pins": [[3, "Mirone - Conexant CX20585"], [13, "Constanta custom for Toshiba L755-16R - Conexant CX20585"]]
+  },
+  "14F1-506C": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - Conexant CX20588"]]},
+  "14F1-506E": {
+   "revisions": ["100000", "100002", "100003"],
+   "layouts": [3, 12, 13, 14, 28],
+   "pins": [
+    [3, "Mirone - Conexant CX20590"], [12, "CX20590 Custom for Lenovo Yoga 13 by usr-sse2"],
+    [13, "CX20590 for Lenovo T420 by tluck (Additional ports for use with a Docking Station)"],
+    [14, "CX20590 for Lenovo T420 by tluck (Standard Laptop)"], [28, "Custom for Dell Vostro 3x60 by vusun123"]
+   ]
+  },
+  "14F1-5098": {
+   "revisions": ["100100"],
+   "layouts": [20, 21, 23, 28],
+   "pins": [
+    [20, "phucnguyen2411 - CX20632 HP Elitedesk 800 G5 mini"], [21, "Andres ZeroCross - Axioo MyPC One Pro H5"],
+    [23, "frankiezdh - Conexant CX20632 for HP ProDesk 480 G4"], [28, "CX20632 by Daniel"]
+   ]
+  },
+  "14F1-50A1": {
+   "revisions": [],
+   "layouts": [11, 13],
+   "pins": [
+    [11, "CX20641 - MacPeet - Dell OptiPlex 3010 - ManualMode"],
+    [13, "CX20641 - MacPeet - Dell OptiPlex 3010 - SwitchMode"]
+   ]
+  },
+  "14F1-50A2": {
+   "revisions": [],
+   "layouts": [11, 13],
+   "pins": [
+    [11, "CX20642 - MacPeet - Fujitsu ESPRIMO E910 E90+ Desktop - ManualMode"],
+    [13, "CX20642 - MacPeet - Fujitsu ESPRIMO E910 E90+ Desktop - SwitchMode"]
+   ]
+  },
+  "14F1-50F2": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - Conexant CX20722"]]},
+  "14F1-50F4": {
+   "revisions": [],
+   "layouts": [3, 13],
+   "pins": [[3, "Mirone - Conexant CX20724"], [13, "InsanelyDeepak - Conexant CX20724"]]
+  },
+  "14F1-510F": {
+   "revisions": ["100001", "100100"],
+   "layouts": [3, 21, 28],
+   "pins": [
+    [3, "Mirone - Conexant CX20752"], [21, "Andres ZeroCross - Asus A455LF - WX039D"],
+    [28, "Conexant - CX20751/2 by RehabMan"]
+   ]
+  },
+  "14F1-5111": {
+   "revisions": [],
+   "layouts": [3, 14, 15, 21],
+   "pins": [
+    [3, "Mirone - Conexant CX20753/4"], [14, "InsanelyDeepak - Conexant CX20753/4"],
+    [15, "MacPeet - CX20753/4 for Lenovo Thinkpad E580"], [21, "Andres ZeroCross - LG gram 15ZD960-GX5BK"]
+   ]
+  },
+  "14F1-5113": {"revisions": [], "layouts": [3], "pins": [[3, "Mirone - Conexant CX20755"]]},
+  "14F1-5114": {
+   "revisions": [],
+   "layouts": [3, 13],
+   "pins": [[3, "Mirone - Conexant CX20756"], [13, "InsanelyDeepak - Conexant CX20756"]]
+  },
+  "14F1-5115": {
+   "revisions": [],
+   "layouts": [3, 28],
+   "pins": [[3, "Mirone - Conexant CX20757"], [28, "Custom CX20757 Lenovo G510 by Z39"]]
+  },
+  "8384-7662": {"revisions": ["100201"], "layouts": [12], "pins": [[12, "STAC9872AK for Sony VGN-FZ11MR by ctich"]]},
+  "8384-7690": {
+   "revisions": ["102201"],
+   "layouts": [11],
+   "pins": [[11, "Goldfish64 - STAC9200 for Dell Precision 390, Latitude D520"]]
+  },
+  "8384-76A0": {
+   "revisions": ["100204"],
+   "layouts": [11],
+   "pins": [[11, "Goldfish64 - STAC9205 for Dell Inspiron 1520, Latitude D630"]]
+  }
+ }
+}

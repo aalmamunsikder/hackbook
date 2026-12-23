@@ -1,0 +1,36 @@
+[package]
+name = "hackbook"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+hackbook-core = { path = "../core" }
+hackbook-desk = { path = "../desk" }
+hackbook-build = { path = "../engine/build" }
+hackbook-efi = { path = "../engine/efi" }
+hackbook-kexts = { path = "../engine/kexts" }
+hackbook-smbios = { path = "../engine/smbios" }
+hackbook-detect = { path = "../engine/detect" }
+hackbook-fetch = { path = "../engine/fetch" }
+hackbook-host = { path = "../host" }
+hackbook-prepare = { path = "../engine/prepare" }
+hackbook-types = { path = "../engine/types" }
+hackbook-usb = { path = "../engine/usb" }
+hackbook-ports = { path = "../engine/ports" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+# The portal shows the desktop's own file dialog and attaches it to the window. The GTK one does not block it.
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
+
+[dev-dependencies]
+sha2 = "0.10"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+# The version that Tauri uses. Tells when the process that draws the window has ended.
+webkit2gtk = "2.0.2"

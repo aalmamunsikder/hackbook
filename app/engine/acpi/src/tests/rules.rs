@@ -1,0 +1,599 @@
+//! The test table of 06, section 7, and the rules that it does not cover. T-01, T-02
+//! and T-09 are beside the code they test; the golden and hostile ones have own files.
+
+use hackbook_types::*;
+
+use super::fixtures::*;
+use crate::aml::eval::is_present;
+use crate::aml::reader::read;
+use crate::aml::Stop;
+use crate::aml::writer::*;
+use crate::plan::{keep_only_good, started_through_opencore};
+use crate::rules::{Part, Rename};
+use crate::table::{RawTable, TableSource};
+use AcpiOutcome::*;
+
+const EC: &str = "06.R5.1";
+const USBX: &str = "06.R5.2";
+const PLUG: &str = "06.R5.3";
+const CLOCK: &str = "06.R5.4";
+const PMC: &str = "06.R5.5";
+const XOSI: &str = "06.R5.10";
+const HUB: &str = "06.R5.11";
+const HIDE: &str = "06.R5.12";
+
+fn simple(codename: CpuCodename, parts: impl IntoIterator<Item = Vec<u8>>) -> TestPc {
+    TestPc::desktop(codename, pci0([lpcb([clock()].into_iter().chain(parts))]))
+}
+
+// --- embedded controller and USB power ---------------------------------------
+
+#[test]
+fn t05_a_laptop_keeps_its_controller() {
+    let body = pci0([lpcb([clock(), controller(None)])]);
+    let plan = TestPc::laptop(CpuCodename::KabyLake, body.clone()).plan();
+    assert_eq!(bytes(&plan, "EC").len(), 104);
+    // An unknown shape follows the laptop rules, and so does anything with a battery.
+    let unknown = TestPc::new(CpuCodename::KabyLake, FormFactor::Unknown, vec![dsdt(body.clone())]);
+    assert_eq!(bytes(&unknown.plan(), "EC").len(), 104);
+    let mut battery = TestPc::desktop(CpuCodename::KabyLake, body);
+    battery.profile.has_battery = Tri::Yes;
+    assert_eq!(bytes(&battery.plan(), "EC").len(), 104);
+}
+
+#[test]
+fn t06_a_controller_with_its_own_status_stays() {
+    let plan = simple(CpuCodename::KabyLake, [controller(Some(constant_status(15)))]).plan();
+    assert_eq!((bytes(&plan, "EC").len(), plan.patches.len()), (104, 0));
+    assert_eq!(result(&plan, EC).evidence, Evidence::Uncertain);
+}
+
+#[test]
+fn t07_a_controller_named_ec_is_enough() {
+    let plan = simple(CpuCodename::Skylake, [device(*b"EC__", hid("PNP0C09"))]).plan();
+    assert_eq!(outcome(&plan, EC), AlreadyPresent);
+    assert_eq!(files(&plan), ["USBX"]);
+}
+
+#[test]
+fn t08_a_taken_name_moves_the_fake_controller() {
+    let plan = simple(CpuCodename::Haswell, [region(*b"EC__", 1, 0x62, &[])]).plan();
+    assert!(contains(bytes(&plan, "EC"), b"\x5C_SB_\x5B\x82"));
+    // Both places taken: nothing is left to do.
+    let body = join([scope(&p("\\_SB"), name(*b"EC__", int(1))), pci0([lpcb([region(*b"EC__", 1, 0x62, &[])])])]);
+    let plan = TestPc::desktop(CpuCodename::Haswell, body).plan();
+    assert_eq!((outcome(&plan, EC), plan.is_blocked()), (Blocked, true));
+}
+
+#[test]
+fn usb_power_follows_the_mac_model() {
+    let mut pc = simple(CpuCodename::Skylake, []);
+    let mut with = |model: &str| {
+        pc.model = Some(model.parse().unwrap());
+        let plan = pc.plan();
+        (bytes(&plan, "USBX").to_vec(), result(&plan, USBX).evidence)
+    };
+    let (default, evidence) = with("iMac19,1");
+    assert!(contains(&default, &[0x0B, 0xEC, 0x13]) && evidence == Evidence::Verified);
+    let (mini, evidence) = with("Macmini8,1");
+    assert!(contains(&mini, &[0x0B, 0x80, 0x0C]) && evidence == Evidence::ReferenceOnly);
+    let (book, _) = with("MacBookPro15,2");
+    assert!(contains(&book, &[0x0B, 0xB8, 0x0B]) && !contains(&book, b"PowerSupply"));
+    assert_eq!(with("MacPro7,1").0, default);
+}
+
+// --- processors ------------------------------------------------------------
+
+#[test]
+fn the_first_thread_that_is_on_gets_the_property() {
+    let body = join([processors(4), pci0([lpcb([clock()])])]);
+    let pc = TestPc::desktop(CpuCodename::CoffeeLakeS, body);
+    assert!(contains(bytes(&pc.plan(), "PLUG"), b"_SB_PR00"));
+    let pc = pc.with_table(madt(&[(0, false), (2, true), (3, true)]));
+    assert!(contains(bytes(&pc.plan(), "PLUG"), b"_SB_PR02"));
+}
+
+#[test]
+fn missing_processors_only_matter_for_older_macos() {
+    let pc = simple(CpuCodename::CoffeeLakeS, []);
+    assert_eq!(outcome(&pc.plan(), PLUG), SkippedOptional);
+    let pc = pc.target(MacRelease::HighSierra);
+    assert_eq!(outcome(&pc.plan(), PLUG), Blocked);
+    // 12.0 to 12.2 still need it, and the target covers the whole release.
+    assert_eq!(outcome(&pc.target(MacRelease::Monterey).plan(), PLUG), Blocked);
+}
+
+#[test]
+fn t15_processor_devices_become_objects() {
+    let body = join([processor_devices(16), pci0([lpcb([clock()])])]);
+    let plan = TestPc::desktop(CpuCodename::AlderLakeS, body.clone()).plan();
+    let table = bytes(&plan, "PLUG-ALT");
+    assert_eq!(table.windows(2).filter(|part| part == b"\x5B\x83").count(), 16);
+    assert_eq!(table.windows(4).filter(|part| part == b"_DSM").count(), 1);
+    // `C000` to `C00F` belong to the firmware, `CP00` is free.
+    assert!(contains(table, b"CP00") && contains(table, b"CP0F") && !contains(table, b"CP10"));
+    let first = table.windows(4).position(|part| part == b"CP01").unwrap();
+    assert!(contains(&table[..first], b"_DSM"));
+    // The next family is used if one single name is taken.
+    let taken = join([body.clone(), scope(&p("\\_SB"), name(*b"CP05", int(0)))]);
+    let plan = TestPc::desktop(CpuCodename::AlderLakeS, taken).plan();
+    assert!(contains(bytes(&plan, "PLUG-ALT"), b"PR00"));
+    // AMD gets the objects without the property, and as an experiment.
+    let plan = TestPc::desktop(CpuCodename::Vermeer, body).plan();
+    assert!(!contains(bytes(&plan, "PLUG-ALT"), b"_DSM"));
+    assert_eq!(result(&plan, PLUG).evidence, Evidence::Uncertain);
+    assert_eq!(notice(&plan, PLUG), Some("acpi.processorsExperimental"));
+}
+
+#[test]
+fn t16_an_unclear_processor_number_blocks() {
+    let read_field = method(*b"_UID", 0, give(b"STAS".to_vec()));
+    let odd = device(*b"C0FF", join([name(*b"_HID", text("ACPI0007")), read_field]));
+    let body = join([switch(), processor_devices(15), scope(&p("\\_SB"), odd), pci0([lpcb([clock()])])]);
+    let plan = TestPc::desktop(CpuCodename::AlderLakeS, body).plan();
+    assert_eq!((outcome(&plan, PLUG), notice(&plan, PLUG)), (Blocked, Some("acpi.processors")));
+    // Two equal numbers are just as unclear.
+    let double = device(*b"C0FF", join([name(*b"_HID", text("ACPI0007")), name(*b"_UID", int(3))]));
+    let body = join([processor_devices(15), scope(&p("\\_SB"), double), pci0([lpcb([clock()])])]);
+    assert_eq!(outcome(&TestPc::desktop(CpuCodename::AlderLakeS, body).plan(), PLUG), Blocked);
+}
+
+// --- clock -----------------------------------------------------------------
+
+#[test]
+fn t11_a_used_init_gives_a_fake_clock() {
+    let used = scope(&p("\\"), method(*b"_INI", 0, vec![0xA3]));
+    let body = join([switch(), used, pci0([lpcb(two_clocks().into_iter().chain([name(*b"RTC0", int(0))]))])]);
+    let plan = TestPc::desktop(CpuCodename::CoffeeLakeS, body).plan();
+    assert!(files(&plan).contains(&"RTC0") && !files(&plan).contains(&"AWAC"));
+    assert!(contains(bytes(&plan, "RTC0"), b"RTC1"));
+    assert_eq!(notice(&plan, CLOCK), Some("acpi.clockAdded"));
+}
+
+#[test]
+fn t12_a_working_clock_needs_nothing() {
+    let new = device(*b"AWAC", name(*b"_HID", text("ACPI000E")));
+    assert_eq!(outcome(&simple(CpuCodename::CoffeeLakeS, [new]).plan(), CLOCK), NotNeeded);
+}
+
+#[test]
+fn t13_no_clock_and_no_place_for_one_blocks() {
+    let plan = TestPc::desktop(CpuCodename::CoffeeLakeS, pci0([])).plan();
+    assert_eq!((outcome(&plan, CLOCK), notice(&plan, CLOCK)), (Blocked, Some("acpi.clock")));
+    assert!(plan.is_blocked() && plan.tables.is_empty());
+}
+
+#[test]
+fn a_clock_with_an_unclear_status_and_no_other_stays() {
+    let unclear = method(*b"_STA", 0, give(b"STAS".to_vec()));
+    let body = join([switch(), pci0([lpcb([device(*b"RTC_", join([hid("PNP0B00"), unclear]))])])]);
+    let plan = TestPc::desktop(CpuCodename::Haswell, body).plan();
+    assert_eq!((outcome(&plan, CLOCK), result(&plan, CLOCK).evidence), (NotNeeded, Evidence::Uncertain));
+}
+
+#[test]
+fn the_evaluator_answers_only_what_it_knows() {
+    let status = |body: Vec<u8>| {
+        let main = dsdt(join([switch(), scope(&p("\\_SB"), device(*b"DEV0", method(*b"_STA", 0, body)))]));
+        let tables = [crate::table::Table::read(&main.0).unwrap()];
+        let stop = Stop::never();
+        let ns = read(&tables, &stop).unwrap();
+        is_present(&ns, ns.id(&p("\\_SB.DEV0")).unwrap(), &[])
+    };
+    let unknown = b"STAS".to_vec();
+    assert_eq!(status(give(int(15))), Tri::Yes);
+    assert_eq!(status(give(int(0))), Tri::No);
+    assert_eq!(status(give(int(1))), Tri::No);
+    assert_eq!(status(Vec::new()), Tri::Unknown);
+    assert_eq!(status(give(unknown.clone())), Tri::Unknown);
+    // Both sides agree on the answer, although the numbers differ.
+    assert_eq!(status(join([when(unknown.clone(), give(int(11))), give(int(15))])), Tri::Yes);
+    assert_eq!(status(join([when(unknown.clone(), give(int(0))), give(int(15))])), Tri::Unknown);
+    // `Darwin` is true, every Windows is not.
+    let osi = |system: &str| [b"_OSI".to_vec(), text(system)].concat();
+    assert_eq!(status(join([when(osi("Darwin"), give(int(0))), give(int(15))])), Tri::No);
+    assert_eq!(status(join([when(osi("Windows 2015"), give(int(0))), give(int(15))])), Tri::Yes);
+    // One known side of LAnd and LOr can be enough.
+    let and = [vec![0x90], unknown.clone(), vec![0]].concat();
+    assert_eq!(status(join([when(and, give(int(0))), give(int(15))])), Tri::Yes);
+    let or = [vec![0x91], unknown, vec![1]].concat();
+    assert_eq!(status(join([when(or, give(int(0))), give(int(15))])), Tri::No);
+    // A store may change anything, so the answer is open.
+    assert_eq!(status(join([vec![0x70, 1, 0x60], give(int(15))])), Tri::Unknown);
+}
+
+// --- chipset, old processors, graphics -------------------------------------
+
+#[test]
+fn t14_the_bridge_id_decides_about_pmc() {
+    let plan = |id| simple(CpuCodename::CoffeeLakeS, []).bridge(id).plan();
+    assert_eq!(outcome(&plan(0xA305), PMC), Generated);
+    assert_eq!(outcome(&plan(0xA2C9), PMC), NotNeeded);
+    // Sources disagree on B365, and the result says so.
+    assert_eq!((outcome(&plan(0xA2CC), PMC), result(&plan(0xA2CC), PMC).evidence), (NotNeeded, Evidence::Uncertain));
+    let unknown = simple(CpuCodename::CoffeeLakeS, []).plan();
+    assert_eq!((outcome(&unknown, PMC), notice(&unknown, PMC)), (SkippedOptional, Some("acpi.nvram")));
+    let present = simple(CpuCodename::CoffeeLakeS, [device(*b"PMCR", Vec::new())]).bridge(0xA305).plan();
+    assert_eq!(outcome(&present, PMC), AlreadyPresent);
+}
+
+#[test]
+fn t21_old_processor_tables_are_removed() {
+    let pc = simple(CpuCodename::IvyBridge, []).with_table(ssdt("CpuPm", processors(1)));
+    let plan = pc.plan();
+    let filter = TableFilter { signature: *b"SSDT", oem_table_id: *b"CpuPm\0\0\0", length: 0 };
+    assert_eq!(plan.deletes.iter().map(|d| (d.table, d.all)).collect::<Vec<_>>(), [(filter, true)]);
+    assert_eq!(notice(&plan, "06.R5.9"), Some("acpi.oldProcessorTables"));
+}
+
+#[test]
+fn the_management_engine_is_added_for_mixed_boards_only() {
+    let heci = |id| function("0000:00:16.0", 0x8086, id, 0x07_8000);
+    let rule = "06.R5.8";
+    assert_eq!(outcome(&simple(CpuCodename::IvyBridge, []).with(heci(0x1C3A)).plan(), rule), Generated);
+    assert_eq!(outcome(&simple(CpuCodename::IvyBridge, []).with(heci(0x1E3A)).plan(), rule), NotNeeded);
+    let body = pci0([lpcb([clock()]), device(*b"ABCD", adr(0x16_0000))]);
+    let plan = TestPc::desktop(CpuCodename::SandyBridge, body).with(heci(0x1E3A)).plan();
+    assert_eq!(outcome(&plan, rule), AlreadyPresent);
+}
+
+#[test]
+fn brightness_follows_the_plan_and_not_the_monitors() {
+    let body = pci0([lpcb([clock()]), device(*b"GFX0", adr(0x2_0000))]);
+    let mut pc = TestPc::laptop(CpuCodename::CoffeeLakeH, body).igpu(GpuFamily::CoffeeLake);
+    assert_eq!(outcome(&pc.plan(), "06.R5.6"), Generated);
+    pc.resolved.gpu.display = key("0000:01:00.0");
+    assert_eq!((outcome(&pc.plan(), "06.R5.6"), outcome(&pc.plan(), "06.R5.7")), (NotNeeded, NotNeeded));
+}
+
+// --- XOSI ------------------------------------------------------------------
+
+fn touch() -> Vec<u8> {
+    device(*b"TPD0", join([name(*b"_HID", text("TEST0001")), name(*b"_CID", eisa("PNP0C50"))]))
+}
+
+fn touch_laptop(extra: Vec<u8>) -> TestPc {
+    let ask = method(*b"OSYS", 0, asks_for("Windows 2015"));
+    let body = join([ask, pci0([lpcb([clock()]), touch()]), extra]);
+    let other = scope(&p("\\_SB"), method(*b"ASK2", 0, asks_for("Windows 2013")));
+    TestPc::laptop(CpuCodename::CometLakeU, body).with_table(ssdt("OTHER", other))
+}
+
+#[test]
+fn t17_the_firmware_hears_what_it_asks_for() {
+    let plan = touch_laptop(Vec::new()).plan();
+    let table = bytes(&plan, "XOSI");
+    let count = table.windows(8).filter(|part| part == b"Windows ").count();
+    assert!(contains(table, b"Windows 2015\0") && contains(table, b"Windows 2013\0") && count == 2);
+    let [patch] = &plan.patches[..] else { panic!("{:?}", plan.patches) };
+    assert_eq!((patch.find.to_string(), patch.replace.to_string()), ("5F4F5349".into(), "584F5349".into()));
+    assert_eq!((patch.count, patch.table), (0, TableFilter::default()));
+    // Nobody can promise that the touchpad works now.
+    assert_eq!(notice(&plan, XOSI), Some("acpi.touchpadNotSure"));
+    // A desktop with the same tables is left alone.
+    let mut desktop = touch_laptop(Vec::new());
+    desktop.profile.form_factor = Fact::measured(FormFactor::Desktop, "test");
+    assert_eq!(outcome(&desktop.plan(), XOSI), NotNeeded);
+}
+
+#[test]
+fn t18_a_question_outside_a_method_stops_the_rename() {
+    let plan = touch_laptop(asks_for("Windows 2012")).plan();
+    assert_eq!((outcome(&plan, XOSI), notice(&plan, XOSI)), (SkippedOptional, Some("acpi.touchpadLater")));
+    assert!(plan.patches.is_empty() && !plan.is_blocked());
+}
+
+#[test]
+fn names_that_run_into_each_other_are_renamed_first() {
+    // `ABC_.OSID` contains the letters `_OSI` across two names.
+    let own = scope(&p("\\_SB"), device(*b"ABC_", method(*b"OSID", 0, give(int(1)))));
+    let used = method(*b"USE1", 0, vec![vec![0x70], path(&p("\\_SB.ABC.OSID")), vec![0x60]].concat());
+    let plan = touch_laptop(join([own, used])).plan();
+    let found: Vec<_> = plan.patches.iter().map(|patch| patch.comment.as_str()).collect();
+    assert_eq!(found, ["OSID to XSID", "_OSI to XOSI"]);
+}
+
+#[test]
+fn letters_outside_a_name_stop_the_rename() {
+    // The same bytes in a text would change as well.
+    let plan = touch_laptop(name(*b"TEXT", text("see _OSI"))).plan();
+    assert_eq!((outcome(&plan, XOSI), plan.patches.len()), (SkippedOptional, 0));
+}
+
+/// A plan with one part that somebody has spoiled.
+fn check_spoiled(part: Part) -> Part {
+    let pc = touch_laptop(Vec::new());
+    let tables: Vec<_> = pc.tables.iter().map(|t| crate::table::Table::read(&t.0).unwrap()).collect();
+    let mut parts = [part];
+    keep_only_good(&read(&tables, &Stop::never()).unwrap(), &mut parts);
+    let [part] = parts;
+    part
+}
+
+/// A rename of `_OSI`-like letters with its table.
+fn spoilable(find: &[u8], replace: &[u8], table: Option<Vec<u8>>) -> Part {
+    let patch = AcpiPatch { find: find.into(), replace: replace.into(), ..AcpiPatch::default() };
+    let rename = Rename { patch, name_at: 0, order: 2, replacement: Some(p("\\XOSI")) };
+    let table = table.map(|bytes| GeneratedTable {
+        file_name: "SSDT-XOSI.aml".parse().unwrap(),
+        comment: String::new(),
+        bytes: Bytes(bytes),
+    });
+    Part { table, renames: vec![rename], ..Part::made(XOSI, "acpi.reason.test", Evidence::Verified) }
+}
+
+#[test]
+fn t19_a_failed_table_takes_its_renames_with_it() {
+    let good = table(Maker::SAMPLE, "XOSI", 0, method(*b"XOSI", 1, give(int(1))));
+    let part = check_spoiled(spoilable(b"_OSI", b"XOSI", Some(good.clone())));
+    assert_eq!((part.result.outcome, part.renames.len(), part.table.is_some()), (Generated, 1, true));
+    let mut broken = good.clone();
+    broken[40] ^= 1;
+    let without_method = table(Maker::SAMPLE, "XOSI", 0, method(*b"ABCD", 1, give(int(1))));
+    let no_parent = table(Maker::SAMPLE, "XOSI", 0, scope(&p("\\_SB.NONE"), method(*b"XOSI", 1, give(int(1)))));
+    for bad in [None, Some(broken), Some(without_method), Some(no_parent)] {
+        let part = check_spoiled(spoilable(b"_OSI", b"XOSI", bad));
+        assert_eq!(part.result.outcome, SkippedOptional);
+        assert!(part.renames.is_empty() && part.table.is_none());
+    }
+    // A pattern that is nowhere, and one that hits something else than a whole name.
+    for (find, replace) in [(b"NONE", b"XONE"), (b"SI\x0DW", b"XI\x0DW")] {
+        assert_eq!(check_spoiled(spoilable(find, replace, Some(good.clone()))).result.outcome, SkippedOptional);
+    }
+}
+
+#[test]
+fn t09_a_hit_across_two_names_is_refused() {
+    // `HEC_._STA` contains `EC__`.
+    let device = scope(&p("\\_SB"), device(*b"HEC_", method(*b"_STA", 0, give(int(15)))));
+    let used = method(*b"USE1", 0, [vec![0x70, 0x2E], b"HEC__STA".to_vec(), vec![0x60]].concat());
+    let main = dsdt(join([device, scope(&p("\\_SB"), used)]));
+    let tables = [crate::table::Table::read(&main.0).unwrap()];
+    let mut part = spoilable(b"EC__", b"EC0_", None);
+    part.renames[0].replacement = None;
+    let mut parts = [part];
+    keep_only_good(&read(&tables, &Stop::never()).unwrap(), &mut parts);
+    assert_eq!(parts[0].result.outcome, SkippedOptional);
+}
+
+// --- USB hub and drives ----------------------------------------------------
+
+fn hub_pc(maker: &str, status: Option<Vec<u8>>) -> TestPc {
+    let hub = device(*b"RHUB", join([adr(0)].into_iter().chain(status)));
+    let body = pci0([lpcb([clock()]), device(*b"XHC_", join([adr(0x14_0000), hub]))]);
+    let pc = TestPc::desktop(CpuCodename::CometLakeS, body).chipset(ChipsetClass::Intel400).board(maker);
+    pc.with(function("0000:00:14.0", 0x8086, 0x06ED, 0x0C_0330))
+}
+
+#[test]
+fn t25_one_place_gets_one_patch() {
+    let plan = hub_pc("ASUSTeK COMPUTER INC.", Some(constant_status(15))).plan();
+    let [patch] = &plan.patches[..] else { panic!("{:?}", plan.patches) };
+    assert_eq!((patch.count, patch.table.signature, patch.table.oem_table_id), (1, *b"DSDT", *b"MAIN\0\0\0\0"));
+    let main = hub_pc("", Some(constant_status(15))).tables[0].0.clone();
+    assert_eq!(main.windows(patch.find.len()).filter(|part| **part == *patch.find).count(), 1);
+    assert!((8..=48).contains(&patch.find.len()) && plan.hints.rhub_disabled);
+    // Other makers do not need it, and a hub that is off already does not either.
+    assert_eq!(outcome(&hub_pc("Gigabyte", None).plan(), HUB), NotNeeded);
+    assert_eq!(outcome(&hub_pc("ASUS", Some(constant_status(0))).plan(), HUB), NotNeeded);
+    assert!(!hub_pc("Gigabyte", None).plan().hints.rhub_disabled);
+}
+
+#[test]
+fn a_missing_hub_blocks_where_the_installer_needs_it() {
+    let mut pc = hub_pc("ASUS", None);
+    pc.tables = vec![dsdt(pci0([lpcb([clock()])]))];
+    assert_eq!((outcome(&pc.plan(), HUB), notice(&pc.plan(), HUB)), (Blocked, Some("acpi.usbPorts")));
+}
+
+/// A PC with an NVMe drive below a bridge that macOS must not see.
+fn drive_pc(members: Vec<u8>) -> TestPc {
+    let slot = device(*b"RP05", join([adr(0x1D_0000), device(*b"PXSX", join([adr(0), members]))]));
+    let mut pc = TestPc::desktop(CpuCodename::CoffeeLakeS, pci0([lpcb([clock()]), slot])).bridge(0xA2C9);
+    let mut drive = function("0000:03:00.0", 0x144D, 0xA808, 0x01_0802);
+    let acpi = AcpiLocation { path: "\\_SB.PCI0.RP05".parse().unwrap(), below: vec![(0, 0)] };
+    drive.acpi = Some(acpi);
+    pc.resolved.disable.push(DisableRequest {
+        device: drive.key.clone(),
+        why: MessageKey::from_static("test"),
+        mandatory: true,
+        carried_out_by: Carrier::Acpi,
+    });
+    pc.with(drive)
+}
+
+#[test]
+fn every_drive_to_hide_is_hidden_or_the_plan_stops() {
+    let plan = drive_pc(Vec::new()).plan();
+    assert!(contains(bytes(&plan, "HIDE-NVME"), b"_SB_PCI0RP05PXSX"));
+    assert_eq!(plan.hints.switched_off.iter().cloned().collect::<Vec<_>>(), [key("0000:03:00.0")]);
+    assert_eq!(result(&plan, HIDE).evidence, Evidence::ReferenceOnly);
+
+    let taken = drive_pc(method(*b"_DSM", 4, give(int(0)))).plan();
+    assert_eq!((outcome(&taken, HIDE), taken.hints.switched_off.len()), (Blocked, 0));
+    let mut no_path = drive_pc(Vec::new());
+    no_path.profile.pci.last_mut().unwrap().acpi = None;
+    assert_eq!(notice(&no_path.plan(), HIDE), Some("acpi.driveNotHidden"));
+    let mut target = drive_pc(Vec::new());
+    target.resolved.install_drive = key("0000:03:00.0");
+    assert_eq!(outcome(&target.plan(), HIDE), Blocked);
+    // Only NVMe drives can be hidden like this.
+    let mut wifi = drive_pc(Vec::new());
+    wifi.profile.pci.last_mut().unwrap().class = Some(PciClass(0x02_8000));
+    assert_eq!(outcome(&wifi.plan(), HIDE), Blocked);
+    // Requests for the config crate are not ours.
+    let mut other = drive_pc(Vec::new());
+    other.resolved.disable[0].carried_out_by = Carrier::Config;
+    assert_eq!(outcome(&other.plan(), HIDE), NotNeeded);
+}
+
+#[test]
+fn drives_behind_one_controller_are_hidden_once() {
+    // Sorted by key, the drive of the other controller stands between the two.
+    let slot = |at: u8| device([b'R', b'P', b'0', b'0' + at], join([adr(u64::from(at)), device(*b"PXSX", adr(0))]));
+    let body = pci0([lpcb([clock()]), slot(1), slot(2)]);
+    let mut pc = TestPc::desktop(CpuCodename::CoffeeLakeS, body).bridge(0xA2C9);
+    for (drive, at) in [("0000:09:00.1", 1), ("0000:09:00.2", 2), ("0000:09:00.3", 1)] {
+        let mut controller = function(&format!("0000:0{at}:00.0"), 0x144D, 0xA808, 0x01_0802);
+        let acpi = AcpiLocation { path: format!("\\_SB.PCI0.RP0{at}").parse().unwrap(), below: vec![(0, 0)] };
+        controller.acpi = Some(acpi);
+        let mut drive = Drive::new(key(drive), "Test drive");
+        drive.controller = Some(controller.key.clone());
+        pc.resolved.disable.push(DisableRequest {
+            device: drive.key.clone(),
+            why: MessageKey::from_static("test"),
+            mandatory: true,
+            carried_out_by: Carrier::Acpi,
+        });
+        pc.profile.drives.push(drive);
+        pc = pc.with(controller);
+    }
+    let plan = pc.plan();
+    assert_eq!(outcome(&plan, HIDE), Generated, "{:?}", plan.results);
+    assert_eq!(bytes(&plan, "HIDE-NVME").windows(4).filter(|part| part == b"_DSM").count(), 2);
+    assert_eq!(plan.hints.switched_off.len(), 3);
+}
+
+// --- the tables as a whole -------------------------------------------------
+
+#[test]
+fn t22_patched_tables_are_refused_for_every_known_maker() {
+    for maker in crate::table::KNOWN_TABLE_MAKERS {
+        let mut oem_id = [0; 6];
+        oem_id[..maker.len()].copy_from_slice(maker.as_bytes());
+        let table = RawTable(table(Maker { oem_id, creator_id: *b"TEST" }, "EC", 0, name(*b"ABCD", int(1))));
+        let pc = simple(CpuCodename::Haswell, []).with_table(table);
+        let plan = pc.plan();
+        assert_eq!(notice(&plan, "06.R0.5"), Some("acpi.alreadyPatched"), "{maker}");
+        assert!(plan.is_blocked());
+        assert_eq!(started_through_opencore(&pc.tables, Tri::No), Tri::Yes);
+    }
+    let renamed = simple(CpuCodename::Haswell, [method(*b"XPRW", 0, give(int(0)))]);
+    assert!(renamed.plan().is_blocked());
+}
+
+#[test]
+fn an_unknown_start_is_never_taken_for_a_clean_one() {
+    let mut pc = simple(CpuCodename::Haswell, []);
+    assert_eq!(started_through_opencore(&pc.tables, Tri::Unknown), Tri::Unknown);
+    pc.profile.started_through_opencore = Tri::Unknown;
+    assert_eq!(notice(&pc.plan(), "06.R0.5"), Some("acpi.confirmDirectStart"));
+    pc.confirmed = true;
+    assert!(!pc.plan().is_blocked());
+    pc.profile.started_through_opencore = Tri::Yes;
+    assert!(pc.plan().is_blocked());
+}
+
+#[test]
+fn a_build_always_contains_a_table_of_ours() {
+    let plug = scope(&p("\\_SB.PR00"), method(*b"_DSM", 4, give(int(0))));
+    let body = join([processors(1), plug, pci0([lpcb([clock(), device(*b"EC__", hid("PNP0C09"))])])]);
+    let plan = TestPc::desktop(CpuCodename::Haswell, body).plan_by(Maker::OURS);
+    assert_eq!(files(&plan), ["HACKBOOK"]);
+    let ours = RawTable(plan.tables[0].bytes.0.clone());
+    assert_eq!(started_through_opencore(&[dsdt(pci0([])), ours], Tri::Unknown), Tri::Yes);
+}
+
+#[test]
+fn t23_a_scope_of_something_conditional_blocks() {
+    let maybe = when(int(1), device_at_system());
+    let body = |first: Vec<u8>| join([first, scope(&p("\\_SB.ABCD"), Vec::new()), pci0([lpcb([clock()])])]);
+    let plan = TestPc::desktop(CpuCodename::Haswell, body(maybe)).plan();
+    assert_eq!((outcome(&plan, "06.R3"), notice(&plan, "06.R3")), (Blocked, Some("acpi.firmwareFault")));
+    assert!(!TestPc::desktop(CpuCodename::Haswell, body(device_at_system())).plan().is_blocked());
+    // The same mistake in another table only loses that table.
+    let other = simple(CpuCodename::Haswell, []).with_table(ssdt("OTHER", scope(&p("\\_SB.ABCD"), Vec::new())));
+    assert!(!other.plan().is_blocked());
+}
+
+fn device_at_system() -> Vec<u8> {
+    scope(&p("\\_SB"), device(*b"ABCD", Vec::new()))
+}
+
+#[test]
+fn a_known_double_name_is_repaired_and_an_unknown_one_reported() {
+    // MSI: a second PTXH in GPP1.
+    let first = device(*b"PTXH", adr(1));
+    // The pattern wants `_ADR` 0 and then a method whose length byte is 0x0F.
+    let long = device(*b"PTXH", join([adr(0), method(*b"ABCD", 0, join([vec![0xA3; 7], give(int(0))]))]));
+    let body = |twice: Vec<u8>| pci0([lpcb([clock()]), device(*b"GPP1", join([adr(9), first.clone(), twice]))]);
+    let plan = TestPc::desktop(CpuCodename::Vermeer, body(long)).plan();
+    let rule = "06.R3.repair";
+    assert_eq!((outcome(&plan, rule), plan.patches.len()), (Generated, 1), "{:?}", plan.results);
+    assert_eq!(result(&plan, rule).evidence, Evidence::ReferenceOnly);
+    let plan = TestPc::desktop(CpuCodename::Vermeer, body(device(*b"PTXH", adr(7)))).plan();
+    assert_eq!((outcome(&plan, rule), plan.patches.len()), (SkippedOptional, 0));
+}
+
+#[test]
+fn t26_a_wrong_checksum_of_a_live_pc_only_warns() {
+    let mut pc = simple(CpuCodename::Haswell, []).with_table(ssdt("OTHER", name(*b"ABCD", int(1))));
+    pc.tables[1].0[9] ^= 1;
+    let plan = pc.plan();
+    assert_eq!((outcome(&plan, "06.R0"), plan.is_blocked()), (SkippedOptional, false));
+    // In an imported folder a wrong sum of the main table stops the plan.
+    pc.tables[0].0[9] ^= 1;
+    pc.source = TableSource::ImportedFolder { same_pc: Tri::Yes };
+    assert!(pc.plan().is_blocked());
+}
+
+#[test]
+fn tables_of_another_pc_are_refused() {
+    let mut pc = simple(CpuCodename::Haswell, []);
+    pc.source = TableSource::ImportedFolder { same_pc: Tri::No };
+    assert_eq!(notice(&pc.plan(), "06.R0"), Some("acpi.otherComputer"));
+    pc.source = TableSource::ImportedFolder { same_pc: Tri::Unknown };
+    assert_eq!((notice(&pc.plan(), "06.R0"), pc.plan().is_blocked()), (Some("acpi.checkComputer"), false));
+}
+
+#[test]
+fn t28_the_same_input_gives_the_same_plan() {
+    let pc = touch_laptop(Vec::new());
+    assert_eq!(pc.plan(), pc.plan());
+    let json = serde_json::to_string(&pc.plan()).unwrap();
+    assert_eq!(serde_json::from_str::<AcpiPlan>(&json).unwrap(), pc.plan());
+}
+
+#[test]
+fn battery_hint_has_three_answers() {
+    let hint = |fields: Vec<u8>| simple(CpuCodename::Haswell, [fields]).plan().hints.ec_has_wide_fields;
+    assert_eq!(hint(region(*b"ECOR", 3, 0, &[(*b"AAAA", 8), (*b"BBBB", 1)])), Tri::No);
+    assert_eq!(hint(region(*b"ECOR", 3, 0, &[(*b"AAAA", 8), (*b"BBBB", 16)])), Tri::Yes);
+    // Wide fields in main memory are normal.
+    assert_eq!(hint(region(*b"MEMO", 0, 0, &[(*b"AAAA", 32)])), Tri::No);
+    let unread = [b"NOPE".to_vec(), region(*b"ECOR", 3, 0, &[(*b"AAAA", 16)])].concat();
+    assert_eq!(hint(device(*b"DARK", unread)), Tri::Unknown);
+}
+
+/// Only batteries that are certainly there count. Many laptops describe a second one and
+/// switch it off while they run.
+#[test]
+fn two_batteries_are_told_only_if_they_are_there() {
+    let battery = |place: &[u8; 4], status: Vec<u8>| device(*place, join([hid("PNP0C0A"), status]));
+    let told = |second: Vec<u8>, laptop: bool| {
+        let body = join([battery(b"BAT0", name(*b"_STA", int(0x1F))), second]);
+        let pc = if laptop { TestPc::laptop(CpuCodename::CometLakeU, body) } else { TestPc::desktop(CpuCodename::CometLakeS, body) };
+        notice(&pc.plan(), "06.R5.13").map(str::to_owned)
+    };
+    assert_eq!(told(battery(b"BAT1", vec![]), true).as_deref(), Some("acpi.twoBatteries"));
+    assert_eq!(told(vec![], true), None);
+    assert_eq!(told(battery(b"BAT1", name(*b"_STA", int(0))), true), None);
+    let asks = join([region(*b"ECOR", 3, 0, &[(*b"BATP", 8)]), battery(b"BAT1", method(*b"_STA", 0, give(b"BATP".to_vec())))]);
+    assert_eq!(told(asks, true), None);
+    assert_eq!(told(battery(b"BAT1", vec![]), false), None);
+}
+
+#[test]
+fn nothing_private_prints() {
+    let pc = simple(CpuCodename::Haswell, []);
+    assert!(format!("{:?}", pc.tables[0]).starts_with("RawTable("));
+    let id = crate::structure_id(&pc.tables).unwrap();
+    assert_eq!(format!("{id:?}"), "StructureId([hidden])");
+    // Another memory address is the same structure, another device is not.
+    let id = |address, extra: Vec<u8>| {
+        let body = join([region(*b"GNVS", 0, address, &[(*b"STAS", 8)]), extra]);
+        crate::structure_id(&[dsdt(body)]).unwrap()
+    };
+    assert_eq!(id(0x7000_0000, vec![]), id(0x7100_0000, vec![]));
+    assert_ne!(id(0x7000_0000, vec![]), id(0x7000_0000, name(*b"ABCD", int(1))));
+}

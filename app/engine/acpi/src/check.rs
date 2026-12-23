@@ -1,0 +1,154 @@
+//! Checks the whole result before anybody may use it (06, R7): does to copies what
+//! OpenCore will do, reads the outcome again and compares.
+
+use std::collections::BTreeSet;
+
+use hackbook_types::AcpiOutcome;
+
+use crate::aml::reader::{read, segment_places, Kind, Namespace, Node};
+use crate::aml::Seg;
+use crate::rules::{Part, Rename};
+use crate::simulate::{apply, deleted, places};
+use crate::table::Table;
+
+/// The places in `parts` that must not be used. Empty means that all is well.
+/// `original` are the tables as they were read, before any repair.
+pub(crate) fn bad_parts(original: &Namespace, parts: &[Part]) -> BTreeSet<usize> {
+    let mut bad = BTreeSet::new();
+    let mut ours: Vec<(usize, Table)> = Vec::new();
+    for (at, part) in parts.iter().enumerate().filter(|(_, p)| p.result.outcome == AcpiOutcome::Generated) {
+        match part.table.as_ref().map(|table| Table::read(&table.bytes).filter(|read| is_sound(read, &table.bytes))) {
+            Some(Some(table)) => ours.push((at, table)),
+            // Repairs and deletes have no table of their own.
+            None if !part.renames.is_empty() || !part.deletes.is_empty() => {}
+            _ => drop(bad.insert(at)),
+        }
+    }
+
+    // OpenCore's order: delete, patch, add.
+    let mut tables = original.tables.to_vec();
+    let mut any_deleted = false;
+    for delete in parts.iter().flat_map(|part| &part.deletes) {
+        for at in deleted(delete, &tables) {
+            if let Some(table) = tables.get_mut(at) {
+                // An empty place, so that the others keep their numbers.
+                *table = Table { signature: [0; 4], oem_id: [0; 6], oem_table_id: [0; 8], bytes: Vec::new() };
+                any_deleted = true;
+            }
+        }
+    }
+    let unpatched = tables.clone();
+    let renames = in_order(parts);
+    if !renames.is_empty() {
+        let names = segment_places(original);
+        for (at, rename) in &renames {
+            if !is_clean(rename, &tables, &names) {
+                bad.insert(*at);
+            }
+            apply(&rename.patch, &mut tables);
+        }
+    }
+    if !bad.is_empty() {
+        return bad;
+    }
+
+    let firmware = tables.len();
+    tables.extend(ours.iter().map(|(_, table)| table.clone()));
+    let everybody = || (0..parts.len()).filter(|at| changes_something(parts, *at)).collect();
+    let Ok(result) = read(&tables, original.stop) else { return everybody() };
+    let owner = |table: usize| table.checked_sub(firmware).and_then(|at| ours.get(at)).map(|(part, _)| *part);
+
+    // Our tables: readable, every parent there, every name new.
+    let unclear = result.dark.iter().chain(&result.uses.dark).map(|(table, _)| *table);
+    let orphans = result.orphan_scopes.iter().map(|(table, _)| *table);
+    bad.extend(unclear.chain(orphans).chain(result.uses.unresolved.iter().copied()).filter_map(owner));
+    for node in result.nodes.iter().filter(|node| node.kind != Kind::Scope) {
+        if let Some(part) = owner(node.table) {
+            if result.objects(node.path) != 1 {
+                bad.insert(part);
+            }
+        }
+    }
+    // Every renamed method has its replacement.
+    for (at, rename) in &renames {
+        let defined = |path| {
+            result.id(path).is_some_and(|id| result.at(id).any(|n| n.table >= firmware && n.kind != Kind::Scope))
+        };
+        if rename.replacement.as_ref().is_some_and(|path| !defined(path)) {
+            bad.insert(*at);
+        }
+    }
+
+    // The firmware's own tables: nothing but the planned names may differ.
+    let without_deleted = if any_deleted { read(&unpatched, original.stop) } else { Err(crate::aml::Bad) };
+    let before = if any_deleted { without_deleted.as_ref().ok() } else { Some(original) };
+    let same = before.is_some_and(|before| is_same(before, &result, firmware, &renames));
+    if !same {
+        let with_renames: BTreeSet<_> = renames.iter().map(|(at, _)| *at).collect();
+        bad.extend(if with_renames.is_empty() { everybody() } else { with_renames });
+    }
+    bad
+}
+
+fn is_sound(table: &Table, bytes: &[u8]) -> bool {
+    table.signature == *b"SSDT" && table.bytes.len() == bytes.len() && table.checksum_ok()
+}
+
+fn changes_something(parts: &[Part], at: usize) -> bool {
+    parts.get(at).is_some_and(|part| part.result.outcome == AcpiOutcome::Generated)
+}
+
+/// All renames in the order in which OpenCore applies them, each with its part.
+pub(crate) fn in_order(parts: &[Part]) -> Vec<(usize, Rename)> {
+    let all = parts.iter().enumerate().flat_map(|(at, part)| part.renames.iter().map(move |r| (at, r.clone())));
+    let mut all: Vec<_> = all.collect();
+    all.sort_by_key(|(_, rename)| rename.order);
+    all
+}
+
+fn letters(rename: &Rename) -> Option<(&[u8], &[u8])> {
+    let area = rename.name_at..rename.name_at.checked_add(4)?;
+    Some((rename.patch.find.get(area.clone())?, rename.patch.replace.get(area)?))
+}
+
+/// It hits names only, at least one, exactly one if it is meant for one place, and
+/// it changes nothing around the name.
+fn is_clean(
+    rename: &Rename,
+    tables: &[Table],
+    names: &std::collections::HashSet<(usize, usize)>,
+) -> bool {
+    let patch = &rename.patch;
+    let outside = |at: usize| !(rename.name_at..rename.name_at + 4).contains(&at);
+    let only_name = patch.find.len() == patch.replace.len()
+        && letters(rename).is_some()
+        && patch.find.iter().zip(patch.replace.iter()).enumerate().all(|(at, (a, b))| a == b || !outside(at));
+    let unlimited = hackbook_types::AcpiPatch { count: 0, ..patch.clone() };
+    let hits: Vec<_> = (tables.iter().enumerate())
+        .flat_map(|(at, table)| places(&unlimited, table).into_iter().map(move |hit| (at, hit)))
+        .collect();
+    only_name
+        && !hits.is_empty()
+        && (patch.count == 0 || hits.len() == patch.count as usize)
+        && hits.iter().all(|(table, hit)| names.contains(&(*table, hit + rename.name_at)))
+}
+
+fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(usize, Rename)]) -> bool {
+    let pairs: Vec<_> = renames.iter().filter_map(|(_, rename)| letters(rename)).collect();
+    let name_ok = |a: &Seg, b: &Seg| a == b || pairs.iter().any(|(from, to)| *from == a && *to == b);
+    let node_ok = |(a, b): (&Node, &Node)| {
+        let kind = match (a.kind, b.kind) {
+            (Kind::Field { bits: a, .. }, Kind::Field { bits: b, .. }) => a == b,
+            (a, b) => a == b,
+        };
+        let (from, to) = (before.path_of(a.path).0, after.path_of(b.path).0);
+        kind && (a.table, a.name_at, &a.body, a.conditional) == (b.table, b.name_at, &b.body, b.conditional)
+            && from.len() == to.len()
+            && from.iter().zip(&to).all(|(a, b)| name_ok(a, b))
+    };
+    let dark = |ns: &Namespace| ns.dark.iter().chain(&ns.uses.dark).filter(|(table, _)| *table < firmware).count();
+    let own = after.nodes.iter().filter(|node| node.table < firmware);
+    before.nodes.len() == own.clone().count()
+        && before.nodes.iter().zip(own).all(node_ok)
+        && dark(after) <= dark(before)
+}

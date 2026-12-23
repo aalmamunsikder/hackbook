@@ -1,0 +1,11 @@
+[
+  { "macos": "highSierra", "boardId": "Mac-7BA5B2D9E42DDD94", "mlb": "00000000000J80300", "osType": "default" },
+  { "macos": "mojave", "boardId": "Mac-7BA5B2DFE22DDD8C", "mlb": "00000000000KXPG00", "osType": "default" },
+  { "macos": "catalina", "boardId": "Mac-00BE6ED71E35EB86", "mlb": "00000000000000000", "osType": "default" },
+  { "macos": "bigSur", "boardId": "Mac-2BD1B31983FE1663", "mlb": "00000000000000000", "osType": "default" },
+  { "macos": "monterey", "boardId": "Mac-E43C1C25D4880AD6", "mlb": "00000000000000000", "osType": "default" },
+  { "macos": "ventura", "boardId": "Mac-B4831CEBD52A0C4C", "mlb": "00000000000000000", "osType": "default" },
+  { "macos": "sonoma", "boardId": "Mac-827FAC58A8FDFA22", "mlb": "00000000000000000", "osType": "default" },
+  { "macos": "sequoia", "boardId": "Mac-7BA5B2D9E42DDD94", "mlb": "00000000000000000", "osType": "default" },
+  { "macos": "tahoe", "boardId": "Mac-CFF7D910A743CAAF", "mlb": "00000000000000000", "osType": "latest" }
+]

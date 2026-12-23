@@ -1,0 +1,33 @@
+{
+  "about": "Settings for single devices (spec 05, 3.5 and 3.12.2). The first matching row of 'properties' is used for a device. minDarwin and maxDarwin limit a row to those kernels. Broadcom Wi-Fi (DP-07) is not here: the kext plan asks for it.",
+  "sources": ["Dortania OpenCore Install Guide, commit 6680f2df86de (facts only, no text copied)", "WhateverGreen, commit 17a78749cde1", "OpenCorePkg Docs/Configuration.tex, commit f2b0aba812be", "OpCore Simplify, commit 14a09b815a2125b6ac080542338a1117759098b8 (BSD 3-Clause, see LICENSE-OpCore-Simplify.txt)"],
+  "properties": [
+    {"rule": "05.DP-05", "ids": ["14E4-1641", "14E4-1642", "14E4-1643", "14E4-1644", "14E4-1645", "14E4-1646", "14E4-1647", "14E4-1655", "14E4-1656", "14E4-1657", "14E4-1665", "14E4-1683", "14E4-1687", "14E4-1688", "14E4-1689", "14E4-1690", "14E4-1691", "14E4-1692", "14E4-1693", "14E4-1694", "14E4-1699", "14E4-16A0", "14E4-16B1", "14E4-16B2", "14E4-16B3", "14E4-16B5", "14E4-16B6", "14E4-16B7", "14E4-16F3"], "set": {"IOName": {"text": "pci14e4,16b4"}, "device-id": {"data": "B4160000"}}, "evidence": "referenceOnly"},
+    {"rule": "05.DP-06", "ids": ["168C-002B", "168C-002E"], "set": {"IOName": {"text": "pci168c,2a"}, "device-id": {"data": "2A000000"}}, "evidence": "referenceOnly"},
+    {"rule": "05.DP-09", "ids": ["8086-15F3"], "minDarwin": "19.0.0", "maxDarwin": "20.4.99", "set": {"device-id": {"data": "F2150000"}}, "evidence": "verified"}
+  ],
+  "arguments": [
+    {"rule": "05.BA-06", "ids": ["1002-6610", "1002-682B", "1002-6837", "1002-683D", "1002-683F"], "argument": "radpg=15", "evidence": "referenceOnly"},
+    {"rule": "05.BA-07", "ids": ["1002-67B0", "1002-67B1", "1002-67B8", "1002-6810", "1002-6811"], "argument": "-raddvi", "evidence": "referenceOnly"}
+  ],
+  "flashProtectedThinkpads": [
+    {"id": "8086-1E55", "subsystems": ["21F317AA", "21F617AA", "21FB17AA"]},
+    {"id": "8086-1E58", "subsystems": ["500C17AA"]}
+  ],
+  "amdUsb4": [
+    "1022-1120",
+    "1022-1121",
+    "1022-113B",
+    "1022-113C",
+    "1022-151C",
+    "1022-151D",
+    "1022-158D",
+    "1022-158E",
+    "1022-15C4",
+    "1022-15C5",
+    "1022-162E",
+    "1022-162F",
+    "1022-1668",
+    "1022-1669"
+  ]
+}

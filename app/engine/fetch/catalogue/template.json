@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "status": "template",
+  "sequence": 0,
+  "publishedUtc": "2026-12-22T00:00:00Z",
+  "minAppVersion": "0.1.0",
+  "opencoreVersion": "none",
+  "configSchema": "none",
+  "components": [],
+  "recovery": [],
+  "revokedSha256": []
+}

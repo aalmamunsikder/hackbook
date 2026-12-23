@@ -1,0 +1,25 @@
+[package]
+name = "hackbook-desk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hackbook-config = { path = "../engine/config" }
+hackbook-core = { path = "../core" }
+hackbook-build = { path = "../engine/build" }
+hackbook-efi = { path = "../engine/efi" }
+hackbook-kexts = { path = "../engine/kexts" }
+hackbook-smbios = { path = "../engine/smbios" }
+hackbook-fetch = { path = "../engine/fetch" }
+hackbook-host = { path = "../host" }
+hackbook-prepare = { path = "../engine/prepare" }
+hackbook-types = { path = "../engine/types" }
+hackbook-usb = { path = "../engine/usb" }
+hackbook-ports = { path = "../engine/ports" }
+hackbook-startlog = { path = "../engine/startlog" }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"

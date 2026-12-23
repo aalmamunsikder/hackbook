@@ -1,0 +1,1639 @@
+{
+ "schema": 1,
+ "table": "gpus",
+ "about": "Graphics devices by PCI id. What works is decided elsewhere.",
+ "asOf": "2026-12-22",
+ "madeBy": "convert.py",
+ "sources": [
+  {
+   "project": "OpCore Simplify",
+   "url": "https://github.com/lzhoang2801/OpCore-Simplify",
+   "version": "14a09b815a2125b6ac080542338a1117759098b8",
+   "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
+   "licenceFile": "LICENSE-OpCore-Simplify.txt",
+   "file": "Scripts/datasets/gpu_data.py",
+   "symbols": ["IntelGPUDeviceIDs", "NvidiaSupportedDeviceIDs", "AMDCodenames"]
+  },
+  {
+   "project": "The PCI ID Project",
+   "url": "https://pci-ids.ucw.cz/",
+   "version": "2026.02.12",
+   "licence": "3-clause BSD (chosen from GPL-2.0-or-later or BSD), Martin Mares and Albert Pool",
+   "licenceFile": "LICENSE-pci-ids.txt"
+  }
+ ],
+ "evidence": "referenceOnly",
+ "corrections": ["FIX-01", "FIX-02", "FIX-03", "FIX-04"],
+ "notes": [
+  "Intel ids come from the reference. AMD and NVIDIA ids come from pci.ids, because the reference has none.",
+  "Ids that pci.ids does not name are left out: a guess could call an unknown card supported.",
+  "Iceland chips (Topaz, Meso) are left out: they are GCN 3, but not among the chips that macOS knows."
+ ],
+ "data": {
+  "devices": [
+   {
+    "vendor": "8086",
+    "codename": "i810",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["7121", "7123", "7125"]
+   },
+   {"vendor": "8086", "codename": "i815", "family": "intelGma", "kind": "integrated", "devices": ["1132"]},
+   {"vendor": "8086", "codename": "Almador", "family": "intelGma", "kind": "integrated", "devices": ["3577"]},
+   {"vendor": "8086", "codename": "Brookdale", "family": "intelGma", "kind": "integrated", "devices": ["2562"]},
+   {"vendor": "8086", "codename": "Montara", "family": "intelGma", "kind": "integrated", "devices": ["3582", "358E"]},
+   {"vendor": "8086", "codename": "Springdale", "family": "intelGma", "kind": "integrated", "devices": ["2572"]},
+   {
+    "vendor": "8086",
+    "codename": "Grantsdale",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["2582", "258A"]
+   },
+   {"vendor": "8086", "codename": "Alviso", "family": "intelGma", "kind": "integrated", "devices": ["2592"]},
+   {
+    "vendor": "8086",
+    "codename": "Lake Port",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["2772", "2972"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Calistoga",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["27A2", "27AE"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Bearlake",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["29B2", "29C2", "29D2"]
+   },
+   {"vendor": "8086", "codename": "Pineview", "family": "intelGma", "kind": "integrated", "devices": ["A001", "A011"]},
+   {
+    "vendor": "8086",
+    "codename": "Crestline",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["2A02", "2A12"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Broad Water",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["2992", "29A2"]
+   },
+   {"vendor": "8086", "codename": "Bear Lake", "family": "intelGma", "kind": "integrated", "devices": ["2982"]},
+   {
+    "vendor": "8086",
+    "codename": "Eagle Lake",
+    "family": "intelGma",
+    "kind": "integrated",
+    "devices": ["2E02", "2E12", "2E22", "2E32", "2E42", "2E92"]
+   },
+   {"vendor": "8086", "codename": "Cantiga", "family": "intelGma", "kind": "integrated", "devices": ["2A42"]},
+   {
+    "vendor": "8086",
+    "codename": "Iron Lake",
+    "family": "ironLake",
+    "kind": "integrated",
+    "devices": ["0042", "0046"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Sandy Bridge",
+    "family": "sandyBridge",
+    "kind": "integrated",
+    "devices": ["0102", "0106", "010A", "0112", "0116", "0122", "0126"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Ivy Bridge",
+    "family": "ivyBridge",
+    "kind": "integrated",
+    "devices": ["0152", "0156", "015A", "0162", "0166", "016A"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Haswell",
+    "family": "haswell",
+    "kind": "integrated",
+    "devices": [
+     "0402", "0406", "040A", "040B", "040E", "0412", "0416", "041A", "041B", "041E", "0422", "0426", "042A", "042B",
+     "042E", "0A02", "0A06", "0A0A", "0A0B", "0A0E", "0A12", "0A16", "0A1A", "0A1B", "0A1E", "0A22", "0A26", "0A2A",
+     "0A2B", "0A2E", "0C02", "0C06", "0C0A", "0C0B", "0C0E", "0C12", "0C16", "0C1A", "0C1B", "0C1E", "0C22", "0C26",
+     "0C2A", "0C2B", "0C2E", "0D02", "0D06", "0D0A", "0D0B", "0D0E", "0D12", "0D16", "0D1A", "0D1B", "0D1E", "0D22",
+     "0D26", "0D2A", "0D2B", "0D2E"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Bay Trail",
+    "family": "intelAtom",
+    "kind": "integrated",
+    "devices": ["0155", "0157", "0F30", "0F31", "0F32", "0F33"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Cherryview",
+    "family": "intelAtom",
+    "kind": "integrated",
+    "devices": ["22B0", "22B1", "22B2", "22B3"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Broadwell",
+    "family": "broadwell",
+    "kind": "integrated",
+    "devices": [
+     "1602", "1606", "160A", "160B", "160D", "160E", "1612", "1616", "161A", "161B", "161D", "161E", "1622", "1626",
+     "162A", "162B", "162D", "162E", "1632", "1636", "163A", "163B", "163D", "163E"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Skylake",
+    "family": "skylake",
+    "kind": "integrated",
+    "devices": [
+     "1902", "1906", "190A", "190B", "190E", "1912", "1913", "1915", "1916", "1917", "191A", "191B", "191D", "191E",
+     "1921", "1923", "1926", "1927", "192A", "192B", "192D", "1932", "193A", "193B", "193D"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Apollo Lake",
+    "family": "intelAtom",
+    "kind": "integrated",
+    "devices": ["0A84", "1A84", "1A85", "5A84", "5A85"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Gemini Lake",
+    "family": "intelAtom",
+    "kind": "integrated",
+    "devices": ["3184", "3185"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Kaby Lake",
+    "family": "kabyLake",
+    "kind": "integrated",
+    "devices": [
+     "5902", "5906", "5908", "590A", "590B", "590E", "5912", "5913", "5915", "5916", "5917", "591A", "591B", "591C",
+     "591D", "591E", "5921", "5923", "5926", "5927", "593B"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Coffee Lake",
+    "family": "coffeeLake",
+    "kind": "integrated",
+    "devices": [
+     "3E90", "3E91", "3E92", "3E93", "3E94", "3E96", "3E98", "3E99", "3E9A", "3E9B", "3E9C", "3EA0", "3EA1", "3EA2",
+     "3EA3", "3EA4", "3EA5", "3EA6", "3EA7", "3EA8", "3EA9", "87CA"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Cannon Lake",
+    "family": "cannonLake",
+    "kind": "integrated",
+    "devices": ["5A40", "5A41", "5A42", "5A44", "5A49", "5A4A", "5A4C", "5A50", "5A51", "5A52", "5A54", "5A59", "5A5A", "5A5C"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Ice Lake",
+    "family": "iceLake",
+    "kind": "integrated",
+    "devices": [
+     "8A50", "8A51", "8A52", "8A53", "8A54", "8A56", "8A57", "8A58", "8A59", "8A5A", "8A5B", "8A5C", "8A5D", "8A70",
+     "8A71"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Tiger Lake",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["9A40", "9A49", "9A59", "9A60", "9A68", "9A70", "9A78", "9AC0", "9AC9", "9AD9", "9AF8"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Elkhart Lake",
+    "family": "intelAtom",
+    "kind": "integrated",
+    "devices": ["4541", "4551", "4555", "4557", "4570", "4571"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Jasper Lake",
+    "family": "intelAtom",
+    "kind": "integrated",
+    "devices": ["4E51", "4E55", "4E57", "4E61", "4E71"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Rocket Lake",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["4C80", "4C8A", "4C8B", "4C8C", "4C90", "4C9A"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Alder Lake-P",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": [
+     "4626", "4628", "462A", "46A0", "46A1", "46A2", "46A3", "46A6", "46A8", "46AA", "46B0", "46B1", "46B2", "46B3",
+     "46C0", "46C1", "46C2", "46C3"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Alder Lake-N",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["46D0", "46D1", "46D2"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Twin Lake",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["46D3", "46D4"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Alder Lake-S",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["4680", "4682", "4688", "468A", "468B", "4690", "4692", "4693"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "DG1",
+    "family": "intelArc",
+    "kind": "discrete",
+    "devices": ["4905", "4906", "4907", "4908", "4909"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Raptor Lake-P",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["A720", "A721", "A7A0", "A7A1", "A7A8", "A7A9", "A7AA", "A7AB"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Raptor Lake-U",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["A7AC", "A7AD"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Raptor Lake-S",
+    "family": "intelXeLp",
+    "kind": "integrated",
+    "devices": ["A780", "A781", "A782", "A783", "A788", "A789", "A78A", "A78B"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Alchemist",
+    "family": "intelArc",
+    "kind": "discrete",
+    "devices": [
+     "5690", "5691", "5692", "5693", "5694", "5695", "5696", "5697", "56A0", "56A1", "56A2", "56A3", "56A4", "56A5",
+     "56A6", "56B0", "56B1", "56B2", "56B3", "56BA", "56BB", "56BC", "56BD", "56BE", "56BF"
+    ]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Arctic Sound-M",
+    "family": "intelArc",
+    "kind": "discrete",
+    "devices": ["56C0", "56C1", "56C2"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Ponte Vecchio",
+    "family": "intelArc",
+    "kind": "discrete",
+    "devices": ["0B69", "0B6E", "0BD4", "0BD5", "0BD6", "0BD7", "0BD8", "0BD9", "0BDA", "0BDB", "0BE0", "0BE1", "0BE5"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Meteor Lake",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["7D40", "7D45", "7D55", "7D60", "7DD5"]
+   },
+   {"vendor": "8086", "codename": "Arrow Lake-U", "family": "intelXeNewer", "kind": "integrated", "devices": ["7D41"]},
+   {
+    "vendor": "8086",
+    "codename": "Arrow Lake-S",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["7D67", "B640"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Arrow Lake-H",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["7D51", "7DD1"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Lunar Lake",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["6420", "64A0", "64B0"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Battlemage",
+    "family": "intelArc",
+    "kind": "discrete",
+    "devices": ["E202", "E209", "E20B", "E20C", "E20D", "E210", "E211", "E212", "E216", "E220", "E221", "E222", "E223"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Panther Lake",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["B080", "B081", "B082", "B083", "B084", "B085", "B086", "B087", "B08F", "B090", "B0A0", "B0A1", "B0B0"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Wildcat Lake",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["FD80", "FD81"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Nova Lake-S",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["D740", "D741", "D742", "D743", "D745", "D74A", "D74B"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Crescent Island",
+    "family": "intelArc",
+    "kind": "discrete",
+    "devices": ["674C", "674D", "674E", "674F", "6750"]
+   },
+   {
+    "vendor": "8086",
+    "codename": "Nova Lake-P",
+    "family": "intelXeNewer",
+    "kind": "integrated",
+    "devices": ["D750", "D751", "D752", "D753", "D754", "D755", "D756", "D757", "D75F"]
+   },
+   {"vendor": "8086", "codename": "Amber Lake", "family": "amberLake", "kind": "integrated", "devices": ["87C0"]},
+   {
+    "vendor": "8086",
+    "codename": "Comet Lake",
+    "family": "cometLake",
+    "kind": "integrated",
+    "devices": [
+     "9B21", "9B41", "9BA0", "9BA2", "9BA4", "9BA5", "9BA8", "9BAA", "9BAB", "9BAC", "9BC0", "9BC2", "9BC4", "9BC5",
+     "9BC6", "9BC8", "9BCA", "9BCB", "9BCC", "9BE6", "9BF6"
+    ]
+   },
+   {"vendor": "1002", "codename": "Antilles", "family": "amdPreGcn", "kind": "discrete", "devices": ["671C", "671D"]},
+   {
+    "vendor": "1002",
+    "codename": "Baffin",
+    "family": "polaris11",
+    "kind": "discrete",
+    "devices": ["67E0", "67E1", "67E3", "67E8", "67E9", "67EB", "67EF", "67FF"]
+   },
+   {"vendor": "1002", "codename": "Barcelo", "family": "vegaApu", "kind": "integrated", "devices": ["15E7"]},
+   {
+    "vendor": "1002",
+    "codename": "Barts",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6738", "6739", "673E"]
+   },
+   {"vendor": "1002", "codename": "Blackcomb", "family": "amdPreGcn", "kind": "discrete", "devices": ["6720"]},
+   {
+    "vendor": "1002",
+    "codename": "Bonaire",
+    "family": "gcn2",
+    "kind": "discrete",
+    "devices": ["6640", "6641", "6646", "6647", "6649", "664D", "6650", "6651", "6658", "665C", "665D", "665F"]
+   },
+   {"vendor": "1002", "codename": "Broadway", "family": "amdPreGcn", "kind": "discrete", "devices": ["68A0", "68A1"]},
+   {
+    "vendor": "1002",
+    "codename": "Caicos",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6766", "6767", "6768", "6770", "6771", "6772", "6778", "6779", "677B"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Cape Verde",
+    "family": "gcn1",
+    "kind": "discrete",
+    "devices": [
+     "6820", "6821", "6822", "6823", "6825", "6826", "6827", "6828", "6829", "682A", "682B", "682C", "682D", "682F",
+     "6835", "6837", "683D", "683F"
+    ]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Cayman",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6704", "6707", "6718", "6719", "671F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Cedar",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["68E8", "68E9", "68F1", "68F2", "68F8", "68F9", "68FA", "68FE"]
+   },
+   {"vendor": "1002", "codename": "Cezanne", "family": "vegaApu", "kind": "integrated", "devices": ["1638"]},
+   {
+    "vendor": "1002",
+    "codename": "Cypress",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6888", "6889", "688A", "688C", "688D", "6898", "6899", "689B", "689E"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Ellesmere",
+    "family": "polaris10",
+    "kind": "discrete",
+    "devices": ["67C0", "67C2", "67C4", "67C7", "67CA", "67CC", "67CF", "67D0", "67D4", "67D7", "67DF"]
+   },
+   {"vendor": "1002", "codename": "Fiji", "family": "gcn3", "kind": "discrete", "devices": ["7300"]},
+   {"vendor": "1002", "codename": "Granite Ridge", "family": "rdnaApu", "kind": "integrated", "devices": ["13C0"]},
+   {"vendor": "1002", "codename": "Granville", "family": "amdPreGcn", "kind": "discrete", "devices": ["68A8"]},
+   {
+    "vendor": "1002",
+    "codename": "Hainan",
+    "family": "gcn1",
+    "kind": "discrete",
+    "devices": ["6660", "6663", "6664", "6665", "6667", "666F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Hawaii",
+    "family": "gcn2",
+    "kind": "discrete",
+    "devices": ["67A0", "67A1", "67A2", "67A8", "67A9", "67AA", "67B0", "67B1", "67B8", "67B9", "67BE"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Hawk Point",
+    "family": "rdnaApu",
+    "kind": "integrated",
+    "devices": ["1900", "1901"]
+   },
+   {"vendor": "1002", "codename": "Hemlock", "family": "amdPreGcn", "kind": "discrete", "devices": ["689C", "689D"]},
+   {
+    "vendor": "1002",
+    "codename": "Juniper",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["68A9", "68B8", "68B9", "68BA", "68BE", "68BF"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Kabini",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": ["9830", "9831", "9832", "9833", "9834", "9835", "9836", "9837", "9838", "9839"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Kaveri",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": [
+     "1304", "1305", "1306", "1307", "1309", "130A", "130B", "130C", "130D", "130E", "130F", "1310", "1311", "1312",
+     "1313", "1315", "1316", "1317", "1318", "131B", "131C", "131D"
+    ]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Krackan Point",
+    "family": "rdnaApu",
+    "kind": "integrated",
+    "devices": ["1114", "1902"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Lexa",
+    "family": "polaris12",
+    "kind": "discrete",
+    "devices": ["6980", "6981", "6985", "6986", "6987", "698F", "6995", "699F"]
+   },
+   {"vendor": "1002", "codename": "Lexington", "family": "amdPreGcn", "kind": "discrete", "devices": ["6880"]},
+   {"vendor": "1002", "codename": "Lucienne", "family": "vegaApu", "kind": "integrated", "devices": ["164C"]},
+   {"vendor": "1002", "codename": "Madison", "family": "amdPreGcn", "kind": "discrete", "devices": ["68C0", "68C1"]},
+   {"vendor": "1002", "codename": "Mendocino", "family": "rdnaApu", "kind": "integrated", "devices": ["1506"]},
+   {
+    "vendor": "1002",
+    "codename": "Mullins",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": [
+     "9850", "9851", "9852", "9853", "9854", "9855", "9856", "9857", "9858", "9859", "985A", "985B", "985C", "985D",
+     "985E", "985F"
+    ]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Navi 10",
+    "family": "navi10",
+    "kind": "discrete",
+    "devices": ["7310", "7312", "7319", "731B", "731F"]
+   },
+   {"vendor": "1002", "codename": "Navi 12", "family": "navi12", "kind": "discrete", "devices": ["7360", "7362"]},
+   {
+    "vendor": "1002",
+    "codename": "Navi 14",
+    "family": "navi14",
+    "kind": "discrete",
+    "devices": ["7340", "7341", "7347", "734F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Navi 21",
+    "family": "navi21",
+    "kind": "discrete",
+    "devices": ["73A1", "73A2", "73A3", "73A5", "73AB", "73AF", "73BF"]
+   },
+   {"vendor": "1002", "codename": "Navi 22", "family": "navi22", "kind": "discrete", "devices": ["73C3", "73DF"]},
+   {
+    "vendor": "1002",
+    "codename": "Navi 23",
+    "family": "navi23",
+    "kind": "discrete",
+    "devices": ["73E0", "73E1", "73E3", "73EF", "73FF"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Navi 24",
+    "family": "navi24",
+    "kind": "discrete",
+    "devices": ["7421", "7422", "7423", "7424", "743F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Navi 31",
+    "family": "navi3x",
+    "kind": "discrete",
+    "devices": ["7448", "744A", "744B", "744C", "745E"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Navi 32",
+    "family": "navi3x",
+    "kind": "discrete",
+    "devices": ["7460", "7461", "7470", "747E"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Navi 33",
+    "family": "navi3x",
+    "kind": "discrete",
+    "devices": ["73F0", "7480", "7481", "7483", "7487", "7489", "748B", "7499", "749F"]
+   },
+   {"vendor": "1002", "codename": "Navi 44", "family": "navi4x", "kind": "discrete", "devices": ["7590"]},
+   {"vendor": "1002", "codename": "Navi 48", "family": "navi4x", "kind": "discrete", "devices": ["7550", "7551"]},
+   {
+    "vendor": "1002",
+    "codename": "Oland",
+    "family": "gcn1",
+    "kind": "discrete",
+    "devices": ["6600", "6601", "6604", "6605", "6606", "6607", "6608", "6609", "6610", "6611", "6613", "6617", "6631"]
+   },
+   {"vendor": "1002", "codename": "Onega", "family": "amdPreGcn", "kind": "discrete", "devices": ["6750"]},
+   {"vendor": "1002", "codename": "Park", "family": "amdPreGcn", "kind": "discrete", "devices": ["68E0", "68E1"]},
+   {
+    "vendor": "1002",
+    "codename": "Phoenix",
+    "family": "rdnaApu",
+    "kind": "integrated",
+    "devices": ["15BF", "15C8", "164F"]
+   },
+   {"vendor": "1002", "codename": "Picasso", "family": "vegaApu", "kind": "integrated", "devices": ["15D8"]},
+   {"vendor": "1002", "codename": "Pinewood", "family": "amdPreGcn", "kind": "discrete", "devices": ["68C7"]},
+   {
+    "vendor": "1002",
+    "codename": "Pitcairn",
+    "family": "gcn1",
+    "kind": "discrete",
+    "devices": ["6800", "6801", "6802", "6806", "6808", "6809", "6810", "6811", "6816", "6817", "6818", "6819"]
+   },
+   {"vendor": "1002", "codename": "Polaris 20", "family": "polaris10", "kind": "discrete", "devices": ["6FDF"]},
+   {
+    "vendor": "1002",
+    "codename": "Polaris 22",
+    "family": "polaris22",
+    "kind": "discrete",
+    "devices": ["694C", "694E", "694F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "R600",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["9400", "9401", "9403", "9405", "940A", "940B", "940F"]
+   },
+   {"vendor": "1002", "codename": "R680", "family": "amdPreGcn", "kind": "discrete", "devices": ["950F"]},
+   {"vendor": "1002", "codename": "R700", "family": "amdPreGcn", "kind": "discrete", "devices": ["9441", "9443"]},
+   {
+    "vendor": "1002",
+    "codename": "RS780",
+    "family": "amdPreGcn",
+    "kind": "integrated",
+    "devices": ["9610", "9611", "9612", "9613", "9614", "9615", "9616"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RS880",
+    "family": "amdPreGcn",
+    "kind": "integrated",
+    "devices": ["9710", "9712", "9713", "9714", "9715"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV610",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["94C1", "94C3", "94C4", "94C5", "94C7", "94C8", "94C9", "94CB", "94CC"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV620",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["95C0", "95C2", "95C4", "95C5", "95C6", "95C9", "95CC", "95CD", "95CF"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV630",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["9580", "9581", "9583", "9586", "9587", "9588", "9589", "958A", "958B", "958C", "958D"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV635",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["9591", "9593", "9595", "9596", "9597", "9598", "9599"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV670",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["9500", "9501", "9504", "9505", "9506", "9507", "9508", "9509", "9511", "9513", "9515", "9519"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV710",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["9540", "954F", "9552", "9553", "955F"]
+   },
+   {"vendor": "1002", "codename": "RV711", "family": "amdPreGcn", "kind": "discrete", "devices": ["9555", "9557"]},
+   {
+    "vendor": "1002",
+    "codename": "RV730",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["9480", "9488", "9489", "9490", "9491", "9495", "9498", "949C", "949E", "949F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV740",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["94A0", "94A1", "94A3", "94B3", "94B4"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "RV770",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["9440", "9442", "9444", "9446", "944A", "944B", "944C", "944E", "9450", "9452", "9456", "945A", "946A"]
+   },
+   {"vendor": "1002", "codename": "RV790", "family": "amdPreGcn", "kind": "discrete", "devices": ["9460", "9462"]},
+   {"vendor": "1002", "codename": "Raphael", "family": "rdnaApu", "kind": "integrated", "devices": ["164E"]},
+   {"vendor": "1002", "codename": "Raven Ridge", "family": "vegaApu", "kind": "integrated", "devices": ["15DD"]},
+   {
+    "vendor": "1002",
+    "codename": "Redwood",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["68C8", "68C9", "68D8", "68D9", "68DA", "68DE"]
+   },
+   {"vendor": "1002", "codename": "Rembrandt", "family": "rdnaApu", "kind": "integrated", "devices": ["164D", "1681"]},
+   {"vendor": "1002", "codename": "Renoir", "family": "vegaApu", "kind": "integrated", "devices": ["1636"]},
+   {
+    "vendor": "1002",
+    "codename": "Richland",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": ["990B", "990C", "990D", "990E", "990F", "9995", "9996", "9997", "9998", "9999", "999A", "999B", "999C", "999D"]
+   },
+   {"vendor": "1002", "codename": "Robson", "family": "amdPreGcn", "kind": "discrete", "devices": ["68E4", "68E5"]},
+   {
+    "vendor": "1002",
+    "codename": "Seymour",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6760", "6761", "6763", "6764", "6765"]
+   },
+   {"vendor": "1002", "codename": "Stoney", "family": "amdOldApu", "kind": "integrated", "devices": ["98E4"]},
+   {"vendor": "1002", "codename": "Strix Halo", "family": "rdnaApu", "kind": "integrated", "devices": ["1586"]},
+   {"vendor": "1002", "codename": "Strix Point", "family": "rdnaApu", "kind": "integrated", "devices": ["150E"]},
+   {
+    "vendor": "1002",
+    "codename": "Sumo",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": ["9640", "9641", "9647", "9648", "964A", "964B", "964C", "964E", "964F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "SuperSumo",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": ["9642", "9643", "9644", "9645", "9649"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Tahiti",
+    "family": "gcn1",
+    "kind": "discrete",
+    "devices": ["6780", "6784", "6788", "678A", "6798", "679A", "679B", "679E", "679F"]
+   },
+   {"vendor": "1002", "codename": "Temash", "family": "amdOldApu", "kind": "integrated", "devices": ["983D"]},
+   {
+    "vendor": "1002",
+    "codename": "Thames",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6840", "6841", "6842", "6843"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Tonga",
+    "family": "gcn3",
+    "kind": "discrete",
+    "devices": ["6920", "6921", "6929", "692B", "692F", "6930", "6938", "6939", "693B"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Trinity",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": [
+     "9900", "9901", "9903", "9904", "9905", "9906", "9907", "9908", "9909", "990A", "9910", "9913", "9917", "9918",
+     "9919", "9990", "9991", "9992", "9993", "9994", "99A0", "99A2", "99A4"
+    ]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Turks",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6749", "674A", "6751", "6758", "6759", "675B", "675D", "675F"]
+   },
+   {"vendor": "1002", "codename": "Van Gogh", "family": "rdnaApu", "kind": "integrated", "devices": ["163F"]},
+   {
+    "vendor": "1002",
+    "codename": "Vega 10",
+    "family": "vega10",
+    "kind": "discrete",
+    "devices": ["6860", "6861", "6862", "6863", "6864", "6867", "6868", "6869", "686A", "686B", "686D", "686E", "687F"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Vega 12",
+    "family": "vega12",
+    "kind": "discrete",
+    "devices": ["69A0", "69A1", "69A2", "69A3", "69AF"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Vega 20",
+    "family": "vega20",
+    "kind": "discrete",
+    "devices": ["66A0", "66A1", "66A2", "66A3", "66A7", "66AF"]
+   },
+   {"vendor": "1002", "codename": "Wani", "family": "amdOldApu", "kind": "integrated", "devices": ["9874"]},
+   {
+    "vendor": "1002",
+    "codename": "Whistler",
+    "family": "amdPreGcn",
+    "kind": "discrete",
+    "devices": ["6740", "6741", "6742", "6743"]
+   },
+   {
+    "vendor": "1002",
+    "codename": "Wrestler",
+    "family": "amdOldApu",
+    "kind": "integrated",
+    "devices": ["9802", "9803", "9804", "9805", "9806", "9807", "9808", "9809", "980A"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "AD102",
+    "family": "adaLovelace",
+    "kind": "discrete",
+    "devices": [
+     "2681", "2684", "2685", "2689", "26AF", "26B1", "26B2", "26B3", "26B5", "26B7", "26B8", "26B9", "26BA", "26BB",
+     "26F5"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "AD103",
+    "family": "adaLovelace",
+    "kind": "discrete",
+    "devices": ["2702", "2703", "2704", "2705", "2709", "2717", "2730", "2757", "2770"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "AD104",
+    "family": "adaLovelace",
+    "kind": "discrete",
+    "devices": [
+     "2782", "2783", "2785", "2786", "2788", "27A0", "27B0", "27B1", "27B2", "27B6", "27B7", "27B8", "27BA", "27BB",
+     "27E0", "27FA", "27FB"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "AD106",
+    "family": "adaLovelace",
+    "kind": "discrete",
+    "devices": ["2803", "2805", "2808", "2820", "2822", "2838", "2860", "2878"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "AD107",
+    "family": "adaLovelace",
+    "kind": "discrete",
+    "devices": ["2882", "28A0", "28A1", "28A3", "28B0", "28B8", "28B9", "28BA", "28BB", "28E0", "28E1", "28E3", "28F8"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "C51",
+    "family": "nvidiaPreTesla",
+    "kind": "integrated",
+    "devices": ["0241", "0244", "0245", "0247"]
+   },
+   {"vendor": "10DE", "codename": "C51G", "family": "nvidiaPreTesla", "kind": "integrated", "devices": ["0242"]},
+   {"vendor": "10DE", "codename": "C51PV", "family": "nvidiaPreTesla", "kind": "integrated", "devices": ["0240"]},
+   {
+    "vendor": "10DE",
+    "codename": "C61",
+    "family": "nvidiaPreTesla",
+    "kind": "integrated",
+    "devices": ["03D0", "03D1", "03D2", "03D5", "03D6"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "C67",
+    "family": "nvidiaPreTesla",
+    "kind": "integrated",
+    "devices": ["0531", "0533"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "C68",
+    "family": "nvidiaPreTesla",
+    "kind": "integrated",
+    "devices": ["053A", "053B", "053E"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "C73",
+    "family": "nvidiaPreTesla",
+    "kind": "integrated",
+    "devices": ["07E0", "07E1", "07E2", "07E3", "07E5"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "C77",
+    "family": "tesla",
+    "kind": "integrated",
+    "devices": ["0840", "0844", "0845", "0846", "0848", "0849", "084A", "084B", "084C", "084D", "084F"]
+   },
+   {"vendor": "10DE", "codename": "C78", "family": "tesla", "kind": "integrated", "devices": ["0847"]},
+   {
+    "vendor": "10DE",
+    "codename": "C79",
+    "family": "tesla",
+    "kind": "integrated",
+    "devices": [
+     "0860", "0861", "0862", "0863", "0864", "0865", "0866", "0867", "0868", "086A", "086C", "086D", "086E", "0870",
+     "0871", "0872", "0873", "0874", "0876", "087A", "087D", "087E", "087F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G70",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0090", "0091", "0092", "0093", "0095", "0097", "0098", "0099", "009D", "00F5"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G71",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": [
+     "0290", "0291", "0292", "0293", "0294", "0295", "0297", "0298", "0299", "029A", "029B", "029C", "029D", "029E",
+     "029F", "02E3", "02E4", "02E5"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G72",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["01D0", "01D1", "01D2", "01D3", "01D6", "01D7", "01D8", "01D9", "01DA", "01DB", "01DC", "01DD", "01DE", "01DF"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G73",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": [
+     "02E0", "02E1", "02E2", "038B", "0390", "0391", "0392", "0393", "0394", "0395", "0397", "0398", "0399", "039A",
+     "039B", "039C", "039E"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G80",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": ["0190", "0191", "0192", "0193", "0194", "0197", "019D", "019E"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G84",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "0400", "0401", "0402", "0403", "0404", "0405", "0406", "0407", "0408", "0409", "040A", "040B", "040C", "040D",
+     "040E", "040F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G86",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "0420", "0421", "0422", "0423", "0424", "0425", "0426", "0427", "0428", "0429", "042A", "042B", "042C", "042D",
+     "042E", "042F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G92",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "0410", "0414", "0418", "0600", "0601", "0602", "0603", "0604", "0605", "0606", "0607", "0608", "0609", "060A",
+     "060B", "060C", "060D", "060F", "0610", "0611", "0612", "0613", "0614", "0615", "0617", "0618", "0619", "061A",
+     "061B", "061C", "061D", "061E", "061F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G94",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "0620", "0621", "0622", "0623", "0624", "0625", "0626", "0627", "0628", "062A", "062B", "062C", "062D", "062E",
+     "062F", "0630", "0631", "0632", "0633", "0635", "0637", "0638", "063A", "063F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G96",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "0640", "0641", "0642", "0643", "0644", "0645", "0646", "0647", "0648", "0649", "064A", "064B", "064C", "064E",
+     "0651", "0652", "0653", "0654", "0655", "0656", "0658", "0659", "065A", "065B", "065C", "065D", "065F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "G98",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "06E0", "06E1", "06E2", "06E3", "06E4", "06E5", "06E6", "06E7", "06E8", "06E9", "06EA", "06EB", "06EC", "06ED",
+     "06EE", "06EF", "06F1", "06F8", "06F9", "06FA", "06FB", "06FD", "06FF"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GA100",
+    "family": "ampere",
+    "kind": "discrete",
+    "devices": [
+     "2080", "2081", "2082", "20B0", "20B1", "20B2", "20B3", "20B4", "20B5", "20B6", "20B7", "20B8", "20B9", "20BB",
+     "20BD", "20BE", "20BF", "20C0", "20C2", "20F0", "20F1", "20F2", "20F3", "20F5", "20F6", "20FD", "20FE", "20FF"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GA102",
+    "family": "ampere",
+    "kind": "discrete",
+    "devices": [
+     "2200", "2203", "2204", "2205", "2206", "2207", "2208", "220A", "220D", "2216", "222B", "222F", "2230", "2231",
+     "2232", "2233", "2235", "2236", "2237", "2238", "223F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GA103",
+    "family": "ampere",
+    "kind": "discrete",
+    "devices": ["2414", "2420", "2438", "2460"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GA104",
+    "family": "ampere",
+    "kind": "discrete",
+    "devices": [
+     "2480", "2482", "2483", "2484", "2486", "2487", "2488", "2489", "248A", "248C", "248D", "248E", "249C", "249D",
+     "249F", "24A0", "24A4", "24AC", "24AD", "24AF", "24B0", "24B1", "24B6", "24B7", "24B8", "24B9", "24BA", "24BB",
+     "24BF", "24C0", "24C7", "24C8", "24C9", "24DC", "24DD", "24DF", "24E0", "24FA"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GA106",
+    "family": "ampere",
+    "kind": "discrete",
+    "devices": [
+     "2501", "2503", "2504", "2505", "2507", "2508", "2509", "2520", "2521", "2523", "252F", "2531", "2544", "2560",
+     "2561", "2563", "2571"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GA107",
+    "family": "ampere",
+    "kind": "discrete",
+    "devices": [
+     "2582", "2583", "2584", "25A0", "25A2", "25A3", "25A4", "25A5", "25A6", "25A7", "25A9", "25AA", "25AB", "25AC",
+     "25AD", "25AF", "25B0", "25B2", "25B5", "25B6", "25B8", "25B9", "25BA", "25BB", "25BC", "25BD", "25E0", "25E2",
+     "25E5", "25EC", "25ED", "25F9", "25FA", "25FB"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GB202",
+    "family": "blackwell",
+    "kind": "discrete",
+    "devices": ["2B85", "2B87", "2B8C", "2BB1", "2BB2", "2BB3", "2BB4", "2BB5", "2BB9", "2BBC"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GB203",
+    "family": "blackwell",
+    "kind": "discrete",
+    "devices": ["2C02", "2C05", "2C18", "2C19", "2C31", "2C33", "2C34", "2C38", "2C39", "2C3A", "2C58", "2C59", "2C77", "2C79"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GB205",
+    "family": "blackwell",
+    "kind": "discrete",
+    "devices": ["2F04", "2F18", "2F38", "2F58"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GB206",
+    "family": "blackwell",
+    "kind": "discrete",
+    "devices": ["2D04", "2D05", "2D18", "2D19", "2D30", "2D39", "2D58", "2D59", "2D79"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GB207",
+    "family": "blackwell",
+    "kind": "discrete",
+    "devices": ["2D83", "2D98", "2DB8", "2DB9", "2DD8", "2DF9"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GF100",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": [
+     "06C0", "06C4", "06CA", "06CB", "06CD", "06D0", "06D1", "06D2", "06D8", "06D9", "06DA", "06DC", "06DD", "06DF",
+     "109A", "109B"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GF104",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": ["0E22", "0E23", "0E24", "0E30", "0E31", "0E3A", "0E3B"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GF106",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": ["0DC0", "0DC4", "0DC5", "0DC6", "0DCD", "0DCE", "0DD1", "0DD2", "0DD3", "0DD6", "0DD8", "0DDA"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GF108",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": [
+     "0DE0", "0DE1", "0DE2", "0DE3", "0DE4", "0DE5", "0DE7", "0DE8", "0DE9", "0DEA", "0DEB", "0DEC", "0DED", "0DEE",
+     "0DEF", "0DF0", "0DF1", "0DF2", "0DF3", "0DF4", "0DF5", "0DF6", "0DF7", "0DF8", "0DF9", "0DFA", "0DFC", "0F00",
+     "0F01", "0F02", "0F03", "0F06"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GF110",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": ["1080", "1081", "1082", "1084", "1086", "1087", "1088", "1089", "108B", "108E", "1091", "1094", "1096"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GF114",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": ["1200", "1201", "1202", "1203", "1205", "1206", "1207", "1208", "1210", "1211", "1212", "1213"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GF116",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": ["1241", "1243", "1244", "1245", "1246", "1247", "1248", "1249", "124B", "124D", "1251"]
+   },
+   {"vendor": "10DE", "codename": "GF117", "family": "fermi", "kind": "discrete", "devices": ["1140"]},
+   {
+    "vendor": "10DE",
+    "codename": "GF119",
+    "family": "fermi",
+    "kind": "discrete",
+    "devices": [
+     "1040", "1042", "1045", "1048", "1049", "104A", "104B", "104C", "104D", "1050", "1051", "1052", "1054", "1055",
+     "1056", "1057", "1058", "1059", "105A", "105B", "107C", "107D"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GK104",
+    "family": "kepler",
+    "kind": "discrete",
+    "devices": [
+     "1180", "1182", "1183", "1184", "1185", "1186", "1187", "1188", "1189", "118A", "118B", "118C", "118D", "118E",
+     "118F", "1191", "1193", "1194", "1195", "1198", "1199", "119A", "119D", "119E", "119F", "11A0", "11A1", "11A2",
+     "11A3", "11A4", "11A5", "11A7", "11A8", "11A9", "11AA", "11AC", "11AF", "11B0", "11B1", "11B4", "11B6", "11B7",
+     "11B8", "11B9", "11BA", "11BB", "11BC", "11BD", "11BE", "11BF"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GK106",
+    "family": "kepler",
+    "kind": "discrete",
+    "devices": [
+     "11C0", "11C1", "11C2", "11C3", "11C4", "11C5", "11C6", "11C7", "11C8", "11CB", "11D0", "11D1", "11D2", "11D3",
+     "11E0", "11E1", "11E2", "11E3", "11E7", "11FA", "11FC", "11FF"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GK107",
+    "family": "kepler",
+    "kind": "discrete",
+    "devices": [
+     "0FC0", "0FC1", "0FC2", "0FC4", "0FC5", "0FC6", "0FC8", "0FC9", "0FCB", "0FCC", "0FCD", "0FCE", "0FCF", "0FD0",
+     "0FD1", "0FD2", "0FD3", "0FD4", "0FD5", "0FD6", "0FD7", "0FD8", "0FD9", "0FDA", "0FDB", "0FDC", "0FDD", "0FDE",
+     "0FDF", "0FE0", "0FE1", "0FE2", "0FE3", "0FE4", "0FE5", "0FE6", "0FE7", "0FE8", "0FE9", "0FEA", "0FEC", "0FED",
+     "0FEE", "0FEF", "0FF0", "0FF1", "0FF2", "0FF3", "0FF5", "0FF6", "0FF7", "0FF8", "0FF9", "0FFA", "0FFB", "0FFC",
+     "0FFD", "0FFE", "0FFF"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GK110",
+    "family": "kepler",
+    "kind": "discrete",
+    "devices": [
+     "1001", "1003", "1004", "1005", "1007", "1008", "100A", "100C", "101E", "101F", "1020", "1021", "1022", "1023",
+     "1026", "1027", "1028", "1029", "102A", "102E", "102F", "103A", "103C", "103F", "130B"
+    ]
+   },
+   {"vendor": "10DE", "codename": "GK180", "family": "kepler", "kind": "discrete", "devices": ["1024"]},
+   {
+    "vendor": "10DE",
+    "codename": "GK208",
+    "family": "kepler",
+    "kind": "discrete",
+    "devices": [
+     "1280", "1281", "1282", "1283", "1284", "1285", "1286", "1287", "1288", "1289", "128A", "128B", "128C", "1290",
+     "1291", "1292", "1293", "1294", "1295", "1296", "1298", "1299", "129A", "12A0", "12AD", "12AE", "12AF", "12B0",
+     "12B1", "12B9", "12BA"
+    ]
+   },
+   {"vendor": "10DE", "codename": "GK210", "family": "kepler", "kind": "discrete", "devices": ["102D"]},
+   {
+    "vendor": "10DE",
+    "codename": "GM107",
+    "family": "maxwell",
+    "kind": "discrete",
+    "devices": [
+     "1380", "1381", "1382", "1389", "1390", "1391", "1392", "1393", "1398", "1399", "139A", "139B", "139C", "139D",
+     "13B0", "13B1", "13B2", "13B3", "13B4", "13B6", "13B9", "13BA", "13BB", "13BC", "13BD", "1789", "179C"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GM108",
+    "family": "maxwell",
+    "kind": "discrete",
+    "devices": [
+     "1340", "1341", "1344", "1346", "1347", "1348", "1349", "134B", "134D", "134E", "134F", "137A", "137B", "137D",
+     "174D", "174E"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GM200",
+    "family": "maxwell",
+    "kind": "discrete",
+    "devices": ["17C2", "17C8", "17F0", "17F1", "17FD"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GM204",
+    "family": "maxwell",
+    "kind": "discrete",
+    "devices": [
+     "13AD", "13AE", "13BE", "13BF", "13C0", "13C1", "13C2", "13C3", "13C4", "13D7", "13D8", "13D9", "13DA", "13E4",
+     "13E7", "13F0", "13F1", "13F2", "13F3", "13F8", "13F9", "13FA", "13FB", "1613", "1617", "1618", "1619", "161A",
+     "1667", "1676"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GM206",
+    "family": "maxwell",
+    "kind": "discrete",
+    "devices": ["1401", "1402", "1404", "1406", "1407", "1427", "1430", "1431", "1436"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GP100",
+    "family": "pascal",
+    "kind": "discrete",
+    "devices": ["15C2", "15F0", "15F1", "15F7", "15F8", "15F9", "15FA", "15FB", "15FC", "15FF", "1725", "172E", "172F"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GP102",
+    "family": "pascal",
+    "kind": "discrete",
+    "devices": ["1B00", "1B01", "1B02", "1B04", "1B06", "1B07", "1B30", "1B38", "1B39", "1B70", "1B78"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GP104",
+    "family": "pascal",
+    "kind": "discrete",
+    "devices": [
+     "1B80", "1B81", "1B82", "1B83", "1B84", "1B87", "1BA0", "1BA1", "1BA2", "1BA9", "1BAA", "1BAD", "1BB0", "1BB1",
+     "1BB3", "1BB4", "1BB5", "1BB6", "1BB7", "1BB8", "1BB9", "1BBB", "1BC7", "1BE0", "1BE1"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GP106",
+    "family": "pascal",
+    "kind": "discrete",
+    "devices": [
+     "1C00", "1C01", "1C02", "1C03", "1C04", "1C06", "1C07", "1C09", "1C20", "1C21", "1C22", "1C23", "1C2D", "1C30",
+     "1C31", "1C35", "1C36", "1C60", "1C61", "1C62", "1C70"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GP107",
+    "family": "pascal",
+    "kind": "discrete",
+    "devices": [
+     "1C81", "1C82", "1C83", "1C8C", "1C8D", "1C8E", "1C8F", "1C90", "1C91", "1C92", "1C94", "1C96", "1CA7", "1CA8",
+     "1CAA", "1CB1", "1CB2", "1CB3", "1CB6", "1CBA", "1CBB", "1CBC", "1CBD", "1CCC", "1CCD", "1CFA", "1CFB"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GP108",
+    "family": "pascal",
+    "kind": "discrete",
+    "devices": ["1D01", "1D02", "1D10", "1D11", "1D12", "1D13", "1D16", "1D33", "1D34", "1D52", "1D56"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GT200",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "05E0", "05E1", "05E2", "05E3", "05E6", "05E7", "05EA", "05EB", "05ED", "05F1", "05F2", "05F8", "05F9", "05FD",
+     "05FE", "05FF"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GT215",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": ["0CA0", "0CA2", "0CA3", "0CA4", "0CA5", "0CA7", "0CA8", "0CA9", "0CAC", "0CAF", "0CB0", "0CB1", "0CBC"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GT216",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "0A20", "0A21", "0A22", "0A23", "0A24", "0A26", "0A27", "0A28", "0A29", "0A2A", "0A2B", "0A2C", "0A2D", "0A30",
+     "0A32", "0A34", "0A35", "0A38", "0A3C"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GT218",
+    "family": "tesla",
+    "kind": "discrete",
+    "devices": [
+     "0A60", "0A62", "0A63", "0A64", "0A65", "0A66", "0A67", "0A68", "0A69", "0A6A", "0A6C", "0A6E", "0A6F", "0A70",
+     "0A71", "0A72", "0A73", "0A74", "0A75", "0A76", "0A78", "0A7A", "0A7B", "0A7C", "10C0", "10C3", "10C5", "10D8"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "GV100",
+    "family": "volta",
+    "kind": "discrete",
+    "devices": [
+     "1D81", "1D83", "1D84", "1DB0", "1DB1", "1DB2", "1DB3", "1DB4", "1DB5", "1DB6", "1DB7", "1DB8", "1DBA", "1DBD",
+     "1DBE", "1DC1", "1DF0", "1DF2", "1DF4", "1DF5", "1DF6"
+    ]
+   },
+   {"vendor": "10DE", "codename": "MCP78S", "family": "tesla", "kind": "integrated", "devices": ["0759"]},
+   {"vendor": "10DE", "codename": "MCP79", "family": "tesla", "kind": "integrated", "devices": ["086F"]},
+   {
+    "vendor": "10DE",
+    "codename": "MCP89",
+    "family": "tesla",
+    "kind": "integrated",
+    "devices": ["08A0", "08A2", "08A3", "08A4", "08A5"]
+   },
+   {"vendor": "10DE", "codename": "NV0", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["00A0"]},
+   {
+    "vendor": "10DE",
+    "codename": "NV1",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0008", "0009", "01F0"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV10",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0100", "0101", "0103"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV11",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0110", "0111", "0112", "0113"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV15",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0150", "0151", "0152", "0153"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV17",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0170", "0171", "0172", "0173", "0174", "0175", "0176", "0177", "0178", "0179", "017A", "017B", "017C"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV18",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0181", "0182", "0183", "0184", "0185", "0186", "0187", "0188", "0189", "018A", "018B", "018C", "018D"]
+   },
+   {"vendor": "10DE", "codename": "NV19", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["00FF"]},
+   {"vendor": "10DE", "codename": "NV2", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["02A0"]},
+   {
+    "vendor": "10DE",
+    "codename": "NV20",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0200", "0201", "0202", "0203"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV25",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0250", "0251", "0252", "0253", "0258", "0259", "025B"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV28",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0280", "0281", "0282", "0286", "0288", "0289", "028C"]
+   },
+   {"vendor": "10DE", "codename": "NV3", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["0018", "0019"]},
+   {
+    "vendor": "10DE",
+    "codename": "NV30",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0300", "0301", "0302", "0308", "0309"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV31",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0311", "0312", "0314", "031A", "031B", "031C"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV34",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": [
+     "0320", "0321", "0322", "0323", "0324", "0325", "0326", "0327", "0328", "0329", "032A", "032B", "032C", "032D",
+     "032F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV35",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["00FB", "0330", "0331", "0332", "0334", "0338", "033F"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV36",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0341", "0342", "0343", "0344", "0347", "0348", "034C", "034E"]
+   },
+   {"vendor": "10DE", "codename": "NV37", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["00FC", "00FD"]},
+   {"vendor": "10DE", "codename": "NV38", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["00FE", "0333"]},
+   {"vendor": "10DE", "codename": "NV39", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["00FA"]},
+   {"vendor": "10DE", "codename": "NV4", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["0020"]},
+   {
+    "vendor": "10DE",
+    "codename": "NV40",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0040", "0041", "0042", "0043", "0044", "0045", "0047", "0048", "004E", "00F9"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV41",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["00C0", "00C1", "00C2", "00C3", "00C8", "00C9", "00CC", "00CE"]
+   },
+   {"vendor": "10DE", "codename": "NV42", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["00CD"]},
+   {
+    "vendor": "10DE",
+    "codename": "NV43",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": [
+     "00F1", "00F2", "00F3", "00F4", "00F6", "0140", "0141", "0142", "0143", "0144", "0145", "0146", "0147", "0148",
+     "0149", "014A", "014D", "014E", "014F"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV44",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0160", "0161", "0162", "0163", "0164", "0165", "0166", "0167", "0168", "0169", "016A", "0221", "0222"]
+   },
+   {"vendor": "10DE", "codename": "NV45", "family": "nvidiaPreTesla", "kind": "discrete", "devices": ["00F8"]},
+   {
+    "vendor": "10DE",
+    "codename": "NV48",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0211", "0212", "0215", "0218"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "NV5",
+    "family": "nvidiaPreTesla",
+    "kind": "discrete",
+    "devices": ["0028", "0029", "002A", "002B", "002C", "002D"]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "TU102",
+    "family": "turing",
+    "kind": "discrete",
+    "devices": [
+     "1E02", "1E03", "1E04", "1E07", "1E09", "1E2D", "1E2E", "1E30", "1E35", "1E36", "1E37", "1E38", "1E3C", "1E3D",
+     "1E3E", "1E78"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "TU104",
+    "family": "turing",
+    "kind": "discrete",
+    "devices": [
+     "1E81", "1E82", "1E84", "1E87", "1E89", "1E90", "1E91", "1E93", "1EAB", "1EAE", "1EB0", "1EB1", "1EB4", "1EB5",
+     "1EB6", "1EB8", "1EB9", "1EBA", "1EBE", "1EC2", "1EC7", "1ED0", "1ED1", "1ED3", "1EF5"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "TU106",
+    "family": "turing",
+    "kind": "discrete",
+    "devices": [
+     "1F02", "1F03", "1F04", "1F06", "1F07", "1F08", "1F09", "1F0A", "1F0B", "1F10", "1F11", "1F12", "1F14", "1F15",
+     "1F2E", "1F36", "1F42", "1F47", "1F50", "1F51", "1F54", "1F55", "1F76"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "TU116",
+    "family": "turing",
+    "kind": "discrete",
+    "devices": [
+     "2182", "2183", "2184", "2186", "2187", "2188", "2189", "2191", "2192", "21AE", "21BF", "21C2", "21C3", "21C4",
+     "21D1"
+    ]
+   },
+   {
+    "vendor": "10DE",
+    "codename": "TU117",
+    "family": "turing",
+    "kind": "discrete",
+    "devices": [
+     "1F81", "1F82", "1F83", "1F91", "1F92", "1F94", "1F95", "1F96", "1F97", "1F98", "1F99", "1F9C", "1F9D", "1F9F",
+     "1FA0", "1FA1", "1FAE", "1FB0", "1FB1", "1FB2", "1FB6", "1FB7", "1FB8", "1FB9", "1FBA", "1FBB", "1FBC", "1FBF",
+     "1FD9", "1FDD", "1FF0", "1FF2", "1FF9"
+    ]
+   },
+   {"vendor": "10DE", "codename": "", "family": "blackwell", "kind": "discrete", "devices": ["2E03", "2E06", "2F06"]}
+  ],
+  "prefixes": []
+ }
+}

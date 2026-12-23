@@ -1,0 +1,23 @@
+[package]
+name = "hackbook-catalogue-tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+hackbook-types = { path = "../../engine/types" }
+hackbook-fetch = { path = "../../engine/fetch" }
+hackbook-kexts = { path = "../../engine/kexts" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+hackbook-build = { path = "../../engine/build" }
+hackbook-config = { path = "../../engine/config" }
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }

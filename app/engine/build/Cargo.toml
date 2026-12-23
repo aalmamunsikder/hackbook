@@ -1,0 +1,25 @@
+[package]
+name = "hackbook-build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+# hackbook-fetch plugs in through the trait `PartSource`, so only a test needs it.
+[dependencies]
+hackbook-types = { path = "../types" }
+plist = { version = "1", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+
+# Free space, and a rename that can't replace anything. std has neither.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[dev-dependencies]
+hackbook-fetch = { path = "../fetch" }
+zip = { version = "2", default-features = false, features = ["deflate"] }

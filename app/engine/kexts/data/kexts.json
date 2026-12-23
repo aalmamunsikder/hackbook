@@ -1,0 +1,610 @@
+{
+  "about": "Kexts that the planner may choose, with their rules and limits. Our own table, made from spec 04 and corrected by 00. Device ids, and which network driver a device gets, are in the crate hackbook-data. Versions and hashes belong to the signed catalogue. A licence of null means that nobody has established one yet. No row was tested on real hardware.",
+  "asOf": "2026-12-22",
+  "credit": {"project": "OpCore-Simplify", "commit": "14a09b815a2125b6ac080542338a1117759098b8", "licence": "BSD-3-Clause", "notice": "Copyright (c) 2024, lzhoang2601", "file": "LICENSE-OpCore-Simplify.txt", "used": "the limits and rules marked referenceOnly"},
+  "kexts": [
+    {
+      "id": "Lilu", "order": 10, "tier": "boot",
+      "source": "github.com/acidanthera/Lilu", "licence": "BSD style", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BASE-1", "when": "always", "reason": "kexts.why.base", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "lilu", "bundles": [
+          {"path": "Lilu.kext", "identifier": "as.vit9696.Lilu"}
+        ]}
+      ]
+    },
+    {
+      "id": "VirtualSMC", "order": 20, "tier": "boot", "requires": ["Lilu"],
+      "source": "github.com/acidanthera/VirtualSMC", "licence": "BSD style", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BASE-1", "when": "always", "reason": "kexts.why.base", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "virtualsmc", "bundles": [
+          {"path": "VirtualSMC.kext", "identifier": "as.vit9696.VirtualSMC"}
+        ]}
+      ]
+    },
+    {
+      "id": "SMCProcessor", "order": 30, "tier": "feature", "requires": ["VirtualSMC"],
+      "source": "github.com/acidanthera/VirtualSMC", "licence": "BSD style", "evidence": "verified", "note": "Not for AMD (Dortania).",
+      "rules": [
+        {"rule": "04.CPU-1", "when": "intelCpu", "reason": "kexts.why.sensors", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "virtualsmc", "bundles": [
+          {"path": "SMCProcessor.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "SMCSuperIO", "order": 40, "tier": "feature", "requires": ["VirtualSMC"],
+      "source": "github.com/acidanthera/VirtualSMC", "licence": "BSD style", "evidence": "verified", "note": "Not for AMD (Dortania).",
+      "rules": [
+        {"rule": "04.CPU-1", "when": "intelCpu", "reason": "kexts.why.sensors", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "virtualsmc", "bundles": [
+          {"path": "SMCSuperIO.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "SMCBatteryManager", "order": 50, "tier": "feature", "requires": ["VirtualSMC"],
+      "source": "github.com/acidanthera/VirtualSMC", "licence": "BSD style", "evidence": "verified",
+      "rules": [
+        {"rule": "04.LAP-1", "when": "laptop", "reason": "kexts.why.battery", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "virtualsmc", "bundles": [
+          {"path": "SMCBatteryManager.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "WhateverGreen", "order": 60, "tier": "boot", "group": "graphics", "priority": 10, "requires": ["Lilu"], "removableFrom": "tahoe",
+      "source": "github.com/acidanthera/WhateverGreen", "licence": "BSD style", "evidence": "verified", "note": "On macOS 26 Dortania reports kernel panics with some AMD cards, and removing this kext is its only advice. So the user may remove it there.",
+      "rules": [
+        {"rule": "04.BASE-2", "when": "always", "reason": "kexts.why.graphics", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "whatevergreen", "bundles": [
+          {"path": "WhateverGreen.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AppleALC", "order": 70, "tier": "feature", "kernel": {"min": "", "max": "24.99.99"}, "group": "audio", "priority": 10, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/AppleALC", "licence": "BSD style", "evidence": "verified", "note": "macOS 26 no longer has the driver that this kext patches (Dortania).",
+      "rules": [
+        {"rule": "04.AUDIO-2", "when": "soundChip", "last": "sequoia", "reason": "kexts.why.sound", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "applealc", "bundles": [
+          {"path": "AppleALC.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "SimpleHDA", "order": 80, "tier": "experimental", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "group": "audio", "priority": 20, "requires": ["Lilu"],
+      "source": "github.com/laobamac/SimpleHDA", "licence": null, "evidence": "verified", "note": "Contains the AppleALC settings, so AppleALC is not added as well. No licence for the whole, and its author says that it holds parts made by Apple. Its README says that sound was not checked on a real PC.",
+      "rules": [
+        {"rule": "04.AUDIO-3", "when": "soundChip", "first": "tahoe", "reason": "kexts.why.soundExperimental", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "simplehda", "bundles": [
+          {"path": "SimpleHDA.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "RestrictEvents", "order": 90, "tier": "feature", "requires": ["Lilu"],
+      "source": "github.com/acidanthera/RestrictEvents", "licence": "BSD style", "evidence": "verified", "note": "The values are written by the config crate (00, C02).",
+      "rules": [
+        {"rule": "04.SYS-1", "when": "macProWarnings", "reason": "kexts.why.macProWarnings", "evidence": "verified"},
+        {"rule": "04.SYS-2", "when": "cpuNameNeeded", "reason": "kexts.why.cpuName", "evidence": "referenceOnly"},
+        {"rule": "04.SYS-3", "when": "always", "first": "sonoma", "reason": "kexts.why.updates", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "restrictevents", "bundles": [
+          {"path": "RestrictEvents.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "CryptexFixup", "order": 100, "tier": "boot", "kernel": {"min": "22.0.0", "max": ""}, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/CryptexFixup", "licence": "BSD-3-Clause", "evidence": "verified",
+      "rules": [
+        {"rule": "04.CPU-5", "when": "noAvx2", "first": "ventura", "reason": "kexts.why.noAvx2", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "cryptexfixup", "bundles": [
+          {"path": "CryptexFixup.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "NoTouchID", "order": 110, "tier": "feature", "kernel": {"min": "17.5.0", "max": "19.6.0"}, "requires": ["Lilu"],
+      "source": "github.com/al3xtjames/NoTouchID", "licence": "Apache-2.0", "evidence": "verified", "note": "Asked for by the Mac model (03, needs_no_touch_id). The kernel limits fit its README and the source of 1.0.3: macOS 10.13.4 to 10.15.",
+      "rules": [
+        {"rule": "04.SYS-4", "when": "touchIdModel", "last": "catalina", "reason": "kexts.why.touchId", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "notouchid", "bundles": [
+          {"path": "NoTouchID.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AppleMCEReporterDisabler", "order": 120, "tier": "boot",
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher, the same file as attachment 3703498 of github.com/acidanthera/bugtracker", "licence": "None, the author XLNC gave it to everybody", "evidence": "verified", "note": "Dortania names only the models MacPro6,1, MacPro7,1 and iMacPro1,1. Its Info.plist acts on the board ids of these three only, so on another model it should do nothing.",
+      "rules": [
+        {"rule": "04.CPU-2", "when": "amdCpu", "first": "monterey", "kernel": {"min": "21.4.0", "max": ""}, "reason": "kexts.why.errorReporter", "evidence": "uncertain"},
+        {"rule": "04.CPU-3", "when": "severalSockets", "first": "catalina", "kernel": {"min": "19.0.0", "max": ""}, "reason": "kexts.why.errorReporter", "evidence": "verified"},
+        {"rule": "04.CPU-4", "when": "arrowLake", "reason": "kexts.why.errorReporter", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "applemcereporterdisabler", "bundles": [
+          {"path": "AppleMCEReporterDisabler.kext", "identifier": "org.xlnc.disabler.MCEReporter", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "CpuTscSync", "order": 130, "tier": "boot", "group": "tsc", "priority": 10, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/CpuTscSync", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For high-end desktop and server boards, never for AMD (Dortania). Processors without MSR 03Bh are not supported from macOS 12 on (its README).",
+      "rules": [
+        {"rule": "04.CPU-6", "when": "intelBigPlatform", "reason": "kexts.why.clocks", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "cputscsync", "bundles": [
+          {"path": "CpuTscSync.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "NVMeFix", "order": 140, "tier": "feature", "kernel": {"min": "18.0.0", "max": ""}, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/NVMeFix", "licence": "BSD style. OpenCore Legacy Patcher lists GPL-2.0, to be confirmed", "evidence": "verified",
+      "rules": [
+        {"rule": "04.STO-1", "when": "nvmeDrive", "reason": "kexts.why.nvme", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "nvmefix", "bundles": [
+          {"path": "NVMeFix.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "USBToolBox", "order": 150, "tier": "boot",
+      "source": "github.com/USBToolBox/kext", "licence": null, "evidence": "verified", "note": "No licence file found. Ask the author (00, B14).",
+      "rules": [
+        {"rule": "04.BASE-3", "when": "always", "reason": "kexts.why.usb", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "usbtoolbox", "bundles": [
+          {"path": "USBToolBox.kext", "identifier": "com.dhinakg.USBToolBox.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "UTBMap", "order": 160, "tier": "boot", "group": "usbMap", "priority": 20, "requires": ["USBToolBox"],
+      "source": "made by this app", "licence": "ours", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BASE-3", "when": "usbMap", "reason": "kexts.why.usbMap", "evidence": "verified"}
+      ],
+      "builds": [
+        {"bundles": [
+          {"path": "UTBMap.kext", "codeless": true, "after": ["USBToolBox.kext"]}
+        ]}
+      ]
+    },
+    {
+      "id": "UTBDefault", "order": 170, "tier": "boot", "group": "usbMap", "priority": 10, "requires": ["USBToolBox"],
+      "source": "github.com/USBToolBox/kext", "licence": null, "evidence": "verified", "note": "Turns all ports on. Ports after the fifteenth of a controller still don't work.",
+      "rules": [
+        {"rule": "04.BASE-3", "when": "noUsbMap", "reason": "kexts.why.usb", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "usbtoolbox", "bundles": [
+          {"path": "UTBDefault.kext", "codeless": true, "after": ["USBToolBox.kext"]}
+        ]}
+      ]
+    },
+    {
+      "id": "XHCI-unsupported", "order": 180, "tier": "boot",
+      "source": "github.com/daliansky/OS-X-USB-Inject-All", "licence": "GPL-2.0", "evidence": "verified", "note": "Not for AMD (Dortania). Its Info.plist has all ids of our group. Whether each of them needs it is only in the reference.",
+      "rules": [
+        {"rule": "04.USB-1", "when": {"pci": "xhciUnsupported"}, "reason": "kexts.why.usbController", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "xhci-unsupported", "bundles": [
+          {"path": "XHCI-unsupported.kext", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "IntelMausi", "order": 190, "tier": "feature", "group": "intelEthernet", "priority": 20, "checksDevice": true,
+      "source": "github.com/acidanthera/IntelMausi", "licence": "GPL-2.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.NET-1", "when": {"network": "IntelMausi"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "intelmausi", "bundles": [
+          {"path": "IntelMausi.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "IntelMausiEthernet", "order": 200, "tier": "feature", "kernel": {"min": "19.0.0", "max": ""}, "group": "intelEthernet", "priority": 10, "checksDevice": true,
+      "source": "github.com/Mieze/IntelMausiEthernet", "licence": "GPL-2.0 says its README, no licence file found", "evidence": "verified", "note": "The network table names it for the chips that IntelMausi does not know. For all others it is the second choice. The limit is from the Info.plist of 3.0.1.",
+      "rules": [
+        {"rule": "04.NET-1", "when": {"network": "IntelMausiEthernet"}, "reason": "kexts.why.network", "evidence": "verified"},
+        {"rule": "04.NET-1", "when": {"network": "IntelMausi"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "intelmausiethernet", "bundles": [
+          {"path": "IntelMausiEthernet.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "RealtekRTL8111", "order": 210, "tier": "feature", "checksDevice": true,
+      "source": "github.com/Mieze/RTL8111_driver_for_OS_X", "licence": "GPL-2.0 says its README, no licence file found", "evidence": "verified", "note": "The limit is from the Info.plist of 2.4.2. Its author tells people with AMD processors to stay on 2.4.2, so every PC gets it from Mojave on. 2.2.2 is for High Sierra only, and lists fewer chips.",
+      "rules": [
+        {"rule": "04.NET-4", "when": {"network": "RealtekRTL8111"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "realtekrtl8111-high-sierra", "kernel": {"min": "17.0.0", "max": "17.99.99"}, "bundles": [
+          {"path": "RealtekRTL8111-HighSierra.kext", "identifier": "com.insanelymac.RealtekRTL8111"}
+        ]},
+        {"component": "realtekrtl8111", "kernel": {"min": "18.0.0", "max": ""}, "bundles": [
+          {"path": "RealtekRTL8111.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "RealtekRTL8100", "order": 220, "tier": "feature", "checksDevice": true,
+      "source": "github.com/Mieze/RealtekRTL8100", "licence": null, "evidence": "verified", "note": "Not in the catalogue: the project was closed without a release, and the copy that the reference uses can't be compared with an original. So the network table does not name it, and no plan asks for it.",
+      "rules": [
+        {"rule": "04.NET-5", "when": {"network": "RealtekRTL8100"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "realtekrtl8100", "bundles": [
+          {"path": "RealtekRTL8100.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "RTL812xLucy", "order": 230, "tier": "feature", "kernel": {"min": "19.0.0", "max": ""}, "group": "realtek25", "priority": 10, "checksDevice": true,
+      "source": "github.com/Mieze/RTL812xLucy", "licence": "GPL-2.0 says its README, no licence file found", "evidence": "verified",
+      "rules": [
+        {"rule": "04.NET-6", "when": {"network": "RTL812xLucy"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "rtl812xlucy", "bundles": [
+          {"path": "RTL812xLucy.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AppleIGC", "order": 240, "tier": "feature", "kernel": {"min": "19.0.0", "max": ""}, "checksDevice": true,
+      "source": "github.com/SongXiaoXi/AppleIGC", "licence": "None found. Made from the Linux driver igc, which is GPL-2.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.NET-2", "when": {"network": "AppleIGC"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "appleigc", "bundles": [
+          {"path": "AppleIGC.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AppleIGB", "order": 250, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "checksDevice": true,
+      "source": "github.com/donatengit/AppleIGB", "licence": "None found. Made from the Linux driver igb, which is GPL-2.0", "evidence": "verified", "note": "May be unstable (Dortania). Its author reports lost connections on X570 and TRX40 boards, and publishes only a DEBUG build. A notice says so to the person.",
+      "rules": [
+        {"rule": "04.NET-3", "when": {"network": "AppleIGB"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "appleigb", "bundles": [
+          {"path": "AppleIGB.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AtherosE2200Ethernet", "order": 260, "tier": "feature", "checksDevice": true,
+      "source": "github.com/Mieze/AtherosE2200Ethernet", "licence": "GPL-2.0 says its README, no licence file found", "evidence": "verified",
+      "rules": [
+        {"rule": "04.NET-7", "when": {"network": "AtherosE2200Ethernet"}, "reason": "kexts.why.network", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "atherose2200ethernet", "bundles": [
+          {"path": "AtherosE2200Ethernet.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "AirportItlwm", "order": 270, "tier": "feature", "kernel": {"min": "20.0.0", "max": ""}, "group": "intelWifi", "priority": 20, "checksDevice": true,
+      "source": "github.com/OpenIntelWireless/itlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Release 2.3.0 has one build for each macOS. The builds for 10.13 to 10.15 are left out: there it loads only with Apple Secure Boot, which can stop these PCs from starting, or with a Kernel/Force entry for IO80211Family (00, C01). The exact fields of that entry are missing in our specs.",
+      "rules": [
+        {"rule": "04.WIFI-1", "when": {"network": "AirportItlwm"}, "reason": "kexts.why.wifi", "evidence": "verified"},
+        {"rule": "04.WIFI-1", "when": {"network": "itlwm"}, "onlyIfAsked": true, "reason": "kexts.why.wifi", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "airportitlwm-big-sur", "kernel": {"min": "20.0.0", "max": "20.99.99"}, "bundles": [
+          {"path": "AirportItlwm-BigSur.kext", "identifier": "com.zxystd.AirportItlwm"}
+        ]},
+        {"component": "airportitlwm-monterey", "kernel": {"min": "21.0.0", "max": "21.99.99"}, "bundles": [
+          {"path": "AirportItlwm-Monterey.kext", "identifier": "com.zxystd.AirportItlwm"}
+        ]},
+        {"component": "airportitlwm-ventura", "kernel": {"min": "22.0.0", "max": "22.99.99"}, "bundles": [
+          {"path": "AirportItlwm-Ventura.kext", "identifier": "com.zxystd.AirportItlwm"}
+        ]},
+        {"component": "airportitlwm-sonoma-14.0", "kernel": {"min": "23.0.0", "max": "23.3.99"}, "bundles": [
+          {"path": "AirportItlwm-Sonoma14.0.kext", "identifier": "com.zxystd.AirportItlwm"}
+        ]},
+        {"component": "airportitlwm-sonoma-14.4", "kernel": {"min": "23.4.0", "max": "23.99.99"}, "bundles": [
+          {"path": "AirportItlwm-Sonoma14.4.kext", "identifier": "com.zxystd.AirportItlwm"}
+        ]}
+      ]
+    },
+    {
+      "id": "itlwm", "order": 280, "tier": "feature", "group": "intelWifi", "priority": 10, "checksDevice": true,
+      "source": "github.com/OpenIntelWireless/itlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Does not work in Apple's installer. One build for all macOS versions, so it takes the place of AirportItlwm up to 10.15. Remove the sample networks with clean_itlwm_plist.",
+      "rules": [
+        {"rule": "04.WIFI-1", "when": {"network": "itlwm"}, "reason": "kexts.why.wifi", "evidence": "verified"},
+        {"rule": "04.WIFI-1", "when": {"network": "AirportItlwm"}, "onlyIfAsked": true, "reason": "kexts.why.wifi", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "itlwm", "bundles": [
+          {"path": "itlwm.kext", "identifier": "com.zxystd.itlwm"}
+        ]}
+      ]
+    },
+    {
+      "id": "AirportBrcmFixup", "order": 290, "tier": "feature", "kernel": {"min": "", "max": "22.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/AirportBrcmFixup", "licence": "BSD style", "evidence": "verified", "note": "AirPortBrcm4360_Injector must not load on macOS 11 and newer (README).",
+      "rules": [
+        {"rule": "04.WIFI-2", "when": {"network": "AirportBrcmFixup"}, "reason": "kexts.why.wifi", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "airportbrcmfixup", "bundles": [
+          {"path": "AirportBrcmFixup.kext"},
+          {"path": "AirportBrcmFixup.kext/Contents/PlugIns/AirPortBrcmNIC_Injector.kext", "codeless": true},
+          {"path": "AirportBrcmFixup.kext/Contents/PlugIns/AirPortBrcm4360_Injector.kext", "codeless": true, "use": "never"}
+        ]}
+      ]
+    },
+    {
+      "id": "BrcmBluetoothInjector", "order": 300, "tier": "feature", "kernel": {"min": "", "max": "20.99.99"},
+      "source": "github.com/acidanthera/BrcmPatchRAM", "licence": "GPL-2.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BT-2", "when": {"usb": "bluetoothBroadcom"}, "first": "catalina", "last": "bigSur", "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "brcmpatchram", "bundles": [
+          {"path": "BrcmBluetoothInjector.kext", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "BrcmFirmwareData", "order": 310, "tier": "feature",
+      "source": "github.com/acidanthera/BrcmPatchRAM", "licence": "GPL-2.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BT-2", "when": {"usb": "bluetoothBroadcom"}, "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "brcmpatchram", "bundles": [
+          {"path": "BrcmFirmwareData.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "BrcmPatchRAM2", "order": 320, "tier": "feature", "kernel": {"min": "", "max": "18.99.99"}, "requires": ["BrcmFirmwareData"],
+      "source": "github.com/acidanthera/BrcmPatchRAM", "licence": "GPL-2.0", "evidence": "referenceOnly", "note": "For macOS 10.13 and 10.14, which spec 04 leaves for later. Limits are only in the reference.",
+      "rules": [
+        {"rule": "04.BT-2", "when": {"usb": "bluetoothBroadcom"}, "last": "mojave", "reason": "kexts.why.bluetooth", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "brcmpatchram", "bundles": [
+          {"path": "BrcmPatchRAM2.kext", "after": ["BrcmFirmwareData.kext"]}
+        ]}
+      ]
+    },
+    {
+      "id": "BrcmPatchRAM3", "order": 330, "tier": "feature", "kernel": {"min": "19.0.0", "max": ""}, "requires": ["BrcmFirmwareData"],
+      "source": "github.com/acidanthera/BrcmPatchRAM", "licence": "GPL-2.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BT-2", "when": {"usb": "bluetoothBroadcom"}, "first": "catalina", "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "brcmpatchram", "bundles": [
+          {"path": "BrcmPatchRAM3.kext", "after": ["BrcmFirmwareData.kext", "BrcmBluetoothInjector.kext"]}
+        ]}
+      ]
+    },
+    {
+      "id": "IntelBluetoothFirmware", "order": 340, "tier": "feature",
+      "source": "github.com/OpenIntelWireless/IntelBluetoothFirmware", "licence": "GPL-3.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BT-1", "when": {"usb": "bluetoothIntel"}, "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "intelbluetoothfirmware", "bundles": [
+          {"path": "IntelBluetoothFirmware.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "IntelBluetoothInjector", "order": 350, "tier": "feature", "kernel": {"min": "", "max": "20.99.99"}, "requires": ["IntelBluetoothFirmware"],
+      "source": "github.com/OpenIntelWireless/IntelBluetoothFirmware", "licence": "GPL-3.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BT-1", "when": {"usb": "bluetoothIntel"}, "last": "bigSur", "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "intelbluetoothfirmware", "bundles": [
+          {"path": "IntelBluetoothInjector.kext", "codeless": true}
+        ]}
+      ]
+    },
+    {
+      "id": "IntelBTPatcher", "order": 360, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "group": "intelBtPatch", "priority": 10, "requires": ["Lilu", "IntelBluetoothFirmware"],
+      "source": "github.com/OpenIntelWireless/IntelBluetoothFirmware", "licence": "GPL-3.0", "evidence": "verified", "note": "2.4.0 stays off on macOS 15 and 26, so the catalogue has a newer build.",
+      "rules": [
+        {"rule": "04.BT-1", "when": {"usb": "bluetoothIntel"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "intelbluetoothfirmware", "bundles": [
+          {"path": "IntelBTPatcher.kext", "after": ["Lilu.kext", "IntelBluetoothFirmware.kext"]}
+        ]}
+      ]
+    },
+    {
+      "id": "BlueToolFixup", "order": 370, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/BrcmPatchRAM", "licence": "GPL-2.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.BT-1", "when": {"usb": "bluetoothIntel"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "verified"},
+        {"rule": "04.BT-2", "when": {"usb": "bluetoothBroadcom"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "verified"},
+        {"rule": "04.BT-3", "when": {"usb": "bluetoothCsr"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "brcmpatchram", "bundles": [
+          {"path": "BlueToolFixup.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "BrightnessKeys", "order": 380, "tier": "feature", "requires": ["Lilu"],
+      "source": "github.com/acidanthera/BrightnessKeys", "licence": null, "evidence": "verified",
+      "rules": [
+        {"rule": "04.LAP-2", "when": "laptop", "reason": "kexts.why.brightness", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "brightnesskeys", "bundles": [
+          {"path": "BrightnessKeys.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "ECEnabler", "order": 390, "tier": "feature", "requires": ["Lilu"],
+      "source": "github.com/1Revenger1/ECEnabler", "licence": null, "evidence": "verified",
+      "rules": [
+        {"rule": "04.LAP-3", "when": "wideEcFields", "reason": "kexts.why.battery", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "ecenabler", "bundles": [
+          {"path": "ECEnabler.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooPS2Controller", "order": 400, "tier": "feature",
+      "source": "github.com/acidanthera/VoodooPS2", "licence": "APSL-2.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.LAP-4", "when": "laptop", "reason": "kexts.why.keyboard", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "voodoops2", "bundles": [
+          {"path": "VoodooPS2Controller.kext", "identifier": "as.acidanthera.voodoo.driver.PS2Controller", "after": ["VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext", "VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext"]},
+          {"path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext", "use": "withoutRmi", "beforeParent": true},
+          {"path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Keyboard.kext"},
+          {"path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Mouse.kext", "use": "withoutVoodooSmbus"},
+          {"path": "VoodooPS2Controller.kext/Contents/PlugIns/VoodooPS2Trackpad.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooI2C", "order": 410, "tier": "feature", "requires": ["VoodooPS2Controller"],
+      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "verified", "note": "Uses the VoodooInput of VoodooPS2Controller or VoodooRMI, never its own.",
+      "rules": [
+        {"rule": "04.PAD-1", "when": "i2cTouchpad", "reason": "kexts.why.touchpad", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "voodooi2c", "bundles": [
+          {"path": "VoodooI2C.kext", "identifier": "com.alexandred.VoodooI2C", "after": ["VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext", "VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext", "VoodooI2C.kext/Contents/PlugIns/VoodooGPIO.kext", "VoodooI2C.kext/Contents/PlugIns/VoodooI2CServices.kext"]},
+          {"path": "VoodooI2C.kext/Contents/PlugIns/VoodooGPIO.kext", "identifier": "org.coolstar.VoodooGPIO", "beforeParent": true},
+          {"path": "VoodooI2C.kext/Contents/PlugIns/VoodooI2CServices.kext", "identifier": "com.alexandred.VoodooI2CServices", "beforeParent": true},
+          {"path": "VoodooI2C.kext/Contents/PlugIns/VoodooInput.kext", "use": "never"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooI2CHID", "order": 420, "tier": "feature", "requires": ["VoodooI2C"],
+      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "verified",
+      "rules": [
+        {"rule": "04.PAD-3", "when": "i2cHidTouchpad", "reason": "kexts.why.touchpad", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "voodooi2c", "bundles": [
+          {"path": "VoodooI2CHID.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooRMI", "order": 430, "tier": "feature", "requires": ["VoodooPS2Controller"],
+      "source": "github.com/VoodooSMBus/VoodooRMI", "licence": "GPL-2.0", "evidence": "verified", "note": "Its archive has VoodooSMBus 3.0 beside VoodooRMI, not inside. It gets a name of its own, because RMISMBus can't work with the older VoodooSMBus of the row below.",
+      "rules": [
+        {"rule": "04.PAD-1", "when": "synapticsOverI2c", "reason": "kexts.why.touchpad", "evidence": "verified"},
+        {"rule": "04.PAD-5", "when": "synapticsOverSmbus", "reason": "kexts.why.touchpad", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "voodoormi", "bundles": [
+          {"path": "VoodooRMI.kext"},
+          {"path": "VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext"},
+          {"path": "VoodooSMBus-RMI.kext", "identifier": "de.leo-labs.VoodooSMBus", "use": "withSynapticsSmbus", "after": ["VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext"]},
+          {"path": "VoodooRMI.kext/Contents/PlugIns/RMISMBus.kext", "use": "withSynapticsSmbus", "after": ["VoodooSMBus-RMI.kext"]},
+          {"path": "VoodooRMI.kext/Contents/PlugIns/RMII2C.kext", "use": "withSynapticsI2c", "after": ["VoodooI2C.kext"]}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooSMBus", "order": 440, "tier": "feature", "kernel": {"min": "18.5.0", "max": ""}, "requires": ["VoodooPS2Controller"],
+      "source": "github.com/VoodooSMBus/VoodooSMBus", "licence": "GPL-2.0", "evidence": "verified", "note": "Release 2.2 has no VoodooInput (04, question 15). Its Info.plist asks for Darwin 18.5 and names a few controllers, so the rule compares them with the PC.",
+      "rules": [
+        {"rule": "04.PAD-4", "when": "elanOverSmbus", "reason": "kexts.why.touchpad", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "voodoosmbus", "bundles": [
+          {"path": "VoodooSMBus.kext", "identifier": "de.leo-labs.VoodooSMBus"}
+        ]}
+      ]
+    },
+    {
+      "id": "RealtekCardReader", "order": 450, "tier": "optional", "kernel": {"min": "18.0.0", "max": "25.99.99"}, "group": "cardReader", "priority": 10,
+      "source": "github.com/0xFireWolf/RealtekCardReader", "licence": "BSD style", "evidence": "verified", "note": "A beta. Added only if the user switches it on.",
+      "rules": [
+        {"rule": "04.CARD-1", "when": {"pci": "cardReaderRealtek"}, "reason": "kexts.why.cardReader", "evidence": "verified"},
+        {"rule": "04.CARD-1", "when": {"usb": "cardReaderRealtek"}, "reason": "kexts.why.cardReader", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "realtekcardreader", "bundles": [
+          {"path": "RealtekCardReader.kext"}
+        ]}
+      ]
+    }
+  ],
+  "later": [
+    {"id": "NootRX", "why": "Its licence has to be reviewed first (07, section 5.3)."},
+    {"id": "NootedRed", "why": "Its licence has to be reviewed first (07, section 5.3)."},
+    {"id": "WhateverXe", "why": "Experimental, and needs changes inside macOS after the installation."},
+    {"id": "ForbiddenItlwm", "why": "Tested by its author on one computer only."},
+    {"id": "BTLEAdvFixup", "why": "Only useful with ForbiddenItlwm."},
+    {"id": "SimpleBCM", "why": "Young, and needs tests."},
+    {"id": "CpuTopologyRebuild", "why": "Its README reports random failures at start."},
+    {"id": "ForgedInvariant", "why": "Its licence has to be reviewed first."},
+    {"id": "GenericUSBXHCI", "why": "Its author calls it an experimental workaround."},
+    {"id": "Feixiao", "why": "Tested by its author on one chip only."},
+    {"id": "AirPort_RTW89", "why": "A preview that needs weaker security settings."},
+    {"id": "IntelLucy", "why": "Needs tests."},
+    {"id": "CatalinaBCM5701Ethernet", "why": "Needs tests."},
+    {"id": "PC711Probe", "why": "Left out by 00, B12. Its licence is non-commercial."},
+    {"id": "CtlnaAHCIPort", "why": "Left out by 00, B14: no known origin or licence."},
+    {"id": "SATA-unsupported", "why": "No known origin or licence."},
+    {"id": "AlpsHID", "why": "Needs its own build of VoodooI2CHID."},
+    {"id": "SMCLightSensor", "why": "Only for PCs with a real sensor, which we don't detect."},
+    {"id": "SMCDellSensors", "why": "Only for some Dell PCs, which we don't detect."},
+    {"id": "AsusSMC", "why": "Comfort functions."},
+    {"id": "YogaSMC", "why": "Comfort functions."},
+    {"id": "BigSurface", "why": "Microsoft Surface needs its own design."}
+  ]
+}

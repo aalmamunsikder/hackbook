@@ -1,0 +1,27 @@
+[package]
+name = "hackbook-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hackbook-types = { path = "../engine/types" }
+hackbook-data = { path = "../engine/data" }
+hackbook-detect = { path = "../engine/detect" }
+hackbook-compat = { path = "../engine/compat" }
+hackbook-smbios = { path = "../engine/smbios" }
+hackbook-build = { path = "../engine/build" }
+hackbook-config = { path = "../engine/config" }
+hackbook-fetch = { path = "../engine/fetch" }
+hackbook-prepare = { path = "../engine/prepare" }
+hackbook-usb = { path = "../engine/usb" }
+hackbook-ports = { path = "../engine/ports" }
+serde = { version = "1", features = ["derive"] }
+# The hashes of the made-up answer of Apple. Test builds only.
+sha2 = "0.10"
+
+[dev-dependencies]
+hackbook-acpi = { path = "../engine/acpi" }
+hackbook-host = { path = "../host" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+serde_json = "1"

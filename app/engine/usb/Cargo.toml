@@ -1,0 +1,23 @@
+[package]
+name = "hackbook-usb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Random names for sticks and partitions.
+getrandom = "0.3"
+hackbook-build = { path = "../build" }
+hackbook-types = { path = "../types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+
+# UDisks2 speaks D-Bus. Clocks, free space and flushing are missing in std.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs", "time"] }
+zbus = "5.19"

@@ -1,0 +1,31 @@
+name: Report from a real PC
+description: Tell us how it went, whether macOS started or not
+title: "[PC] "
+labels: ["real pc"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Please don't add your EFI folder, `config.plist` or a full log.** They hold serial numbers. The answer of `hackbook-cli read-start-logs` has them taken out."
+  - type: input
+    id: pc
+    attributes: { label: PC, description: "Model or board, processor, graphics", placeholder: "ASUS PRIME B460M-A, Core i5-10400, Radeon RX 580" }
+    validations: { required: true }
+  - type: input
+    id: macos
+    attributes: { label: macOS version, placeholder: Sonoma }
+    validations: { required: true }
+  - type: dropdown
+    id: how-far
+    attributes:
+      label: How far did it come?
+      options: ["macOS is installed and runs", "The installer started", "It stopped while text was running", "The start menu came, but no further", "The start menu did not come"]
+    validations: { required: true }
+  - type: textarea
+    id: works
+    attributes: { label: What works and what does not?, placeholder: "Sound, Wi-Fi, sleep, graphics" }
+  - type: textarea
+    id: changed
+    attributes: { label: Did you change something by hand?, description: A driver or setting that you had to add helps us most }
+  - type: textarea
+    id: log
+    attributes: { label: "Answer of hackbook-cli read-start-logs", render: text }

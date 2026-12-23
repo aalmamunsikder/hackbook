@@ -1,0 +1,289 @@
+//! `Kernel` and `ACPI`: kexts, patches, processor and quirks (05, 3.7 to 3.9).
+
+use hackbook_types::{
+    AcpiPlan, Bytes, CpuCodename, CpuGeneration, CpuVendor, Evidence, KernelQuirk, KernelRange, KextPlan, MacRelease,
+    Message, SkuLine, Tri,
+};
+
+use crate::draft::{why, Draft, Why};
+use crate::pc::Pc;
+use crate::schema::{self, AcpiAdd, AcpiDelete, AcpiPatch, KernelAdd, KernelBlock};
+use crate::tables::{Maker, Tables};
+use crate::{ConfigError, ConfigInput};
+
+/// The ACPI crate owns the content. We only write it down (00, 6.1).
+pub(crate) fn acpi(draft: &mut Draft, plan: &AcpiPlan) {
+    let acpi = &mut draft.config.ACPI;
+    acpi.Add = plan.tables.iter().map(|table| AcpiAdd {
+        Comment: table.comment.clone(),
+        Enabled: true,
+        Path: table.file_name.to_string(),
+    }).collect();
+    acpi.Delete = plan.deletes.iter().map(|delete| AcpiDelete {
+        All: delete.all,
+        Comment: delete.comment.clone(),
+        Enabled: true,
+        OemTableId: delete.table.oem_table_id.into(),
+        TableLength: delete.table.length.into(),
+        TableSignature: delete.table.signature.into(),
+    }).collect();
+    acpi.Patch = plan.patches.iter().map(|patch| AcpiPatch {
+        Base: patch.base.as_ref().map(ToString::to_string).unwrap_or_default(),
+        BaseSkip: patch.base_skip.into(),
+        Comment: patch.comment.clone(),
+        Count: patch.count.into(),
+        Enabled: true,
+        Find: patch.find.clone(),
+        Limit: patch.limit.into(),
+        Mask: patch.mask.clone(),
+        OemTableId: patch.table.oem_table_id.into(),
+        Replace: patch.replace.clone(),
+        ReplaceMask: patch.replace_mask.clone(),
+        Skip: patch.skip.into(),
+        TableLength: patch.table.length.into(),
+        TableSignature: patch.table.signature.into(),
+    }).collect();
+    let quirks = plan.quirks;
+    acpi.Quirks = schema::AcpiQuirks {
+        FadtEnableReset: quirks.fadt_enable_reset,
+        NormalizeHeaders: quirks.normalize_headers,
+        RebaseRegions: quirks.rebase_regions,
+        ResetHwSig: quirks.reset_hw_sig,
+        ResetLogoStatus: quirks.reset_logo_status,
+        SyncTableIds: quirks.sync_table_ids,
+    };
+    // The plan has the reasons for every rule. The build can still be explained from there.
+    let evidence = plan.results.iter().map(|result| result.evidence).min().unwrap_or(Evidence::Verified);
+    if *acpi != schema::Acpi::default() {
+        draft.note("ACPI", why("06", "config.fromAcpiPlan", evidence));
+    }
+}
+
+fn limits(range: &KernelRange) -> (String, String) {
+    let text = |limit: Option<hackbook_types::DarwinVersion>| limit.map(|v| v.to_string()).unwrap_or_default();
+    (text(range.min), text(range.max))
+}
+
+pub(crate) fn kexts(draft: &mut Draft, plan: &KextPlan) {
+    for kext in &plan.ordered {
+        let (min, max) = limits(&kext.kernel);
+        draft.config.Kernel.Add.push(KernelAdd {
+            Arch: "Any".to_owned(),
+            BundlePath: kext.bundle_path.to_string(),
+            Comment: String::new(),
+            Enabled: true,
+            ExecutablePath: kext.executable_path.as_ref().map(ToString::to_string).unwrap_or_default(),
+            MaxKernel: max,
+            MinKernel: min,
+            PlistPath: kext.plist_path.to_string(),
+        });
+    }
+    if let Some(evidence) = plan.ordered.iter().map(|kext| kext.evidence).min() {
+        draft.note("Kernel/Add", why("04", "config.fromKextPlan", evidence));
+    }
+}
+
+pub(crate) fn block(
+    draft: &mut Draft,
+    identifier: &str,
+    kernel: &KernelRange,
+    strategy: hackbook_types::BlockStrategy,
+    why: Why,
+) {
+    let (min, max) = limits(kernel);
+    let entry = KernelBlock {
+        Arch: "Any".to_owned(),
+        Comment: format!("Block {identifier}"),
+        Enabled: true,
+        Identifier: identifier.to_owned(),
+        MaxKernel: max,
+        MinKernel: min,
+        Strategy: match strategy {
+            hackbook_types::BlockStrategy::Disable => schema::BlockStrategy::Disable,
+            hackbook_types::BlockStrategy::Exclude => schema::BlockStrategy::Exclude,
+        },
+    };
+    if !draft.config.Kernel.Block.contains(&entry) {
+        draft.config.Kernel.Block.push(entry);
+    }
+    draft.note("Kernel/Block", why);
+}
+
+/// Which processor macOS gets to see, if it does not know the real one (05, 3.7).
+fn pretended_cpu(pc: &Pc, release: MacRelease) -> Result<Option<([u8; 4], Why)>, ConfigError> {
+    use CpuCodename as C;
+    use CpuGeneration as G;
+    use Evidence::{ReferenceOnly, Uncertain, Verified};
+    const REASON: &str = "config.processorPosesAsKnownOne";
+    /// Comet Lake S, the last desktop processor that Apple used.
+    const COMET_LAKE_S: [u8; 4] = [0x55, 0x06, 0x0a, 0x00];
+    /// Coffee Lake, for macOS versions that are older than Comet Lake.
+    const COFFEE_LAKE: [u8; 4] = [0xeb, 0x06, 0x08, 0x00];
+    let row = |bytes, rule, evidence| Ok(Some((bytes, why(rule, REASON, evidence))));
+
+    if release <= MacRelease::Mojave {
+        // These versions would not know the processors below either, and could stop at once.
+        match pc.generation {
+            G::CometLake => return row(COFFEE_LAKE, "05.CE-09", ReferenceOnly),
+            // No source names an id for these. That the same one fits is our conclusion. For Ice
+            // Lake, Dortania's guide starts with Catalina. For Cannon Lake we found nothing.
+            G::CannonLake | G::IceLake | G::TigerLake | G::RocketLake | G::Lakefield | G::AlderLake | G::RaptorLake
+            | G::MeteorLake | G::LunarLake | G::ArrowLake | G::PantherLake => return row(COFFEE_LAKE, "05.CE-09", Uncertain),
+            _ => {}
+        }
+    }
+    match pc.codename {
+        C::HaswellE | C::HaswellEp | C::HaswellEx => return row([0xc3, 0x06, 0x03, 0x00], "05.CE-02", Verified),
+        C::BroadwellE | C::BroadwellD => return row([0xd4, 0x06, 0x03, 0x00], "05.CE-03", Verified),
+        C::CometLakeU => {
+            // Two chips have this name. macOS knows only one, and only CPUID tells which it is.
+            let signature = pc.profile.cpu.signature;
+            let signature = signature.ok_or(ConfigError::MissingFact { fact: "model number of the processor" })?;
+            if signature.model == 0xa6 {
+                return row([0xec, 0x06, 0x08, 0x00], "05.CE-04", Verified);
+            }
+        }
+        _ => {}
+    }
+    match pc.generation {
+        G::RocketLake | G::AlderLake => return row(COMET_LAKE_S, "05.CE-05", Verified),
+        G::RaptorLake => return row(COMET_LAKE_S, "05.CE-06", ReferenceOnly),
+        G::Lakefield | G::MeteorLake | G::LunarLake | G::ArrowLake => {
+            return row(COMET_LAKE_S, "05.CE-07", ReferenceOnly);
+        }
+        // Newer than every source we have.
+        G::PantherLake => return row(COMET_LAKE_S, "05.CE-07", Uncertain),
+        G::TigerLake => return row([0xe5, 0x06, 0x07, 0x00], "05.CE-08", ReferenceOnly),
+        _ => {}
+    }
+    if is_small_intel(pc) {
+        return row([0xa9, 0x06, 0x03, 0x00], "05.CE-10", Uncertain);
+    }
+    Ok(None)
+}
+
+/// Pentium and Celeron with the design of Haswell or newer. macOS does not know them.
+pub(crate) fn is_small_intel(pc: &Pc) -> bool {
+    let small = pc.profile.cpu.sku.as_ref().is_some_and(|sku| sku.line == SkuLine::PentiumCeleron);
+    small && !pc.is_amd() && !pc.is_intel_up_to(CpuGeneration::IvyBridge)
+}
+
+pub(crate) fn processor(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(), ConfigError> {
+    use CpuGeneration as G;
+    let pretended = pretended_cpu(pc, input.plan.target.release)?;
+    let emulate = &mut draft.config.Kernel.Emulate;
+    // Asks the processor and not the rule of its id: some of them get the id of another rule.
+    let small = is_small_intel(pc);
+    emulate.DummyPowerManagement = pc.is_amd() || small;
+    if let Some((bytes, reason)) = pretended {
+        if reason.evidence == Evidence::Uncertain {
+            let release = input.plan.target.release;
+            draft.notices.push(Message::warning("config.processorNotProven").with("macos", release));
+        }
+        let padded = |start: [u8; 4]| start.into_iter().chain([0; 12]).collect::<Vec<u8>>();
+        emulate.Cpuid1Data = Bytes(padded(bytes));
+        emulate.Cpuid1Mask = Bytes(padded([0xff; 4]));
+        draft.note("Kernel/Emulate/Cpuid1Data", reason.clone());
+        draft.note("Kernel/Emulate/Cpuid1Mask", reason);
+    }
+    if pc.is_amd() || small {
+        let evidence = if small { Evidence::ReferenceOnly } else { Evidence::Verified };
+        draft.note("Kernel/Emulate/DummyPowerManagement", why("05.3.7", "config.noApplePowerManagement", evidence));
+    }
+
+    let quirks = &mut draft.config.Kernel.Quirks;
+    let mut notes = Vec::new();
+    let mut on = |setting: &mut bool, name: &'static str, why: Why| {
+        *setting = true;
+        notes.push((name, why));
+    };
+    let locked = "config.lockedProcessorSetting";
+    if pc.is_intel_up_to(G::IvyBridge) {
+        on(&mut quirks.AppleCpuPmCfgLock, "AppleCpuPmCfgLock", why("05.KQ-01", locked, Evidence::Verified));
+    } else if !pc.is_amd() && input.settings.cfg_lock_off != Tri::Yes {
+        on(&mut quirks.AppleXcpmCfgLock, "AppleXcpmCfgLock", why("05.KQ-02", locked, Evidence::Verified));
+    }
+    if pc.codename.is_hedt() && matches!(pc.generation, G::Haswell | G::Broadwell) {
+        let why = why("05.KQ-03", "config.workstationProcessor", Evidence::Verified);
+        on(&mut quirks.AppleXcpmExtraMsrs, "AppleXcpmExtraMsrs", why);
+    }
+    if !pc.is_amd() {
+        let why = why("05.KQ-06", "config.deviceIsolation", Evidence::Verified);
+        on(&mut quirks.DisableIoMapper, "DisableIoMapper", why);
+    }
+    let cpu_info = |evidence| why("05.KQ-12", "config.tellMacProcessorSpeed", evidence);
+    match pc.generation {
+        _ if pc.is_amd() => {
+            on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::Verified));
+        }
+        G::AlderLake => on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::Verified)),
+        G::RaptorLake => {
+            on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::ReferenceOnly));
+        }
+        // They also have two kinds of core. Nobody we read says more.
+        G::Lakefield | G::MeteorLake | G::LunarLake | G::ArrowLake | G::PantherLake => {
+            on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::Uncertain));
+        }
+        _ => {}
+    }
+    if matches!(pc.maker, Maker::Asus | Maker::Hp) {
+        let why = why("05.KQ-08", "config.keepBiosSettings", Evidence::ReferenceOnly);
+        on(&mut quirks.DisableRtcChecksum, "DisableRtcChecksum", why);
+    }
+    if pc.maker == Maker::Hp {
+        let why = why("05.KQ-09", "config.hpFirmware", Evidence::Verified);
+        on(&mut quirks.LapicKernelPanic, "LapicKernelPanic", why);
+    }
+    for (name, why) in notes {
+        draft.note(&format!("Kernel/Quirks/{name}"), why);
+    }
+    Ok(())
+}
+
+/// A kernel quirk that a kext asked for.
+pub(crate) fn quirk(draft: &mut Draft, quirk: KernelQuirk, reason: Why) {
+    let quirks = &mut draft.config.Kernel.Quirks;
+    match quirk {
+        // Already on for everybody (05, KQ-07).
+        KernelQuirk::DisableLinkeditJettison => quirks.DisableLinkeditJettison = true,
+        KernelQuirk::ForceAquantiaEthernet => {
+            quirks.ForceAquantiaEthernet = true;
+            draft.note("Kernel/Quirks/ForceAquantiaEthernet", reason);
+            // OpenCore's manual: this quirk needs VT-d on and `DisableIoMapper` off. The patches
+            // that work without VT-d have no clear licence, so we don't have them (05, KQ-10).
+            if draft.config.Kernel.Quirks.DisableIoMapper {
+                draft.config.Kernel.Quirks.DisableIoMapper = false;
+                draft.notes.retain(|note| note.path.last().is_none_or(|name| name != "DisableIoMapper"));
+            }
+            draft.notice(Message::warning("config.networkNeedsVtd"));
+        }
+    }
+}
+
+/// The real cores of one processor. The patches need the exact number (05, KP-02).
+pub(crate) fn cores_per_package(pc: &Pc) -> Result<u16, ConfigError> {
+    let missing = ConfigError::MissingFact { fact: "number of processor cores" };
+    let cores = pc.physical_cores().ok_or(missing.clone())?;
+    let packages = pc.profile.cpu.topology.packages.value().copied().unwrap_or(1);
+    if packages == 0 || cores % packages != 0 { Err(missing) } else { Ok(cores / packages) }
+}
+
+pub(crate) fn amd_patches(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Result<(), ConfigError> {
+    if pc.vendor != CpuVendor::Amd {
+        return Ok(());
+    }
+    use hackbook_types::ChipsetClass as C;
+    let patches = input.amd_patches.ok_or(ConfigError::AmdPatchesMissing)?;
+    let new = matches!(pc.class, C::Amd600 | C::Amd800 | C::AmdHedtModern)
+        || matches!(pc.generation, CpuGeneration::Zen4 | CpuGeneration::Zen5);
+    let usb4 = pc.profile.pci.iter().any(|function| tables.is_amd_usb4(function.id));
+    let target = &input.plan.target;
+    draft.config.Kernel.Patch = patches.for_pc(cores_per_package(pc)?, new || usb4, target)?;
+    // The authors claim macOS 26, but nobody showed us a PC with it (05, KP-08).
+    let evidence = if target.release == MacRelease::Tahoe { Evidence::Uncertain } else { Evidence::Verified };
+    draft.note("Kernel/Patch", why("05.KP-01", "config.amdPatches", evidence));
+    if new || usb4 {
+        draft.note("Kernel/Patch", why("05.KP-07", "config.amdPluggablePorts", Evidence::ReferenceOnly));
+    }
+    Ok(())
+}

@@ -1,0 +1,247 @@
+//! Graphics: `DeviceProperties` and start arguments (05, 3.3, 3.4, DP-01, DP-02).
+//!
+//! What each device does comes only from [`hackbook_types::ResolvedPlan`]. Nothing here
+//! looks at where a monitor is plugged in (00, B05). The size of a screen is used, because
+//! it stays the same when the cable moves.
+
+use hackbook_types::{
+    Bytes, Carrier, CpuGeneration, DeviceKey, Evidence, Gpu, GpuFamily, GpuKind, GpuRole, GpuVendor, MacRelease,
+    Message, PciId,
+};
+
+use crate::draft::{device_path, u32_bytes, why, Draft, IgpuChoice, Why};
+use crate::pc::Pc;
+use crate::plist::Value;
+use crate::tables::{ExtraMemory, IgpuCase, IgpuRole, Shape, Tables};
+use crate::{has_bundle, ConfigError, ConfigInput};
+
+/// Where Intel puts its built-in graphics on every processor (Dortania).
+const IGPU_PATH: &str = "PciRoot(0x0)/Pci(0x2,0x0)";
+const IMEI_PATH: &str = "PciRoot(0x0)/Pci(0x16,0x0)";
+
+pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Result<(), ConfigError> {
+    let plan = &input.plan.gpu;
+    let weg = has_bundle(input.kexts, "WhateverGreen");
+    if let Some(unknown) = pc.profile.gpus.iter().find(|gpu| plan.role(&gpu.key).is_none()) {
+        return Err(ConfigError::NoRole { device: unknown.key.clone() });
+    }
+
+    for (key, role) in &plan.roles {
+        let gpu = pc.profile.gpu(key).ok_or(ConfigError::PlanMismatch { what: "graphics devices" })?;
+        let built_in = pc.profile.integrated_gpu().is_some_and(|igpu| &igpu.key == key);
+        let intel_built_in = gpu.vendor() == GpuVendor::Intel && built_in;
+        // The Mac model has no built-in graphics, so they must be off, not only unused (00, B05).
+        let model_wants_none = intel_built_in && input.mac.hints.expects_no_igpu;
+        match role {
+            GpuRole::Display if model_wants_none => {
+                return Err(ConfigError::PlanMismatch { what: "Mac model and built-in graphics" });
+            }
+            GpuRole::Disabled => {
+                if !input.acpi.hints.switched_off.contains(key) {
+                    switch_off(draft, input, key, "05.DP-01", "config.graphicsNotSupported")?;
+                    // The setting only hides it. Switching off its power needs a table that we don't make (06, 8.2).
+                    if pc.is_laptop() && gpu.kind.or_unknown() == GpuKind::Discrete {
+                        draft.notice(Message::info("config.hiddenGraphicsPower").with("device", key));
+                    }
+                }
+            }
+            _ if model_wants_none => switch_off(draft, input, key, "00.B05", "config.modelHasNoBuiltInGraphics")?,
+            GpuRole::Display if intel_built_in => built_in_graphics(draft, input, pc, tables, gpu, IgpuRole::Display)?,
+            GpuRole::HelperNoScreen | GpuRole::Secondary if intel_built_in => {
+                match built_in_graphics(draft, input, pc, tables, gpu, IgpuRole::Headless) {
+                    // Another card shows the picture, so nobody needs this device. Running without
+                    // settings it could claim a screen that is not there.
+                    Err(ConfigError::NoGraphicsRule { .. } | ConfigError::NoGraphicsIdentity { .. }) => {
+                        switch_off(draft, input, key, "05.DP-01", "config.helperGraphicsOff")?;
+                    }
+                    other => other?,
+                }
+            }
+            _ if gpu.vendor() == GpuVendor::Amd && weg => radeon(draft, input, pc, tables, gpu)?,
+            _ => {}
+        }
+    }
+    carry_out_requests(draft, input)
+}
+
+/// Every device to switch off must be in the hands of somebody (00, B11).
+fn carry_out_requests(draft: &mut Draft, input: &ConfigInput) -> Result<(), ConfigError> {
+    for request in &input.plan.disable {
+        let device = &request.device;
+        let by_acpi = input.acpi.hints.switched_off.contains(device);
+        match request.carried_out_by {
+            Carrier::Acpi if !by_acpi => return Err(ConfigError::CannotSwitchOff { device: device.clone() }),
+            Carrier::Config if by_acpi || input.plan.gpu.role(device) == Some(GpuRole::Disabled) => {}
+            // `disable-gpu` is only for graphics. There is no setting for anything else.
+            Carrier::Config if request.mandatory => {
+                return Err(ConfigError::CannotSwitchOff { device: device.clone() });
+            }
+            Carrier::Config => {
+                draft.notice(Message::warning("config.deviceStaysOn").with("device", device));
+            }
+            Carrier::Acpi => {}
+        }
+    }
+    Ok(())
+}
+
+fn switch_off(
+    draft: &mut Draft,
+    input: &ConfigInput,
+    key: &DeviceKey,
+    rule: &'static str,
+    reason: &'static str,
+) -> Result<(), ConfigError> {
+    let fail = || ConfigError::CannotSwitchOff { device: key.clone() };
+    // The property is read by WhateverGreen. Without it the device would stay on, and the
+    // screen could stay black.
+    if !has_bundle(input.kexts, "WhateverGreen") {
+        return Err(fail());
+    }
+    let path = graphics_path(input, key).ok_or_else(fail)?;
+    draft.property(&path, "disable-gpu", Value::Bool(true), why(rule, reason, Evidence::Verified))
+}
+
+/// The path of a graphics device. Only Intel's built-in graphics have a usual place.
+pub(crate) fn graphics_path(input: &ConfigInput, key: &DeviceKey) -> Option<String> {
+    let igpu = input.profile.integrated_gpu().filter(|gpu| &gpu.key == key && gpu.vendor() == GpuVendor::Intel);
+    device_path(input.profile, key).or_else(|| igpu.map(|_| IGPU_PATH.to_owned()))
+}
+
+/// The path of the device that shows the picture, for the final check.
+pub(crate) fn display_path(input: &ConfigInput) -> Option<String> {
+    graphics_path(input, &input.plan.gpu.display)
+}
+
+fn has_screen(pc: &Pc, internal_only: bool, width: u32, height: u32) -> bool {
+    let screens = pc.profile.monitors.iter().filter(|m| !internal_only || m.internal_panel.is_yes());
+    screens.filter_map(|m| m.native_resolution.value()).any(|size| size.width >= width && size.height >= height)
+}
+
+fn built_in_graphics(
+    draft: &mut Draft,
+    input: &ConfigInput,
+    pc: &Pc,
+    tables: &Tables,
+    gpu: &Gpu,
+    role: IgpuRole,
+) -> Result<(), ConfigError> {
+    let case = IgpuCase {
+        family: gpu.family.or_unknown(),
+        id: gpu.id,
+        shape: pc.shape,
+        role,
+        release: input.plan.target.release,
+        wide_panel: has_screen(pc, true, 1600, 900),
+    };
+    let row = tables.igpu(&case).ok_or_else(|| ConfigError::NoGraphicsRule { device: gpu.key.clone() })?;
+    let spoof = row.spoof_for(gpu.id);
+    // The id that macOS will see. Bytes in a file start with the lowest.
+    let seen = match spoof.map(|(id, _)| id.0.as_slice()) {
+        Some([low, high, ..]) => u16::from_le_bytes([*low, *high]),
+        _ => gpu.id.device,
+    };
+    // Checked before the first change: the caller may go on without this device.
+    if tables.needs_other_id(seen, case.release) {
+        return Err(ConfigError::NoGraphicsIdentity { device: gpu.key.clone() });
+    }
+    let path = graphics_path(input, &gpu.key).ok_or_else(|| ConfigError::NoDevicePath { device: gpu.key.clone() })?;
+
+    let reason = match role {
+        IgpuRole::Display => "config.builtInGraphicsShowThePicture",
+        IgpuRole::Headless => "config.builtInGraphicsHelp",
+    };
+    let main = Why::with_rule(&row.rule, reason, row.evidence);
+    let mut set = |name: &str, bytes: &Bytes, why: Why| draft.property(&path, name, Value::Data(bytes.clone()), why);
+
+    set(&row.platform_key, &row.platform_id, main.clone())?;
+    if let Some((id, evidence)) = spoof {
+        set("device-id", id, Why { evidence, ..main.clone() })?;
+    }
+    let mut patched = false;
+    for (name, bytes) in &row.extra {
+        patched |= name.starts_with("framebuffer-");
+        set(name, bytes, Why { evidence: row.extra_evidence(), ..main.clone() })?;
+    }
+    // Room for the picture when the firmware reserves little. Too small for a 4K screen.
+    let ultra_hd = has_screen(pc, false, 3840, 2160);
+    if !ultra_hd && row.memory != ExtraMemory::None {
+        let memory = why("05.MEM", "config.graphicsMemory", Evidence::ReferenceOnly);
+        set("framebuffer-stolenmem", &[0, 0, 0x30, 1].into(), memory.clone())?;
+        if row.memory == ExtraMemory::Both {
+            set("framebuffer-fbmem", &[0, 0, 0x90, 0].into(), memory)?;
+        }
+        patched = true;
+    }
+    if patched {
+        set("framebuffer-patch-enable", &u32_bytes(1), main)?;
+    }
+
+    let recent = matches!(
+        case.family,
+        GpuFamily::KabyLake | GpuFamily::AmberLake | GpuFamily::CoffeeLake | GpuFamily::CometLake
+    );
+    if pc.is_laptop() && recent {
+        // The older fix stops working with macOS 13.4 (05, IG-30). Never both.
+        let latest = input.plan.target.assumed_latest;
+        let new_way = (latest.major, latest.minor) >= (22, 5);
+        let name =
+            if new_way { "enable-backlight-registers-alternative-fix" } else { "enable-backlight-registers-fix" };
+        set(name, &u32_bytes(1), why("05.IG-30", "config.backlight", Evidence::ReferenceOnly))?;
+    }
+    if pc.is_laptop() && ultra_hd {
+        let why = why("05.IG-31", "config.highResolution", Evidence::ReferenceOnly);
+        set("enable-max-pixel-clock-override", &u32_bytes(1), why)?;
+    }
+
+    draft.igpu = Some(IgpuChoice { path, key: row.platform_key.clone(), next: row.next.clone() });
+    let coffee = matches!(case.family, GpuFamily::CoffeeLake | GpuFamily::CometLake);
+    if role == IgpuRole::Display && pc.shape == Shape::Desktop && coffee && has_bundle(input.kexts, "WhateverGreen") {
+        draft.argument("igfxonln=1", why("05.BA-04", "config.keepScreensOn", Evidence::ReferenceOnly))?;
+    }
+    mixed_generations(draft, pc)
+}
+
+/// Processors of 2011 on boards of 2012, and the other way round: macOS must see the
+/// board's management chip as the one that belongs to the processor.
+fn mixed_generations(draft: &mut Draft, pc: &Pc) -> Result<(), ConfigError> {
+    let (board, seen) = match pc.generation {
+        CpuGeneration::SandyBridge => (PciId::new(0x8086, 0x1e3a), 0x1c3a),
+        CpuGeneration::IvyBridge => (PciId::new(0x8086, 0x1c3a), 0x1e3a),
+        _ => return Ok(()),
+    };
+    let Some(chip) = pc.profile.pci.iter().find(|function| function.id == board) else { return Ok(()) };
+    let path = chip.path.as_ref().map_or_else(|| IMEI_PATH.to_owned(), ToString::to_string);
+    let why = why("05.IMEI", "config.boardOfAnotherYear", Evidence::Verified);
+    draft.property(&path, "device-id", Value::Data(u32_bytes(seen)), why)
+}
+
+const fn is_navi(family: GpuFamily) -> bool {
+    use GpuFamily as F;
+    matches!(family, F::Navi10 | F::Navi12 | F::Navi14 | F::Navi21 | F::Navi22 | F::Navi23 | F::Navi24)
+}
+
+/// Only with WhateverGreen, which reads all of these.
+fn radeon(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables, gpu: &Gpu) -> Result<(), ConfigError> {
+    if is_navi(gpu.family.or_unknown()) {
+        draft.argument("agdpmod=pikera", why("05.BA-03", "config.naviPicture", Evidence::Verified))?;
+        if input.plan.target.release == MacRelease::Tahoe {
+            draft.notice(Message::warning("config.naviOnTahoe"));
+        }
+    }
+    if let Some(accepted) = input.data.gpu_identities.get(&gpu.id) {
+        let path = device_path(pc.profile, &gpu.key);
+        let path = path.ok_or_else(|| ConfigError::NoDevicePath { device: gpu.key.clone() })?;
+        let reason = why("05.DP-02", "config.graphicsPoseAsSibling", Evidence::ReferenceOnly);
+        draft.property(&path, "device-id", Value::Data(u32_bytes(accepted.device.into())), reason.clone())?;
+        let name = crate::plain_text(&gpu.name, 64);
+        if !name.is_empty() {
+            draft.property(&path, "model", Value::Text(name), reason)?;
+        }
+        draft.argument("-radcodec", why("05.BA-05", "config.videoForSibling", Evidence::Verified))?;
+    }
+    for row in tables.arguments(gpu.id) {
+        draft.argument(&row.argument, Why::with_rule(&row.rule, "config.olderRadeon", row.evidence))?;
+    }
+    Ok(())
+}

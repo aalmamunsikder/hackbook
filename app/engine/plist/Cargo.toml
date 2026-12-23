@@ -1,0 +1,11 @@
+[package]
+name = "hackbook-plist"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2"

@@ -1,0 +1,42 @@
+{
+ "schema": 1,
+ "table": "gpu_identities",
+ "about": "Graphics cards that macOS accepts only under the id of a sister model.",
+ "asOf": "2026-12-22",
+ "madeBy": "convert.py",
+ "sources": [
+  {
+   "project": "OpCore Simplify",
+   "url": "https://github.com/lzhoang2801/OpCore-Simplify",
+   "version": "14a09b815a2125b6ac080542338a1117759098b8",
+   "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
+   "licenceFile": "LICENSE-OpCore-Simplify.txt",
+   "file": "Scripts/datasets/pci_data.py",
+   "symbols": ["SpoofGPUIDs"]
+  }
+ ],
+ "evidence": "referenceOnly",
+ "corrections": [],
+ "notes": ["1002-665C is both a real id and a shown id. Look an id up once, never twice."],
+ "data": {
+  "1002-6611": "1002-6610",
+  "1002-6613": "1002-6610",
+  "1002-6617": "1002-6610",
+  "1002-6649": "1002-665C",
+  "1002-665C": "1002-6658",
+  "1002-679A": "1002-6798",
+  "1002-67B1": "1002-67B0",
+  "1002-6811": "1002-6810",
+  "1002-6819": "1002-6818",
+  "1002-682B": "1002-683D",
+  "1002-683F": "1002-683D",
+  "1002-6930": "1002-6938",
+  "1002-6939": "1002-6938",
+  "1002-6995": "1002-67FF",
+  "1002-699F": "1002-67FF",
+  "1002-73A5": "1002-73BF",
+  "1002-73AF": "1002-73BF",
+  "1002-73E1": "1002-73E3",
+  "1002-73EF": "1002-73FF"
+ }
+}

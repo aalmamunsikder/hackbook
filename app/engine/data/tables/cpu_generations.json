@@ -1,0 +1,60 @@
+{
+ "schema": 1,
+ "table": "cpu_generations",
+ "about": "Code names of processors by generation.",
+ "asOf": "2026-12-22",
+ "madeBy": "convert.py",
+ "sources": [
+  {
+   "project": "OpCore Simplify",
+   "url": "https://github.com/lzhoang2801/OpCore-Simplify",
+   "version": "14a09b815a2125b6ac080542338a1117759098b8",
+   "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
+   "licenceFile": "LICENSE-OpCore-Simplify.txt",
+   "file": "Scripts/datasets/cpu_data.py",
+   "symbols": ["IntelCPUGenerations", "AMDCPUGenerations"]
+  }
+ ],
+ "evidence": "referenceOnly",
+ "corrections": [],
+ "notes": [
+  "Not part of the app: a test compares it with CpuCodename in hackbook-types.",
+  "The AMD groups are general product knowledge; the reference has only the names."
+ ],
+ "data": {
+  "arrowLake": ["Arrow Lake-S", "Arrow Lake-H", "Arrow Lake-HX", "Arrow Lake-U"],
+  "lunarLake": ["Lunar Lake"],
+  "meteorLake": ["Meteor Lake-H", "Meteor Lake-U"],
+  "raptorLake": [
+   "Raptor Lake-S", "Raptor Lake-E", "Raptor Lake-HX", "Raptor Lake-H", "Raptor Lake-PX", "Raptor Lake-P",
+   "Raptor Lake-U"
+  ],
+  "alderLake": ["Alder Lake-S", "Alder Lake-HX", "Alder Lake-H", "Alder Lake-P", "Alder Lake-U", "Alder Lake-N"],
+  "lakefield": ["Lakefield"],
+  "rocketLake": ["Rocket Lake-S", "Rocket Lake-E"],
+  "tigerLake": ["Tiger Lake-H", "Tiger Lake-B", "Tiger Lake-UP3", "Tiger Lake-H35", "Tiger Lake-UP4"],
+  "iceLake": ["Ice Lake-U", "Ice Lake-SP"],
+  "cometLake": ["Comet Lake-S", "Comet Lake-W", "Comet Lake-H", "Comet Lake-U"],
+  "coffeeLake": ["Coffee Lake-S", "Coffee Lake-E", "Coffee Lake-H", "Coffee Lake-U"],
+  "cannonLake": ["Cannon Lake-U"],
+  "whiskeyLake": ["Whiskey Lake-U"],
+  "kabyLake": ["Kaby Lake", "Kaby Lake-H", "Kaby Lake-X", "Kaby Lake-G"],
+  "amberLake": ["Amber Lake-Y"],
+  "cascadeLake": ["Cascade Lake-X", "Cascade Lake-P", "Cascade Lake-W"],
+  "skylake": ["Skylake", "Skylake-X"],
+  "broadwell": ["Broadwell", "Broadwell-H", "Broadwell-U", "Broadwell-Y", "Broadwell-E"],
+  "haswell": ["Haswell", "Haswell-ULT", "Haswell-ULX", "Haswell-H", "Haswell-E", "Haswell-EP", "Haswell-EX"],
+  "ivyBridge": ["Ivy Bridge", "Ivy Bridge-E"],
+  "sandyBridge": ["Sandy Bridge", "Sandy Bridge-E"],
+  "nehalem": ["Beckton", "Lynnfield", "Jasper Forest", "Clarksfield", "Gainestown", "Bloomfield"],
+  "westmere": ["Westmere-EX", "Gulftown", "Westmere-EP", "Clarkdale", "Arrandale"],
+  "zen": ["Summit Ridge", "Whitehaven", "Naples", "Raven Ridge", "Great Horned Owl", "Dali", "Banded Kestrel"],
+  "zenPlus": ["Pinnacle Ridge", "Colfax", "Picasso", "River Hawk"],
+  "zen2": ["Matisse", "Castle Peak", "Rome", "Renoir", "Grey Hawk", "Lucienne", "Van Gogh", "Mendocino"],
+  "zen3": ["Vermeer", "Milan", "Chagall", "Cezanne", "Barcelo", "Barcelo-R"],
+  "zen3Plus": ["Rembrandt", "Rembrandt-R", "V3000"],
+  "zen4": ["Raphael", "Storm Peak", "Genoa", "Bergamo", "Dragon Range", "Phoenix", "Hawk Point"],
+  "zen5": ["Granite Ridge", "Shimada Peak", "Turin", "Fire Range", "Strix Point", "Krackan Point", "Strix Halo"],
+  "unknown": ["Cardinal"]
+ }
+}

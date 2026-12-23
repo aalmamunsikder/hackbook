@@ -1,0 +1,1589 @@
+{
+  "about": "What the download catalogue contains. People write this file. The tool in tools/catalogue makes catalogue.json from it and finds sizes and hashes itself, so never write any here. The rows in recovery are the questions to Apple from Utilities/macrecovery/recovery_urls.txt of OpenCorePkg 1.0.8 (BSD 3-Clause). Every version is fixed. An entry with the state notMeasured is not in the catalogue.",
+  "minAppVersion": "0.1.0",
+  "configSchema": "1.0.8",
+  "recovery": [
+    { "macos": "highSierra", "boardId": "Mac-7BA5B2D9E42DDD94", "mlb": "00000000000J80300", "osType": "default" },
+    { "macos": "mojave", "boardId": "Mac-7BA5B2DFE22DDD8C", "mlb": "00000000000KXPG00", "osType": "default" },
+    { "macos": "catalina", "boardId": "Mac-00BE6ED71E35EB86", "mlb": "00000000000000000", "osType": "default" },
+    { "macos": "bigSur", "boardId": "Mac-2BD1B31983FE1663", "mlb": "00000000000000000", "osType": "default" },
+    { "macos": "monterey", "boardId": "Mac-E43C1C25D4880AD6", "mlb": "00000000000000000", "osType": "default" },
+    { "macos": "ventura", "boardId": "Mac-B4831CEBD52A0C4C", "mlb": "00000000000000000", "osType": "default" },
+    { "macos": "sonoma", "boardId": "Mac-827FAC58A8FDFA22", "mlb": "00000000000000000", "osType": "default" },
+    { "macos": "sequoia", "boardId": "Mac-7BA5B2D9E42DDD94", "mlb": "00000000000000000", "osType": "default" },
+    { "macos": "tahoe", "boardId": "Mac-CFF7D910A743CAAF", "mlb": "00000000000000000", "osType": "latest" }
+  ],
+  "downloads": [
+    {
+      "id": "opencore",
+      "displayName": "OpenCore",
+      "version": "1.0.8",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/OpenCorePkg",
+        "tag": "1.0.8",
+        "asset": "OpenCore-1.0.8-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "X64/EFI/BOOT/BOOTx64.efi",
+            "output": "BOOTx64.efi"
+          },
+          {
+            "source": "X64/EFI/OC/OpenCore.efi",
+            "output": "OpenCore.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/OpenRuntime.efi",
+            "output": "OpenRuntime.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/OpenCanopy.efi",
+            "output": "OpenCanopy.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/OpenHfsPlus.efi",
+            "output": "OpenHfsPlus.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/ResetNvramEntry.efi",
+            "output": "ResetNvramEntry.efi"
+          },
+          {
+            "source": "Utilities/ocvalidate/ocvalidate.linux",
+            "output": "ocvalidate"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "ocvalidate is the check program for Linux. The one for Windows is in the same archive and is not taken yet."
+      ]
+    },
+    {
+      "id": "opencore-debug",
+      "displayName": "OpenCore with start logs",
+      "version": "1.0.8",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/OpenCorePkg",
+        "tag": "1.0.8",
+        "asset": "OpenCore-1.0.8-DEBUG.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "X64/EFI/BOOT/BOOTx64.efi",
+            "output": "BOOTx64.efi"
+          },
+          {
+            "source": "X64/EFI/OC/OpenCore.efi",
+            "output": "OpenCore.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/OpenRuntime.efi",
+            "output": "OpenRuntime.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/OpenCanopy.efi",
+            "output": "OpenCanopy.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/OpenHfsPlus.efi",
+            "output": "OpenHfsPlus.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Drivers/ResetNvramEntry.efi",
+            "output": "ResetNvramEntry.efi"
+          },
+          {
+            "source": "Utilities/ocvalidate/ocvalidate.linux",
+            "output": "ocvalidate"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "The same version as opencore. This variant writes every step of a start to a log file; the other one writes only warnings and errors. OpenCore's check program comes with both."
+      ]
+    },
+    {
+      "id": "lilu",
+      "displayName": "Lilu",
+      "version": "1.7.2",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/Lilu",
+        "tag": "1.7.2",
+        "asset": "Lilu-1.7.2-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "Lilu.kext",
+            "output": "Lilu.kext",
+            "identifier": "as.vit9696.Lilu"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/Lilu/blob/1.7.2/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "virtualsmc",
+      "displayName": "VirtualSMC",
+      "version": "1.3.8",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/VirtualSMC",
+        "tag": "1.3.8",
+        "asset": "VirtualSMC-1.3.8-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "Kexts/VirtualSMC.kext",
+            "output": "VirtualSMC.kext",
+            "identifier": "as.vit9696.VirtualSMC"
+          },
+          {
+            "source": "Kexts/SMCProcessor.kext",
+            "output": "SMCProcessor.kext"
+          },
+          {
+            "source": "Kexts/SMCSuperIO.kext",
+            "output": "SMCSuperIO.kext"
+          },
+          {
+            "source": "Kexts/SMCBatteryManager.kext",
+            "output": "SMCBatteryManager.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/VirtualSMC/blob/1.3.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "whatevergreen",
+      "displayName": "WhateverGreen",
+      "version": "1.7.1",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/WhateverGreen",
+        "tag": "1.7.1",
+        "asset": "WhateverGreen-1.7.1-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "WhateverGreen.kext",
+            "output": "WhateverGreen.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/WhateverGreen/blob/1.7.1/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "applealc",
+      "displayName": "AppleALC",
+      "version": "1.9.8",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/AppleALC",
+        "tag": "1.9.8",
+        "asset": "AppleALC-1.9.8-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AppleALC.kext",
+            "output": "AppleALC.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/AppleALC/blob/1.9.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "nvmefix",
+      "displayName": "NVMeFix",
+      "version": "1.1.3",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/NVMeFix",
+        "tag": "1.1.3",
+        "asset": "NVMeFix-1.1.3-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "NVMeFix.kext",
+            "output": "NVMeFix.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": "https://github.com/acidanthera/NVMeFix/blob/1.1.3/LICENSE.txt",
+        "mayMirror": false,
+        "notice": "The licence file has a BSD 3-Clause text for the project and GPL-2.0 for parts from Linux. A person has to review which counts for the finished file."
+      },
+      "notes": []
+    },
+    {
+      "id": "restrictevents",
+      "displayName": "RestrictEvents",
+      "version": "1.1.6",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/RestrictEvents",
+        "tag": "1.1.6",
+        "asset": "RestrictEvents-1.1.6-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "RestrictEvents.kext",
+            "output": "RestrictEvents.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/RestrictEvents/blob/1.1.6/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "usbtoolbox",
+      "displayName": "USBToolBox",
+      "version": "1.2.0",
+      "from": {
+        "kind": "release",
+        "repo": "USBToolBox/kext",
+        "tag": "1.2.0",
+        "asset": "USBToolBox-1.2.0-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "USBToolBox.kext",
+            "output": "USBToolBox.kext",
+            "identifier": "com.dhinakg.USBToolBox.kext"
+          },
+          {
+            "source": "UTBDefault.kext",
+            "output": "UTBDefault.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the author's own address."
+      },
+      "notes": []
+    },
+    {
+      "id": "intelmausi",
+      "displayName": "IntelMausi",
+      "version": "1.0.8",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/IntelMausi",
+        "tag": "1.0.8",
+        "asset": "IntelMausi-1.0.8-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "IntelMausi.kext",
+            "output": "IntelMausi.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/acidanthera/IntelMausi/blob/1.0.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Knows 51 of the 59 devices in our table. Not in it: 0DC5 to 0DC8, 550E, 550F, 5510 and 5511."
+      ]
+    },
+    {
+      "id": "realtekrtl8111",
+      "displayName": "RealtekRTL8111",
+      "version": "2.4.2",
+      "from": {
+        "kind": "release",
+        "repo": "Mieze/RTL8111_driver_for_OS_X",
+        "tag": "2.4.2",
+        "asset": "RealtekRTL8111-V2.4.2.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "RealtekRTL8111-V2.4.2/Release/RealtekRTL8111.kext",
+            "output": "RealtekRTL8111.kext",
+            "identifier": "com.insanelymac.RealtekRTL8111"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": [
+        "2.4.2 for every PC with macOS 10.14 or newer. The author's README tells people with AMD processors to stay on it: AppleVTD is the only difference to 2.5.0. Hackbook leaves AppleVTD off.",
+        "Its Info.plist asks for macOS 10.14, and 3.0.0 asks for 10.15.",
+        "Both versions name the same four devices."
+      ]
+    },
+    {
+      "id": "realtekrtl8111-high-sierra",
+      "displayName": "RealtekRTL8111",
+      "version": "2.2.2",
+      "from": {
+        "kind": "release",
+        "repo": "Mieze/RTL8111_driver_for_OS_X",
+        "tag": "v2.2.2",
+        "asset": "RealtekRTL8111-V2.2.2.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "RealtekRTL8111-V2.2.2/Version 2.2.2/Release/RealtekRTL8111.kext",
+            "output": "RealtekRTL8111-HighSierra.kext",
+            "identifier": "com.insanelymac.RealtekRTL8111"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPLv2, and the archive has the text of GPL-2.0 in gpl.txt."
+      },
+      "notes": [
+        "Only for macOS 10.13, because 2.4.2 needs 10.14. The author's changelog says: requires 10.12 or newer.",
+        "It names only two of the four devices of 2.4.2: 10EC-8168 and 1186-8168.",
+        "Gets a name of its own, because 2.4.2 has the same one."
+      ]
+    },
+    {
+      "id": "voodoops2",
+      "displayName": "VoodooPS2",
+      "version": "2.3.7",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/VoodooPS2",
+        "tag": "2.3.7",
+        "asset": "VoodooPS2Controller-2.3.7-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "VoodooPS2Controller.kext",
+            "output": "VoodooPS2Controller.kext",
+            "identifier": "as.acidanthera.voodoo.driver.PS2Controller"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "APSL-2.0",
+        "textUrl": "https://github.com/acidanthera/VoodooPS2/blob/2.3.7/LICENSE.md",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "brightnesskeys",
+      "displayName": "BrightnessKeys",
+      "version": "1.0.3",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/BrightnessKeys",
+        "tag": "1.0.3",
+        "asset": "BrightnessKeys-1.0.3-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "BrightnessKeys.kext",
+            "output": "BrightnessKeys.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/BrightnessKeys/blob/1.0.3/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "ecenabler",
+      "displayName": "ECEnabler",
+      "version": "1.0.6",
+      "from": {
+        "kind": "release",
+        "repo": "averycblack/ECEnabler",
+        "tag": "1.0.6",
+        "asset": "ECEnabler-1.0.6-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "ECEnabler.kext",
+            "output": "ECEnabler.kext"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found."
+      },
+      "notes": [
+        "The repository was 1Revenger1/ECEnabler until its owner renamed it. GitHub sends the old address to this one."
+      ]
+    },
+    {
+      "id": "hfsplus",
+      "displayName": "HfsPlus",
+      "version": "c2a98980d30e",
+      "from": {
+        "kind": "commit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "c2a98980d30e39a571a2843ab26aa8d2b9188094",
+        "path": "Drivers/HfsPlus.efi"
+      },
+      "take": {
+        "kind": "file",
+        "output": "HfsPlus.efi"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "Made by Apple. Never pass it on. Only from the original repository."
+      },
+      "notes": [
+        "The commit is the last one that changed this file."
+      ]
+    },
+    {
+      "id": "hfspluslegacy",
+      "displayName": "HfsPlusLegacy",
+      "version": "c2a98980d30e",
+      "from": {
+        "kind": "commit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "c2a98980d30e39a571a2843ab26aa8d2b9188094",
+        "path": "Drivers/HfsPlusLegacy.efi"
+      },
+      "take": {
+        "kind": "file",
+        "output": "HfsPlusLegacy.efi"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "Made by Apple. Never pass it on. Only from the original repository."
+      },
+      "notes": [
+        "For Sandy Bridge and older processors, which can't run HfsPlus.efi.",
+        "The same commit as HfsPlus.efi. Since August 2025 the project has a changed file under this name, and keeps this one as HfsPlusNoSimd.efi."
+      ]
+    },
+    {
+      "id": "apfs-aligned",
+      "displayName": "apfs_aligned",
+      "version": "2c5b9696ddaf",
+      "from": {
+        "kind": "commit",
+        "repo": "acidanthera/OcBinaryData",
+        "commit": "2c5b9696ddafe57364ceef5bb85a58868d034087",
+        "path": "Drivers/apfs_aligned.efi"
+      },
+      "take": {
+        "kind": "file",
+        "output": "apfs_aligned.efi"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "Made by Apple. Never pass it on. Only from the original repository."
+      },
+      "notes": [
+        "Apple's APFS driver from macOS 15.5. Acidanthera added it for problem 2499 in their list: on macOS 26 the password of an encrypted disk can be refused at start.",
+        "Only for the alternative V-08. Reports are mixed, so it is not our default.",
+        "The commit is the last one that changed this file."
+      ]
+    },
+    {
+      "id": "amd-vanilla",
+      "displayName": "AMD kernel patches",
+      "version": "eaf52ef292ab",
+      "from": {
+        "kind": "commit",
+        "repo": "AMD-OSX/AMD_Vanilla",
+        "commit": "eaf52ef292abf4ebec899df6d48626569ba50cc6",
+        "path": "patches.plist"
+      },
+      "take": {
+        "kind": "patches",
+        "output": "patches.plist"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the author's own address."
+      },
+      "notes": [
+        "The roles of the patches are in engine/config/data/amd_patches.json, for exactly this file."
+      ]
+    },
+    {
+      "id": "airportbrcmfixup",
+      "displayName": "AirportBrcmFixup",
+      "version": "2.2.1",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/AirportBrcmFixup",
+        "tag": "2.2.1",
+        "asset": "AirportBrcmFixup-2.2.1-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AirportBrcmFixup.kext",
+            "output": "AirportBrcmFixup.kext",
+            "identifier": "as.lvs1974.AirportBrcmFixup"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/AirportBrcmFixup/blob/2.2.1/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "brcmpatchram",
+      "displayName": "BrcmPatchRAM",
+      "version": "2.7.2",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/BrcmPatchRAM",
+        "tag": "2.7.2",
+        "asset": "BrcmPatchRAM-2.7.2-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "BlueToolFixup.kext",
+            "output": "BlueToolFixup.kext",
+            "identifier": "as.acidanthera.BlueToolFixup"
+          },
+          {
+            "source": "BrcmBluetoothInjector.kext",
+            "output": "BrcmBluetoothInjector.kext",
+            "identifier": "as.acidanthera.injector.BrcmBluetoothInjector"
+          },
+          {
+            "source": "BrcmFirmwareData.kext",
+            "output": "BrcmFirmwareData.kext",
+            "identifier": "as.acidanthera.BrcmFirmwareStore"
+          },
+          {
+            "source": "BrcmPatchRAM2.kext",
+            "output": "BrcmPatchRAM2.kext",
+            "identifier": "as.acidanthera.BrcmPatchRAM2"
+          },
+          {
+            "source": "BrcmPatchRAM3.kext",
+            "output": "BrcmPatchRAM3.kext",
+            "identifier": "as.acidanthera.BrcmPatchRAM3"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/acidanthera/BrcmPatchRAM/blob/2.7.2/LICENSE",
+        "mayMirror": false,
+        "notice": "BrcmFirmwareData holds firmware files made by Broadcom, which have terms of their own."
+      },
+      "notes": [
+        "Not taken: BrcmFirmwareRepo, which OpenCore can't load, BrcmPatchRAM for macOS 10.10 and older, and the BrcmNonPatchRAM kexts.",
+        "BlueToolFixup needs two NVRAM values on every macOS since 2.7.0, says its changelog. The planner asks for them."
+      ]
+    },
+    {
+      "id": "cputscsync",
+      "displayName": "CpuTscSync",
+      "version": "1.1.2",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/CpuTscSync",
+        "tag": "1.1.2",
+        "asset": "CpuTscSync-1.1.2-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "CpuTscSync.kext",
+            "output": "CpuTscSync.kext",
+            "identifier": "org.lvs1974.driver.CpuTscSync"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/CpuTscSync/blob/1.1.2/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "cryptexfixup",
+      "displayName": "CryptexFixup",
+      "version": "1.0.5",
+      "from": {
+        "kind": "release",
+        "repo": "acidanthera/CryptexFixup",
+        "tag": "1.0.5",
+        "asset": "CryptexFixup-1.0.5-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "CryptexFixup.kext",
+            "output": "CryptexFixup.kext",
+            "identifier": "com.khronokernel.CryptexFixup"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/CryptexFixup/blob/1.0.5/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "notouchid",
+      "displayName": "NoTouchID",
+      "version": "1.0.3",
+      "from": {
+        "kind": "release",
+        "repo": "al3xtjames/NoTouchID",
+        "tag": "1.0.3",
+        "asset": "NoTouchID-1.0.3-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "NoTouchID.kext",
+            "output": "NoTouchID.kext",
+            "identifier": "xyz.racermaster.NoTouchID"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "Apache-2.0",
+        "textUrl": "https://github.com/al3xtjames/NoTouchID/blob/1.0.3/LICENSE.md",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Its source allows macOS 10.13 to 10.15."
+      ]
+    },
+    {
+      "id": "airportitlwm-big-sur",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "from": {
+        "kind": "release",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0",
+        "asset": "AirportItlwm_v2.3.0_stable_BigSur.kext.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-BigSur.kext",
+            "identifier": "com.zxystd.AirportItlwm"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-monterey",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "from": {
+        "kind": "release",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0",
+        "asset": "AirportItlwm_v2.3.0_stable_Monterey.kext.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Monterey.kext",
+            "identifier": "com.zxystd.AirportItlwm"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-ventura",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "from": {
+        "kind": "release",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0",
+        "asset": "AirportItlwm_v2.3.0_stable_Ventura.kext.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Ventura.kext",
+            "identifier": "com.zxystd.AirportItlwm"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-sonoma-14.0",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "from": {
+        "kind": "release",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0",
+        "asset": "AirportItlwm_v2.3.0_stable_Sonoma14.0.kext.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Sonoma14.0.kext",
+            "identifier": "com.zxystd.AirportItlwm"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "airportitlwm-sonoma-14.4",
+      "displayName": "AirportItlwm",
+      "version": "2.3.0",
+      "from": {
+        "kind": "release",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0",
+        "asset": "AirportItlwm_v2.3.0_stable_Sonoma14.4.kext.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AirportItlwm.kext",
+            "output": "AirportItlwm-Sonoma14.4.kext",
+            "identifier": "com.zxystd.AirportItlwm"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Gets a name of its own, because each macOS has another build with the same name."
+      ]
+    },
+    {
+      "id": "itlwm",
+      "displayName": "itlwm",
+      "version": "2.3.0",
+      "from": {
+        "kind": "release",
+        "repo": "OpenIntelWireless/itlwm",
+        "tag": "v2.3.0",
+        "asset": "itlwm_v2.3.0_stable.kext.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "itlwm.kext",
+            "output": "itlwm.kext",
+            "identifier": "com.zxystd.itlwm"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-or-later",
+        "textUrl": "https://github.com/OpenIntelWireless/itlwm/blob/v2.3.0/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Its Info.plist holds sample networks. The build takes them out."
+      ]
+    },
+    {
+      "id": "intelbluetoothfirmware",
+      "displayName": "IntelBluetoothFirmware",
+      "version": "2.5.0",
+      "from": {
+        "kind": "dortania",
+        "product": "IntelBluetoothFirmware",
+        "commit": "a414375505fa3b014be32f8fca31b5bbfdf9f10f",
+        "asset": "IntelBluetoothFirmware-2.5.0-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "IntelBluetoothFirmware.kext",
+            "output": "IntelBluetoothFirmware.kext",
+            "identifier": "com.zxystd.IntelBluetoothFirmware"
+          },
+          {
+            "source": "IntelBluetoothInjector.kext",
+            "output": "IntelBluetoothInjector.kext",
+            "identifier": "com.zxystd.IntelBluetoothInjector"
+          },
+          {
+            "source": "IntelBTPatcher.kext",
+            "output": "IntelBTPatcher.kext",
+            "identifier": "com.zxystd.IntelBTPatcher"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-3.0-only",
+        "textUrl": "https://github.com/OpenIntelWireless/IntelBluetoothFirmware/blob/a414375505fa3b014be32f8fca31b5bbfdf9f10f/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Intel, which have terms of their own."
+      },
+      "notes": [
+        "Not the official release: in 2.4.0, the newest one, the source of IntelBTPatcher ends with macOS 14, so it stays off on macOS 15 and 26. This commit of the same project allows them.",
+        "The version names are 2.5.0, but the project has not released a 2.5.0."
+      ]
+    },
+    {
+      "id": "voodooi2c",
+      "displayName": "VoodooI2C",
+      "version": "2.9.1",
+      "from": {
+        "kind": "release",
+        "repo": "VoodooI2C/VoodooI2C",
+        "tag": "v2.9.1",
+        "asset": "VoodooI2C-2.9.1-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "VoodooI2C.kext",
+            "output": "VoodooI2C.kext",
+            "identifier": "com.alexandred.VoodooI2C"
+          },
+          {
+            "source": "VoodooI2CHID.kext",
+            "output": "VoodooI2CHID.kext",
+            "identifier": "com.alexandred.VoodooI2CHID"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-3.0-only",
+        "textUrl": "https://github.com/VoodooI2C/VoodooI2C/blob/v2.9.1/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "VoodooGPIO, VoodooI2CServices and VoodooInput are inside VoodooI2C.kext.",
+        "Not taken: the parts for single touchpads and touch screens by Atmel, ELAN, FTE and Synaptics. The kext table has no rule for them."
+      ]
+    },
+    {
+      "id": "voodoormi",
+      "displayName": "VoodooRMI",
+      "version": "1.4.3",
+      "from": {
+        "kind": "release",
+        "repo": "VoodooSMBus/VoodooRMI",
+        "tag": "1.4.3",
+        "asset": "VoodooRMI-1.4.3-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "VoodooRMI.kext",
+            "output": "VoodooRMI.kext",
+            "identifier": "com.1Revenger1.VoodooRMI"
+          },
+          {
+            "source": "VoodooSMBus.kext",
+            "output": "VoodooSMBus-RMI.kext",
+            "identifier": "de.leo-labs.VoodooSMBus"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/VoodooSMBus/VoodooRMI/blob/1.4.3/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "VoodooInput, RMISMBus and RMII2C are inside VoodooRMI.kext. VoodooSMBus lies beside it.",
+        "This VoodooSMBus is 3.0. RMISMBus needs it, and the release of VoodooSMBus itself is only 2.2. It gets a name of its own, because both have the same one."
+      ]
+    },
+    {
+      "id": "voodoosmbus",
+      "displayName": "VoodooSMBus",
+      "version": "2.2",
+      "from": {
+        "kind": "release",
+        "repo": "VoodooSMBus/VoodooSMBus",
+        "tag": "v2.2",
+        "asset": "VoodooSMBus-v2.2.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "VoodooSMBus-v2.2/kext/VoodooSMBus.kext",
+            "output": "VoodooSMBus.kext",
+            "identifier": "de.leo-labs.VoodooSMBus"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/VoodooSMBus/VoodooSMBus/blob/v2.2/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "For ELAN touchpads only. It holds no VoodooInput.",
+        "Knows only the SMBus controllers 8086:9D23 and 8086:A323.",
+        "Its libraries ask for Darwin 18.5, which is macOS 10.14.4."
+      ]
+    },
+    {
+      "id": "appleigc",
+      "displayName": "AppleIGC",
+      "version": "1.9",
+      "from": {
+        "kind": "release",
+        "repo": "SongXiaoXi/AppleIGC",
+        "tag": "v1.9",
+        "asset": "AppleIGC.kext.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AppleIGC.kext",
+            "output": "AppleIGC.kext",
+            "identifier": "com.sxx.AppleIGC"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. Made from the Linux driver igc, which is GPL-2.0."
+      },
+      "notes": [
+        "The kext calls itself 1.9d2 in CFBundleVersion.",
+        "Its author tested only macOS 12.6.1."
+      ]
+    },
+    {
+      "id": "atherose2200ethernet",
+      "displayName": "AtherosE2200Ethernet",
+      "version": "2.4.0",
+      "from": {
+        "kind": "release",
+        "repo": "Mieze/AtherosE2200Ethernet",
+        "tag": "v2.4.0",
+        "asset": "AtherosE2200Ethernet-V2.4.0.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AtherosE2200Ethernet-V2.4.0/Release/AtherosE2200Ethernet.kext",
+            "output": "AtherosE2200Ethernet.kext",
+            "identifier": "com.insanelymac.AtherosE2200Ethernet"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": []
+    },
+    {
+      "id": "intelmausiethernet",
+      "displayName": "IntelMausiEthernet",
+      "version": "3.0.1",
+      "from": {
+        "kind": "release",
+        "repo": "Mieze/IntelMausiEthernet",
+        "tag": "v3.0.1",
+        "asset": "IntelMausiEthernet-V3.0.1.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "IntelMausiEthernet-V3.0.1/Release/IntelMausiEthernet.kext",
+            "output": "IntelMausiEthernet.kext",
+            "identifier": "com.insanelymac.IntelMausiEthernet"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": [
+        "Knows all 59 devices in our table, also the 8 that IntelMausi doesn't know.",
+        "Needs macOS 10.15."
+      ]
+    },
+    {
+      "id": "rtl812xlucy",
+      "displayName": "RTL812xLucy",
+      "version": "1.1.4",
+      "from": {
+        "kind": "release",
+        "repo": "Mieze/RTL812xLucy",
+        "tag": "v.1.1.4",
+        "asset": "RTL812xLucy-V1.1.4.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "RTL812xLucy-V1.1.4/Release/RTL812xLucy.kext",
+            "output": "RTL812xLucy.kext",
+            "identifier": "com.insanelymac.RTL812xLucy"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. The README says GPL-2.0, and the archive has that text in gpl.txt."
+      },
+      "notes": [
+        "The tag really has a point after the v."
+      ]
+    },
+    {
+      "id": "simplehda",
+      "displayName": "SimpleHDA",
+      "version": "1.0.3",
+      "from": {
+        "kind": "release",
+        "repo": "laobamac/SimpleHDA",
+        "tag": "v1.0.3",
+        "asset": "SimpleHDA-Tahoe-v1.0.3-RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "SimpleHDA-Tahoe-v1.0.3-RELEASE/SimpleHDA.kext",
+            "output": "SimpleHDA.kext",
+            "identifier": "cn.laobamac.SimpleHDA"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": "https://github.com/laobamac/SimpleHDA/blob/v1.0.3/NOTICE.md",
+        "mayMirror": false,
+        "notice": "No licence for the whole. Its author says that it holds parts made by Apple. Never pass it on. Only from the author's own address. A person has to decide whether we want to offer it."
+      },
+      "notes": [
+        "Its README says that playing and recording sound were not checked on a real PC.",
+        "The installer for macOS in the archive is an extra, and is not taken."
+      ]
+    },
+    {
+      "id": "realtekcardreader",
+      "displayName": "RealtekCardReader",
+      "version": "0.9.8",
+      "from": {
+        "kind": "release",
+        "repo": "0xFireWolf/RealtekCardReader",
+        "tag": "v0.9.8",
+        "asset": "RealtekCardReader_0.9.8_380819f_RELEASE.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "RealtekCardReader.kext",
+            "output": "RealtekCardReader.kext",
+            "identifier": "science.firewolf.rtsx"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/0xFireWolf/RealtekCardReader/blob/v0.9.8/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": []
+    },
+    {
+      "id": "applemcereporterdisabler",
+      "displayName": "AppleMCEReporterDisabler",
+      "version": "1.2",
+      "from": {
+        "kind": "commit",
+        "repo": "dortania/OpenCore-Legacy-Patcher",
+        "commit": "6589decf739a6cdde5ff559b1d5f8fe951952269",
+        "path": "payloads/Kexts/Misc/AppleMCEReporterDisabler-v1.0.0.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AppleMCEReporterDisabler.kext",
+            "output": "AppleMCEReporterDisabler.kext",
+            "identifier": "org.xlnc.disabler.MCEReporter"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The author XLNC gave it to everybody in Acidanthera's list of problems, with no licence. Only from this address."
+      },
+      "notes": [
+        "Has no program, only an Info.plist. It is the same file, byte by byte, as in the attachment 3703498 that Dortania's guide names.",
+        "The number in the name of the archive is not the version. The kext itself says 1.2.",
+        "The commit is the last one that changed this file."
+      ]
+    },
+    {
+      "id": "xhci-unsupported",
+      "displayName": "XHCI-unsupported",
+      "version": "0.9.2",
+      "from": {
+        "kind": "release",
+        "repo": "daliansky/OS-X-USB-Inject-All",
+        "tag": "v0.8.1",
+        "asset": "XHCI-unsupported.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "XHCI-unsupported.kext",
+            "output": "XHCI-unsupported.kext",
+            "identifier": "org.rehabman.injector.XHCI.unsupported"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/daliansky/OS-X-USB-Inject-All/blob/v0.8.1/License.md",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "The project of RehabMan, continued by daliansky. The kext has a version of its own.",
+        "Knows all 14 controllers in our table, and also 8086:7E7D, 8086:7EC0 and 8086:7F6E."
+      ]
+    },
+    {
+      "id": "appleigb",
+      "displayName": "AppleIGB",
+      "version": "5.11.4",
+      "from": {
+        "kind": "release",
+        "repo": "donatengit/AppleIGB",
+        "tag": "v5.11",
+        "asset": "AppleIGB.kext.DEBUG.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "AppleIGB.kext",
+            "output": "AppleIGB.kext",
+            "identifier": "com.amdosx.driver.AppleIGB"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file in the repository. Made from Intel's Linux driver igb, which is GPL-2.0."
+      },
+      "notes": [
+        "The author publishes this version only as a DEBUG build. It writes more messages, and works the same.",
+        "Dortania's guide names this project. Its author calls it finished, and reports lost connections on X570 and TRX40 boards.",
+        "Needs macOS 12."
+      ]
+    },
+    {
+      "id": "menu-cursor", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Cursor.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Cursor.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-selected", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Selected.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Selected.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-selector", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Selector.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Selector.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-setdefault", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/SetDefault.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/SetDefault.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-left", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Left.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Left.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-right", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Right.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Right.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-shutdown", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ShutDown.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ShutDown.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-restart", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Restart.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Restart.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-btnfocus", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/BtnFocus.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/BtnFocus.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-password", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Password.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Password.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-dot", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Dot.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Dot.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-enter", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Enter.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Enter.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-lock", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Lock.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Lock.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-harddrive", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/HardDrive.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/HardDrive.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-extharddrive", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ExtHardDrive.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ExtHardDrive.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-apple", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Apple.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Apple.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-applerecv", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/AppleRecv.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/AppleRecv.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-appletm", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/AppleTM.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/AppleTM.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-windows", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Windows.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Windows.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-tool", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Tool.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Tool.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-resetnvram", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ResetNVRAM.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ResetNVRAM.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-shell", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/Shell.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/Shell.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-extapple", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ExtApple.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ExtApple.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-extapplerecv", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ExtAppleRecv.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ExtAppleRecv.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-extappletm", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ExtAppleTM.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ExtAppleTM.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-extwindows", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ExtWindows.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ExtWindows.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-extshell", "displayName": "Start menu pictures", "version": "0b5aae635eec",
+      "from": { "kind": "commit", "repo": "blackosx/BsxM1", "commit": "0b5aae635eece3c8c906445a56749aee93fa073e", "path": "Blackosx/BsxM1/ExtShell.icns" },
+      "take": { "kind": "file", "output": "Resources/Image/Blackosx/BsxM1/ExtShell.icns" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "The author gives no licence. Only from the author's own address." },
+      "notes": ["The theme BsxM1 for OpenCanopy. The commit is the last one that changed its pictures."]
+    },
+    {
+      "id": "menu-font-1x-bin", "displayName": "Start menu font", "version": "4e7e1b7465aa",
+      "from": { "kind": "commit", "repo": "acidanthera/OcBinaryData", "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917", "path": "Resources/Font/Font_1x.bin" },
+      "take": { "kind": "file", "output": "Resources/Font/Font_1x.bin" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence file found. Only from the original repository." },
+      "notes": ["OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."]
+    },
+    {
+      "id": "menu-font-1x-png", "displayName": "Start menu font", "version": "4e7e1b7465aa",
+      "from": { "kind": "commit", "repo": "acidanthera/OcBinaryData", "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917", "path": "Resources/Font/Font_1x.png" },
+      "take": { "kind": "file", "output": "Resources/Font/Font_1x.png" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence file found. Only from the original repository." },
+      "notes": ["OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."]
+    },
+    {
+      "id": "menu-font-2x-bin", "displayName": "Start menu font", "version": "4e7e1b7465aa",
+      "from": { "kind": "commit", "repo": "acidanthera/OcBinaryData", "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917", "path": "Resources/Font/Font_2x.bin" },
+      "take": { "kind": "file", "output": "Resources/Font/Font_2x.bin" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence file found. Only from the original repository." },
+      "notes": ["OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."]
+    },
+    {
+      "id": "menu-font-2x-png", "displayName": "Start menu font", "version": "4e7e1b7465aa",
+      "from": { "kind": "commit", "repo": "acidanthera/OcBinaryData", "commit": "4e7e1b7465aae297d706afe5de5c4d1572d86917", "path": "Resources/Font/Font_2x.png" },
+      "take": { "kind": "file", "output": "Resources/Font/Font_2x.png" },
+      "licence": { "spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence file found. Only from the original repository." },
+      "notes": ["OpenCanopy can't draw a word without it. The commit is the last one that changed the folder."]
+    }
+  ]
+}
