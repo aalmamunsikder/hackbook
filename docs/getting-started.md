@@ -1,6 +1,6 @@
 # Get started
 
-You need the PC, a USB stick that may be erased, and internet. Hackbook runs on Linux and Windows. There is no release yet, see [Build and test](building.md).
+You need the PC, a USB stick that may be erased, and internet. Hackbook runs on Linux and Windows. Get it from the [Releases page](https://github.com/aalmamunsikder/hackbook/releases), or [build it yourself](building.md).
 
 > [!WARNING]
 > Installing a system can cost you your files if you choose the wrong drive. **Make a backup first**, on a drive that you then unplug.

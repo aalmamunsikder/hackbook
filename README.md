@@ -34,7 +34,7 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
 </picture>
 
 > [!IMPORTANT]
-> **This is an early version.** So far, macOS has started with it on one real PC, an Intel laptop, after one more driver was added by hand. On Windows it passes all tests on GitHub's machines, but nobody has tried it on a real PC with a real USB stick yet. There is no release yet: you [build it from source](docs/building.md). Back up your files before you install anything.
+> **This is an early version.** So far, macOS has started with it on one real PC, an Intel laptop, after one more driver was added by hand. On Windows it passes all tests on GitHub's machines, but nobody has tried it on a real PC with a real USB stick yet. Back up your files before you install anything.
 
 ## What it does
 
@@ -165,7 +165,9 @@ Newer Intel processors can work together with a supported graphics card. Hackboo
 
 ## Try it
 
-You need [Rust](https://rustup.rs/). On Windows also the C++ Build Tools of Visual Studio, on Linux the developer files of GTK 3 and WebKitGTK 4.1. For Ubuntu or Debian:
+Installers for Windows and Linux are on the [Releases page](https://github.com/aalmamunsikder/hackbook/releases). If it is still empty, or if you want to change Hackbook, build it yourself.
+
+For that you need [Rust](https://rustup.rs/). On Windows also the C++ Build Tools of Visual Studio, on Linux the developer files of GTK 3 and WebKitGTK 4.1. For Ubuntu or Debian:
 
 ```bash
 sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
@@ -196,7 +198,7 @@ To look around without touching anything, start it with `HACKBOOK_DEMO=ready`. M
 
 What helps most is a report from a real PC, whether macOS started or not. [How to report and how to contribute](CONTRIBUTING.md)
 
-Known gaps: the driver for a processor clock fault that some laptops have is not added automatically yet, nobody has tried Hackbook on a real PC with Windows, and there is no release.
+Known gaps: the driver for a processor clock fault that some laptops have is not added automatically yet, and nobody has tried Hackbook on a real PC with Windows.
 
 ## Thanks
 
