@@ -178,13 +178,13 @@ impl Pc {
     fn after(&self, release: Release, others: &[&Drive], advice: &Advice) -> Vec<Line> {
         let key = self.start_key();
         let mut after = vec![
-            line("Keep the USB stick in this PC", format!("To start macOS, tap {key} and choose the stick. Without it, macOS does not start."), None),
-            line("Skip two things at first", "For the Apple Account, choose Set Up Later. Don't turn on FileVault. See first if everything works.", None),
+            line("Keep the USB stick in this PC", format!("To start macOS, tap {key} and choose the stick."), None),
+            line("Skip two things at first", "Choose Set Up Later for the Apple Account, and leave FileVault off.", None),
         ];
         after.extend(self.told(release, &WIFI));
         after.extend(self.told(release, &["compat.release.tahoeSound", OLD_SOUND]));
         after.push(updates(release));
-        after.push(line("Start macOS without the stick", "Do this when everything works. Open the stick in macOS and double-click the file Start without the stick. It copies the startup files to the drive with macOS. Keep the stick for emergencies.", None));
+        after.push(line("Start macOS without the stick", "When everything works, open the stick in macOS and double-click the file Start without the stick.", None));
         let holds = |is: &dyn Fn(&Drive) -> bool| others.iter().any(|d| is(d));
         let system = if holds(&|d| d.holds_windows == Tri::Yes) {
             Some(("Going back to Windows", "Windows"))

@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-  <img alt="Hackbook, a desktop app that prepares a PC for macOS" src="docs/images/hero-light.webp" width="100%">
+  <img alt="macOS on the PC you already own. Hackbook checks your parts, builds the startup files and makes the installer drive." src="docs/images/hero-light.webp" width="100%">
 </picture>
 
 <h1>Hackbook</h1>
@@ -36,6 +36,11 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
 > [!IMPORTANT]
 > **Make a backup before you install anything.** Every PC is different, and Hackbook has been on few real ones so far. macOS has started with it on one, an Intel laptop. [What was tried and what was not](docs/tested.md)
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.webp">
+  <img alt="The window of Hackbook after it has checked a PC: five parts work, and Wi-Fi works after installing" src="docs/images/app-light.webp" width="100%">
+</picture>
+
 ## What it does
 
 <table>
@@ -44,7 +49,7 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-choose-dark.webp">
-  <img alt="Choosing a version of macOS" src="docs/images/feature-choose-light.webp" width="100%">
+  <img alt="Three versions of macOS: Sequoia is recommended, Sonoma works, Tahoe is experimental" src="docs/images/feature-choose-light.webp" width="100%">
 </picture>
 
 ### Shows what fits your PC
@@ -55,7 +60,7 @@ From High Sierra to Tahoe. Each version says what works on your parts, what need
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-build-dark.webp">
-  <img alt="Building the startup files" src="docs/images/feature-build-light.webp" width="100%">
+  <img alt="A PC and what its parts get: WhateverGreen for the graphics, AppleALC for the sound, RealtekRTL8111 for the network, and a map of its USB ports" src="docs/images/feature-build-light.webp" width="100%">
 </picture>
 
 ### Builds files for your parts
@@ -68,7 +73,7 @@ Drivers, settings, hardware tables and a fitting Mac model. Everything is downlo
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-usb-dark.webp">
-  <img alt="Making the installer drive" src="docs/images/feature-usb-light.webp" width="100%">
+  <img alt="A USB stick with macOS Sequoia, straight from Apple. Every file is read back" src="docs/images/feature-usb-light.webp" width="100%">
 </picture>
 
 ### Makes the installer drive
@@ -79,7 +84,7 @@ It gets the installer from Apple and writes the USB stick. If you like, all of m
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-why-dark.webp">
-  <img alt="Finding out why macOS did not start" src="docs/images/feature-why-light.webp" width="100%">
+  <img alt="One line stands out in a long start log: a driver can't be found. Hackbook offers the repair" src="docs/images/feature-why-light.webp" width="100%">
 </picture>
 
 ### Finds out why macOS did not start
@@ -92,7 +97,7 @@ OpenCore writes a log at every start. Hackbook reads it, says in plain words wha
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-editor-dark.webp">
-  <img alt="The editor for startup files" src="docs/images/feature-editor-light.webp" width="100%">
+  <img alt="Drivers in the editor, each with a switch and a sentence that says what it does" src="docs/images/feature-editor-light.webp" width="100%">
 </picture>
 
 ### Edits every setting

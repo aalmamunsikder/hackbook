@@ -562,7 +562,8 @@ function press(name) {
   if (step === "4" && BACK.includes(here.id) && !state.written) return;
   run(() => {
     if (page === check && step === "1") return goOn(app);
-    if (step === "3" && id === "usb") return toStick(app);
+    // How to install is asked only until macOS is here for the answer.
+    if (step === "3" && id === "usb") return state.macos && state.gotWhole === state.whole ? app.go("usb") : toStick(app);
     return step === "4" ? app.toGuide() : visit(id);
   });
 }

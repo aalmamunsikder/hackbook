@@ -278,7 +278,7 @@ label:has(:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 
 .fold details p { font-size: 12px; line-height: 17px; margin-top: 5px; }
 .try { display: flex; align-items: center; gap: 24px; margin: 8px 0 2px 17px; } .try > div { flex: 1; } .try b { font-weight: 500; font-size: 12px; } .fold .try p { margin: 2px 0 0; } .try .btn { flex: none; } .files .lines + h3 { margin-top: 16px; }
 .used .row { min-height: 56px; padding-block: 10px; gap: 12px; } .used .row small { line-height: 16px; margin-top: 2px; } .used .btn { margin-left: auto; flex: none; } .files aside > .btn { display: block; margin: 10px 0 0 auto; }
-.numbered summary { gap: 12px; } .numbered summary::before { order: 2; margin-left: auto; } .numbered details p { margin-left: 36px; padding-right: 20px; } .numbered details { padding: 8px 14px; }
+.numbered summary { gap: 12px; } .numbered summary::before { order: 2; margin-left: auto; } .numbered details p { margin-left: 36px; padding-right: 20px; } .numbered details { padding: 7px 14px; }
 .guide .lines + .lines { margin-top: 12px; } .guide aside > .note:first-child { margin-top: 0; } .guide aside .note + .group { margin-top: 12px; }
 .num { width: 24px; height: 24px; border-radius: 50%; background: var(--tile); display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
 .phone { padding: 16px; } .phone > b { font-weight: 600; } .phone p { font-size: 12px; color: var(--soft); margin: 4px 0 16px; line-height: 17px; }
