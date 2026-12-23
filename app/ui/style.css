@@ -405,3 +405,17 @@ details p { color: var(--soft); line-height: 18px; margin: 7px 0 0 17px; }
 .lines-of p { white-space: pre-line; max-height: 100px; overflow-y: auto; overflow-wrap: anywhere; } .kinds { margin-top: 14px; } .seg.kinds button { min-width: 84px; }
 .meter.wait i { width: 30%; transform: none; animation: along 1.3s ease-in-out infinite alternate; } @keyframes along { from { transform: translateX(0); } to { transform: translateX(234%); } }
 .fold details > .btn { margin: 10px 0 2px 17px; }
+
+/* ---------------------------------------------------------------- the setup for Windows */
+.setup #window { display: grid; grid-template-columns: 264px 1fr; }
+.setup .stage { border-radius: 0; border-right: 1px solid var(--line); }
+.setup main { display: flex; flex-direction: column; min-width: 0; padding-top: 48px; }
+.setup main > img { width: 58px; height: 58px; margin-left: 29px; }
+.setup #page { padding: 14px 32px 0; overflow: hidden; }
+.setup h2 { font-size: 22px; line-height: 27px; font-weight: 700; letter-spacing: -.022em; }
+.setup p { color: var(--soft); line-height: 19px; margin-top: 6px; }
+.setup .group { margin-top: 18px; } .setup .row { height: 48px; gap: 12px; } .setup .row .i { color: var(--accent-text); } .setup .row small { margin-top: 2px; }
+.setup label { display: flex; align-items: center; gap: 10px; margin: 16px 0 0 2px; }
+.setup .meter { margin-top: 26px; }
+.setup .what { display: flex; align-items: center; gap: 12px; margin-top: 24px; } .setup .what b { font-weight: 600; } .setup .what .dot { width: 28px; height: 28px; }
+.setup #foot { justify-content: flex-end; padding: 0 24px; }

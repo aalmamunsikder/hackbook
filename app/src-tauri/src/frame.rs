@@ -8,9 +8,9 @@ use tauri::{App, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 pub const MARGIN: i32 = 32;
 
 #[cfg(not(target_os = "linux"))]
-pub fn prepare(app: &mut App) -> tauri::Result<()> {
+pub fn prepare(app: &mut App, size: Size) -> tauri::Result<()> {
     let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
-    place(&window, 0.0)
+    place(&window, size, 0.0)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -18,9 +18,13 @@ pub fn inset(_window: &WebviewWindow) -> bool {
     false
 }
 
-/// Of the window without its margin. Below the usual height the pages scroll.
-const SIZE: (f64, f64) = (1120.0, 660.0);
-const LEAST: (f64, f64) = (1040.0, 560.0);
+/// Of a window without its margin. Below the usual height the pages scroll.
+#[derive(Clone, Copy)]
+pub struct Size {
+    pub usual: (f64, f64),
+    pub least: (f64, f64),
+}
+pub const HACKBOOK: Size = Size { usual: (1120.0, 660.0), least: (1040.0, 560.0) };
 
 /// Of one side, in points: how long the window is, and how far from the start of the room.
 /// A window that is longer than the room begins where the room begins, so its buttons stay in reach.
@@ -31,20 +35,20 @@ fn fit(room: f64, usual: f64, least: f64, around: f64) -> (f64, f64) {
 
 /// In the middle of the screen, without the part that the taskbar covers. A small screen, or
 /// one with large text, has less room than the usual size.
-fn place(window: &WebviewWindow, around: f64) -> tauri::Result<()> {
+fn place(window: &WebviewWindow, size: Size, around: f64) -> tauri::Result<()> {
     let Some(monitor) = window.primary_monitor()? else {
-        return window.set_size(LogicalSize::new(SIZE.0 + around, SIZE.1 + around));
+        return window.set_size(LogicalSize::new(size.usual.0 + around, size.usual.1 + around));
     };
     let (area, k) = (*monitor.work_area(), monitor.scale_factor());
-    let (width, left) = fit(f64::from(area.size.width) / k, SIZE.0, LEAST.0, around);
-    let (height, top) = fit(f64::from(area.size.height) / k, SIZE.1, LEAST.1, around);
+    let (width, left) = fit(f64::from(area.size.width) / k, size.usual.0, size.least.0, around);
+    let (height, top) = fit(f64::from(area.size.height) / k, size.usual.1, size.least.1, around);
     window.set_size(LogicalSize::new(width, height))?;
     // The hidden window does not know its new size yet, so center() would use the old one.
     window.set_position(PhysicalPosition::new(area.position.x + (left * k) as i32, area.position.y + (top * k) as i32))
 }
 
 #[cfg(target_os = "linux")]
-pub fn prepare(app: &mut App) -> tauri::Result<()> {
+pub fn prepare(app: &mut App, size: Size) -> tauri::Result<()> {
     use gtk::prelude::*;
     use tauri::Emitter;
 
@@ -55,8 +59,8 @@ pub fn prepare(app: &mut App) -> tauri::Result<()> {
     gtk_window.set_titlebar(None::<&gtk::Widget>);
     let start = floating(&gtk_window);
     let around = if start { f64::from(2 * MARGIN) } else { 0.0 };
-    least(&window, start)?;
-    place(&window, around)?;
+    least(&window, size, start)?;
+    place(&window, size, around)?;
 
     gtk_window.connect_size_allocate(|w, _| shape(w));
     let page = window.clone();
@@ -65,7 +69,7 @@ pub fn prepare(app: &mut App) -> tauri::Result<()> {
         shape(w);
         let now = floating(w);
         if was.replace(now) != now {
-            let _ = least(&page, now);
+            let _ = least(&page, size, now);
             let _ = page.emit("frame", now);
         }
     });
@@ -83,9 +87,9 @@ pub fn prepare(app: &mut App) -> tauri::Result<()> {
 /// The smallest size, with the margin only while there is one. Otherwise the
 /// window comes back too tall after it was maximised.
 #[cfg(target_os = "linux")]
-fn least(window: &WebviewWindow, floating: bool) -> tauri::Result<()> {
+fn least(window: &WebviewWindow, size: Size, floating: bool) -> tauri::Result<()> {
     let around = if floating { f64::from(2 * MARGIN) } else { 0.0 };
-    window.set_min_size(Some(LogicalSize::new(LEAST.0 + around, LEAST.1 + around)))
+    window.set_min_size(Some(LogicalSize::new(size.least.0 + around, size.least.1 + around)))
 }
 
 /// Not maximised, full screen or snapped to a side.

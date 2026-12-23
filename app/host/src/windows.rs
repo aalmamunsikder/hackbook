@@ -11,6 +11,8 @@
 
 #[cfg(any(windows, hackbook_check_windows))]
 mod system;
+#[cfg(any(windows, hackbook_check_windows))]
+pub use system::own_setting;
 
 use hackbook_acpi::RawTable;
 use hackbook_prepare::TablesError;

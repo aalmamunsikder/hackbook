@@ -66,6 +66,9 @@ export const stop = () => invoke("stop");
 export const keptHere = (pc) => invoke("kept_here", { pc });
 /** How an AI agent gets to Hackbook: {claude_code, codex, command, json}, texts to copy. Null if the program for it is not here. */
 export const forAgents = () => invoke("for_agents");
+/** The number of a newer Hackbook, or null. `known` is the last answer. `ask`: ask GitHub, not only compare. */
+export const newerVersion = (known, ask) => invoke("newer_version", { known, ask });
+export const showNewerVersion = () => invoke("show_newer_version");
 export const deleteDownloads = () => invoke("delete_downloads");
 /** The next startup files get a new one. False if there was none yet. */
 export const newSerialNumber = (pc) => invoke("new_serial_number", { pc });

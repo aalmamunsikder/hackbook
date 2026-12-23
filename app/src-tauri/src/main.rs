@@ -6,6 +6,7 @@ mod frame;
 mod ports;
 mod redraw;
 mod settings;
+mod setup;
 mod show;
 mod stick;
 mod why;
@@ -23,6 +24,10 @@ fn main() {
     if hackbook_desk::run_writer_if_asked() {
         return;
     }
+    let context = tauri::generate_context!();
+    if let Some(setup) = setup::find() {
+        std::process::exit(setup::run(setup, context));
+    }
     if hackbook_host::is_administrator() {
         eprintln!("Please start Hackbook without administrator rights.");
         std::process::exit(1);
@@ -37,7 +42,7 @@ fn main() {
         .manage(hackbook_desk::why::Visit::default())
         .manage(redraw::Redrawn::default())
         .setup(|app| {
-            frame::prepare(app)?;
+            frame::prepare(app, frame::HACKBOOK)?;
             redraw::prepare(app)?;
             Ok(())
         })
@@ -90,6 +95,8 @@ fn main() {
             settings::new_serial_number,
             settings::show_builds,
             settings::for_agents,
+            settings::newer_version,
+            settings::show_newer_version,
             editor::editor_places,
             editor::editor_open_own,
             editor::editor_open_made,
@@ -124,7 +131,7 @@ fn main() {
             commands::save_report,
             commands::open_report,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Hackbook could not start")
         .run(|app, event| {
             // The window is gone. A stick is brought to a safe end before the program ends too.

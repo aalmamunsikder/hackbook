@@ -599,8 +599,8 @@ app.setAppearance = (look) => {
   paint();
 };
 /** Switches in the settings that count for the next files that are made. `pictures`: the start menu has pictures; off: OpenCore's list of words.
- *  `logs`: OpenCore writes a file about every start to the stick. */
-const CHOICES = { pictures: ["menu", "pictures", "words"], logs: ["logs", "on", "off"] };
+ *  `logs`: OpenCore writes a file about every start to the stick. `news` counts for Hackbook itself: ask for new versions. */
+const CHOICES = { pictures: ["menu", "pictures", "words"], logs: ["logs", "on", "off"], news: ["news", "on", "off"] };
 for (const [name, [key, , off]] of Object.entries(CHOICES)) {
   app[name] = true;
   try { app[name] = localStorage.getItem(key) !== off; } catch { /* then it is on */ }
@@ -610,6 +610,24 @@ app.choose = (name, yes) => {
   app[name] = yes;
   try { localStorage.setItem(key, yes ? on : off); } catch { /* the choice is then not kept */ }
 };
+/** Asks for a new version once a day. The first page says so, and nothing else waits for it. */
+app.newer = null;
+async function lookForNews() {
+  if (!app.news) return;
+  const DAY = 24 * 60 * 60 * 1000;
+  let known = null, ask = true;
+  try {
+    known = localStorage.getItem("newest");
+    const passed = Date.now() - Number(localStorage.getItem("asked"));
+    ask = !(passed >= 0 && passed < DAY);
+  } catch { /* then it is asked at every start */ }
+  app.newer = await core.newerVersion(known, ask);
+  try {
+    if (ask) localStorage.setItem("asked", String(Date.now()));
+    if (app.newer) localStorage.setItem("newest", app.newer);
+  } catch { /* same here */ }
+  if (app.newer && page === welcome) app.redraw();
+}
 /** The person wants to see external hard drives and SSDs when they choose the drive for the installer. */
 app.external = false;
 try { app.external = localStorage.getItem("external") === "yes"; } catch { /* then they stay hidden */ }
@@ -789,6 +807,7 @@ else run(await core.redrawn().catch(() => false) ? afterRedraw : afterStart);
 
 /** The program may have ended while a stick was made. Nobody should use that stick. */
 async function afterStart() {
+  if (!state.sample) lookForNews().catch(console.error);
   const told = state.sample ? null : await core.lastStick();
   if (told) await app.sheet({ ...told, buttons: [{ label: "OK", kind: "primary", value: null }] });
 }

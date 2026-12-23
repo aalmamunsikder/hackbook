@@ -3,6 +3,7 @@
 
 pub mod editor;
 pub mod logs;
+pub mod news;
 pub mod real;
 pub mod system;
 pub mod why;

@@ -71,6 +71,8 @@ class App:
                 self.pc["HACKBOOK_STICKS"] = str(self.home / "sticks/sticks.json")
         if name in DRIVES:  # the drives that can have logs are only folders too
             self.pc["HACKBOOK_DRIVES"] = os.pathsep.join(str(self.home / place) for place in DRIVES[name])
+        if name == "real-settings":  # there is a newer Hackbook. Test builds never ask GitHub.
+            self.pc["HACKBOOK_NEWER"] = "99.0.0"
         if name in EDITS:  # a text file stands in for the person in a file dialog
             self.pc["HACKBOOK_PICK"] = str(self.home / "pick.txt")
         self.binary, self.shell = binary, shell
@@ -1196,12 +1198,18 @@ def real_settings(a):
         return f"$$('.settings .row').find((r) => r.textContent.includes('{words}')).querySelector('button')"
 
     disk = ("disk", "Backup Drive", 2000)
+    a.wait("/Hackbook 99.0.0 is available/.test(text('.edit')) && on('Get It...')")
+    a.expect("the last question is kept, so that a day passes before the next", "Date.now() - Number(localStorage.getItem('asked')) < 60000 && localStorage.getItem('newest') === '99.0.0'")
+    fits_window(a, "news")
     a.press("Check This PC", "check")
     result(a)
     a.press("Settings", "sheet")
     a.expect("without files there is no folder to open", f"{row('Startup files')}.disabled && !{row('Serial number')}.disabled")
     a.expect("external drives are hidden at first", "$('[data-act=external]').getAttribute('aria-checked') === 'false'")
     a.expect("pictures and logs are on at first", "$$('[data-act=pictures], [data-act=logs]').every((b) => b.getAttribute('aria-checked') === 'true')")
+    a.click("[data-act=news]")
+    a.expect("the question for new versions can be switched off", "$('[data-act=news]').getAttribute('aria-checked') === 'false' && localStorage.getItem('news') === 'off'")
+    a.click("[data-act=news]")
     fits_window(a, "settings")
     a.expect("only one part of the settings is in view", "$('#part-general').checkVisibility({ visibilityProperty: true }) && !$('#part-files').checkVisibility({ visibilityProperty: true })")
     a.click("#tab-files")
@@ -2963,7 +2971,43 @@ def layout(a):
     walk(a, "after", look)
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_screen)}
+def setup_window(a):
+    """The setup for Windows. Test builds show it on every system, and nothing is installed."""
+    def begin(word):
+        a.stop()
+        a.pc["HACKBOOK_SETUP"] = word
+        a.start(a.binary, False)
+        a.wait("$('#page h2') && $('.stage img') && [...document.images].every((i) => i.complete)")
+
+    def dark(on):
+        a.js("document.documentElement.dataset.theme = arguments[0] ? 'dark' : 'light'", on)
+
+    fits = "[...document.querySelectorAll('#page *, #foot *')].every((n) => { const r = n.getBoundingClientRect(), w = $('#window').getBoundingClientRect(); return r.right <= w.right && r.bottom <= w.bottom; }) && $('#page').scrollHeight <= $('#page').clientHeight + 1"
+    begin("new")
+    a.expect("the window is 680 x 440", "$('#window').offsetWidth === 680 && $('#window').offsetHeight === 440")
+    a.expect("it asks before anything happens", "/Set up Hackbook/.test(text('#page')) && on('Install') && on('Cancel') && $('#page input').checked")
+    a.expect("everything fits", fits, "first")
+    dark(True)
+    a.shot("first dark")
+    dark(False)
+    a.click("#page label")
+    a.press("Install")
+    a.wait("$('.meter.wait')")
+    a.expect("nobody can stop it in the middle", "off('Cancel')", "installing")
+    a.wait("on('Open Hackbook')")
+    a.expect("it says what is installed, and that there is no shortcut", f"/is installed/.test(text('#page')) && /not on the desktop/.test(text('#page')) && {fits}", "ready")
+    begin("0.0.9")
+    a.expect("an older version is updated, and nothing is asked about a shortcut", f"/This PC has version 0.0.9/.test(text('#page')) && on('Update') && !$('#page input') && {fits}", "update")
+    begin("99.0.0")
+    a.expect("a newer version is not replaced by accident", f"$('#foot .primary').textContent === 'Close' && on('Install Older Version') && {fits}", "older")
+    begin("running")
+    a.press("Install")
+    a.wait("on('Try Again')")
+    a.expect("Hackbook has to be closed first", f"/still open/.test(text('#page')) && {fits}", "still open")
+    a.check("the page has no errors", not a.errors(), a.errors())
+
+
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

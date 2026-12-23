@@ -146,6 +146,8 @@ pub use helper::{is_administrator, run_helper_if_asked, HELPER_ARGUMENT};
 pub use identity::{fresh_random, IdentityStore, PcKey, StoreError};
 pub use stick_note::StickNote;
 pub use tries::{drive_mark, LastFiles};
+#[cfg(any(windows, hackbook_check_windows))]
+pub use windows::own_setting;
 
 /// Fresh bytes from the random source of the operating system. Never anything else.
 fn random<const N: usize>() -> Result<[u8; N], getrandom::Error> {

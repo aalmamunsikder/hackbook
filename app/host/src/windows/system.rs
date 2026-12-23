@@ -6,7 +6,8 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryInfoKeyW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_BINARY,
+    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegGetValueW, RegQueryInfoKeyW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ,
+    REG_BINARY, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::{EnumSystemFirmwareTables, GetSystemFirmwareTable, ACPI};
 
@@ -38,6 +39,17 @@ impl Source for Windows {
         }
         Some(found)
     }
+}
+
+/// A text that Windows keeps for this person, below `HKEY_CURRENT_USER`.
+pub fn own_setting(key: &str, name: &str) -> Option<String> {
+    let [key, name] = [key, name].map(|text| text.encode_utf16().chain([0]).collect::<Vec<u16>>());
+    let mut text = vec![0u16; 1024];
+    let mut size = u32::try_from(text.len() * 2).ok()?;
+    // SAFETY: both names end with a zero, and `size` is the length of the buffer in bytes.
+    let result = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, null_mut(), text.as_mut_ptr().cast(), &mut size) };
+    let length = usize::try_from(size / 2).ok().filter(|_| result == ERROR_SUCCESS)?;
+    String::from_utf16(text.get(..length)?.split(|unit| *unit == 0).next()?).ok()
 }
 
 /// Asks for the length first, and then for the bytes.

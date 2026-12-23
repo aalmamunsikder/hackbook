@@ -40,13 +40,14 @@ export const welcome = {
       <div class="points">${points(app).map(([glyph, title, text]) => `<div>${icon(glyph, 24)}<b>${title}</b><span>${text}</span></div>`).join("")}</div>
       <p class="legal">Apple's licence allows macOS only on Apple computers, so going ahead is your decision. Hackbook is not connected to Apple.</p>
       ${hint(app.state)}
-      ${canEdit(app.state) ? `<p class="edit">Do you have startup files already? <button class="link" data-edit>Edit Startup Files...</button><br>Did macOS stop at the start? <button class="link" data-why>Find Out Why...</button></p>` : ""}
+      ${canEdit(app.state) ? `<p class="edit">${app.newer ? `Hackbook ${esc(app.newer)} is available. <button class="link" data-news>Get It...</button><br>` : ""}Do you have startup files already? <button class="link" data-edit>Edit Startup Files...</button><br>Did macOS stop at the start? <button class="link" data-why>Find Out Why...</button></p>` : ""}
       <div class="go">${app.canCheck() ? button("Open a Report...", "", "data-open") + button("Check This PC", "primary", "data-check") : button("Open a Report...", "primary", "data-open")}</div>
     </div>`,
   mount(el, app) {
     el.querySelector("[data-open]").addEventListener("click", () => app.openReport());
     el.querySelector("[data-edit]")?.addEventListener("click", () => chooseFiles(app).catch(app.fail));
     el.querySelector("[data-why]")?.addEventListener("click", () => findOut(app).catch(app.fail));
+    el.querySelector("[data-news]")?.addEventListener("click", () => core.showNewerVersion().catch(app.fail));
     // On a slow PC this takes a few seconds.
     el.querySelector("[data-check]")?.addEventListener("click", async ({ currentTarget: b }) => {
       b.textContent = "Checking...";

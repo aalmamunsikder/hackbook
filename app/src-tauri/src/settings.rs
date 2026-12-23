@@ -114,6 +114,23 @@ pub fn show_builds() -> Result<(), String> {
     open_folder(&folders()?.builds)
 }
 
+/// The number of a newer Hackbook. The window sets `ask` at most once a day, and never if the person has turned it off.
+/// `known` is the last answer.
+#[tauri::command(async)]
+pub fn newer_version(known: Option<String>, ask: bool) -> Option<String> {
+    // Test builds never ask, but they can show how it looks.
+    if cfg!(debug_assertions) {
+        return std::env::var("HACKBOOK_NEWER").ok();
+    }
+    let asked = || hackbook_desk::news::newer(&hackbook_desk::real::http().ok()?);
+    ask.then(asked).flatten().or_else(|| hackbook_desk::news::still_newer(&known?))
+}
+
+#[tauri::command(async)]
+pub fn show_newer_version() -> Result<(), String> {
+    crate::show::open_news_page()
+}
+
 /// What a person copies to connect an AI agent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Agents {

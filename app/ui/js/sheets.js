@@ -251,7 +251,9 @@ async function settings(app) {
       : `<h3>Installer drive</h3>
       <div class="group settings">${choice("external", "Show external hard drives and SSDs", "They often hold backups. Making the installer erases the whole drive.", app)}</div>
       <h3>AI agents</h3>
-      <div class="group settings">${setting("Get help from an AI agent", "It can read the start logs and repair your startup files. It is told to ask you before every change.", "agent", "Set Up...")}</div></div>
+      <div class="group settings">${setting("Get help from an AI agent", "It can read the start logs and repair your startup files. It is told to ask you before every change.", "agent", "Set Up...")}</div>
+      <h3>New versions</h3>
+      <div class="group settings">${choice("news", "Tell me about new versions", "Hackbook asks GitHub once a day. It sends nothing about you or this PC.", app)}</div></div>
       <div class="part" id="part-files" role="tabpanel" aria-labelledby="tab-files">
       <h3>For the next files you make</h3>
       <div class="group settings">${choice("pictures", "Start menu with pictures", "Off shows a plain list of words, for screens that have trouble with pictures.", app)}
@@ -290,7 +292,7 @@ async function settings(app) {
         input.addEventListener("change", () => { picked = input.value; });
       });
       el.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => {
-        if (["pictures", "logs"].includes(b.dataset.act)) {
+        if (["pictures", "logs", "news"].includes(b.dataset.act)) {
           app.choose(b.dataset.act, !app[b.dataset.act]);
           return b.setAttribute("aria-checked", String(app[b.dataset.act]));
         }

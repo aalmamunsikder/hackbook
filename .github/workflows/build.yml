@@ -95,7 +95,7 @@ jobs:
           version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
           out=target/out; mkdir -p "$out"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp target/release/bundle/nsis/*.exe "$out/Hackbook-$version-windows-x64-setup.exe"
+            python tools/setup.py target/release/hackbook.exe target/release/bundle/nsis/*.exe "$out/Hackbook-$version-windows-x64-setup.exe"
             mkdir "Hackbook-$version"
             cp target/release/hackbook.exe target/release/hackbook-cli.exe target/package/LICENCES.txt "Hackbook-$version/"
             7z a -bso0 "$out/Hackbook-$version-windows-x64.zip" "Hackbook-$version"
@@ -121,7 +121,15 @@ jobs:
         shell: pwsh
         run: |
           $setup = Get-ChildItem target/out/*-setup.exe
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          # Its window has to open and stay.
+          $window = Start-Process $setup.FullName -PassThru
+          Start-Sleep 12
+          $window.Refresh()
+          if ($window.HasExited) { Write-Host "The setup closed by itself with $($window.ExitCode)"; exit 1 }
+          if ($window.MainWindowTitle -ne 'Set up Hackbook') { Write-Host "The window is called '$($window.MainWindowTitle)'"; exit 1 }
+          Stop-Process $window
+          $silent = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($silent.ExitCode -ne 0) { Write-Host "The setup ended with $($silent.ExitCode)"; exit 1 }
           $folder = Get-ChildItem "$env:LOCALAPPDATA" -Directory -Filter Hackbook | Select-Object -First 1
           Get-ChildItem $folder.FullName
           & "$($folder.FullName)/hackbook-cli.exe" --help
