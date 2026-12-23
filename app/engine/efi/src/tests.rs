@@ -263,14 +263,15 @@ impl World {
     /// Every file with its content.
     fn files(&self) -> BTreeMap<String, Vec<u8>> {
         fn walk(root: &Path, folder: &Path, found: &mut BTreeMap<String, Vec<u8>>) {
+            let name = |path: &Path| path.strip_prefix(root).unwrap().iter().map(|part| part.to_str().unwrap()).collect::<Vec<_>>().join("/");
             for entry in fs::read_dir(folder).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
                     // Folders count too: an empty one must not stay behind.
-                    found.insert(format!("{}/", path.strip_prefix(root).unwrap().display()), Vec::new());
+                    found.insert(format!("{}/", name(&path)), Vec::new());
                     walk(root, &path, found);
                 } else {
-                    found.insert(path.strip_prefix(root).unwrap().display().to_string(), fs::read(&path).unwrap());
+                    found.insert(name(&path), fs::read(&path).unwrap());
                 }
             }
         }
@@ -398,7 +399,9 @@ fn large_and_small_letters_are_the_same() {
     on(&mut editor, "Misc/Boot/ShowPicker", false);
     editor.add(List::Kexts, kext("NVMeFix", "as.vit9696.NVMeFix", "1", &[LILU]), None).unwrap();
     Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
-    assert!(efi.join("oc/kexts/NVMeFix.kext/Contents/Info.plist").is_file() && !efi.join("OC").exists());
+    assert!(efi.join("oc/kexts/NVMeFix.kext/Contents/Info.plist").is_file());
+    // Windows finds a folder by any spelling, so look at the names themselves.
+    assert!(fs::read_dir(&efi).unwrap().all(|entry| entry.unwrap().file_name() != "OC"));
 }
 
 #[test]

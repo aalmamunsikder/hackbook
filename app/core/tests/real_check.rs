@@ -692,7 +692,7 @@ fn the_shape_and_the_cores_can_be_told_in_any_order() {
 #[test]
 fn nobody_is_told_that_the_stick_is_missing_where_hackbook_makes_it() {
     let here = hackbook_core::pc::here(true).limit;
-    assert_eq!(here.is_none(), cfg!(target_os = "linux"));
+    assert_eq!(here.is_none(), cfg!(any(target_os = "linux", windows)));
     assert_eq!(pc(|_| ()).view().limit, here);
     assert_eq!(hackbook_core::pc::here(false).limit, None);
     // The sample PCs show the step with the stick everywhere.

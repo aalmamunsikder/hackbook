@@ -1,5 +1,6 @@
 //! Where we work, and what a clean-up may touch.
 
+#[cfg(unix)]
 use std::fs;
 use std::path::Path;
 

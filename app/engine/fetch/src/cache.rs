@@ -442,7 +442,8 @@ fn claim(folder: &Path) -> Result<(), FetchError> {
 /// anything strange in its place is refused.
 fn open_lock(path: &Path) -> Result<File, FetchError> {
     let mut options = OpenOptions::new();
-    options.append(true);
+    // Windows does not lock a file that was opened only for adding to its end.
+    options.read(true).append(true);
     match options.clone().create_new(true).open(path) {
         Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
         lock => return Ok(lock?),
