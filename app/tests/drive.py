@@ -3048,7 +3048,8 @@ def setup_window(a):
         a.stop()
         a.pc["HACKBOOK_SETUP"] = word
         a.start(a.binary, False)
-        a.wait("$('#page h2') && $('.stage img') && [...document.images].every((i) => i.complete)")
+        # the page is drawn first, then the window appears and gets its size
+        a.wait("innerWidth > 0 && document.visibilityState === 'visible' && $('#page h2') && $('.stage img') && [...document.images].every((i) => i.complete)")
 
     def dark(on):
         a.js("document.documentElement.dataset.theme = arguments[0] ? 'dark' : 'light'", on)
