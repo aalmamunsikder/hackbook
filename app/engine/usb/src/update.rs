@@ -10,7 +10,8 @@ use std::io;
 use hackbook_types::{RelPath, Sha256Hash};
 use sha2::{Digest, Sha256};
 
-use crate::drive::free_bytes;
+use crate::contents::has_only_ours;
+use crate::drive::{free_bytes, Volume};
 use crate::error::{Problem, StickState, UsbError};
 use crate::load::{bytes, open_plain, pieces, space, Load, StickFile, GUIDE};
 use crate::make::{Made, MadeWhat};
@@ -58,7 +59,7 @@ impl Sticks {
             let watch = run.step(Step::CheckStick, None, |_| self.free_stick(&confirmed, 0))?;
             let mut stick = self.stick(&confirmed, &*watch, only_volume(&confirmed, &marker, self)?);
             let (what, kept_old) = run.step(Step::CheckCopy, None, |_| repair(&mut stick, &marker, false))?;
-            let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, &confirmed)))?;
+            let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, &confirmed, marker.area.is_some())))?;
             Ok(Made { what, released, kept_old })
         };
         repair().map_err(|problem| UsbError { problem, state: StickState::HalfUpdated })
@@ -97,17 +98,17 @@ impl Sticks {
             let _ = stick.unmount();
         }
         let kept_old = result?;
-        let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, confirmed)))?;
+        let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, confirmed, marker.area.is_some())))?;
         Ok(Made { what: MadeWhat::Updated, released, kept_old })
     }
 }
 
-/// The name and the id of the only volume. The marker belongs to it.
+/// The name and the id of the volume with the startup files. The marker belongs to it.
 fn only_volume(confirmed: &Confirmed, marker: &Marker, sticks: &Sticks) -> Result<(String, String), Problem> {
     let drive = sticks.recheck(confirmed, 0)?;
-    let [volume] = drive.volumes.as_slice() else { return Err(Problem::CannotUpdate) };
-    let ours = volume.part.as_ref().filter(|part| part.uuid == marker.partition && volume.kind == "vfat");
-    ours.map(|part| (volume.object.clone(), part.uuid.clone())).ok_or(Problem::CannotUpdate)
+    let is_it = |volume: &&Volume| volume.kind == "vfat" && volume.part.as_ref().is_some_and(|part| part.uuid == marker.partition);
+    let volume = drive.volumes.iter().find(is_it).filter(|volume| has_only_ours(&drive.volumes, volume, marker));
+    volume.map(|volume| (volume.object.clone(), marker.partition.clone())).ok_or(Problem::CannotUpdate)
 }
 
 /// Looks at the stick, and writes down in the marker what is going to happen.

@@ -165,7 +165,11 @@ mod on_windows {
         let recovery = RecoveryFiles { image: file("BaseSystem.dmg", &image), list: file("BaseSystem.chunklist", b"list") };
         static HOST: RealHost = RealHost;
         let builds = BuildFolder::open(&HOST, &folder.join("builds")).unwrap();
-        let load = Load::new(&builds, &first, Some(&recovery)).unwrap();
+        // The whole installer goes on a second partition.
+        let package = folder.join("InstallAssistant.pkg");
+        write(&package, &hackbook_offline::made_up::package("Install macOS Sequoia.app", &image));
+        let installer = hackbook_offline::Installer::read(&package, 1_798_000_000).unwrap();
+        let load = Load::new(&builds, &first, Some(&recovery)).unwrap().with_installer(&installer).unwrap();
         let new_load = Load::new(&builds, &second, Some(&recovery)).unwrap();
 
         let real = drives_of_this_computer(std::slice::from_ref(&folder)).unwrap();
@@ -226,8 +230,12 @@ mod on_windows {
         println!("{text}");
         assert!(fine, "Windows finds a mistake in our file system");
 
-        let stick = wait_for(&sticks, 30, |stick| stick.verdict == Verdict::Eligible && stick.volumes.len() == 1);
+        let stick = wait_for(&sticks, 30, |stick| stick.verdict == Verdict::Eligible && stick.volumes.len() == 2);
         let looked = sticks.look(&stick.id).unwrap();
+        assert!(looked.whole);
+        let ask = "Get-Partition | Where-Object GptType -eq '{48465300-0000-11aa-aa11-00306543ecac}' | ForEach-Object { \"$($_.Size) [$([int]$_.DriveLetter)]\" }";
+        let (_, second) = run("powershell", &["-NoProfile", "-Command", ask]);
+        assert_eq!(second.trim(), format!("{} [0]", installer.size()), "the second partition has the wrong size or a letter");
         assert_eq!((looked.contents, looked.made_for), (Some(Contents::MadeByUs), Some(MacRelease::Sequoia)));
         let agreed = sticks.confirm(&stick.id, Choice::Update).unwrap();
         let made = sticks.update(agreed, &new_load, &Stop::default(), &step).unwrap();

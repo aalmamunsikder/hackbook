@@ -166,23 +166,34 @@ pub(crate) fn new_table(uuid: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// `DRIVE_LAYOUT_INFORMATION_EX` with one partition. `now` is the empty GPT as Windows gave it.
-pub(crate) fn one_partition(now: &[u8], offset: u64, size: u64, kind: &str, uuid: &str) -> Option<Vec<u8>> {
+/// One entry of the table.
+pub(crate) struct Entry<'a> {
+    pub offset: u64,
+    pub size: u64,
+    pub kind: &'a str,
+    pub uuid: &'a str,
+}
+
+/// `DRIVE_LAYOUT_INFORMATION_EX` with these partitions. `now` is the empty GPT as Windows gave it.
+pub(crate) fn partitions(now: &[u8], entries: &[Entry<'_>]) -> Option<Vec<u8>> {
     if (u32_at(now, 0)?, u32_at(now, 4)?) != (1, 0) {
         return None;
     }
     let mut bytes = now.get(..LAYOUT_START)?.to_vec();
-    bytes.resize(LAYOUT_START.checked_add(LAYOUT_ENTRY)?, 0);
-    let mut put = |at: usize, what: &[u8]| bytes.iter_mut().skip(at).zip(what).for_each(|(to, from)| *to = *from);
-    put(4, &1_u32.to_le_bytes());
-    put(LAYOUT_START, &1_u32.to_le_bytes());
-    put(LAYOUT_START + 8, &offset.to_le_bytes());
-    put(LAYOUT_START + 16, &size.to_le_bytes());
-    put(LAYOUT_START + 24, &1_u32.to_le_bytes());
-    // Write this entry.
-    put(LAYOUT_START + 28, &[1]);
-    put(LAYOUT_START + 32, &guid_bytes(kind)?);
-    put(LAYOUT_START + 48, &guid_bytes(uuid)?);
+    bytes.get_mut(4..8)?.copy_from_slice(&u32::try_from(entries.len()).ok()?.to_le_bytes());
+    for (number, Entry { offset, size, kind, uuid }) in (1_u32..).zip(entries) {
+        let mut entry = vec![0; LAYOUT_ENTRY];
+        let mut put = |at: usize, what: &[u8]| entry.iter_mut().skip(at).zip(what).for_each(|(to, from)| *to = *from);
+        put(0, &1_u32.to_le_bytes());
+        put(8, &offset.to_le_bytes());
+        put(16, &size.to_le_bytes());
+        put(24, &number.to_le_bytes());
+        // Write this entry.
+        put(28, &[1]);
+        put(32, &guid_bytes(kind)?);
+        put(48, &guid_bytes(uuid)?);
+        bytes.extend(entry);
+    }
     Some(bytes)
 }
 
@@ -367,6 +378,10 @@ mod tests {
     const UUID: &str = "0a1b2c3d-4e5f-4071-8293-a4b5c6d7e8f9";
     const GB: u64 = 1_000_000_000;
 
+    fn one_partition(now: &[u8], offset: u64, size: u64, kind: &str, uuid: &str) -> Option<Vec<u8>> {
+        partitions(now, &[Entry { offset, size, kind, uuid }])
+    }
+
     fn empty_gpt() -> Vec<u8> {
         let mut bytes = vec![0; LAYOUT_START];
         bytes[0] = 1;
@@ -486,6 +501,22 @@ mod tests {
         let own = Vol { on: vec![(3, 0, 16 * GB)], ..vol(3) };
         let now = reading(&all(Disk { layout: Some(whole), ..stick(3) }, own), false);
         assert!(now.drives[0].table_kind.is_empty() && now.drives[0].volumes.len() == 1);
+    }
+
+    /// Windows knows no file system on the second one.
+    #[test]
+    fn a_stick_with_the_whole_installer() {
+        const SECOND: &str = "1a1b2c3d-4e5f-4071-8293-a4b5c6d7e8f9";
+        let entry = |offset, kind, uuid| Entry { offset, size: 4 * GB, kind, uuid };
+        let table = partitions(&empty_gpt(), &[entry(PART_START, PART_KIND, UUID), entry(5 * GB, crate::rules::AREA_KIND, SECOND)]).unwrap();
+        let second = Vol { name: "raw".into(), places: vec![], on: vec![(3, 5 * GB, 4 * GB)], files: Files::Nothing, closed: false };
+        for volumes in [vec![vol(3)], vec![vol(3), second]] {
+            let snapshot = Snapshot { disks: vec![Disk { layout: Some(table.clone()), ..stick(3) }], volumes: Some(volumes), used: Some(vec![]) };
+            assert_eq!(judge(&snapshot), Verdict::Eligible);
+            let now = reading(&snapshot, false);
+            let parts: Vec<_> = now.drives[0].volumes.iter().filter_map(|v| v.part.as_ref()).map(|p| (p.number, p.offset, p.uuid.as_str())).collect();
+            assert!(parts.len() == 2 && parts.contains(&(1, PART_START, UUID)) && parts.contains(&(2, 5 * GB, SECOND)), "{parts:?}");
+        }
     }
 
     #[test]

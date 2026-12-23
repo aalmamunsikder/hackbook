@@ -1,25 +1,14 @@
 //! With made-up packages and volumes.
 
-use std::io::{Cursor, Write};
+use std::io::Cursor;
 
 use crate::hfs::{Content, Files, Kind, LayoutError, Volume};
+use crate::made_up::{archive, xar};
 use crate::package::{self, Place};
-use crate::payload;
+use crate::{payload, Installer};
 
 mod reader;
 use reader::Reader;
-
-fn archive(files: &[(&str, u32, &[u8])]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for (path, mode, content) in files.iter().chain(&[("TRAILER!!!", 0, &b""[..])]) {
-        let (name, size) = (path.len() + 1, content.len());
-        write!(out, "070707{:06o}{:06o}{mode:06o}{:06o}{:06o}{:06o}{:06o}{:011o}{name:06o}{size:011o}", 0, 0, 0, 0, 1, 0, 0).unwrap();
-        out.extend_from_slice(path.as_bytes());
-        out.push(0);
-        out.extend_from_slice(content);
-    }
-    out
-}
 
 /// In pieces of `step` bytes, every second one packed.
 fn packed(archive: &[u8], step: usize) -> Vec<u8> {
@@ -45,19 +34,6 @@ fn app() -> Vec<(&'static str, u32, &'static [u8])> {
         ("./Applications/Install.app/run", 0o100755, b"#!/bin/sh"),
         ("./Applications/Install.app/now", 0o120755, b"run"),
     ]
-}
-
-fn xar(list: &str, heap: &[u8]) -> Vec<u8> {
-    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-    packed.write_all(list.as_bytes()).unwrap();
-    let packed = packed.finish().unwrap();
-    let mut out = b"xar!\x00\x1c\x00\x01".to_vec();
-    out.extend((packed.len() as u64).to_be_bytes());
-    out.extend((list.len() as u64).to_be_bytes());
-    out.extend([0, 0, 0, 1]);
-    out.extend(packed);
-    out.extend(heap);
-    out
 }
 
 fn entry(name: &str, offset: usize, length: usize, size: usize) -> String {
@@ -218,4 +194,47 @@ fn a_source_that_ends_too_early_is_an_error() {
     let volume = Volume::plan("Hackbook", files, SIZE, 0).unwrap();
     assert!(volume.write(&mut [&mut Cursor::new(b"short")], &mut |_: u64, _: &[u8]| Ok(())).is_err());
     assert!(volume.write(&mut [], &mut |_: u64, _: &[u8]| Ok(())).is_err());
+}
+
+#[test]
+fn the_whole_installer_gets_its_image_and_a_script_that_starts_it() {
+    let folder = std::env::temp_dir().join(format!("hackbook-offline-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let at = folder.join("InstallAssistant.pkg");
+    let image: Vec<u8> = (0..5_000_000_u32).map(|n| (n % 253) as u8).collect();
+    std::fs::write(&at, crate::made_up::package("Install macOS Sequoia.app", &image)).unwrap();
+
+    let installer = Installer::read(&at, 1_798_000_000).unwrap();
+    assert_eq!((installer.app(), installer.size() % (1 << 20)), ("Install macOS Sequoia.app", 0));
+    let mut disk = vec![0xEE; installer.size() as usize];
+    installer
+        .write(&mut |at: u64, part: &[u8]| {
+            disk[at as usize..at as usize + part.len()].copy_from_slice(part);
+            Ok(())
+        })
+        .unwrap();
+    let files = Reader::check(&disk).files;
+    assert!(files["Install macOS Sequoia.app/Contents/SharedSupport/SharedSupport.dmg"].1 == image);
+    assert_eq!(files["go"].0, 0o100755);
+
+    // The script finds the app beside it, from any folder.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for name in ["go", "Install macOS Sequoia.app/Contents/MacOS/InstallAssistant_springboard"] {
+            let to = folder.join("volume").join(name);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(&to, &files[name].1).unwrap();
+            std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let run = |name: &str| String::from_utf8(std::process::Command::new("sh").arg(folder.join("volume").join(name)).output().unwrap().stdout).unwrap();
+        assert!(run("go").ends_with("started\n"));
+        std::fs::remove_dir_all(folder.join("volume/Install macOS Sequoia.app")).unwrap();
+        assert!(run("go").contains("not on this stick"));
+    }
+
+    assert!(installer.is_there());
+    std::fs::write(&at, b"shorter").unwrap();
+    assert!(!installer.is_there() && Installer::read(&at, 0).is_err());
+    std::fs::remove_dir_all(&folder).unwrap();
 }

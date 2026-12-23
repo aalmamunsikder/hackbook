@@ -9,13 +9,19 @@
 //!   -> package::read     where both are
 //!   -> payload::read     the files of the app
 //!   -> hfs::Volume       a volume in the format that every recovery system opens by itself (HFS+)
+//!   -> Installer         all of it together
 //! ```
 //!
-//! Everything here is a plan in memory. Only [`hfs::Volume::write`] moves the bytes, and it writes where it is told.
+//! Everything here is a plan in memory. Only [`Installer::write`] moves the bytes, and it writes where it is told.
 
 pub mod hfs;
+mod installer;
 pub mod package;
 pub mod payload;
+
+#[cfg(any(test, debug_assertions))]
+pub use installer::made_up;
+pub use installer::{Installer, NAME, START};
 
 /// What is wrong with a file from Apple. For the log, never for the person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]

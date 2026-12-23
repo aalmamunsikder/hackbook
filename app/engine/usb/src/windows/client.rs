@@ -8,9 +8,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::facts::{reading, Files};
-use super::pipe::{Answer, Ask, ARGUMENT, LONGEST, PIPE};
+use super::pipe::{Answer, Ask, Second, ARGUMENT, LONGEST, PIPE};
 use super::system::{self, Closed, Handle, Listener};
-use crate::drive::{Drive, DriveError, Drives, Identity, Mounted, NewVolume, Reading, Watch};
+use crate::drive::{Area, Drive, DriveError, Drives, Identity, Mounted, NewArea, NewVolume, Reading, Watch};
 use crate::sticks::random_uuid;
 
 /// The writer connects as soon as it runs. The time in which Windows asks the person does not count.
@@ -67,9 +67,15 @@ impl Writer {
     }
 
     fn ask(&mut self, ask: &Ask) -> Answer {
+        self.ask_with(ask, &[])
+    }
+
+    /// `more` is what [`Ask::Put`] announces.
+    fn ask_with(&mut self, ask: &Ask, more: &[u8]) -> Answer {
         let mut line = serde_json::to_vec(ask).map_err(|_| DriveError::Failed)?;
         line.push(b'\n');
-        (&self.pipe.get_ref().0).write_all(&line).map_err(|_| DriveError::NoService)?;
+        let mut pipe = &self.pipe.get_ref().0;
+        pipe.write_all(&line).and_then(|()| pipe.write_all(more)).map_err(|_| DriveError::NoService)?;
         let mut answer = String::new();
         (&mut self.pipe).take(LONGEST).read_line(&mut answer).map_err(|_| DriveError::NoService)?;
         serde_json::from_str(&answer).unwrap_or(Err(DriveError::NoService))
@@ -181,8 +187,19 @@ impl Drives for WindowsDrives {
         answer.map(drop)
     }
 
-    fn make_volume(&self, drive: &Identity, new: &NewVolume) -> Result<String, DriveError> {
-        self.ask(&Ask::Make { disk: drive.hardware.clone(), uuid: new.uuid.clone() })
+    fn make_volume(&self, drive: &Identity, new: &NewVolume, area: Option<&NewArea>) -> Result<String, DriveError> {
+        let second = area.map(|area| Second { size: area.size, uuid: area.uuid.clone() });
+        self.ask(&Ask::Make { disk: drive.hardware.clone(), uuid: new.uuid.clone(), second })
+    }
+
+    fn open_area(&self, drive: &Identity, area: &NewArea, volume: &str) -> Result<Box<dyn Area + '_>, DriveError> {
+        // Windows may show it as a volume without a file system. Then nobody else gets it from here on.
+        let is_open = self.volume(volume).is_ok() && !lock(&self.closed).contains_key(volume);
+        if is_open {
+            self.unmount(volume)?;
+        }
+        self.ask(&Ask::Area { disk: drive.hardware.clone(), uuid: area.uuid.clone() })?;
+        Ok(Box::new(WriterArea(self)))
     }
 
     fn release(&self, drive: &Identity) -> Result<(), DriveError> {
@@ -213,6 +230,38 @@ impl Drives for WindowsDrives {
 
     fn flush(&self, volume: &str, _on: &Mounted) -> io::Result<()> {
         self.ask(&Ask::Flush { volume: volume.to_owned() }).map(drop).map_err(io::Error::other)
+    }
+}
+
+struct WriterArea<'a>(&'a WindowsDrives);
+
+impl WriterArea<'_> {
+    fn with<T>(&self, work: impl FnOnce(&mut Writer) -> io::Result<T>) -> io::Result<T> {
+        work(lock(&self.0.writer).as_mut().ok_or(io::ErrorKind::NotConnected)?)
+    }
+}
+
+fn length(bytes: &[u8]) -> io::Result<u32> {
+    u32::try_from(bytes.len()).map_err(|_| io::ErrorKind::InvalidInput.into())
+}
+
+impl Area for WriterArea<'_> {
+    fn put(&mut self, at: u64, bytes: &[u8]) -> io::Result<()> {
+        let ask = Ask::Put { at, length: length(bytes)? };
+        self.with(|writer| writer.ask_with(&ask, bytes).map(drop).map_err(io::Error::other))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.with(|writer| writer.ask(&Ask::FlushArea).map(drop).map_err(io::Error::other))
+    }
+
+    /// Whole drives are read without the memory of the system.
+    fn get(&mut self, at: u64, bytes: &mut [u8]) -> io::Result<()> {
+        let ask = Ask::Get { at, length: length(bytes)? };
+        self.with(|writer| {
+            writer.ask(&ask).map_err(io::Error::other)?;
+            writer.pipe.read_exact(bytes)
+        })
     }
 }
 

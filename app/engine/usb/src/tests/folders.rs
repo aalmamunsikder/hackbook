@@ -29,7 +29,11 @@ fn run(more: &str) -> (TestFolder, Files, Result<Made, UsbError>) {
         assert_eq!(sticks.look(&id)?.contents, Some(Contents::HasFiles));
         let confirmed = sticks.confirm(&id, Choice::Erase { saved: true, typed: "ERASE" })?;
         let builds = files.builds();
-        let load = Load::new(&builds, &files.build, files.recovery.as_ref()).unwrap();
+        let installer = super::whole::installer(&files);
+        let mut load = Load::new(&builds, &files.build, files.recovery.as_ref()).unwrap();
+        if more.contains("pauseMillis") || more.contains("noPassword") {
+            load = load.with_installer(&installer).unwrap();
+        }
         sticks.make(confirmed, &load, &Stop::default(), &|_| {})
     })();
     (folder, files, result)
@@ -52,6 +56,18 @@ fn a_folder_can_play_the_stick() {
 }
 
 #[test]
+fn a_file_can_play_the_second_partition() {
+    let (folder, files, result) = run(", \"pauseMillis\": 1");
+    assert!(result.unwrap().released);
+    super::whole::is_whole(&folder.0.join("stick.area"), &super::whole::installer(&files));
+    let sticks = Sticks::open(Box::new(FolderSticks::new(&folder.0.join("sticks.json"))), 0, Allowed::Sticks).unwrap();
+    describe(&folder, 3, "");
+    let id = sticks.list().unwrap().sticks[0].id.clone();
+    let look = sticks.look(&id).unwrap();
+    assert_eq!((look.contents, look.whole, look.volumes.len()), (Some(Contents::MadeByUs), true, 2));
+}
+
+#[test]
 fn it_can_fail_in_every_way() {
     for (fault, code) in [
         ("busy", "US-BUSY"),
@@ -59,6 +75,7 @@ fn it_can_fail_in_every_way() {
         ("format", "US-FORMAT"),
         ("write", "US-WRITE"),
         ("damaged", "US-VERIFY"),
+        ("noPassword", "US-PASSWORD"),
     ] {
         let (_, _, result) = run(&format!(", \"fault\": \"{fault}\""));
         assert_eq!(result.unwrap_err().code(), code, "{fault}");

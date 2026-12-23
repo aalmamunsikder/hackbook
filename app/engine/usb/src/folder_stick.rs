@@ -10,12 +10,12 @@
 //!
 //! The file is read again every time. Another number in `pluggedIn` means that the stick was
 //! taken out and put back in, and 0 means that it is not there. The other fields are in
-//! [`Described`].
+//! [`Described`]. The second partition of a stick is a file beside the folder.
 
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -24,11 +24,10 @@ use hackbook_types::{RelPath, Tri};
 use serde::Deserialize;
 
 use crate::drive::{
-    create_file, device_at, Drive, DriveError, Drives, Facts, Hardware, Identity, Mounted, NewVolume, Output, Part,
+    create_file, device_at, Area, Drive, DriveError, Drives, Facts, Hardware, Identity, Mounted, NewArea, NewVolume, Output, Part,
     Reading, Volume, Watch,
 };
-use crate::rules::{PART_KIND, PART_START};
-
+use crate::rules::{AREA_KIND, PART_KIND, PART_START};
 
 /// One stick in the description.
 #[derive(Clone, Debug, Deserialize)]
@@ -65,6 +64,8 @@ pub enum Fault {
     Busy,
     /// The system does not allow erasing.
     Refused,
+    /// The person does not type the password for the second partition.
+    NoPassword,
     /// Formatting fails after the erase.
     Format,
     /// Writing fails.
@@ -131,8 +132,11 @@ impl FolderSticks {
         let mut now = self.now();
         let now = now.entry(stick.folder.clone()).or_default();
         let made = fs::read_to_string(self.id_file(&stick.folder)).ok();
+        // The first partition, and the size and the id of the second.
+        let mut words = made.iter().flat_map(|text| text.split(' '));
+        let (made, second) = (words.next().map(str::to_owned), words.next().and_then(|size| size.parse::<u64>().ok()).zip(words.next()));
         let whole = stick.size_bytes.saturating_sub(PART_START);
-        let size = if made.is_some() { crate::rules::partition_size(stick.size_bytes) } else { whole };
+        let size = if made.is_some() { crate::rules::partition_size(stick.size_bytes, second.map_or(0, |(size, _)| size)) } else { whole };
         let uuid = made.unwrap_or_else(|| "folder".to_owned());
         let volume = Volume {
             object: stick.folder.clone(),
@@ -148,6 +152,25 @@ impl FolderSticks {
             can_mount: true,
             ignored: false,
         };
+        let area = second.map(|(bytes, uuid)| Volume {
+            object: format!("{}.area", stick.folder),
+            part: Some(Part {
+                number: 2,
+                offset: PART_START.saturating_add(size),
+                size: bytes,
+                kind: AREA_KIND.to_owned(),
+                uuid: uuid.to_owned(),
+                container: false,
+            }),
+            size: bytes,
+            usage: String::new(),
+            kind: String::new(),
+            version: String::new(),
+            label: String::new(),
+            mounts: Vec::new(),
+            can_mount: false,
+            ..volume.clone()
+        });
         let hardware = Hardware {
             drive: stick.folder.clone(),
             block: stick.folder.clone(),
@@ -175,7 +198,7 @@ impl FolderSticks {
             important: Tri::No,
             shared: Tri::No,
         };
-        let volumes = if now.is_empty { Vec::new() } else { vec![volume] };
+        let volumes = if now.is_empty { Vec::new() } else { [Some(volume), area].into_iter().flatten().collect() };
         Ok(Drive::new(hardware, facts, volumes, "gpt".to_owned()))
     }
 
@@ -240,12 +263,27 @@ impl Drives for FolderSticks {
         Ok(())
     }
 
-    fn make_volume(&self, drive: &Identity, new: &NewVolume) -> Result<String, DriveError> {
+    fn ask_for_area(&self, drive: &Identity) -> Result<(), DriveError> {
+        if self.one(&drive.hardware.block)?.fault == Some(Fault::NoPassword) { Err(DriveError::Refused) } else { Ok(()) }
+    }
+
+    fn open_area(&self, drive: &Identity, _area: &NewArea, volume: &str) -> Result<Box<dyn Area + '_>, DriveError> {
+        let stick = self.one(&drive.hardware.block)?;
+        let file = File::options().read(true).write(true).open(self.beside(volume)).map_err(|_| DriveError::Failed)?;
+        Ok(Box::new(SlowFile { file, pause: Duration::from_millis(stick.pause_millis), fails: false }))
+    }
+
+    fn make_volume(&self, drive: &Identity, new: &NewVolume, area: Option<&NewArea>) -> Result<String, DriveError> {
         let name = &drive.hardware.block;
         if self.one(name)?.fault == Some(Fault::Format) {
             return Err(DriveError::Failed);
         }
-        fs::write(self.id_file(name), &new.uuid).map_err(|_| DriveError::Failed)?;
+        let mut text = new.uuid.clone();
+        if let Some(area) = area {
+            text = format!("{text} {} {}", area.size, area.uuid);
+            File::create(self.beside(&format!("{name}.area"))).and_then(|file| file.set_len(area.size)).map_err(|_| DriveError::Failed)?;
+        }
+        fs::write(self.id_file(name), text).map_err(|_| DriveError::Failed)?;
         self.now().entry(name.clone()).or_default().is_empty = false;
         Ok(name.clone())
     }
@@ -295,6 +333,22 @@ impl Write for SlowFile {
 
     fn flush(&mut self) -> io::Result<()> {
         self.file.flush()
+    }
+}
+
+impl Area for SlowFile {
+    fn put(&mut self, at: u64, bytes: &[u8]) -> io::Result<()> {
+        self.file.seek(SeekFrom::Start(at))?;
+        self.write_all(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.sync_all()
+    }
+
+    fn get(&mut self, at: u64, bytes: &mut [u8]) -> io::Result<()> {
+        self.file.seek(SeekFrom::Start(at))?;
+        self.file.read_exact(bytes)
     }
 }
 

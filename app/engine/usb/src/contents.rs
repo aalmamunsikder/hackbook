@@ -78,10 +78,7 @@ pub(crate) fn look(drives: &dyn Drives, drive: &Drive) -> Result<Look, DriveErro
     for volume in &drive.volumes {
         volumes.push(look_into(drives, volume)?);
     }
-    let marker = match (drive.volumes.as_slice(), volumes.as_slice()) {
-        ([_], [Some(inside)]) => inside.marker.clone(),
-        _ => None,
-    };
+    let marker = ours(&drive.volumes, &volumes);
     let is_container = |volume: &Volume| volume.part.as_ref().is_some_and(|part| part.container);
     let unreadable = drive.volumes.iter().zip(&volumes).any(|(volume, inside)| inside.is_none() && !is_container(volume));
     let contents = match marker.as_ref().map(|marker| marker.state) {
@@ -95,6 +92,20 @@ pub(crate) fn look(drives: &dyn Drives, drive: &Drive) -> Result<Look, DriveErro
     // A volume that can't be read is not a no. The person is told and has to type the word.
     let important = volumes.iter().flatten().any(|inside| inside.important).into();
     Ok(Look { volumes, contents, important, marker })
+}
+
+/// The marker, if the stick has exactly the partitions that belong to it.
+fn ours(volumes: &[Volume], inside: &[Option<Inside>]) -> Option<Marker> {
+    let mut markers = inside.iter().zip(volumes).filter_map(|(inside, volume)| Some((inside.as_ref()?.marker.as_ref()?, volume)));
+    let (Some((marker, first)), None) = (markers.next(), markers.next()) else { return None };
+    has_only_ours(volumes, first, marker).then(|| marker.clone())
+}
+
+/// There is nothing beside `first` but the second partition that the marker names.
+pub(crate) fn has_only_ours(volumes: &[Volume], first: &Volume, marker: &Marker) -> bool {
+    let others: Vec<Option<&str>> =
+        volumes.iter().filter(|volume| volume.object != first.object).map(|volume| volume.part.as_ref().map(|part| part.uuid.as_str())).collect();
+    others == marker.area.as_deref().map(Some).into_iter().collect::<Vec<_>>()
 }
 
 fn look_into(drives: &dyn Drives, volume: &Volume) -> Result<Option<Inside>, DriveError> {

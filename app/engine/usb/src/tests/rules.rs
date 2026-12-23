@@ -90,6 +90,8 @@ fn nothing_unknown_is_offered() {
 /// Tests 51 to 53, and the limits.
 #[test]
 fn sizes() {
+    let sized = |size, needed: u64| verdict(&Facts { size: Some(size), ..good() }, needed, true, Allowed::Sticks);
+    let small = Verdict::Blocked(Block::TooSmall);
     for (disk, part) in [
         (16_008_609_792, 16_006_512_640),
         (61_524_148_224, 17_179_869_184),
@@ -97,16 +99,24 @@ fn sizes() {
         (0, 0),
         (u64::MAX, PART_MAX),
     ] {
-        assert_eq!(partition_size(disk), part, "{disk}");
+        assert_eq!(partition_size(disk, 0), part, "{disk}");
     }
-    let sized = |size, needed| verdict(&Facts { size: Some(size), ..good() }, needed, true, Allowed::Sticks);
-    let small = Verdict::Blocked(Block::TooSmall);
     assert_eq!((sized(USB_MIN_BYTES, 0), sized(USB_MIN_BYTES - 1, 0)), (Verdict::Eligible, small));
     assert_eq!((sized(USB_MAX_BYTES, 0), sized(USB_MAX_BYTES + 1, 0)), (Verdict::Eligible, Verdict::Blocked(Block::TooLarge)));
     // What the job writes has to fit into the partition, with room for later.
-    let room = partition_size(3_999_268_864) - WRITE_HEADROOM;
+    let room = partition_size(3_999_268_864, 0) - WRITE_HEADROOM;
     assert_eq!((sized(3_999_268_864, room), sized(3_999_268_864, room + 1)), (Verdict::Eligible, small));
     assert_eq!(sized(USB_MAX_BYTES, u64::MAX), small);
+
+    // The second partition takes its space first.
+    let area = 16_500 << 20;
+    assert_eq!(partition_size(32_000_000_000, area), ((32_000_000_000 >> 20) - 2 - 16_500) << 20);
+    assert_eq!((partition_size(128_000_000_000, area), partition_size(16_000_000_000, area)), (PART_MAX, 0));
+    let whole = |size, files| verdict(&Facts { size: Some(size), ..good() }, Room { files, area }, true, Allowed::Sticks);
+    let room = partition_size(32_000_000_000, area) - WRITE_HEADROOM;
+    assert_eq!((whole(32_000_000_000, room), whole(32_000_000_000, room + 1), whole(16_000_000_000, 0)), (Verdict::Eligible, small, small));
+    assert_eq!(smallest_stick(Room { files: 900_000_000, area }), "32 GB");
+    assert_eq!(smallest_stick(Room { files: 900_000_000, area: 12_000 << 20 }), "16 GB");
 
     let texts = [31_000_000_000, 32_000_000_000, 16_008_609_792, 61_524_148_224, 3_999_268_864, 500_000_000_000, 300_000_000];
     assert_eq!(texts.map(size_text), ["32 GB", "32 GB", "16 GB", "64 GB", "4 GB", "500 GB", "300 MB"]);

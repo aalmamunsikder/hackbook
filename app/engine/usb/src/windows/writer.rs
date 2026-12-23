@@ -12,12 +12,12 @@ use windows_sys::Win32::System::Ioctl::{
     IOCTL_DISK_SET_DRIVE_LAYOUT_EX, IOCTL_DISK_UPDATE_PROPERTIES,
 };
 
-use super::facts::{self, reading};
-use super::pipe::{Answer, Ask, ARGUMENT, LONGEST, PIPE};
+use super::facts::{self, reading, Entry};
+use super::pipe::{Answer, Ask, Second, ARGUMENT, AREA_PIECE, LONGEST, PIPE};
 use super::system::{self, meaning, Closed, Handle};
 use crate::drive::{Drive, DriveError, Hardware};
 use crate::fat32::{Fat32, PIECE};
-use crate::rules::{partition_size, verdict, Allowed, Block, Verdict, LABEL, PART_KIND, PART_START};
+use crate::rules::{partition_size, verdict, Allowed, Block, Verdict, AREA_KIND, LABEL, PART_KIND, PART_START};
 use crate::sticks::random_uuid;
 
 /// Other programs look at a drive for a moment, above all when it is new. Two seconds.
@@ -50,7 +50,7 @@ fn run(name: &str, images: bool) {
     if !system::is_from_us(&pipe) {
         return;
     }
-    let mut work = Work { images, held: Vec::new(), closed: Closed::new() };
+    let mut work = Work { images, held: Vec::new(), closed: Closed::new(), area: None };
     let mut lines = BufReader::new(&pipe);
     loop {
         let mut line = String::new();
@@ -60,8 +60,23 @@ fn run(name: &str, images: bool) {
         }
         // Something that we don't know: then the app is not ours.
         let Ok(ask) = serde_json::from_str::<Ask>(&line) else { return };
-        let Ok(mut answer) = serde_json::to_vec(&work.do_it(ask)) else { return };
+        // The bytes come in any case, so they have to be taken out of the pipe in any case.
+        let mut more = Aligned::new(0);
+        if let Ask::Put { length, .. } | Ask::Get { length, .. } = ask {
+            let Some(length) = usize::try_from(length).ok().filter(|_| length <= AREA_PIECE && length % 4096 == 0) else { return };
+            more = Aligned::new(length);
+            let Some(bytes) = more.first(length) else { return };
+            if matches!(ask, Ask::Put { .. }) && lines.read_exact(bytes).is_err() {
+                return;
+            }
+        }
+        let reads = matches!(ask, Ask::Get { .. });
+        let done = work.do_it(ask, &mut more);
+        let Ok(mut answer) = serde_json::to_vec(&done) else { return };
         answer.push(b'\n');
+        if reads && done.is_ok() {
+            answer.extend_from_slice(more.all());
+        }
         if (&pipe).write_all(&answer).is_err() {
             return;
         }
@@ -73,10 +88,13 @@ struct Work {
     /// Volumes that nobody else can open as long as they are in here.
     held: Vec<(String, Handle)>,
     closed: Closed,
+    /// Our second partition: the disk, and where it begins and how long it is.
+    area: Option<(Handle, u64, u64)>,
 }
 
 impl Work {
-    fn do_it(&mut self, ask: Ask) -> Answer {
+    /// `more` are the bytes of [`Ask::Put`] and [`Ask::Get`].
+    fn do_it(&mut self, ask: Ask, more: &mut Aligned) -> Answer {
         match ask {
             Ask::Close { volume } => self.close(volume),
             Ask::Open { volume } => {
@@ -91,8 +109,42 @@ impl Work {
                 Ok(String::new())
             }
             Ask::Erase { disk } => self.erase(&disk),
-            Ask::Make { disk, uuid } => self.make(&disk, &uuid),
+            Ask::Make { disk, uuid, second } => self.make(&disk, &uuid, second),
+            Ask::Area { disk, uuid } => {
+                self.area = None;
+                let (drive, handle) = self.open(&disk)?;
+                let parts = drive.volumes.iter().filter_map(|volume| volume.part.as_ref());
+                let part = parts.into_iter().find(|part| part.uuid == uuid && part.kind == AREA_KIND).ok_or(DriveError::Gone)?;
+                self.area = Some((handle, part.offset, part.size));
+                Ok(String::new())
+            }
+            Ask::Put { at, .. } => {
+                let mut disk = self.in_area(at, more.all().len())?;
+                disk.write_all(more.all()).map_err(|_| DriveError::Failed)?;
+                Ok(String::new())
+            }
+            Ask::Get { at, .. } => {
+                let mut disk = self.in_area(at, more.all().len())?;
+                disk.read_exact(more.all_mut()).map_err(|_| DriveError::Failed)?;
+                Ok(String::new())
+            }
+            Ask::FlushArea => {
+                let (disk, _, _) = self.area.as_ref().ok_or(DriveError::Gone)?;
+                disk.flush_all().map_err(meaning)?;
+                Ok(String::new())
+            }
         }
+    }
+
+    /// The disk, at this place of our second partition. Never outside of it.
+    fn in_area(&self, at: u64, length: usize) -> Result<&Handle, DriveError> {
+        let (disk, from, size) = self.area.as_ref().ok_or(DriveError::Gone)?;
+        let end = u64::try_from(length).ok().and_then(|length| at.checked_add(length));
+        if at % 4096 != 0 || end.is_none_or(|end| end > *size) {
+            return Err(DriveError::Refused);
+        }
+        disk.seek(from.saturating_add(at)).map_err(meaning)?;
+        Ok(disk)
     }
 
     fn read(&self) -> Result<Vec<Drive>, DriveError> {
@@ -148,6 +200,7 @@ impl Work {
     }
 
     fn erase(&mut self, disk: &Hardware) -> Answer {
+        self.area = None;
         let (drive, handle) = self.open(disk)?;
         if drive.volumes.iter().any(|volume| !volume.mounts.is_empty()) {
             return Err(DriveError::Mounted);
@@ -170,17 +223,23 @@ impl Work {
         Ok(String::new())
     }
 
-    fn make(&mut self, disk: &Hardware, uuid: &str) -> Answer {
+    fn make(&mut self, disk: &Hardware, uuid: &str, second: Option<Second>) -> Answer {
         let (drive, handle) = self.open(disk)?;
         if drive.table_kind != "gpt" || !drive.volumes.is_empty() {
             return Err(DriveError::Failed);
         }
-        let size = partition_size(disk.size);
+        let area = second.as_ref().map_or(0, |second| second.size);
+        let size = partition_size(disk.size, area);
+        if area % (1 << 20) != 0 || size == 0 {
+            return Err(DriveError::Failed);
+        }
         let mut serial = [0; 4];
         getrandom::fill(&mut serial).map_err(|_| DriveError::Failed)?;
         let files = Fat32::new(PART_START, size, u32::from_le_bytes(serial), LABEL).ok_or(DriveError::Failed)?;
         let empty = system::layout(&handle).ok_or(DriveError::Failed)?;
-        let table = facts::one_partition(&empty, PART_START, size, PART_KIND, uuid).ok_or(DriveError::Failed)?;
+        let mut entries = vec![Entry { offset: PART_START, size, kind: PART_KIND, uuid }];
+        entries.extend(second.iter().map(|own| Entry { offset: PART_START.saturating_add(size), size: own.size, kind: AREA_KIND, uuid: &own.uuid }));
+        let table = facts::partitions(&empty, &entries).ok_or(DriveError::Failed)?;
 
         // First the file system, while no volume is there that Windows would protect. So Windows finds it complete.
         let mut buffer = Aligned::new(PIECE);
@@ -239,6 +298,7 @@ fn first_bytes(disk: &Handle, at: u64) -> Result<Vec<u8>, DriveError> {
 struct Aligned {
     bytes: Vec<u8>,
     start: usize,
+    size: usize,
 }
 
 impl Aligned {
@@ -247,7 +307,16 @@ impl Aligned {
     fn new(size: usize) -> Self {
         let bytes = vec![0_u8; size.saturating_add(Self::PAGE)];
         let start = bytes.as_ptr().align_offset(Self::PAGE);
-        Aligned { bytes, start }
+        Aligned { bytes, start, size }
+    }
+
+    /// Everything that was asked for in `new`.
+    fn all(&self) -> &[u8] {
+        self.bytes.get(self.start..self.start.saturating_add(self.size)).unwrap_or_default()
+    }
+
+    fn all_mut(&mut self) -> &mut [u8] {
+        self.bytes.get_mut(self.start..self.start.saturating_add(self.size)).unwrap_or_default()
     }
 
     fn first(&mut self, length: usize) -> Option<&mut [u8]> {

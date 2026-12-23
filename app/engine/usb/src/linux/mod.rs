@@ -3,6 +3,9 @@
 //! Every changing call carries `auth.no_user_interaction`. So the system either allows it
 //! at once or says no, and nobody can be talked into typing a password for it. There is no
 //! other way in here: no shell command, no `dd`, no administrator rights.
+//!
+//! With one exception: the volume with the whole installer of macOS has to be written byte by byte, and for that the
+//! system itself asks for the password. It is asked before the erase, and only our own new partition is written.
 
 mod news;
 mod read;
@@ -10,7 +13,11 @@ mod read;
 use std::any::Any;
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::fs::File;
+use std::io;
+use std::os::fd::OwnedFd as StdFd;
 use std::os::unix::ffi::OsStringExt;
+use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -19,7 +26,7 @@ use zbus::blocking::Connection;
 use zbus::zvariant::{DynamicType, ObjectPath, OwnedFd, OwnedObjectPath, OwnedValue, Value};
 use zbus::Message;
 
-use crate::drive::{Drive, DriveError, Drives, Identity, Mounted, NewVolume, Reading, Watch};
+use crate::drive::{Area, Drive, DriveError, Drives, Identity, Mounted, NewArea, NewVolume, Reading, Watch};
 use news::News;
 pub(crate) use read::Places;
 
@@ -67,6 +74,12 @@ impl UDisks {
         B: serde::Serialize + DynamicType,
     {
         self.working.call_method(Some(SERVICE), object, Some(interface), member, body).map_err(|error| said(&error))
+    }
+
+    /// The only call that lets the system ask for a password.
+    fn open_block(&self, object: &str, mode: &str) -> Result<File, DriveError> {
+        let open: OwnedFd = self.work(object, BLOCK, "OpenDevice", &(mode, Options::new()))?.body().deserialize().map_err(|_| DriveError::Failed)?;
+        Ok(StdFd::from(open).into())
     }
 }
 
@@ -138,7 +151,17 @@ impl Drives for UDisks {
         self.work(&drive.hardware.block, BLOCK, "Format", &("gpt", options)).map(drop)
     }
 
-    fn make_volume(&self, drive: &Identity, new: &NewVolume) -> Result<String, DriveError> {
+    fn ask_for_area(&self, drive: &Identity) -> Result<(), DriveError> {
+        // Only for reading. The system remembers the answer for some minutes, and asks for the same thing when the new
+        // partition is opened.
+        self.open_block(&drive.hardware.block, "r").map(drop)
+    }
+
+    fn open_area(&self, _drive: &Identity, _area: &NewArea, volume: &str) -> Result<Box<dyn Area + '_>, DriveError> {
+        Ok(Box::new(RawArea(self.open_block(volume, "rw")?)))
+    }
+
+    fn make_volume(&self, drive: &Identity, new: &NewVolume, area: Option<&NewArea>) -> Result<String, DriveError> {
         let options: Options<'_> =
             HashMap::from([(NO_WINDOW, true.into()), ("partition-uuid", new.uuid.as_str().into())]);
         // No `mkfs-args`: with it, UDisks2 asks for the password of an administrator.
@@ -146,6 +169,11 @@ impl Drives for UDisks {
         let body = (new.offset, new.size, new.kind, "", options, "vfat", format);
         let answer = self.work(&drive.hardware.block, TABLE, "CreatePartitionAndFormat", &body)?;
         let made: OwnedObjectPath = answer.body().deserialize().map_err(|_| DriveError::Failed)?;
+        if let Some(area) = area {
+            let options: Options<'_> =
+                HashMap::from([(NO_WINDOW, true.into()), ("partition-uuid", area.uuid.as_str().into())]);
+            self.work(&drive.hardware.block, TABLE, "CreatePartition", &(area.offset, area.size, area.kind, "", options))?;
+        }
         Ok(made.as_str().to_owned())
     }
 
@@ -168,6 +196,25 @@ impl Drives for UDisks {
         // The computer may sleep again when this is closed.
         let open: OwnedFd = answer.ok()?.body().deserialize().ok()?;
         Some(Box::new(open))
+    }
+}
+
+/// A partition as the system opened it for us. It ends where the partition ends.
+struct RawArea(File);
+
+impl Area for RawArea {
+    fn put(&mut self, at: u64, bytes: &[u8]) -> io::Result<()> {
+        self.0.write_all_at(bytes, at)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.sync_all()?;
+        // Now the memory of the system may forget it.
+        Ok(rustix::fs::fadvise(&self.0, 0, None, rustix::fs::Advice::DontNeed)?)
+    }
+
+    fn get(&mut self, at: u64, bytes: &mut [u8]) -> io::Result<()> {
+        self.0.read_exact_at(bytes, at)
     }
 }
 

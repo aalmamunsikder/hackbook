@@ -149,6 +149,11 @@ pub struct World {
 }
 
 impl World {
+    /// The file that plays the second partition of a disk.
+    pub fn area(&self, disk: &str) -> PathBuf {
+        self.media.join(format!("{disk}2.area"))
+    }
+
     pub fn plug(&mut self, spec: Spec) {
         self.clock += 1;
         let drive = drive_path(&spec);
@@ -264,7 +269,7 @@ impl World {
     }
 
     /// Gives a volume a file system, and a folder with files.
-    fn add_files(&mut self, object: OwnedObjectPath, vol: &Vol) {
+    pub fn add_files(&mut self, object: OwnedObjectPath, vol: &Vol) {
         for (name, text) in [("IdUsage", vol.usage), ("IdType", vol.kind), ("IdLabel", vol.label)] {
             self.set(&object, BLOCK, name, text.into());
         }
@@ -427,6 +432,28 @@ impl World {
                     self.set(&part, interface, name, value);
                 }
                 Ok(Answer::Object(self.made_elsewhere.take().unwrap_or(part)))
+            }
+            "CreatePartition" => {
+                type Body = (u64, u64, String, String, HashMap<String, OwnedValue>);
+                let (offset, size, kind, _, options): Body = message.body().deserialize().unwrap();
+                let disk = object.as_str().rsplit('/').next().unwrap().to_owned();
+                let uuid = <&str>::try_from(&options["partition-uuid"]).unwrap().to_owned();
+                let drive = self.drive_of(&disk);
+                let part = self.add_part(&disk, &drive, 2, rustix::fs::makedev(MAJOR, 200), offset, size, &kind, &uuid);
+                self.set_table(&disk, "gpt", vec![block(&format!("{disk}1")), part.clone()]);
+                // What was on the stick before must not matter.
+                fs::write(self.area(&disk), vec![0xEE; usize::try_from(size).unwrap()]).unwrap();
+                Ok(Answer::Object(part))
+            }
+            "OpenDevice" => {
+                let (mode, _): (String, HashMap<String, OwnedValue>) = message.body().deserialize().unwrap();
+                let name = object.as_str().rsplit('/').next().unwrap();
+                let file = match (mode.as_str(), name.strip_suffix('2')) {
+                    ("r", None) => fs::File::open("/dev/null"),
+                    ("rw", Some(disk)) => fs::File::options().read(true).write(true).open(self.area(disk)),
+                    other => panic!("{other:?}"),
+                };
+                Ok(Answer::Handle(StdFd::from(file.unwrap()).into()))
             }
             "PowerOff" => {
                 let disk = self.objects.iter().find(|(_, i)| {

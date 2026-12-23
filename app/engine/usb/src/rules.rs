@@ -19,6 +19,9 @@ pub const WRITE_HEADROOM: u64 = 268_435_456;
 /// "Microsoft basic data". Windows gives drive letters only to this type.
 pub(crate) const PART_KIND: &str = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7";
 pub(crate) const LABEL: &str = "MACSETUP";
+/// The second partition, with the whole installer of macOS (HFS+). Windows gives no letter to this type, and so nobody
+/// is asked to format it.
+pub(crate) const AREA_KIND: &str = "48465300-0000-11aa-aa11-00306543ecac";
 const MIB: u64 = 1 << 20;
 
 /// Partition types that say something about a drive, as text in small letters.
@@ -51,6 +54,21 @@ pub enum Allowed {
 /// More likely to hold somebody's backup than a stick, so it always takes the tick and the word.
 pub(crate) fn is_external(facts: &Facts) -> bool {
     facts.removable != Tri::Yes || facts.size.is_none_or(|size| size > USB_MAX_BYTES)
+}
+
+/// The space that a job needs on a drive.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Room {
+    /// For files on the first partition.
+    pub files: u64,
+    /// The second partition, for the whole installer of macOS. 0 without it.
+    pub area: u64,
+}
+
+impl From<u64> for Room {
+    fn from(files: u64) -> Self {
+        Room { files, area: 0 }
+    }
 }
 
 /// May this drive be used?
@@ -94,11 +112,11 @@ pub enum Hide {
 
 /// The tests of rule U2, in their order. `needed` is what this job writes, and `arrived`
 /// says that we saw the stick being plugged in.
-pub fn verdict(facts: &Facts, needed: u64, arrived: bool, allowed: Allowed) -> Verdict {
-    first_failure(facts, needed, allowed).unwrap_or(if arrived { Verdict::Eligible } else { Verdict::NeedsReplug })
+pub fn verdict(facts: &Facts, needed: impl Into<Room>, arrived: bool, allowed: Allowed) -> Verdict {
+    first_failure(facts, needed.into(), allowed).unwrap_or(if arrived { Verdict::Eligible } else { Verdict::NeedsReplug })
 }
 
-fn first_failure(facts: &Facts, needed: u64, allowed: Allowed) -> Option<Verdict> {
+fn first_failure(facts: &Facts, needed: Room, allowed: Allowed) -> Option<Verdict> {
     use Verdict::{Blocked, Hidden};
     let not_sure = Some(Hidden(Hide::NotSure));
     let want = |fact: Tri, good: Tri, bad: Verdict| match fact {
@@ -135,18 +153,19 @@ fn first_failure(facts: &Facts, needed: u64, allowed: Allowed) -> Option<Verdict
         .or_else(|| want(facts.shared, Tri::No, Blocked(Block::Important)))
 }
 
-/// The one partition on a disk of this size, always whole MiB.
-pub fn partition_size(disk: u64) -> u64 {
-    (disk / MIB).saturating_sub(2).saturating_mul(MIB).min(PART_MAX)
+/// The first partition on a disk of this size, always whole MiB. `area` is the size of the second one, right behind it.
+pub fn partition_size(disk: u64, area: u64) -> u64 {
+    (disk / MIB).saturating_sub(2).saturating_sub(area.div_ceil(MIB)).saturating_mul(MIB).min(PART_MAX)
 }
 
-fn has_room(disk: u64, needed: u64) -> bool {
-    needed.checked_add(WRITE_HEADROOM).is_some_and(|all| partition_size(disk) >= all)
+fn has_room(disk: u64, needed: Room) -> bool {
+    needed.files.checked_add(WRITE_HEADROOM).is_some_and(|all| partition_size(disk, needed.area) >= all)
 }
 
 /// The size in the form that is printed on the stick, for the text "You need ... or more".
-pub fn smallest_stick(needed: u64) -> String {
-    let least = needed.saturating_add(WRITE_HEADROOM).saturating_add(3 * MIB).max(USB_MIN_BYTES);
+pub fn smallest_stick(needed: impl Into<Room>) -> String {
+    let Room { files, area } = needed.into();
+    let least = files.saturating_add(area).saturating_add(WRITE_HEADROOM).saturating_add(3 * MIB).max(USB_MIN_BYTES);
     let fits = PRINTED.iter().find(|gb| gb.saturating_mul(GB / 100 * 88) >= least);
     fits.map_or_else(|| size_text(least), |gb| format!("{gb} GB"))
 }

@@ -7,13 +7,14 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use hackbook_build::{BuildFolder, BuildInfo, FinishedBuild};
+use hackbook_offline::Installer;
 use hackbook_types::{BuildProfile, RelPath, Sha256Hash};
 use sha2::{Digest, Sha256};
 
 use crate::error::Problem;
 use crate::marker::{MARKER, MARKER_MAX};
 use crate::progress::Counter;
-use crate::rules::{partition_size, USB_MAX_BYTES, WRITE_HEADROOM};
+use crate::rules::{partition_size, Room, USB_MAX_BYTES, WRITE_HEADROOM};
 
 pub(crate) const BOOT_FILE: &str = "EFI/BOOT/BOOTx64.efi";
 const RECOVERY_FOLDER: &str = "com.apple.recovery.boot";
@@ -95,6 +96,8 @@ pub struct Load<'a> {
     builds: &'a BuildFolder<'a>,
     build: &'a FinishedBuild,
     pub(crate) files: Vec<StickFile>,
+    /// For the second partition.
+    pub(crate) whole: Option<&'a Installer>,
 }
 
 impl std::fmt::Debug for Load<'_> {
@@ -127,11 +130,21 @@ impl<'a> Load<'a> {
             return Err(Problem::FilesDoNotFit);
         }
         files.sort_by(|a, b| (a.rank(), &a.path).cmp(&(b.rank(), &b.path)));
-        let load = Load { builds, build, files };
-        if load.needed().saturating_add(WRITE_HEADROOM) > partition_size(USB_MAX_BYTES) {
-            return Err(Problem::FilesDoNotFit);
+        let load = Load { builds, build, files, whole: None };
+        load.fits()
+    }
+
+    /// The whole installer of macOS goes on the stick too, so that the installation needs no internet.
+    pub fn with_installer(self, installer: &'a Installer) -> Result<Self, Problem> {
+        if self.build.info.profile != BuildProfile::Install {
+            return Err(Problem::Files);
         }
-        Ok(load)
+        Load { whole: Some(installer), ..self }.fits()
+    }
+
+    fn fits(self) -> Result<Self, Problem> {
+        let Room { files, area } = self.needed();
+        if files.saturating_add(WRITE_HEADROOM) > partition_size(USB_MAX_BYTES, area) { Err(Problem::FilesDoNotFit) } else { Ok(self) }
     }
 
     pub(crate) fn info(&self) -> &BuildInfo {
@@ -139,10 +152,11 @@ impl<'a> Load<'a> {
     }
 
     /// The space on the stick. For the rule about the size, see [`crate::verdict`].
-    pub fn needed(&self) -> u64 {
-        space(self.files.iter())
+    pub fn needed(&self) -> Room {
+        Room { files: space(self.files.iter()), area: self.whole.map_or(0, Installer::size) }
     }
 
+    /// Without the whole installer.
     pub(crate) fn bytes(&self) -> u64 {
         bytes(self.files.iter())
     }
@@ -159,6 +173,10 @@ impl<'a> Load<'a> {
             if !is_right(&file.from, file, counter)? {
                 return Err(Problem::Files);
             }
+        }
+        // The download has checked every part of it a moment ago, and reading 16 GB again takes minutes.
+        if self.whole.is_some_and(|whole| !whole.is_there()) {
+            return Err(Problem::Files);
         }
         Ok(())
     }

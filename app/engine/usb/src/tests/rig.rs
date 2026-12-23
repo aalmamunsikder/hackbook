@@ -210,13 +210,13 @@ impl Rig {
     }
 
     /// Every changing call named the stick, its volumes or its drive, and never allowed a
-    /// question for a password.
+    /// question for a password, except for the second partition.
     pub fn only_touched(&self, drive: &str) {
         let world = self.fake.world();
         for call in &world.calls {
             let ours = call.object.starts_with(block("sdb").as_str()) || call.object == drive;
             assert!(ours, "{call:?}");
-            assert!(!call.may_ask && call.sent.contains("auth.no_user_interaction"), "{call:?}");
+            assert!(!call.may_ask && (call.member == "OpenDevice" || call.sent.contains("auth.no_user_interaction")), "{call:?}");
         }
     }
 }

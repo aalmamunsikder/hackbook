@@ -270,6 +270,12 @@ pub const TEXTS: &[Text] = &[
         if cfg!(windows) { "Try again and choose Yes when Windows asks, or save the files to a folder." } else { "Save the files to a folder instead." },
     ),
     t(
+        "usb.error.noPassword",
+        "Your computer has to allow this",
+        "To write all of macOS to the stick, your computer asks for your password. It was not given, so Hackbook could not go on.",
+        "Try again and type your password. Or go back and choose the installation with internet, which needs no password.",
+    ),
+    t(
         "usb.error.removed",
         "The stick was removed",
         "It was taken out before we finished.",

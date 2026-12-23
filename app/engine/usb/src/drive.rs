@@ -211,6 +211,25 @@ pub struct NewVolume {
     pub(crate) label: &'static str,
 }
 
+/// The second partition, right behind the first. It holds the whole installer of macOS in a format that neither Linux
+/// nor Windows can make by itself, so it is written byte by byte.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewArea {
+    pub(crate) offset: u64,
+    pub(crate) size: u64,
+    pub(crate) kind: &'static str,
+    pub(crate) uuid: String,
+}
+
+/// An open [`NewArea`]. Nothing outside of it can be reached. All places and lengths are multiples of 4096.
+pub trait Area {
+    fn put(&mut self, at: u64, bytes: &[u8]) -> io::Result<()>;
+    /// Returns when the stick has the bytes. What is read after this comes from the stick and not from the memory of the
+    /// system.
+    fn flush(&mut self) -> io::Result<()>;
+    fn get(&mut self, at: u64, bytes: &mut [u8]) -> io::Result<()>;
+}
+
 /// What the system answered. No texts of the system, because they hold names and paths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 pub enum DriveError {
@@ -288,8 +307,15 @@ pub trait Drives: Send + Sync {
     fn unmount(&self, volume: &str) -> Result<(), DriveError>;
     /// Everything on the drive is gone after this. Leaves an empty partition table.
     fn erase(&self, drive: &Identity) -> Result<(), DriveError>;
-    /// Makes one partition with FAT32 and gives its name in the service.
-    fn make_volume(&self, drive: &Identity, new: &NewVolume) -> Result<String, DriveError>;
+    /// Finds out whether an [`Area`] could be written, before anything is erased. On Linux the system asks for the
+    /// password of the computer here.
+    fn ask_for_area(&self, _drive: &Identity) -> Result<(), DriveError> {
+        Ok(())
+    }
+    /// Makes one partition with FAT32 and gives its name in the service. With `area`, there is an empty second one.
+    fn make_volume(&self, drive: &Identity, new: &NewVolume, area: Option<&NewArea>) -> Result<String, DriveError>;
+    /// `volume` is its name in the service.
+    fn open_area(&self, drive: &Identity, area: &NewArea, volume: &str) -> Result<Box<dyn Area + '_>, DriveError>;
     /// Makes it safe to take the stick out.
     fn release(&self, drive: &Identity) -> Result<(), DriveError>;
     /// The computer does not go to sleep until this is dropped. `None` if it can't be asked.

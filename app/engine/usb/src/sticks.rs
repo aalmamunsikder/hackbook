@@ -16,7 +16,7 @@ use crate::contents::{look, Look};
 use crate::drive::{clean, Drive, Drives, Hardware, Identity, Reading};
 use crate::error::{block_words, Problem, UsbError};
 use crate::marker::Marker;
-use crate::rules::{is_enough, is_external, size_text, smallest_stick, verdict, Allowed, Block, Contents, Hide, Needed, Verdict};
+use crate::rules::{is_enough, is_external, size_text, smallest_stick, verdict, Allowed, Block, Contents, Hide, Needed, Room, Verdict};
 use crate::write::find_drive;
 
 /// So long after it was plugged in, a stick may be used.
@@ -91,6 +91,8 @@ pub struct StickView {
     pub contents: Option<Contents>,
     /// The macOS on a stick that we made. Only after [`Sticks::look`].
     pub made_for: Option<MacRelease>,
+    /// The whole installer of macOS is on it, so it needs no internet. Only after [`Sticks::look`].
+    pub whole: bool,
     /// What the person has to do before the stick is erased. Only after [`Sticks::look`].
     pub before_erase: Option<Needed>,
 }
@@ -216,7 +218,7 @@ pub struct Sticks {
     pub(crate) drives: Box<dyn Drives>,
     clock: Box<dyn Clock>,
     /// What the job will write.
-    needed: u64,
+    needed: Room,
     allowed: Mutex<Allowed>,
     state: Mutex<State>,
     working: AtomicBool,
@@ -224,11 +226,11 @@ pub struct Sticks {
 
 impl Sticks {
     /// `needed` is [`crate::Load::needed`], or a careful guess.
-    pub fn open(drives: Box<dyn Drives>, needed: u64, allowed: Allowed) -> Result<Self, UsbError> {
+    pub fn open(drives: Box<dyn Drives>, needed: impl Into<Room>, allowed: Allowed) -> Result<Self, UsbError> {
         Self::with_clock(drives, needed, allowed, Box::new(RealClock))
     }
 
-    pub(crate) fn with_clock(drives: Box<dyn Drives>, needed: u64, allowed: Allowed, clock: Box<dyn Clock>) -> Result<Self, UsbError> {
+    pub(crate) fn with_clock(drives: Box<dyn Drives>, needed: impl Into<Room>, allowed: Allowed, clock: Box<dyn Clock>) -> Result<Self, UsbError> {
         let reading = drives.read()?;
         let now = clock.now();
         let mut state = State {
@@ -240,7 +242,7 @@ impl Sticks {
         for drive in &reading.drives {
             state.known.push(Known::new(drive, None)?);
         }
-        Ok(Sticks { drives, clock, needed, allowed: Mutex::new(allowed), state: Mutex::new(state), working: AtomicBool::new(false) })
+        Ok(Sticks { drives, clock, needed: needed.into(), allowed: Mutex::new(allowed), state: Mutex::new(state), working: AtomicBool::new(false) })
     }
 
     /// The person changed their mind. What was plugged in while this was open still counts.
@@ -340,8 +342,8 @@ impl Sticks {
 
     /// Reads everything again and runs all rules again. The stick has to be the one that was
     /// confirmed, with the same volumes (rule P4). There is no search for a similar one.
-    pub(crate) fn recheck(&self, confirmed: &Confirmed, needed: u64) -> Result<Drive, Problem> {
-        let drive = self.recheck_hardware(confirmed, needed, true)?;
+    pub(crate) fn recheck(&self, confirmed: &Confirmed, needed: impl Into<Room>) -> Result<Drive, Problem> {
+        let drive = self.recheck_hardware(confirmed, needed.into(), true)?;
         if drive.identity == confirmed.identity { Ok(drive) } else { Err(Problem::Changed) }
     }
 
@@ -350,7 +352,7 @@ impl Sticks {
     pub(crate) fn recheck_hardware(
         &self,
         confirmed: &Confirmed,
-        needed: u64,
+        needed: Room,
         just_arrived: bool,
     ) -> Result<Drive, Problem> {
         let reading = self.drives.read()?;
@@ -456,6 +458,7 @@ impl Sticks {
             volumes: volumes.collect(),
             contents: looked.map(|look| look.contents),
             made_for: looked.and_then(|look| look.marker.as_ref()).map(|marker| marker.release),
+            whole: looked.and_then(|look| look.marker.as_ref()).is_some_and(|marker| marker.area.is_some()),
             before_erase: looked.map(|look| look.contents.before_erase(is_external(&drive.facts))),
         }
     }
@@ -492,7 +495,7 @@ impl Drop for Working<'_> {
     }
 }
 
-fn not_allowed(verdict: Verdict, needed: u64) -> Problem {
+fn not_allowed(verdict: Verdict, needed: Room) -> Problem {
     match verdict {
         Verdict::Blocked(Block::TooSmall) => Problem::TooSmall { needed },
         verdict => Problem::NotAllowed(verdict),

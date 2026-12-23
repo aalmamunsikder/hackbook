@@ -9,7 +9,7 @@ use super::rig::*;
 use crate::texts::{fill, text, TEXTS};
 use crate::*;
 
-const PROBLEMS: [Problem; 19] = [
+const PROBLEMS: [Problem; 20] = [
     Problem::NotYetHere,
     Problem::NoService,
     Problem::Working,
@@ -17,7 +17,7 @@ const PROBLEMS: [Problem; 19] = [
     Problem::UnknownStick,
     Problem::Files,
     Problem::FilesDoNotFit,
-    Problem::TooSmall { needed: 5_000_000_000 },
+    Problem::TooSmall { needed: Room { files: 5_000_000_000, area: 0 } },
     Problem::Busy,
     Problem::Refused,
     Problem::Changed,
@@ -29,6 +29,7 @@ const PROBLEMS: [Problem; 19] = [
     Problem::NoRoom,
     Problem::Stopped,
     Problem::NewFiles,
+    Problem::NoPassword,
 ];
 const BLOCKS: [Block; 6] =
     [Block::TooSmall, Block::TooLarge, Block::ReadOnly, Block::Unsupported, Block::Encrypted, Block::Important];

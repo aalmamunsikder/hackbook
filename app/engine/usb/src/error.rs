@@ -4,7 +4,7 @@ use hackbook_types::{ActionKey, DataState, Message, MessageKey, Severity, UserEr
 use serde::{Deserialize, Serialize};
 
 use crate::drive::DriveError;
-use crate::rules::{smallest_stick, Block, Verdict};
+use crate::rules::{smallest_stick, Block, Room, Verdict};
 
 /// Every error says this. Nothing else on the computer is ever changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -55,11 +55,14 @@ pub enum Problem {
     #[error("the files do not fit on FAT32")]
     FilesDoNotFit,
     #[error("the stick is too small")]
-    TooSmall { needed: u64 },
+    TooSmall { needed: Room },
     #[error("another program is using the stick")]
     Busy,
     #[error("the system does not allow it")]
     Refused,
+    /// Only for the second partition on Linux. Asked before anything is erased.
+    #[error("the person did not type the password of this computer")]
+    NoPassword,
     #[error("the stick is not the same any more")]
     Changed,
     /// Something came after the person looked at what is on the stick.
@@ -117,7 +120,7 @@ impl From<DriveError> for UsbError {
 
 impl UsbError {
     /// The codes of 07, section 8. `US-NOTYET`, `US-SERVICE`, `US-WORKING`, `US-CONFIRM`,
-    /// `US-FILES`, `US-WRITE`, `US-UPDATE`, `US-ROOM`, `US-NEWFILES` and `US-STOPPED` are new.
+    /// `US-FILES`, `US-WRITE`, `US-PASSWORD`, `US-UPDATE`, `US-ROOM`, `US-NEWFILES` and `US-STOPPED` are new.
     pub fn code(&self) -> &'static str {
         self.words().0
     }
@@ -141,6 +144,7 @@ impl UsbError {
             Problem::FilesDoNotFit => ("RC-TOOBIG", "usb.error.filesDoNotFit", "saveReport"),
             Problem::Busy => ("US-BUSY", "usb.error.busy", "tryAgain"),
             Problem::Refused => ("US-PERMISSION", "usb.error.refused", "saveCopy"),
+            Problem::NoPassword => ("US-PASSWORD", "usb.error.noPassword", "tryAgain"),
             Problem::Removed => ("US-REMOVED", "usb.error.removed", "chooseStick"),
             Problem::Format => ("US-FORMAT", "usb.error.format", "chooseStick"),
             Problem::Write => ("US-WRITE", "usb.error.write", "chooseStick"),

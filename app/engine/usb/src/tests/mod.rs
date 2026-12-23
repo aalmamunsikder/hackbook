@@ -7,5 +7,6 @@ mod folders;
 mod rig;
 mod rules;
 mod update;
+mod whole;
 mod words;
 mod writing;

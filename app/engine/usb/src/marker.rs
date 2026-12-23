@@ -34,6 +34,9 @@ pub(crate) struct Marker {
     pub release: MacRelease,
     /// The id of the partition. A copy of this file on another stick does not count.
     pub partition: String,
+    /// The id of the second partition, if the whole installer of macOS is on the stick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     /// The hash of the folder `EFI` as we wrote it. If it is another one now, the person has
     /// changed something in there.
     pub efi_hash: Sha256Hash,
@@ -58,7 +61,7 @@ pub(crate) struct Update {
 }
 
 impl Marker {
-    pub fn new(info: &BuildInfo, partition: &str, files: &[StickFile], state: MarkerState) -> Self {
+    pub fn new(info: &BuildInfo, partition: &str, area: Option<&str>, files: &[StickFile], state: MarkerState) -> Self {
         Marker {
             format: FORMAT,
             state,
@@ -66,6 +69,7 @@ impl Marker {
             app_version: info.app_version.clone(),
             release: info.release,
             partition: partition.to_owned(),
+            area: area.map(str::to_owned),
             efi_hash: efi_hash(files),
             update: None,
         }

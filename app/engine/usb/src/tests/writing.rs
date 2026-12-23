@@ -219,8 +219,11 @@ impl<D: Drives> Drives for Faulty<D> {
     fn erase(&self, drive: &Identity) -> Result<(), DriveError> {
         self.drives.erase(drive)
     }
-    fn make_volume(&self, drive: &Identity, new: &NewVolume) -> Result<String, DriveError> {
-        self.drives.make_volume(drive, new)
+    fn make_volume(&self, drive: &Identity, new: &NewVolume, area: Option<&NewArea>) -> Result<String, DriveError> {
+        self.drives.make_volume(drive, new, area)
+    }
+    fn open_area(&self, drive: &Identity, area: &NewArea, volume: &str) -> Result<Box<dyn Area + '_>, DriveError> {
+        self.drives.open_area(drive, area, volume)
     }
     fn release(&self, drive: &Identity) -> Result<(), DriveError> {
         self.drives.release(drive)
@@ -270,7 +273,7 @@ fn the_start_file_is_written_last() {
             "EFI/BOOT/BOOTx64.efi",
         ]
     );
-    assert!(load.needed() > load.bytes());
+    assert!(load.needed().files > load.bytes());
 }
 
 /// Names and sizes are checked before anybody is asked for a stick.

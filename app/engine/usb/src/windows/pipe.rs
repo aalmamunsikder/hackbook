@@ -26,7 +26,25 @@ pub(crate) enum Ask {
     Erase { disk: Hardware },
     /// Our partition on an empty disk. Answers with the name of the volume. Where it is, how large, and what it is
     /// called, the writer knows by itself.
-    Make { disk: Hardware, uuid: String },
+    Make { disk: Hardware, uuid: String, second: Option<Second> },
+    /// Opens our second partition. The next three are only for that, and count from its beginning.
+    Area { disk: Hardware, uuid: String },
+    /// So many bytes follow this line.
+    Put { at: u64, length: u32 },
+    /// So many bytes follow the answer, if it is a good one.
+    Get { at: u64, length: u32 },
+    FlushArea,
 }
+
+/// Room for the whole installer of macOS, behind the first partition.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Second {
+    pub size: u64,
+    pub uuid: String,
+}
+
+/// The most that [`Ask::Put`] and [`Ask::Get`] move.
+pub(crate) const AREA_PIECE: u32 = 4 << 20;
 
 pub(crate) type Answer = Result<String, DriveError>;

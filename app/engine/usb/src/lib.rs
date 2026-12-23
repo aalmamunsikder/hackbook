@@ -50,13 +50,13 @@ mod write;
 
 use std::path::PathBuf;
 
-pub use drive::{Drive, DriveError, Drives, Facts, Identity, Mounted, NewVolume, Output, Reading, Watch};
+pub use drive::{Area, Drive, DriveError, Drives, Facts, Identity, Mounted, NewArea, NewVolume, Output, Reading, Watch};
 pub use error::{Problem, StickState, UsbError};
 pub use load::{Load, RecoveryFile, RecoveryFiles};
 pub use make::{Made, MadeWhat};
 pub use progress::{Step, StepState, StickEvent, Stop};
 pub use rules::{
-    partition_size, size_text, smallest_stick, verdict, Allowed, Block, Contents, Hide, Needed, Verdict, ERASE_WORD,
+    partition_size, size_text, smallest_stick, verdict, Allowed, Block, Contents, Hide, Needed, Room, Verdict, ERASE_WORD,
     PART_MAX, PART_START, USB_MAX_BYTES, USB_MIN_BYTES, WRITE_HEADROOM,
 };
 pub use sticks::{

@@ -172,7 +172,7 @@ mod tests {
     fn the_system_accepts_it() {
         let Some(program) = ["/usr/sbin/fsck.fat", "/sbin/fsck.fat"].into_iter().find(|p| fs::metadata(p).is_ok()) else { return };
         let gib = 1_u64 << 30;
-        for size in [300 << 20, partition_size(3_500_000_000), partition_size(8_000_000_000), 8 * gib, 16 * gib, 40 * gib] {
+        for size in [300 << 20, partition_size(3_500_000_000, 0), partition_size(8_000_000_000, 0), 8 * gib, 16 * gib, 40 * gib] {
             let place = std::env::temp_dir().join(format!("hackbook-fat32-{}-{size}", std::process::id()));
             let mut file = File::create(&place).unwrap();
             // It stays almost empty on the disk.
