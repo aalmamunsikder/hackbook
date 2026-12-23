@@ -12,7 +12,7 @@ use hackbook_fetch::{Cancel, Catalogue, FetchEvent, FetchStage, Progress, StageS
 use hackbook_offline::Installer;
 use hackbook_usb::{smallest_stick, Room};
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What to say before the download.
@@ -60,17 +60,18 @@ fn usual_size(release: Release) -> u64 {
     }
 }
 
-fn whole(release: Release, small: Option<u64>, here: Option<u64>, best: bool) -> Whole {
+/// `small`: the size of the part that starts the PC, which is needed too.
+fn whole(release: Release, small: u64, both_here: bool, here: Option<u64>, best: bool) -> Whole {
     let bytes = here.unwrap_or(usual_size(release));
     let stick = smallest_stick(Room { files: 1_000_000_000, area: bytes + bytes / 100 });
-    let size = format!("{:.1} GB", bytes as f64 / 1e9);
+    let size = format!("{:.1} GB", (bytes + small) as f64 / 1e9);
     let detail = match here {
         Some(_) => format!("All of macOS is on this PC already. The stick has to have {stick}."),
         None => format!("All of macOS now, about {size}. It takes longer to download and to write, and the stick has to have {stick}."),
     };
     Whole {
         way: Question::new("Without internet", detail),
-        here: here.is_some() && small.is_some(),
+        here: both_here,
         about: format!("Hackbook downloads all of macOS {} from Apple. That is about {size}, and this PC needs so much free space. You can stop, and the download goes on from there next time.", release.name()),
         size,
         best,
@@ -93,7 +94,7 @@ pub fn notice(release: Release, catalogue: &Catalogue, here: Option<u64>, whole_
     let now = size.as_ref().map_or_else(|| "A small part now".into(), |size| format!("About {size} now"));
     let needs = if no_network { "This PC needs a USB network adapter for that." } else { "This PC needs a network cable, or Wi-Fi that works in the installer." };
     Notice {
-        whole: full_exists(mac(release)).then(|| whole(release, here, whole_here, no_network)),
+        whole: full_exists(mac(release)).then(|| whole(release, here.or(seen).unwrap_or(0), here.is_some() && whole_here.is_some(), whole_here, no_network)),
         online: Question::new("With internet on this PC", format!("{now}, and the rest while it installs. {needs}")),
         here: here.is_some(),
         title: words.title,
@@ -110,7 +111,7 @@ pub fn notice(release: Release, catalogue: &Catalogue, here: Option<u64>, whole_
 /// The list on the page of this job.
 pub const TASKS: [&str; 2] = ["Look for macOS on this PC", "Download macOS from Apple"];
 const SHARE: [f64; 2] = [0.1, 0.9];
-const TASKS_WHOLE: [&str; 3] = ["Look for macOS on this PC", "Download the part that starts the installation", "Get all of macOS"];
+const TASKS_WHOLE: [&str; 3] = ["Look for macOS on this PC", "Download the small part that starts the PC", "Download all of macOS"];
 const SHARE_WHOLE: [f64; 3] = [0.01, 0.05, 0.94];
 
 pub fn tasks(whole: bool) -> &'static [&'static str] {
@@ -121,8 +122,25 @@ pub fn tasks(whole: bool) -> &'static [&'static str] {
 struct Shown<F> {
     bar: Bar,
     show: F,
-    /// The whole installer is on its way now, or it is checked.
-    whole: AtomicBool,
+    /// For all of macOS, which comes in two parts: how large the second one usually is.
+    usual: Option<u64>,
+    /// The size of the first part.
+    first: AtomicU64,
+    /// The second part is on its way now, or it is checked.
+    second: AtomicBool,
+}
+
+impl<F> Shown<F> {
+    /// Both parts are one download for the person: what is here of it, its size, and if Apple has told that size.
+    fn together(&self, done: u64, total: Option<u64>) -> Option<(u64, u64, bool)> {
+        let Some(usual) = self.usual else { return total.map(|total| (done, total, true)) };
+        if self.second.load(Ordering::SeqCst) {
+            let first = self.first.load(Ordering::SeqCst);
+            return Some((first + done, first + total.unwrap_or(usual), total.is_some()));
+        }
+        self.first.store(total?, Ordering::SeqCst);
+        Some((done, total? + usual, false))
+    }
 }
 
 impl<F: Fn(Now) + Sync> Progress for Shown<F> {
@@ -135,18 +153,26 @@ impl<F: Fn(Now) + Sync> Progress for Shown<F> {
             (FetchStage::Recovery, Some(_)) => (1, texts::STEP_DOWNLOAD),
             _ => (0, texts::STEP_CHECK),
         };
-        let task = if self.whole.load(Ordering::SeqCst) { 2 } else { task };
+        let second = self.second.load(Ordering::SeqCst);
+        let task = if second { 2 } else { task };
         let words = says(&hackbook_types::Message::info(key));
         let known = event.total.filter(|total| *total > 0);
         let inside = known.map_or(0.0, |total| event.done as f64 / total as f64);
         let (task, part) = self.bar.at(task, inside);
+        let all = self.together(event.done, known);
+        // Reading the first part from the disk says nothing about the time for the second one.
+        let measured = if second { "all of macOS" } else { key };
+        let timed = known.is_some() && (second || self.usual.is_none() || event.stage == FetchStage::Recovery);
         (self.show)(Now {
             task,
             part,
             title: words.title,
             detail: words.body,
-            amount: known.map_or_else(String::new, |total| amount(event.done, total)),
-            left: known.map_or_else(String::new, |total| self.bar.left(key, event.done, total)),
+            amount: all.map_or_else(String::new, |(done, total, sure)| {
+                let text = amount(done, total);
+                if sure { text } else { text.replacen("of ", "of about ", 1) }
+            }),
+            left: all.filter(|_| timed).map_or_else(String::new, |(done, total, _)| self.bar.left(measured, done, total)),
             can_stop: true,
             about: None,
         });
@@ -166,7 +192,7 @@ pub struct Macos {
 /// Takes macOS from this PC, or downloads it from Apple if the person has `agreed`. Without that,
 /// Apple is not even asked. `whole`: all of it, and not only the part that starts the installation.
 pub fn get(release: Release, whole: bool, fetcher: &RecoveryFetcher<'_>, agreed: Option<LicenceNoticeAccepted>, show: impl Fn(Now) + Sync, cancel: &Cancel) -> Result<Macos, Failure> {
-    let shown = Shown { bar: Bar::new(if whole { &SHARE_WHOLE } else { &SHARE }), show, whole: AtomicBool::new(false) };
+    let shown = Shown { bar: Bar::new(if whole { &SHARE_WHOLE } else { &SHARE }), show, usual: whole.then(|| usual_size(release)), first: AtomicU64::new(0), second: AtomicBool::new(false) };
     let found = match agreed {
         Some(yes) => fetcher.fetch(mac(release), yes, &shown, cancel).map(Some),
         None => fetcher.cached(mac(release), &shown, cancel),
@@ -174,7 +200,7 @@ pub fn get(release: Release, whole: bool, fetcher: &RecoveryFetcher<'_>, agreed:
     let not_agreed = || Failure::new(FailureKind::NotAgreed, "macOS is not on this PC yet", "Hackbook downloads it from Apple once you have read the notice about Apple's licence. Nothing was downloaded.");
     let files = found.map_err(|error| Failure::known(&error.user_error()))?.ok_or_else(not_agreed)?;
     let whole = if whole {
-        shown.whole.store(true, Ordering::SeqCst);
+        shown.second.store(true, Ordering::SeqCst);
         let fetcher = FullFetcher { cache: fetcher.cache, http: fetcher.http, clock: fetcher.clock, space: fetcher.space };
         let found = match agreed {
             Some(yes) => fetcher.fetch(mac(release), yes, &shown, cancel).map(Some),
@@ -358,6 +384,23 @@ mod tests {
         let whole = alone.whole.unwrap();
         assert!(whole.best && whole.here && whole.way.body.contains("on this PC already"));
         assert!(!notice(Release::Sequoia, catalogue, None, Some(1), true).whole.unwrap().here);
+    }
+
+    /// The first part is small. Its size alone looked as if all of macOS was only that.
+    #[test]
+    fn both_parts_count_as_one_download() {
+        let seen = std::sync::Mutex::new(Vec::new());
+        let shown = Shown { bar: Bar::new(&SHARE_WHOLE), show: |now: Now| seen.lock().unwrap().push(now), usual: Some(15_700_000_000), first: AtomicU64::new(0), second: AtomicBool::new(false) };
+        let tell = |done, total| {
+            shown.event(FetchEvent { stage: FetchStage::Recovery, state: StageState::Running, item: None, done, total });
+            seen.lock().unwrap().last().unwrap().amount.clone()
+        };
+        assert_eq!(tell(0, None), "");
+        assert_eq!(tell(300_000_000, Some(850_000_000)), "0.3 of about 16.6 GB");
+        shown.second.store(true, Ordering::SeqCst);
+        assert_eq!(tell(0, None), "0.8 of about 16.6 GB");
+        assert_eq!(tell(1_000_000_000, Some(16_000_000_000)), "1.9 of 16.9 GB");
+        assert_eq!(tell(16_000_000_000, Some(16_000_000_000)), "16.9 of 16.9 GB");
     }
 
     #[test]

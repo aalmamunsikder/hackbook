@@ -53,7 +53,8 @@ fn time_left(passed: Duration, done: u64, rest: u64) -> String {
     match (seconds / 60.0).ceil() as u64 {
         0 | 1 => "Less than a minute left".into(),
         // It hardly moves, so a number would only frighten.
-        minutes if minutes > 180 => String::new(),
+        minutes if minutes > 48 * 60 => String::new(),
+        minutes if minutes > 120 => format!("About {} hours left", minutes.div_ceil(60)),
         minutes => format!("About {minutes} minutes left"),
     }
 }
@@ -80,6 +81,8 @@ mod tests {
         assert_eq!(time_left(s(10), 100, 900), "About 2 minutes left");
         assert_eq!(time_left(s(10), 500, 500), "Less than a minute left");
         assert_eq!(time_left(s(60), 1, 1_000_000), "");
+        assert_eq!(time_left(s(60), 1, 120), "About 120 minutes left");
+        assert_eq!(time_left(s(60), 1, 290), "About 5 hours left");
         assert_eq!(Bar::new(&[1.0]).left("a", 5, 10), "");
     }
 }

@@ -261,7 +261,7 @@ export const macos = working({
   id: "macos", step: 3, title: "USB Stick", done: "macos",
   next: (app) => app.go("usb"),
   status: ["If you stop, the download goes on from there next time.", "Next, you choose the USB stick."],
-  before: ({ state }) => (part(state).here ? ["Checking macOS", "It was downloaded from Apple before."] : ["Getting macOS from Apple", "You can use other programs while this runs. No USB stick is needed yet."]),
+  before: ({ state }) => (part(state).here ? ["Checking macOS", "It was downloaded from Apple before."] : [state.whole ? "Getting all of macOS from Apple" : "Getting macOS from Apple", "You can use other programs while this runs. No USB stick is needed yet."]),
   after: ({ state }) => [state.gotMacos.title, state.gotMacos.body],
   picture: ({ state }) => badge(state.release, nameOf(state)),
   rest: ({ state }) => [`macOS ${nameOf(state)}`, part(state).size ? `About ${part(state).size}, straight from Apple` : "Straight from Apple"],

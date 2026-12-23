@@ -33,7 +33,7 @@ First you choose how to install macOS:
 
 | | With internet on the PC | Without internet |
 |---|---|---|
-| Download now | Under 1 GB | All of macOS, 12 to 19 GB |
+| Download now | Under 1 GB | All of macOS, 13 to 20 GB |
 | USB stick | 4 GB | 16 GB, and 32 GB from Sonoma on |
 | While it installs | The PC needs a network cable, or Wi-Fi that works in the installer | No internet |
 | For | High Sierra to Tahoe | Big Sur to Tahoe |
