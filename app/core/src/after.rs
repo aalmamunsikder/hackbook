@@ -3,6 +3,7 @@
 //! list is a page on the stick: see [`crate::paper::list`].
 
 use crate::advice::{Advice, Try};
+use crate::first::{self, Listed, Question, Start};
 use crate::graphics::{Driver, Graphics};
 use crate::guide::{line, Line};
 use crate::pc::{mac, Pc};
@@ -10,7 +11,8 @@ use crate::report::{Part, PartKind, Report, Tone};
 use crate::rows::WIFI;
 use crate::versions::Release;
 use hackbook_config::variants::{Extra, VariantId};
-use hackbook_types::{DeviceKey, NetKind};
+use hackbook_types::{DeviceKey, NetKind, Tri};
+use hackbook_usb::start_list::Step;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -59,6 +61,8 @@ pub struct Answers {
     pub silent: Vec<u16>,
     /// The person has seen that the picture needs one more step in macOS, and has done it.
     pub patched: bool,
+    /// OpenCore in the start list of this PC.
+    pub listed: Option<Listed>,
     /// Seconds since 1970, of the last answer.
     pub at: u64,
 }
@@ -255,7 +259,7 @@ fn all(facts: &Facts) -> Vec<Check> {
                 steps: vec![
                     step("Open the stick in macOS", &format!("Double-click the file {START}, and type yes.")),
                     step("Shut down and take out the stick", "Keep it in a safe place."),
-                    step("Turn on the PC", "If macOS does not start by itself, choose its drive in the list of drives."),
+                    step("Turn on the PC", "If Windows or Linux starts instead, open Hackbook there and choose “No, It Doesn't”. It knows what helps."),
                 ],
                 no: "No, It Doesn't",
             },
@@ -352,6 +356,8 @@ pub enum Act {
     Ports,
     /// A new serial number, and new files with it.
     Serial,
+    /// The start list of this PC. The words are for the question before it.
+    StartList { step: Step, ask: Question },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -390,6 +396,8 @@ pub struct Fix {
     /// The best one first.
     pub cards: Vec<Card>,
     pub steps: Vec<Line>,
+    /// Only for the start without the stick.
+    pub start: Option<Start>,
 }
 
 /// So many settings are visible at once.
@@ -444,6 +452,9 @@ pub struct Case<'a> {
     pub monitor: Vec<Line>,
     /// A check of the USB ports is possible.
     pub ports: bool,
+    /// The system that runs now, if the start list of this PC can be changed from it.
+    pub here: Option<&'a str>,
+    pub windows: bool,
 }
 
 pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
@@ -458,7 +469,7 @@ pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
         button: "Make New Files...",
         act: Act::Files { id: one.id.clone() },
     }).collect();
-    let (mut tried, mut about, mut waiting) = (Vec::new(), String::new(), false);
+    let (mut tried, mut about, mut waiting, mut start) = (Vec::new(), String::new(), false, None);
     let (title, text, steps): (&'static str, String, Vec<Line>) = match check.id {
         Id::Picture => {
             let mut steps = case.monitor.clone();
@@ -569,18 +580,18 @@ pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
                 step("Wait an hour and try again", "After several tries, Apple says no for a while.".into()),
             ])
         }
-        Id::Start => ("Let's start without the stick", "The startup files have to be on the drive with macOS, and the PC has to look there first.".into(), vec![
-            step("Start macOS from the stick", format!("{key} when the screen goes dark. Open the stick in macOS and double-click {START}. Its last line has to say Done.")),
-            step("Choose the drive once by hand", format!("Take out the stick and restart. {key}, and choose the drive with macOS.")),
-            step("Put that drive first in the BIOS", "Look for the page Boot. Then macOS starts by itself.".into()),
-        ]),
+        Id::Start => {
+            let page = first::Case { listed: answers.listed.as_ref(), here: case.here, key: case.key, windows: case.windows }.page();
+            (cards, start) = (page.cards, page.start);
+            (page.title, page.text, page.steps)
+        }
     };
-    Fix { id: check.id, name: check.title, icon: check.icon, title, text, tried, about, waiting, cards, steps }
+    Fix { id: check.id, name: check.title, icon: check.icon, title, text, tried, about, waiting, cards, steps, start }
 }
 
 impl Pc {
     /// What helps. `advice` belongs to the finished files.
-    pub fn fix(&self, release: Release, check: &Check, answers: &Answers, advice: &Advice, ports: bool) -> Fix {
+    pub fn fix(&self, release: Release, check: &Check, answers: &Answers, advice: &Advice, ports: bool, here: Option<&str>) -> Fix {
         fix(check, answers, &Case {
             release,
             chip: self.sound_chip().map(|chip| crate::words::short(&chip.name)).filter(|name| !name.is_empty()),
@@ -590,6 +601,8 @@ impl Pc {
             tries: &advice.tries,
             monitor: self.monitor(release),
             ports,
+            here,
+            windows: self.windows() != Tri::No,
         })
     }
 }
@@ -614,6 +627,8 @@ pub fn sample_fix(report: &Report, release: Release, check: &Check, answers: &An
         tries: &[],
         monitor: Vec::new(),
         ports: false,
+        here: Some("Windows"),
+        windows: true,
     })
 }
 

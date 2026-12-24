@@ -99,6 +99,13 @@ impl AdminTables {
         only_root_can_change(&self.program)
     }
 
+    /// Starts this program with other words, and gives everything that it writes. The words name one of its helpers,
+    /// which ends by itself. Nobody can stop it in between, because it may be in the middle of a change.
+    #[cfg(target_os = "linux")]
+    pub fn run(&self, words: &[&str]) -> Result<Vec<u8>, AdminError> {
+        linux::run(self.pkexec.as_deref().ok_or(AdminError::NoPasswordWindow)?, &self.program, words)
+    }
+
     /// Opens the password window and waits for the person as long as it takes. `stopped` is
     /// asked about ten times a second. Runs on the calling thread, so never call it on the
     /// one that draws the window.
@@ -155,7 +162,7 @@ fn only_root_can_change(program: &Path) -> Tri {
 pub(crate) mod linux {
     use std::io::{ErrorKind, Read};
     use std::path::Path;
-    use std::process::{Command, Stdio};
+    use std::process::{ChildStderr, ChildStdout, Command, Stdio};
     use std::time::{Duration, Instant};
 
     use hackbook_acpi::RawTable;
@@ -179,24 +186,7 @@ pub(crate) mod linux {
         if stopped() {
             return Err(AdminError::Stopped);
         }
-        let child = Command::new(pkexec)
-            // Otherwise it would ask in the terminal, if there is one, where nobody looks.
-            .arg("--disable-internal-agent")
-            .arg(helper)
-            .arg(HELPER_ARGUMENT)
-            .env_clear()
-            .env("LC_ALL", "C")
-            .current_dir("/")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn();
-        let mut running = Running::new(child.map_err(|error| match error.kind() {
-            ErrorKind::NotFound => AdminError::NoPasswordWindow,
-            _ => AdminError::CouldNotStart,
-        })?);
-        let pipes = running.child().and_then(|child| Some((child.stdout.take()?, child.stderr.take()?)));
-        let (output, errors) = pipes.ok_or(AdminError::CouldNotStart)?;
+        let (mut running, output, errors) = start(pkexec, helper, &[HELPER_ARGUMENT])?;
 
         // Both pipes are closed before `running` ends. That is what stops the helper.
         let mut output = Patient { pipe: output, stopped, until: None, gave_up: None };
@@ -211,15 +201,49 @@ pub(crate) mod linux {
             (Err(_), Some(GaveUp::TooSlow)) => Err(AdminError::TooSlow),
             (Err(FrameError::Tables(error)), None) => Err(AdminError::Tables(error)),
             (Err(FrameError::Broken), None) => Err(AdminError::Broken),
-            (Err(FrameError::NothingCame), None) => {
-                let until = Instant::now().checked_add(LAST_WORDS);
-                let errors = Patient { pipe: errors, stopped, until, gave_up: None };
-                let mut words = Vec::new();
-                let _ = errors.take(4096).read_to_end(&mut words);
-                let code = running.end(LAST_WORDS).and_then(|status| status.code());
-                Err(why_not(code, &String::from_utf8_lossy(&words)))
-            }
+            (Err(FrameError::NothingCame), None) => Err(last_words(&mut running, errors, stopped)),
         }
+    }
+
+    /// No helper of ours writes more than this.
+    const MOST: u64 = 1 << 16;
+
+    pub fn run(pkexec: &Path, helper: &Path, words: &[&str]) -> Result<Vec<u8>, AdminError> {
+        let (mut running, output, errors) = start(pkexec, helper, words)?;
+        let mut answer = Vec::new();
+        output.take(MOST).read_to_end(&mut answer).map_err(|_| AdminError::Broken)?;
+        if answer.is_empty() { Err(last_words(&mut running, errors, &|| false)) } else { Ok(answer) }
+    }
+
+    fn start(pkexec: &Path, helper: &Path, words: &[&str]) -> Result<(Running, ChildStdout, ChildStderr), AdminError> {
+        let child = Command::new(pkexec)
+            // Otherwise it would ask in the terminal, if there is one, where nobody looks.
+            .arg("--disable-internal-agent")
+            .arg(helper)
+            .args(words)
+            .env_clear()
+            .env("LC_ALL", "C")
+            .current_dir("/")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+        let mut running = Running::new(child.map_err(|error| match error.kind() {
+            ErrorKind::NotFound => AdminError::NoPasswordWindow,
+            _ => AdminError::CouldNotStart,
+        })?);
+        let pipes = running.child().and_then(|child| Some((child.stdout.take()?, child.stderr.take()?)));
+        let (output, errors) = pipes.ok_or(AdminError::CouldNotStart)?;
+        Ok((running, output, errors))
+    }
+
+    fn last_words(running: &mut Running, errors: ChildStderr, stopped: &dyn Fn() -> bool) -> AdminError {
+        let until = Instant::now().checked_add(LAST_WORDS);
+        let errors = Patient { pipe: errors, stopped, until, gave_up: None };
+        let mut words = Vec::new();
+        let _ = errors.take(4096).read_to_end(&mut words);
+        let code = running.end(LAST_WORDS).and_then(|status| status.code());
+        why_not(code, &String::from_utf8_lossy(&words))
     }
 
     /// 126 and 127 are described in the manual of `pkexec`. The texts are in the program and

@@ -4,6 +4,8 @@ Hackbook also runs inside macOS, on the PC that it has set up. There it looks af
 
 It works with every hackintosh that starts with OpenCore, also with one that you have made in another way. It needs macOS Catalina 10.15 or newer. For High Sierra and Mojave, use Hackbook in Windows or Linux.
 
+![The first page of Hackbook in macOS](images/app/hackintosh-light.webp)
+
 ## Open it
 
 Double-click **Open Hackbook** on your USB stick. It gets the newest Hackbook from GitHub, checks it, puts it into Applications and opens it. Sticks from before version 1.3 don't have this file: build again and update the stick.
@@ -21,6 +23,10 @@ You can also get `Hackbook-…-macos-x64.zip` from the [releases](https://github
 | Backups | Copies of the startup files from before every change, and which of them have started macOS. |
 
 The [editor](getting-started.md) is there too, for everything else.
+
+![Updates that fit the PC, and a newer macOS where it is better to wait](images/app/updates-light.webp)
+
+![What woke the PC at night, and a repair to try on the stick first](images/app/sleep-light.webp)
 
 ## How changes are made
 

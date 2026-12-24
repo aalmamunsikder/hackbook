@@ -12,8 +12,20 @@
     "externalBin": ["../target/package/hackbook-cli"],
     "resources": { "../target/package/LICENCES.txt": "LICENCES.txt" },
     "linux": {
-      "deb": { "depends": ["udisks2", "pkexec | policykit-1"] },
-      "rpm": { "depends": ["udisks2", "polkit"] }
+      "deb": {
+        "depends": ["udisks2", "pkexec | policykit-1"],
+        "files": {
+          "/usr/share/polkit-1/actions/dev.hackbook.read-tables.policy": "../host/polkit/dev.hackbook.read-tables.policy",
+          "/usr/share/polkit-1/actions/dev.hackbook.start-list.policy": "../host/polkit/dev.hackbook.start-list.policy"
+        }
+      },
+      "rpm": {
+        "depends": ["udisks2", "polkit"],
+        "files": {
+          "/usr/share/polkit-1/actions/dev.hackbook.read-tables.policy": "../host/polkit/dev.hackbook.read-tables.policy",
+          "/usr/share/polkit-1/actions/dev.hackbook.start-list.policy": "../host/polkit/dev.hackbook.start-list.policy"
+        }
+      }
     },
     "windows": { "nsis": { "installMode": "currentUser" } },
     "macOS": { "minimumSystemVersion": "10.15", "signingIdentity": "-" }

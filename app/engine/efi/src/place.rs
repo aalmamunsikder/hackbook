@@ -1,5 +1,7 @@
 //! Finds the startup files in a folder that a person has chosen. It only looks.
 
+use crate::opencore::{is_own_start, START_FILE};
+use crate::save::FILE_MOST;
 use hackbook_build::{Host, Kind};
 use hackbook_plist::PlistError;
 use hackbook_types::Sha256Hash;
@@ -189,9 +191,22 @@ pub(crate) fn look_at_rest(host: &dyn Host, efi: PathBuf, oc: String) -> Result<
     let (names, _) = list(host, &spot.efi)?;
     if let Some(boot) = child(&names, "BOOT", Kind::Folder) {
         let (names, _) = list(host, &spot.efi.join(&boot))?;
-        spot.files.extend(child(&names, "BOOTx64.efi", Kind::File).map(|file| format!("{boot}/{file}")));
+        let start = child(&names, START_FILE, Kind::File).map(|file| format!("{boot}/{file}"));
+        spot.files.extend(start.filter(|start| !is_foreign_start(host, &spot.efi, start)));
     }
     Ok(spot)
+}
+
+/// Windows or Linux on the same drive can have their start program in this place. Then it is none of our business: it
+/// goes into no copy, and nothing is written over it. The same for one that can't be read.
+pub(crate) fn is_foreign_start(host: &dyn Host, efi: &Path, path: &str) -> bool {
+    if !path.eq_ignore_ascii_case(&format!("BOOT/{START_FILE}")) {
+        return false;
+    }
+    match host.read(&efi.join(path), FILE_MOST) {
+        Ok(program) => !is_own_start(&program),
+        Err(error) => error.kind() != io::ErrorKind::NotFound,
+    }
 }
 
 fn walk(host: &dyn Host, efi: &Path, folder: &str, depth: usize, spot: &mut Spot) -> Result<(), OpenError> {

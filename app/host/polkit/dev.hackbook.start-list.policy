@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- A package installs this file in /usr/share/polkit-1/actions, and the program at the path
+     below, owned by root. See the section "Security" in host/src/lib.rs. -->
+<policyconfig>
+  <vendor>Hackbook</vendor>
+  <action id="dev.hackbook.start-list">
+    <description>Change the start list of this PC</description>
+    <message>Hackbook wants to change the start list of this PC, as you have just chosen. The files of your other systems stay as they are.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/hackbook</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">--hackbook-start-list</annotate>
+  </action>
+</policyconfig>

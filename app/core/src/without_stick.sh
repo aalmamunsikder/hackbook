@@ -95,12 +95,6 @@ done
 info "$disk" disk
 name=$(value "$work/disk" MediaName)
 say "The drive with macOS: ${name:-$disk}"
-printf 'Copy the startup files to it? Type yes and press Return: '
-read -r answer
-case $answer in
-  yes | Yes | YES | y | Y) ;;
-  *) stop "Stopped." ;;
-esac
 
 info "$area" area
 place=$(value "$work/area" MountPoint)
@@ -111,36 +105,67 @@ if [ -z "$place" ]; then
   place=$(value "$work/area" MountPoint)
 fi
 [ -n "$place" ] && [ "$place" != / ] && [ -d "$place" ] || stop "macOS can't open the start area of the drive." "Keep using the stick."
-
-# Only an empty one, Apple's own folder, or what this program has copied before.
 to=$place/EFI
+
+# Another start program for macOS stays, because somebody chose it. Windows and Linux only get a neighbour.
 if [ ! -f "$to/$MARK" ]; then
-  for old in "$to"/* "$to"/.[!.]*; do
-    [ -e "$old" ] || continue
-    case ${old##*/} in
-      APPLE | Apple | ._* | .DS_Store) ;;
-      *) stop "Another system starts from this drive: ${old##*/}" "Hackbook does not touch it. Keep using the stick." ;;
-    esac
+  for old in OC CLOVER; do
+    [ ! -e "$to/$old" ] || stop "Another start program for macOS is on this drive: $old" "Hackbook did not put it there, so it stays as it is. Keep using the stick."
   done
 fi
 
-need=$(du -sk "$from/EFI" | awk '{ print $1 }')
+# The folder BOOT has what a PC starts if nobody told it more. It is ours only if its program looks for OpenCore, and if
+# nobody else has a file in it.
+is_ours() {
+  [ -d "$1" ] || return 0
+  for file in "$1"/* "$1"/.[!.]*; do
+    [ -e "$file" ] || continue
+    case ${file##*/} in
+      ._* | .DS_Store) ;;
+      *) [ -e "$from/EFI/BOOT/${file##*/}" ] || return 1 ;;
+    esac
+  done
+  [ ! -e "$1/BOOTx64.efi" ] || LC_ALL=C tr -d '\000' <"$1/BOOTx64.efi" | LC_ALL=C grep -aq 'OpenCore[.]efi'
+}
+folders="OC BOOT"
+is_ours "$to/BOOT" || folders=OC
+
+others=""
+for old in "$to"/*; do
+  [ -d "$old" ] || continue
+  case ${old##*/} in
+    [Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]) others="$others, Windows" ;;
+    ubuntu* | fedora* | debian* | arch* | manjaro* | opensuse* | linuxmint* | endeavouros* | centos* | redhat* | kali* | zorin* | elementary* | gentoo* | Pop_OS* | NixOS*) others="$others, ${old##*/}" ;;
+  esac
+done
+others=${others#, }
+[ -n "$others" ] || [ "$folders" != OC ] || others="another system"
+[ -z "$others" ] || say "This drive also starts $others. Those files stay as they are."
+
+printf 'Copy the startup files to it? Type yes and press Return: '
+read -r answer
+case $answer in
+  yes | Yes | YES | y | Y) ;;
+  *) stop "Stopped." ;;
+esac
+
+need=$(for folder in $folders; do du -sk "$from/EFI/$folder"; done | awk '{ sum += $1 } END { print sum }')
 free=$(df -k "$place" | awk 'END { print $4 }')
 [ "$((need + 2048))" -le "$((free))" ] 2>/dev/null || stop "The start area of the drive is too small." "It has $((free / 1024)) MB left, and $((need / 1024 + 2)) MB are needed. Keep using the stick."
 
 say "Copying. This takes a minute."
 state="The start area may have some unfinished files. macOS still starts with the stick."
-mkdir -p "$to" && say "Hackbook copied the startup files in OC and BOOT." >"$to/$MARK" || stop "The start area can't be written."
+mkdir -p "$to" && say "Hackbook copied the startup files in these folders: $folders" >"$to/$MARK" || stop "The start area can't be written."
 rm -rf "$to/OC.new" "$to/BOOT.new"
-for folder in OC BOOT; do
+for folder in $folders; do
   cp -RX "$from/EFI/$folder" "$to/$folder.new" || stop "The files could not be copied."
 done
 sync
-for folder in OC BOOT; do
+for folder in $folders; do
   diff -rq -x '._*' -x .DS_Store "$from/EFI/$folder" "$to/$folder.new" >/dev/null || stop "The copy is not like the files on the stick."
 done
 # The new ones take the place of the old ones. The file that the PC starts first comes last.
-for folder in OC BOOT; do
+for folder in $folders; do
   rm -rf "$to/$folder.old"
   if [ -e "$to/$folder" ]; then
     mv "$to/$folder" "$to/$folder.old" || stop "The old files are in use."
@@ -155,8 +180,14 @@ sync
 
 say "" "Done. Every file was read back and compared."
 say ""
-say "Now shut down, take out the stick and turn on the PC."
-say "If macOS does not start by itself, choose this drive in the list of drives, as you did with the stick."
+if [ -n "$others" ]; then
+  say "One more step, because this PC does not know yet that macOS is on this drive too:"
+  say "Start $others and open Hackbook there. Under After Installing, open Start without the stick,"
+  say "and choose \"No, It Doesn't\". Hackbook then lets the PC try this drive once. Until then, use the stick."
+else
+  say "Now shut down, take out the stick and turn on the PC."
+  say "If macOS does not start by itself, choose this drive in the list of drives, as you did with the stick."
+fi
 say "Keep the stick. It starts macOS if something goes wrong."
 say "After a change in Hackbook, update the stick and open this file again."
 exit 0

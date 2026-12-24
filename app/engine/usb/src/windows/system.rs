@@ -13,7 +13,9 @@ use windows_sys::core::GUID;
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
 use windows_sys::Win32::Devices::Properties::*;
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+use windows_sys::Win32::Security::{
+    AdjustTokenPrivileges, LookupPrivilegeValueW, SECURITY_ATTRIBUTES, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+};
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows_sys::Win32::System::Diagnostics::Debug::{SetThreadErrorMode, SEM_FAILCRITICALERRORS};
@@ -23,9 +25,9 @@ use windows_sys::Win32::System::Power::{
     PowerCreateRequest, PowerRequestExecutionRequired, PowerRequestSystemRequired, PowerSetRequest,
 };
 use windows_sys::Win32::System::Registry::*;
-use windows_sys::Win32::System::SystemInformation::{GetSystemWindowsDirectoryW, GetTickCount64};
+use windows_sys::Win32::System::SystemInformation::{FirmwareTypeUefi, GetFirmwareType, GetSystemWindowsDirectoryW, GetTickCount64};
 use windows_sys::Win32::System::Threading::*;
-use windows_sys::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
+use windows_sys::Win32::System::WindowsProgramming::{GetFirmwareEnvironmentVariableW, QueryUnbiasedInterruptTime, SetFirmwareEnvironmentVariableW};
 use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::UI::Shell::{
     ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
@@ -434,6 +436,64 @@ pub(crate) fn snapshot(ours: &[PathBuf], closed: &Closed, images: bool) -> Resul
     };
     let volumes = volumes(closed, &outside);
     Ok(Snapshot { volumes, used: used(ours), disks })
+}
+
+/// All disks, without their volumes.
+pub(crate) fn disks() -> Option<Vec<Disk>> {
+    // SAFETY: only for this thread, and only about windows that ask for a disk.
+    unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, null_mut()) };
+    let paths = interfaces(&GUID_DEVINTERFACE_DISK)?;
+    Some(paths.split(|unit| *unit == 0).filter(|path| !path.is_empty()).map(|path| disk(text(path))).collect())
+}
+
+/// Windows was started in the new way, so the PC has a start list.
+pub(crate) fn has_uefi() -> bool {
+    let mut kind = 0;
+    // SAFETY: the place is ours.
+    unsafe { GetFirmwareType(&mut kind) != 0 && kind == FirmwareTypeUefi }
+}
+
+/// Switches the right on that an administrator has, but that is off until somebody asks.
+pub(crate) fn may_change_firmware() -> bool {
+    let mut token = null_mut();
+    // SAFETY: the place is ours.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token) } == 0 {
+        return false;
+    }
+    let token = Handle(token);
+    let name = wide("SeSystemEnvironmentPrivilege");
+    let mut rights = TOKEN_PRIVILEGES { PrivilegeCount: 1, ..TOKEN_PRIVILEGES::default() };
+    rights.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    // SAFETY: the name ends with a zero, and the places are ours. Success can also mean that nothing was switched on.
+    unsafe {
+        LookupPrivilegeValueW(null(), name.as_ptr(), &mut rights.Privileges[0].Luid) != 0
+            && AdjustTokenPrivileges(token.0, 0, &rights, 0, null_mut(), null_mut()) != 0
+            && last_error() == ERROR_SUCCESS
+    }
+}
+
+/// The owner of the variables that the UEFI specification names.
+const GLOBAL: &str = "{8be4df61-93ca-11d2-aa0d-00e098032b8c}";
+
+/// `None` if the firmware has no such variable.
+pub(crate) fn firmware(name: &str) -> Result<Option<Vec<u8>>, ()> {
+    let (name, owner) = (wide(name), wide(GLOBAL));
+    let mut bytes = vec![0_u8; 1 << 14];
+    // SAFETY: both names end with a zero, and the buffer is as long as we say.
+    let length = unsafe { GetFirmwareEnvironmentVariableW(name.as_ptr(), owner.as_ptr(), bytes.as_mut_ptr().cast(), 1 << 14) };
+    if length == 0 {
+        return if last_error() == ERROR_ENVVAR_NOT_FOUND { Ok(None) } else { Err(()) };
+    }
+    bytes.truncate(usize::try_from(length).map_err(drop)?);
+    Ok(Some(bytes))
+}
+
+/// No bytes: the variable goes away. Windows keeps it without power, as such variables have to be.
+pub(crate) fn set_firmware(name: &str, value: &[u8]) -> Result<(), ()> {
+    let (name, owner) = (wide(name), wide(GLOBAL));
+    let length = u32::try_from(value.len()).map_err(drop)?;
+    // SAFETY: both names end with a zero, and the value is as long as we say.
+    if unsafe { SetFirmwareEnvironmentVariableW(name.as_ptr(), owner.as_ptr(), value.as_ptr().cast(), length) } == 0 { Err(()) } else { Ok(()) }
 }
 
 /// `path` contains the serial number of the drive.

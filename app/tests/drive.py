@@ -479,6 +479,41 @@ def works(a, title, yes, then="works"):
     a.on(then)
 
 
+def start_list(a, stays=False):
+    """The PC tries its drive once, then every time, then not any more. The picture shows what it starts."""
+    buttons = "$$('.side .told button').map((b) => b.textContent).join()"
+    order = "$$('.turn-on .row').map((r) => r.querySelector('b').textContent + (r.querySelector('.when')?.textContent ?? '')).join()"
+    a.expect("first the PC only tries it once", f"{buttons} === 'Try Once...' && $$('.steps-here .num').length === 2 && $$('.turn-on .row').length === 2 && /^(Windows|Ubuntu|Linux),macOS$/.test({order})")
+    fits_window(a, "start list")
+    a.press("Try Once...", "sheet")
+    a.expect("it says what changes and what stays", "/one more entry in its start list/.test(text('.panel')) && /(Windows|Ubuntu|Linux) stays as it is/.test(text('.panel')) && /turn the PC off and on/.test(text('.panel'))")
+    fits_window(a, "try once", ("usual",))
+    a.press("Cancel")
+    a.expect("no changes nothing", f"!sheet() && {buttons} === 'Try Once...'")
+    a.press("Try Once...", "sheet")
+    a.press("Try Once")
+    a.sheet("Ready for one try")
+    a.expect("it says what to do now", "$$('.panel .lines .num').length === 3 && /Take out the USB stick/.test(text('.panel'))")
+    fits_window(a, "ready for one try", ("usual",))
+    a.press("OK")
+    a.wait(f"!sheet() && {buttons} === 'Every Time...,Try Again...,Take Out...'")
+    a.expect("the page asks how it went", f"text('.head h2') === 'Did macOS start?' && /^macOSOnce,(Windows|Ubuntu|Linux)$/.test({order}) && /Add Boot Option/.test(text('.side .note'))")
+    fits_window(a, "tried once")
+    a.press("Every Time...", "sheet")
+    fits_window(a, "every time", ("usual",))
+    a.press("Every Time")
+    a.wait(f"!sheet() && {buttons} === 'Put First...,Take Out...'")
+    a.expect("the menu comes first now", f"/any more/.test(text('.head h2')) && /^Start menuFirst,macOS,(Windows|Ubuntu|Linux)/.test({order}) && text('#foot .primary') === 'It Works Now' && $$('.side .told .primary').length === 0")
+    fits_window(a, "no stick needed")
+    if stays:
+        return
+    a.press("Take Out...", "sheet")
+    fits_window(a, "take out", ("usual",))
+    a.press("Take Out")
+    a.wait(f"!sheet() && {buttons} === 'Try Once...'")
+    a.expect("all is as before", f"/^(Windows|Ubuntu|Linux),macOS$/.test({order})")
+
+
 def after_installing(a):
     """The list of what works in macOS, one question after the other."""
     a.press("Check This PC", "check")
@@ -520,9 +555,17 @@ def after_installing(a):
     a.expect("it works after the change", f"{ROWS}[1] === 'Works'")
     for title in ("Wi-Fi and Bluetooth", "USB sockets", "Sleep", "Apple Account", "Start without the stick"):
         works(a, title, False, "fix")
-        a.expect(f"{title}: something helps", "text('.head h2').length > 10 && $$('.lines .row').length >= 2")
+        a.expect(f"{title}: something helps", "text('.head h2').length > 10 && $$('.lines .row, .side .told .row').length >= 2")
         fits_window(a, title, ("usual",))
         a.back("works")
+    a.click(".checks .row:nth-child(7) .btn")
+    a.on("fix")
+    start_list(a)
+    a.back("works")
+    a.click(".checks .row:nth-child(7)")
+    a.sheet("Does macOS start without the stick?")
+    a.press("No, It Doesn't", "fix")
+    a.back("works")
     a.expect("everything that is left has a button", f"{ROWS}.slice(2).every((t) => t === 'Fix...')")
     for at in range(5):
         a.press("Fix...", "fix")
@@ -2566,6 +2609,19 @@ def real_graphics(a):
     a.press("Show the Steps", "patch")
     a.press("Back", "fix")
     a.back("works")
+
+    # The start list of a real PC. The app knows that this one is made up, and asks nobody for a password.
+    works(a, "Start without the stick", False, "fix")
+    start_list(a)
+    a.again()
+    a.press("Check This PC", "check")
+    result(a)
+    a.wait("on('Open Last Files')")
+    a.press("Open Last Files", "files")
+    a.press("After Installing", "works")
+    a.expect("it has to be tried again after a change", f"{ROWS}[6] === 'Not tried'")
+    works(a, "Start without the stick", False, "fix")
+    a.expect("what was done is remembered", "on('Every Time...') && on('Take Out...')")
 
 
 def real_ports(a):

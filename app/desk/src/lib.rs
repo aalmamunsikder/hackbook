@@ -3,6 +3,7 @@
 
 pub mod after;
 pub mod editor;
+pub mod first;
 pub mod installed;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod tune;
@@ -20,6 +21,7 @@ pub fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub use hackbook_usb::run_writer_if_asked;
+pub use hackbook_usb::start_list::run_start_list_if_asked;
 
 /// Test builds can look at a made-up system in a folder.
 pub fn root() -> PathBuf {

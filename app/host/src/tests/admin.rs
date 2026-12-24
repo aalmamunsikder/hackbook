@@ -148,10 +148,35 @@ fn a_program_that_others_can_change_is_noticed() {
 /// The window shows our sentence only if the policy names the same argument.
 #[test]
 fn the_policy_fits_the_program() {
-    let policy = include_str!("../../polkit/dev.hackbook.read-tables.policy");
-    assert!(policy.contains(&format!("exec.argv1\">{HELPER_ARGUMENT}</annotate>")));
-    assert!(policy.contains("<allow_active>auth_admin</allow_active>"));
-    for wrong in ["allow_gui", ">yes<", "_keep"] {
-        assert!(!policy.contains(wrong));
+    // The second one is in `hackbook-usb`, which this crate does not know.
+    for (policy, argument) in [
+        (include_str!("../../polkit/dev.hackbook.read-tables.policy"), HELPER_ARGUMENT),
+        (include_str!("../../polkit/dev.hackbook.start-list.policy"), "--hackbook-start-list"),
+    ] {
+        assert!(policy.contains(&format!("exec.argv1\">{argument}</annotate>")));
+        assert!(policy.contains("<allow_active>auth_admin</allow_active>"));
+        for wrong in ["allow_gui", ">yes<", "_keep"] {
+            assert!(!policy.contains(wrong));
+        }
     }
+    // Without them in the packages, the window shows only a path.
+    let package = include_str!("../../../src-tauri/tauri.package.json");
+    for name in ["read-tables", "start-list"] {
+        let line = format!(r#""/usr/share/polkit-1/actions/dev.hackbook.{name}.policy": "../host/polkit/dev.hackbook.{name}.policy""#);
+        assert_eq!(package.matches(&line).count(), 2, "{line}");
+    }
+}
+
+#[test]
+fn another_helper_gets_its_words() {
+    let _one = programs();
+    let folder = TestFolder::new();
+    let pkexec = folder.0.join("pkexec");
+    let run = |lines: &str| {
+        script(&pkexec, lines);
+        AdminTables::with_programs(&pkexec, "/made/up/hackbook").run(&["--words", "once"])
+    };
+    assert_eq!(run(r#"[ "$#$1$2$3$4$HOME" = 4--disable-internal-agent/made/up/hackbook--wordsonce ] && echo good"#), Ok(b"good\n".to_vec()));
+    assert_eq!(run("echo 'Request dismissed' >&2\nexit 126"), Err(AdminError::Declined));
+    assert_eq!(run("exit 1"), Err(AdminError::CouldNotStart));
 }

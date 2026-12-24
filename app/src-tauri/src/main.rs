@@ -26,6 +26,10 @@ fn main() {
     if hackbook_desk::run_writer_if_asked() {
         return;
     }
+    // And to add OpenCore to the start list of the PC, on Linux too.
+    if hackbook_desk::run_start_list_if_asked() {
+        return;
+    }
     let context = tauri::generate_context!();
     if let Some(setup) = setup::find() {
         std::process::exit(setup::run(setup, context));
@@ -127,6 +131,7 @@ fn main() {
             after::tell_after,
             after::fix_after,
             after::graphics_done,
+            after::change_start_list,
             after::plan_sound,
             after::put_sound,
             installed::in_macos,

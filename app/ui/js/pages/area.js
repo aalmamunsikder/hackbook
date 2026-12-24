@@ -262,6 +262,7 @@ export const withoutStick = (app) => app.sheet({
   html: lines([
     { title: "Open the USB stick in the Finder", detail: "It is on the left side of the window." },
     { title: "Double-click Start without the stick", detail: "It copies the files and checks them. macOS asks for your password." },
+    { title: "Is Windows or Linux on the same drive?", detail: "Then open Hackbook there once. Under After Installing, it adds macOS to the start list of this PC." },
     { title: "Take the stick out and restart", detail: "Keep it in a safe place. It is your way back." },
   ], 1),
   buttons: OK,

@@ -120,6 +120,8 @@ jobs:
           sudo apt-get install -y xvfb "./$(ls target/out/*.deb)"
           test "$(dirname "$(command -v hackbook)")" = "$(dirname "$(command -v hackbook-cli)")"
           hackbook-cli --help
+          # The sentences for the password window.
+          pkaction --action-id dev.hackbook.read-tables && pkaction --action-id dev.hackbook.start-list
           # It has to stay open. 124 means that only the time limit ended it.
           code=0; HACKBOOK_DEMO=ready timeout 15 xvfb-run -a dbus-run-session -- hackbook || code=$?
           test "$code" = 124

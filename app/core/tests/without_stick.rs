@@ -37,6 +37,11 @@ fn write(path: &Path, text: impl AsRef<[u8]>) {
     fs::write(path, text).unwrap();
 }
 
+/// Text as programs for a PC have it.
+fn wide(text: &str) -> Vec<u8> {
+    [b"MZ\x90\x00\xff".to_vec(), text.encode_utf16().flat_map(u16::to_le_bytes).collect()].concat()
+}
+
 /// Every file with its content.
 fn files(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(top: &Path, at: &Path, found: &mut BTreeMap<String, Vec<u8>>) {
@@ -96,6 +101,7 @@ impl Mac {
         for file in ["OC/OpenCore.efi", "OC/config.plist", "OC/Kexts/Lilu.kext/Contents/Info.plist", "BOOT/BOOTx64.efi"] {
             write(&self.root.join("stick/EFI").join(file), format!("{file} {tag}"));
         }
+        write(&self.root.join("stick/EFI/BOOT/BOOTx64.efi"), [wide("\\EFI\\OC\\OpenCore.efi"), tag.into()].concat());
         write(&self.root.join("stick/EFI/OC").join(format!("only {tag}.efi")), tag);
     }
 
@@ -115,6 +121,10 @@ impl Mac {
         let _ = child.stdin.take().unwrap().write_all(answer.as_bytes());
         let end = child.wait_with_output().unwrap();
         (end.status.success(), String::from_utf8(end.stdout).unwrap() + &String::from_utf8(end.stderr).unwrap())
+    }
+
+    fn stick_start(&self) -> Vec<u8> {
+        fs::read(self.root.join("stick/EFI/BOOT/BOOTx64.efi")).unwrap()
     }
 
     fn drive(&self) -> BTreeMap<String, Vec<u8>> {
@@ -171,15 +181,50 @@ fn nothing_changes_without_a_yes_or_a_password() {
     assert!(!mac.open("yes\n").0 && mac.drive().is_empty());
 }
 
-/// Windows or another start program is on the drive.
+/// Windows, Linux or both are on the drive.
 #[test]
-fn the_files_of_another_system_stay() {
-    for other in ["EFI/Microsoft/Boot/bootmgfw.efi", "EFI/BOOT/BOOTx64.efi", "EFI/ubuntu/grubx64.efi", "EFI/OC/OpenCore.efi", "EFI/.hidden/x"] {
+fn other_systems_get_a_neighbour_and_keep_their_files() {
+    let windows = ["EFI/Microsoft/Boot/bootmgfw.efi", "EFI/BOOT/BOOTx64.efi"];
+    let ubuntu = ["EFI/ubuntu/grubx64.efi", "EFI/BOOT/BOOTx64.efi", "EFI/BOOT/fbx64.efi"];
+    let both = ["EFI/Microsoft/Boot/BCD", "EFI/ubuntu/shimx64.efi", "EFI/BOOT/BOOTx64.efi", "EFI/Dell/x"];
+    for (others, names) in [(&windows[..], "Windows"), (&ubuntu, "ubuntu"), (&both, "Windows, ubuntu"), (&["EFI/BOOT/BOOTx64.efi"], "another system")] {
+        let mac = Mac::new();
+        others.iter().for_each(|other| write(&mac.root.join("esp").join(other), wide("bootmgfw.efi")));
+        let before = mac.drive();
+        let (good, words) = mac.open("no\n");
+        assert!(!good && mac.drive() == before && words.contains(&format!("also starts {names}. Those files stay")), "{words}");
+        // The second time is after a change in Hackbook.
+        for tag in ["one", "two"] {
+            mac.stick(tag);
+            let (good, words) = mac.open("yes\n");
+            assert!(good && words.contains(&format!("Start {names} and open Hackbook there")) && !words.contains("Now shut down"), "{words}");
+            let now = mac.drive();
+            assert!(before.iter().all(|(name, bytes)| now.get(name) == Some(bytes)), "{names}");
+            assert_eq!(now["EFI/hackbook.txt"], b"Hackbook copied the startup files in these folders: OC\n");
+            assert!(files(&mac.root.join("esp/EFI/OC")) == files(&mac.root.join("stick/EFI/OC")));
+            assert_eq!(now.len(), before.len() + 1 + files(&mac.root.join("stick/EFI/OC")).len());
+        }
+    }
+    // Linux without a program for a PC that knows nothing.
+    let mac = Mac::new();
+    write(&mac.root.join("esp/EFI/fedora/grubx64.efi"), "other");
+    let (good, words) = mac.open("yes\n");
+    let now = mac.drive();
+    assert!(good && now["EFI/fedora/grubx64.efi"] == b"other" && now["EFI/BOOT/BOOTx64.efi"] == mac.stick_start(), "{words}");
+    // Fedora puts its own program there later.
+    write(&mac.root.join("esp/EFI/BOOT/BOOTx64.efi"), "shim");
+    assert!(mac.open("yes\n").0 && mac.drive()["EFI/BOOT/BOOTx64.efi"] == b"shim");
+}
+
+/// Somebody has set up a hackintosh there without Hackbook.
+#[test]
+fn another_start_program_for_macos_stays() {
+    for other in ["EFI/OC/OpenCore.efi", "EFI/CLOVER/CLOVERX64.efi"] {
         let mac = Mac::new();
         write(&mac.root.join("esp").join(other), "other");
         let before = mac.drive();
         let (good, words) = mac.open("yes\n");
-        assert!(!good && words.contains("Another system starts from this drive") && words.contains("Nothing was changed."), "{words}");
+        assert!(!good && words.contains("Another start program for macOS") && words.contains("Nothing was changed."), "{words}");
         assert!(mac.drive() == before, "{other}");
     }
 }

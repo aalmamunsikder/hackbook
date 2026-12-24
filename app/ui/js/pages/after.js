@@ -2,7 +2,7 @@
 // What does not work leads to the page with what helps. The questions and every word about a fix come from
 // core/src/after.rs. `state.works` is the list, {choice, view}, and `state.fix` what helps with one part.
 import * as core from "../core.js";
-import { badge, button, caution, dot, esc, heading, icon, kindOf, lines, mark, note, single, tower, usbStick, words } from "../parts.js";
+import { badge, button, caution, dot, esc, heading, icon, kindOf, lines, listing, mark, note, single, tower, usbStick, words } from "../parts.js";
 import { askRenew, makeFiles } from "./files.js";
 import { checkPorts } from "./ports.js";
 
@@ -164,8 +164,12 @@ const SIGN = {
 };
 const PART = { picture: "gpu", internet: "wifi" };
 
+/** The PC, and what it starts in which order. */
+const turnOn = (order, { release }) => `<div class="group told turn-on"><h3>${icon("power", 16, 2)}When you turn on this PC</h3>${order.map((o) => `<div class="row">${o.icon === "macos" ? badge(release) : `<span class="tile big">${icon(o.icon, 20)}</span>`}${words(o.title, o.text)}${o.when ? `<span class="when">${esc(o.when)}</span>` : ""}</div>`).join("")}</div>`;
+
 function left(app) {
   const { state } = app, { fix } = state;
+  if (fix.start) return tower(0.47, true, kindOf(state.pc)) + turnOn(fix.start.order, viewOf(app));
   if (fix.tried.length) {
     const one = ({ title, detail, state: now }) => `<li class="${now}">${SIGN[now]}<div><b>${esc(title)}</b>${detail ? `<small>${esc(detail)}</small>` : ""}</div></li>`;
     return `<div class="journey tried"><h3>Tried so far</h3><ol>${fix.tried.map(one).join("")}</ol><p>${esc(fix.about)}</p></div>`;
@@ -181,21 +185,26 @@ const main = (c) => `<div class="group mend"><span class="tile big">${icon(c.ico
 const option = (c, i) => `<div class="row"><span class="tile">${icon(c.icon, 18)}</span>${words(c.title, c.text)}${button(c.button, i ? "" : "primary", `data-card="${i}"`)}</div>`;
 const cards = (all) => (all.length > 1 ? `<div class="group options">${all.map(option).join("")}</div>` : all.map(main).join(""));
 
+/** First something in macOS, and then the button here. */
+const twoSteps = ([first], [card]) => `<div class="group told steps-here"><div class="row"><span class="num">1</span>${words(first.title, first.detail)}</div><div class="row"><span class="num">2</span>${words(card.title, card.text)}${button(card.button, "primary", 'data-card="0"')}</div></div>`;
+const choices = (all, settled) => `<div class="group told">${all.map((c, i) => `<div class="row"><span class="tile big ${i || settled ? "" : "lead"}">${icon(c.icon, 20)}</span>${words(c.title, c.text)}${button(c.button, i || settled ? "" : "primary", `data-card="${i}"`)}</div>`).join("")}</div>`;
+const startBody = ({ cards: all, steps, start }) => `${steps.length ? twoSteps(steps, all) : choices(all, start.settled)}${note(start.note.icon, start.note.title, start.note.text)}`;
+
 export const fix = page({
   id: "fix",
   cls: "came",
   subtitle: ({ state }) => state.fix.name,
-  status: ({ state }) => (state.fix.tried.length ? "Hackbook remembers what you have tried." : "Try one thing at a time."),
+  status: ({ state }) => state.fix.start?.status ?? (state.fix.tried.length ? "Hackbook remembers what you have tried." : "Try one thing at a time."),
   buttons(app) {
-    const { id, waiting, cards: all } = app.state.fix, no = viewOf(app).checks.find((c) => c.id === id).ask.no;
+    const { id, waiting, cards: all, start } = app.state.fix, no = viewOf(app).checks.find((c) => c.id === id).ask.no;
     return [
       { label: "Back", act: () => app.backward() },
       ...(id === "picture" && viewOf(app).graphics ? [{ label: "Show the Steps", act: () => app.go("patch") }] : []),
       ...(waiting ? [{ label: `Still ${no}`, act: () => still(app) }] : []),
-      { label: "It Works Now", kind: waiting || !all.length ? "primary" : "", act: () => answer(app, id, true) },
+      { label: "It Works Now", kind: waiting || !all.length || start?.settled ? "primary" : "", act: () => answer(app, id, true) },
     ];
   },
-  view: (app) => split(left(app), `${heading(app.state.fix.title, app.state.fix.text)}${cards(app.state.fix.cards)}${lines(app.state.fix.steps, 1)}`),
+  view: (app) => split(left(app), `${heading(app.state.fix.title, app.state.fix.text)}${app.state.fix.start ? startBody(app.state.fix) : `${cards(app.state.fix.cards)}${lines(app.state.fix.steps, 1)}`}`),
   mount(el, app) {
     const { fix: now } = app.state;
     if (PART[now.id] && !now.tried.length) mark(el, [PART[now.id]], "care");
@@ -219,6 +228,7 @@ async function still(app) {
 
 const ACTS = {
   sound: putSound,
+  startlist: startList,
   async files(app, { act }) {
     await makeFiles(app, act.id, () => tell(app, app.state.fix.id, null));
   },
@@ -236,6 +246,39 @@ const ACTS = {
     await app.makeAgain();
   },
 };
+
+/** macOS in the start list of this PC: for the next start, for every start, or not any more. */
+async function startList(app, { act: { step: which, ask: q } }) {
+  if (!await app.sheet({
+    wide: true,
+    title: q.title,
+    body: q.text,
+    html: `<div class="group told">${q.rows.map((r) => `<div class="row"><span class="tile big">${icon(r.icon, 20)}</span>${words(r.title, r.text)}</div>`).join("")}</div>`,
+    buttons: [{ label: "Cancel", value: false }, { label: q.yes, kind: "primary", value: true }],
+    cancel: false,
+  })) return;
+  const change = (place) => app.hold(core.after.startList(...where(app), which, place), "Waiting for your permission...");
+  let said = await change(null);
+  if (said.several) {
+    const place = await chooseDrive(app, said.several);
+    if (!place) return;
+    said = await change(place);
+  }
+  keep(app, await app.hold(core.after.list(...where(app))));
+  await again(app);
+  if (said.ready) await app.sheet({ title: said.ready.title, body: said.ready.text, html: lines(said.ready.steps, 1), buttons: [{ label: "OK", kind: "primary", value: true }], cancel: true });
+}
+const chooseDrive = (app, places) => app.sheet({
+  title: "Which drive has macOS on it?",
+  body: "Startup files from the stick are on more than one drive.",
+  html: `<div class="group ways low">${places.map((p) => `<button class="row" data-id="${esc(p.id)}"><span class="tile big">${icon("drive", 18)}</span>${words(p.drive || "Drive without a name", p.systems.length ? `${listing.format(p.systems)} ${p.systems.length > 1 ? "start" : "starts"} from it too` : "No other system starts from it")}${icon("next", 14, 2.2)}</button>`).join("")}</div>`,
+  buttons: [{ label: "Cancel", value: null }],
+  cancel: null,
+  mount: (el, close) => el.addEventListener("click", (e) => {
+    const id = e.target.closest("[data-id]")?.dataset.id;
+    if (id) close(id);
+  }),
+});
 
 /** Changes only the number of the sound settings, right on the stick. */
 async function putSound(app, { act: { number } }) {

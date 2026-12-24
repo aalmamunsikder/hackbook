@@ -24,8 +24,9 @@ thiserror = "2"
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1", features = ["fs", "time"] }
 
-# UDisks2 speaks D-Bus.
+# UDisks2 speaks D-Bus. The start list needs a look into start areas that are not open.
 [target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs", "mount", "time"] }
 zbus = "5.19"
 
 # Declarations of Windows functions, only for `src/windows/{system,client,writer}.rs`.

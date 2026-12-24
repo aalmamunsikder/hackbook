@@ -12,6 +12,7 @@ Hackbook has more than a thousand automatic tests. They run on Linux, Windows an
 | Start the macOS installer | One Intel laptop | |
 | Install macOS without internet | **Not yet** | The download and the stick, but not the start |
 | Start macOS without the stick | **Not yet** | Yes, with a stand-in for macOS |
+| Windows or Linux on the same drive, and macOS in the start list of the PC | **Not yet** | Yes, with a made-up start list and made-up drives |
 | Hackbook inside macOS | **Not yet on a hackintosh**. It opens on GitHub's Macs | Yes, with a stand-in for macOS and its password |
 | Update OpenCore, and repair sleep and sound in macOS | **Not yet** | The changes of the files, but not their effect |
 | Check the USB ports, Windows | **Not yet** | Yes, with made-up ports |

@@ -7,12 +7,14 @@ use crate::why::{self, Done, Visit, SOUND};
 use hackbook_build::{Host, RealHost};
 use hackbook_core::advice::Advice;
 use hackbook_core::after::{self, Answers, Check, Fix, Id, View};
+use hackbook_core::first::{self, Outcome};
 use hackbook_core::graphics::Graphics;
 use hackbook_core::make::{Failure, FailureKind};
 use hackbook_core::pc::{self, Pc};
 use hackbook_core::versions::Release;
 use hackbook_efi::Edit;
 use hackbook_host::{Folders, IdentityStore, PcKey};
+use hackbook_usb::start_list::Step;
 use std::path::PathBuf;
 
 /// One PC with one macOS on one of its drives.
@@ -96,7 +98,19 @@ impl After<'_> {
         let ports = !self.pc.opened && open_store().is_some_and(|(_, store)| {
             kept_ports(&store, self.pc, &crate::root()).is_some() || hackbook_core::ports::Watch::start(hackbook_ports::read(&crate::root())).is_some()
         });
-        Ok(self.pc.fix(self.release, &check, &self.answers(), &advice, ports))
+        Ok(self.pc.fix(self.release, &check, &self.answers(), &advice, ports, crate::first::here().filter(|_| !self.pc.opened).as_deref()))
+    }
+
+    /// Changes the start list of this PC. Nothing is lost if that can't be remembered: the page then begins again.
+    pub fn start_list(&self, step: Step, place: Option<&str>) -> Result<Outcome, Failure> {
+        let (outcome, listed) = first::outcome(step, crate::first::change(step, place)?)?;
+        if let Some(listed) = listed {
+            let mut answers = self.answers();
+            answers.listed = listed;
+            answers.works.remove(&Id::Start);
+            let _ = self.keep(&answers);
+        }
+        Ok(outcome)
     }
 
     /// Changes the number on the drive that `visit` has planned, and then in the finished files on this computer, so that

@@ -10,6 +10,7 @@
 pub mod advice;
 pub mod after;
 mod drives;
+pub mod first;
 pub mod graphics;
 pub mod guide;
 mod install;

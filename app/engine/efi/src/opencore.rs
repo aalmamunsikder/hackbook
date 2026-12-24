@@ -47,12 +47,16 @@ fn parts(version: &str) -> Option<[u8; 3]> {
     version.split('.').map(|part| part.parse().ok()).collect::<Option<Vec<u8>>>()?.try_into().ok()
 }
 
+/// The start program in `BOOT` that looks for OpenCore, and not the one of Windows, Linux or another menu.
+pub(crate) fn is_own_start(program: &[u8]) -> bool {
+    let name: Vec<u8> = OPENCORE_FILE.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    program.starts_with(b"MZ") && program.windows(name.len()).any(|part| part == name)
+}
+
 impl Old {
     pub(crate) fn read(opencore: &[u8], start: Option<&[u8]>) -> Option<Old> {
         let (version, logs) = version_in(opencore)?;
-        let name: Vec<u8> = OPENCORE_FILE.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let start = start.is_some_and(|bytes| bytes.starts_with(b"MZ") && bytes.windows(name.len()).any(|part| part == name));
-        Some(Old { version, logs, start })
+        Some(Old { version, logs, start: start.is_some_and(is_own_start) })
     }
 }
 

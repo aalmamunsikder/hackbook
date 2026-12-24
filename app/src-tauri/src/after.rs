@@ -5,11 +5,13 @@ use crate::commands::{open, Jobs, Pcs, Source};
 use crate::stick::Bench;
 use crate::why::{leave, not_now};
 use hackbook_core::after::{self, Answers, Fix, Id, View, SAMPLE_SOUNDS};
+use hackbook_core::first::{self, Outcome};
 use hackbook_core::make::{Failure, FailureKind};
 use hackbook_core::versions::Release;
 use hackbook_core::Report;
 use hackbook_desk::after::{sound, After};
 use hackbook_desk::why::{Done, Plan, Visit};
+use hackbook_usb::start_list::Step;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tauri::{State, WebviewWindow};
@@ -91,6 +93,22 @@ pub fn fix_after(pcs: State<Pcs>, samples: State<Samples>, pc: usize, release: R
         Source::Sample(report) => {
             let check = after::sample_checks(report, release).into_iter().find(|check| check.id == id).ok_or_else(no_stick)?;
             Ok(samples.change(pc, release, |made| after::sample_fix(report, release, &check, &made.answers, made.sound)))
+        }
+    }
+}
+
+/// OpenCore in the start list of this PC. `place` is the id of the drive, if there is more than one.
+#[tauri::command(async)]
+pub fn change_start_list(pcs: State<Pcs>, samples: State<Samples>, pc: usize, release: Release, drive: &str, step: Step, place: Option<&str>) -> Result<Outcome, Failure> {
+    match &*pcs.get(pc).map_err(gone)? {
+        Source::Real(real) => After { pc: real, release, drive }.start_list(step, place),
+        Source::Sample(_) => {
+            let (outcome, listed) = first::outcome(step, first::sample(step))?;
+            samples.change(pc, release, |made| {
+                made.answers.listed = listed.flatten();
+                made.answers.works.remove(&Id::Start);
+            });
+            Ok(outcome)
         }
     }
 }

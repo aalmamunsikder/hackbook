@@ -158,6 +158,26 @@ fn guid_bytes(text: &str) -> Option<[u8; 16]> {
     bytes.try_into().ok()
 }
 
+/// The start areas in `DRIVE_LAYOUT_INFORMATION_EX`, if the drive has a GPT.
+pub(crate) fn start_parts(layout: &[u8], sector: u32) -> Vec<crate::start_list::Part> {
+    const START_AREA: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
+    let sector = u64::from(sector.max(512));
+    if u32_at(layout, 0) != Some(1) {
+        return Vec::new();
+    }
+    let part = |entry: &[u8]| {
+        (u32_at(entry, 0)? == 1 && guid_at(entry, 32)? == START_AREA).then_some(())?;
+        Some(crate::start_list::Part {
+            number: u32_at(entry, 24)?,
+            start: u64_at(entry, 8)? / sector,
+            size: u64_at(entry, 16)? / sector,
+            guid: array(entry, 48)?,
+        })
+    };
+    let count = u32_at(layout, 4).and_then(|count| usize::try_from(count).ok()).unwrap_or(0);
+    layout.get(LAYOUT_START..).unwrap_or_default().chunks_exact(LAYOUT_ENTRY).take(count).filter_map(part).collect()
+}
+
 /// `CREATE_DISK` for an empty GPT.
 pub(crate) fn new_table(uuid: &str) -> Option<Vec<u8>> {
     let mut bytes = 1_u32.to_le_bytes().to_vec();

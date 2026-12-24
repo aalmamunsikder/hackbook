@@ -271,13 +271,17 @@ impl<'h> Copies<'h> {
         self.write(&to, puts, gone, Some(reason))
     }
 
-    /// Whether both have the same files.
+    /// Whether both have the same files. Beside another system, one of them can be without the start program.
     pub fn same(&self, one: &Spot, other: &Spot) -> bool {
         let look = |spot: &Spot| place::look(self.host, spot.efi.clone(), spot.oc.clone()).ok();
         let (Some(one), Some(other)) = (look(one), look(other)) else { return false };
         let read = |spot: &Spot, path: &str| self.host.read(&spot.efi.join(path), FILE_MOST).ok();
-        one.files.len() == other.files.len() && one.files.iter().all(|path| {
+        let own = |spot: &Spot| spot.files.iter().filter(|path| crate::starts_in(path, &spot.oc)).count();
+        own(&one) == own(&other) && one.files.iter().all(|path| {
             let there = other.files.iter().find(|there| there.eq_ignore_ascii_case(path));
+            if there.is_none() && !crate::starts_in(path, &one.oc) {
+                return true;
+            }
             there.is_some_and(|there| read(&one, path).is_some_and(|bytes| read(&other, there) == Some(bytes)))
         })
     }
@@ -348,6 +352,7 @@ impl<'h> Copies<'h> {
 
     /// `puts` in this order, then `gone`.
     fn write(&self, now: &Spot, puts: Vec<(String, Vec<u8>)>, gone: Vec<String>, reason: Option<&str>) -> Result<(), SaveError> {
+        let puts: Vec<_> = puts.into_iter().filter(|(path, _)| !place::is_foreign_start(self.host, &now.efi, path)).collect();
         if puts.is_empty() && gone.is_empty() {
             return Ok(());
         }

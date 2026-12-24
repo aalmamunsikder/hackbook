@@ -166,6 +166,8 @@ export const after = {
   graphicsDone: (pc, release, drive) => invoke("graphics_done", { pc, release, drive }),
   /** What helps: {id, name, title, text, tried, about, waiting, cards, steps}. */
   fix: (pc, release, drive, id) => invoke("fix_after", { pc, release, drive, id }),
+  /** OpenCore in the start list of this PC: "done", {ready: {title, text, steps}}, or {several: [{id, drive, systems}]} to choose from. */
+  startList: (pc, release, drive, step, place) => invoke("change_start_list", { pc, release, drive, step, place }),
   /** What another number for the sound would change on the drive with this id. */
   planSound: (id, number) => invoke("plan_sound", { id, number }),
   putSound: (pc, release, drive, number) => invoke("put_sound", { pc, release, drive, number }),

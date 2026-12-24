@@ -41,6 +41,7 @@ mod make;
 mod marker;
 mod progress;
 mod rules;
+pub mod start_list;
 mod sticks;
 pub mod texts;
 mod update;

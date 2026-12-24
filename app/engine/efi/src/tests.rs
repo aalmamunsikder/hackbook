@@ -212,6 +212,11 @@ fn good_config() -> Base {
     config
 }
 
+/// A start program that looks for this file.
+fn start_of(name: &str) -> Vec<u8> {
+    [b"MZ".to_vec(), name.encode_utf16().flat_map(u16::to_le_bytes).collect()].concat()
+}
+
 fn put(root: &Path, path: &str, bytes: &[u8]) {
     let file = root.join(path);
     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -228,7 +233,7 @@ impl World {
         let root = temp.0.join("stick");
         put(&root, "EFI/OC/config.plist", config);
         put(&root, "EFI/OC/OpenCore.efi", b"MZ OpenCore");
-        put(&root, "EFI/BOOT/BOOTx64.efi", b"MZ boot");
+        put(&root, "EFI/BOOT/BOOTx64.efi", &start_of(OPENCORE_FILE));
         put(&root, "EFI/BOOT/other.txt", b"not ours");
         put(&root, "EFI/Microsoft/Boot/bootmgfw.efi", b"MZ Windows");
         put(&root, "EFI/OC/ACPI/SSDT-EC.aml", &[b"SSDT".as_slice(), &[7; 60]].concat());
@@ -1389,10 +1394,9 @@ fn a_way_can_be_written_as_text() {
 #[test]
 fn an_older_opencore_is_updated() {
     use crate::opencore::tests::program;
-    let start = |name: &str| [b"MZ".to_vec(), name.encode_utf16().flat_map(u16::to_le_bytes).collect()].concat();
     let world = good();
     put(&world.root(), "EFI/OC/OpenCore.efi", &program(b"DBG", [0, 7, 1]));
-    put(&world.root(), "EFI/BOOT/BOOTx64.efi", &start("\\EFI\\OC\\OpenCore.efi"));
+    put(&world.root(), "EFI/BOOT/BOOTx64.efi", &start_of("\\EFI\\OC\\OpenCore.efi"));
     put(&world.root(), "EFI/OC/Drivers/AudioDxe.efi", b"MZ audio");
     // The drivers are only names, a setting is missing, one has the wrong form, and one is not known any more.
     let mut editor = world.open();
@@ -1435,7 +1439,7 @@ fn an_older_opencore_is_updated() {
 
     // The start program of Windows stays, and nothing is offered for what is not certain.
     put(&world.root(), "EFI/OC/OpenCore.efi", &program(b"REL", [1, 0, 7]));
-    put(&world.root(), "EFI/BOOT/BOOTx64.efi", &start("bootmgfw.efi"));
+    put(&world.root(), "EFI/BOOT/BOOTx64.efi", &start_of("bootmgfw.efi"));
     let mut editor = world.open();
     editor.update_opencore(files()).unwrap();
     assert!(!editor.changed_files().puts.iter().any(|(name, _)| name.ends_with("BOOT/BOOTx64.efi")));
@@ -1527,4 +1531,35 @@ fn a_table_comes_with_its_renames_and_only_once() {
     assert!(editor.findings().iter().all(|finding| finding.level != Level::Stop));
     Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
     assert!(world.files().contains_key("EFI/OC/ACPI/SSDT-PRW.aml"));
+}
+
+/// macOS shares its start area with Windows, and `BOOT` belongs to Windows.
+#[test]
+fn the_start_program_of_another_system_is_never_touched() {
+    const START: &str = "EFI/BOOT/BOOTx64.efi";
+    let (world, stick) = (good(), good());
+    let there = |world: &World| fs::read(world.root().join(START)).unwrap();
+    let windows = start_of("bootmgfw.efi");
+    let folder = world.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    // An earlier version has our own start program in it.
+    copies.first(&world.open().spot, "First").unwrap();
+    put(&world.root(), START, &windows);
+    let mut editor = world.open();
+    assert!(!editor.spot.files.iter().any(|file| file.starts_with("BOOT/")));
+    change(&mut editor, Edit::Remove { path: at("Booter/Quirks/ResizeAppleGpuBars") });
+    copies.save(&editor).unwrap();
+    let first = copies.list(&editor.spot).into_iter().find(|copy| copy.reason.as_deref() == Some("First")).unwrap();
+    copies.restore(&editor.spot, &first.id).unwrap();
+    assert!(there(&world) == windows && world.open().config() != editor.config());
+
+    // From the stick to the drive, and back again.
+    let (drive, from) = (world.open().spot, stick.open().spot);
+    put(&stick.root(), "EFI/OC/Drivers/New.efi", b"MZ new");
+    assert!(!copies.same(&from, &drive));
+    copies.over(&from, &drive, "Before").unwrap();
+    assert!(copies.same(&from, &drive) && copies.same(&drive, &from) && there(&world) == windows);
+    fs::remove_file(stick.root().join("EFI/OC/Drivers/New.efi")).unwrap();
+    copies.over(&drive, &from, "Before").unwrap();
+    assert!(there(&stick) == start_of(OPENCORE_FILE) && stick.root().join("EFI/OC/Drivers/New.efi").is_file());
 }

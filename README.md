@@ -42,7 +42,7 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
   <img alt="The window of Hackbook after it has checked a PC: five parts work, and Wi-Fi works after installing" src="docs/images/app-light.webp" width="100%">
 </picture>
 
-<a href="https://github.com/aalmamunsikder/hackbook/releases/tag/v1.2.0"><img alt="What's new in Hackbook 1.2: touchpads are now found on newer laptops with Windows, you choose the graphics if two chips can work, macOS Tahoe on AMD as an experiment, a new fix to try if the PC wakes up right after sleep, and 9 more drivers for the editor" src="docs/images/whats-new.webp" width="100%"></a>
+<a href="https://github.com/aalmamunsikder/hackbook/releases/tag/v1.3.0"><img alt="What's new in Hackbook 1.3: it now runs inside macOS and looks after your hackintosh, says which updates fit your PC, keeps a copy before every change, looks for what woke the PC at night, and checks seven parts" src="docs/images/whats-new.webp" width="100%"></a>
 
 ## What it does
 
@@ -122,6 +122,11 @@ No build is right for every PC. The editor explains the settings, finds mistakes
 </table>
 
 ## And when macOS runs
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hackintosh-dark.webp">
+  <img alt="Hackbook inside macOS: four of seven parts work, and sleep needs a look, because the PC woke up by itself three times last night" src="docs/images/hackintosh-light.webp" width="100%">
+</picture>
 
 Hackbook runs inside macOS too. Double-click **Open Hackbook** on your USB stick. It checks what works, says which updates fit your PC, repairs sleep and sound, and keeps copies of the startup files, so you can always go back. [How it works](docs/your-hackintosh.md)
 

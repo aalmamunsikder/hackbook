@@ -77,7 +77,18 @@ It is easier with Hackbook in macOS: double-click `Open Hackbook` on the stick. 
 
 Some graphics cards need one more step, because Apple removed their driver or never made one. Hackbook then says so and shows each click. Double-click `Set up the graphics` on the stick to begin.
 
-At first, macOS starts only with the stick. When everything works, open the stick **in macOS** and double-click `Start without the stick`. It copies the startup files to the small start area of the drive with macOS. If another system starts from that drive, it changes nothing and says so. Keep the stick for emergencies. A stick made with Hackbook 0.1.0 doesn't have this file yet: build again and update the stick.
+At first, macOS starts only with the stick. When everything works, open the stick **in macOS** and double-click `Start without the stick`. It copies the startup files to the small start area of the drive with macOS, and compares every file. Keep the stick for emergencies. A stick made with Hackbook 0.1.0 doesn't have this file yet: build again and update the stick.
+
+**Is Windows or Linux on the same drive?** Its files stay as they are. The PC only has to learn that macOS is there too:
+
+1. Start Windows or Linux, open Hackbook, and go to **After Installing**.
+2. Open **Start without the stick** and choose **No, It Doesn't**.
+3. Choose **Try Once...**. Only the next start is different. If it goes wrong, turn the PC off and on, and your other system starts.
+4. If macOS started, come back and choose **Every Time...**. From then on the start menu comes first, with macOS and Windows in it. Linux is not always in that menu: then use the key for the list of drives.
+
+**Take Out...** on the same page puts everything back. If Windows encrypts your drive, have the [recovery key](https://aka.ms/myrecoverykey) ready, because Windows may ask for it once. This way needs a PC that starts with UEFI.
+
+If the drive already has another OpenCore or Clover, Hackbook changes nothing and says so.
 
 ## A newer OpenCore
 
