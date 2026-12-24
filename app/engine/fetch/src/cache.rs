@@ -65,7 +65,16 @@ impl Cache {
             claim(&root.join(name))?;
         }
         let lock = open_lock(&root.join("cache/.lock"))?;
-        match lock.try_lock() {
+        let mut result = lock.try_lock();
+        // A program that starts at this moment has a copy of every lock of ours until it really runs.
+        for _ in 0..4 {
+            if !matches!(result, Err(TryLockError::WouldBlock)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            result = lock.try_lock();
+        }
+        match result {
             Ok(()) => Ok(Cache { root: root.to_owned(), revoked: BTreeSet::new(), turns: Gate::default(), _lock: lock }),
             Err(TryLockError::WouldBlock) => Err(FetchError::AlreadyRunning),
             Err(TryLockError::Error(error)) => Err(error.into()),

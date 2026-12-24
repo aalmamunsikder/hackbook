@@ -486,7 +486,9 @@ impl Host for TestHost {
     fn random(&self) -> u64 {
         self.random.lock().unwrap().pop_front().unwrap_or_else(|| RealHost.random())
     }
-    fn pause(&self, _: Duration) {
+    fn pause(&self, time: Duration) {
         self.pauses.fetch_add(1, Ordering::Relaxed);
+        // The long pauses are for virus scanners, and there are none in these tests.
+        std::thread::sleep(time.min(Duration::from_millis(5)));
     }
 }

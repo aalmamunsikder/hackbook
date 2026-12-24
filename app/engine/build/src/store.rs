@@ -37,6 +37,8 @@ const DISK_BLOCK: u64 = 4096;
 const LOCKED_TRIES: u32 = 40;
 const LOCKED_PAUSE: Duration = Duration::from_millis(250);
 const NAME_TRIES: u32 = 16;
+const LEFT_OVER_TRIES: u32 = 10;
+const LEFT_OVER_PAUSE: Duration = Duration::from_millis(5);
 /// No path of ours is deeper (`RelPath` has at most 240 characters).
 const DEPTH_MAX: u8 = 121;
 
@@ -326,11 +328,9 @@ impl<'h> BuildFolder<'h> {
     /// True if nothing with this id is left.
     fn clean_one(&self, id: &str) -> io::Result<bool> {
         let (folder, lock_file) = self.staging_paths(id);
-        // Our lock files are empty. Look before locking: Windows lets nobody read a locked file.
-        let content = self.host.read(&lock_file, 1);
         // Hold the lock while removing, so that nobody else does the same.
         let lock = match self.host.kind(&lock_file)? {
-            Some(Kind::File) => Some(self.host.lock(&lock_file, false)?),
+            Some(Kind::File) => Some(self.lock_left_over(&lock_file)?),
             Some(_) => return Ok(false),
             None => None,
         };
@@ -339,13 +339,31 @@ impl<'h> BuildFolder<'h> {
             Some(Kind::Folder) if self.is_our_staging(&folder, id)? => self.remove_ours(&folder)?,
             Some(_) => return Ok(false),
         }
-        if lock.is_some() {
+        if let Some((content, _lock)) = lock {
             if !content?.is_empty() {
                 return Ok(false);
             }
             self.host.remove_file(&lock_file)?;
         }
         Ok(true)
+    }
+
+    /// The lock and what is in its file. A program that starts at this moment has a copy of every lock of ours
+    /// until it really runs. So a lock that somebody holds is tried again before we say that a job still runs.
+    fn lock_left_over(&self, lock_file: &Path) -> io::Result<(io::Result<Vec<u8>>, Box<dyn Any + Send>)> {
+        let mut tries = 0_u32;
+        loop {
+            // Our lock files are empty. Look before locking: Windows lets nobody read a locked file.
+            let content = self.host.read(lock_file, 1);
+            match self.host.lock(lock_file, false) {
+                Ok(lock) => return Ok((content, lock)),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock && tries < LEFT_OVER_TRIES => {
+                    tries = tries.saturating_add(1);
+                    self.host.pause(LEFT_OVER_PAUSE);
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     fn run(&self, input: BuildInput<'_>, job: &Job) -> Result<BuildResult, BuildStopped> {

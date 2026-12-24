@@ -642,6 +642,20 @@ fn one_window_at_a_time_and_only_in_our_folder() {
     assert_eq!(Cache::open(folder.path()).unwrap_err(), FetchError::FolderNotOurs);
 }
 
+// A program that starts has a copy of our locks for a moment. That is no second window.
+#[test]
+fn a_lock_that_is_held_for_a_moment_is_no_second_window() {
+    let folder = TempDir::new();
+    let first = Cache::open(folder.path()).unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            std::thread::sleep(Duration::from_millis(8));
+            drop(first);
+        });
+        Cache::open(folder.path()).unwrap();
+    });
+}
+
 // Also when no window has ever been there, and all of them make the folders at once.
 #[test]
 fn windows_that_open_at_the_same_moment() {

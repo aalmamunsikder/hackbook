@@ -1,6 +1,5 @@
 //! Where we work, and what a clean-up may touch.
 
-#[cfg(unix)]
 use std::fs;
 use std::path::Path;
 
@@ -264,4 +263,31 @@ fn a_running_job_is_left_alone() {
     });
     world.build().unwrap();
     assert_eq!(world.folder.names().len(), 1);
+}
+
+/// Leaves the folder of a build that died, and gives the path of its lock.
+fn left_over(world: &World) -> std::path::PathBuf {
+    let steps = TestHost::default();
+    let good = world.build_on(&steps).unwrap().build;
+    fs::remove_dir_all(good.folder).unwrap();
+    let last = steps.steps.load(Ordering::Relaxed) - 3;
+    world.build_on(&TestHost::failing(last, std::io::ErrorKind::Other, true)).unwrap_err();
+    let lock = world.folder.names().into_iter().find(|name| name.ends_with(".lock")).unwrap();
+    world.folder.0.join(lock)
+}
+
+/// A program that starts has a copy of our locks for a moment. That is no running job.
+#[test]
+fn a_lock_that_is_held_for_a_moment_is_no_running_job() {
+    let world = World::new();
+    let lock = fs::File::options().write(true).open(left_over(&world)).unwrap();
+    lock.try_lock().unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(12));
+            drop(lock);
+        });
+        assert_eq!(world.store().clean_up().unwrap(), CleanUp { removed: 1, ..CleanUp::default() });
+    });
+    assert_eq!(world.folder.names().len(), 0);
 }
