@@ -158,6 +158,8 @@ pub struct Drive {
 }
 
 impl Drive {
+    /// In macOS, Hackbook writes no sticks.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub(crate) fn new(hardware: Hardware, facts: Facts, volumes: Vec<Volume>, table_kind: String) -> Self {
         let mut lines = vec![table_kind.clone()];
         for v in &volumes {

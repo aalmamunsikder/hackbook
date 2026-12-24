@@ -162,6 +162,7 @@ impl Jobs {
     }
 
     /// For a page that is gone. A stick is finished all the same: see `watch`.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn end(&self) {
         let _ = self.next(None);
     }

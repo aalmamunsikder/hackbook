@@ -20,8 +20,10 @@ pub fn redrawn(state: State<Redrawn>) -> bool {
 
 /// Decides from the times of the faults if another try makes sense.
 #[derive(Default)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 struct Faults(Vec<Instant>);
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 impl Faults {
     const MOST: usize = 3;
     const WITHIN: Duration = Duration::from_secs(60);
