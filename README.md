@@ -11,6 +11,7 @@
 
 <p>
 <a href="docs/getting-started.md">Get started</a> ·
+<a href="docs/your-hackintosh.md">When macOS runs</a> ·
 <a href="docs/if-macos-does-not-start.md">If macOS does not start</a> ·
 <a href="docs/ai-agents.md">AI agents</a> ·
 <a href="docs/README.md">All documents</a>
@@ -20,7 +21,7 @@
 <a href="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml"><img alt="Build" src="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml/badge.svg"></a>
 <img alt="Licence: BSD 3-Clause" src="https://img.shields.io/badge/licence-BSD_3--Clause-2f6fed">
 <img alt="macOS 10.13 to 26" src="https://img.shields.io/badge/macOS-10.13_to_26-1d1d1f">
-<img alt="Runs on Linux and Windows" src="https://img.shields.io/badge/runs_on-Linux_and_Windows-1d1d1f">
+<img alt="Runs on Linux, Windows and macOS" src="https://img.shields.io/badge/runs_on-Linux,_Windows_and_macOS-1d1d1f">
 <a href="https://github.com/aalmamunsikder/hackbook/releases/latest"><img alt="The latest version" src="https://img.shields.io/github/v/release/aalmamunsikder/hackbook?color=2f6fed&label=version"></a>
 </p>
 
@@ -120,6 +121,10 @@ No build is right for every PC. The editor explains the settings, finds mistakes
 </tr>
 </table>
 
+## And when macOS runs
+
+Hackbook runs inside macOS too. Double-click **Open Hackbook** on your USB stick. It checks what works, says which updates fit your PC, repairs sleep and sound, and keeps copies of the startup files, so you can always go back. [How it works](docs/your-hackintosh.md)
+
 There is also a USB port check that builds the port map while you try your sockets, a guide with the BIOS settings for your PC, and a small program on the stick that lets macOS start without it later.
 
 ## Let an AI agent help
@@ -174,7 +179,7 @@ An experiment can work, but nobody promises it. Hackbook says so before you choo
 
 ## Try it
 
-**[Get Hackbook for Windows or Linux](https://github.com/aalmamunsikder/hackbook/releases/latest)**
+**[Get Hackbook for Windows, Linux or macOS](https://github.com/aalmamunsikder/hackbook/releases/latest)**
 
 To change it, build it yourself. For that you need [Rust](https://rustup.rs/). On Windows also the C++ Build Tools of Visual Studio, on Linux the developer files of GTK 3 and WebKitGTK 4.1. For Ubuntu or Debian:
 

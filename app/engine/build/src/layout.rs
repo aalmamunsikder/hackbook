@@ -27,8 +27,10 @@ pub const COPY_FILE: &str = "Start without the stick.command";
 pub const GRAPHICS_FILE: &str = "Set up the graphics.command";
 /// A page for macOS: what to try there.
 pub const LIST_FILE: &str = "CHECK IN MACOS.html";
+/// A program for macOS. It gets Hackbook itself.
+pub const APP_FILE: &str = "Open Hackbook.command";
 /// Everything on the stick that is opened in macOS.
-pub const FOR_MACOS: [&str; 3] = [COPY_FILE, GRAPHICS_FILE, LIST_FILE];
+pub const FOR_MACOS: [&str; 4] = [COPY_FILE, GRAPHICS_FILE, LIST_FILE, APP_FILE];
 /// FAT32 can't hold a larger file.
 const FAT_FILE_MAX: u64 = u32::MAX as u64;
 /// Far more than any real build. Stops a broken catalogue from filling the drive.

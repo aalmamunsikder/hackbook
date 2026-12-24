@@ -1,6 +1,6 @@
 # What was tried and what was not
 
-Hackbook has more than a thousand automatic tests. They run on Linux and Windows at every change, with made-up PCs, a made-up drive service and a disk in a file. A test can't tell whether macOS starts on your PC, so here is what really happened.
+Hackbook has more than a thousand automatic tests. They run on Linux, Windows and macOS at every change, with made-up PCs, a made-up drive service and a disk in a file. A test can't tell whether macOS starts on your PC, so here is what really happened.
 
 | | On a real PC | In automatic tests |
 |---|---|---|
@@ -12,6 +12,8 @@ Hackbook has more than a thousand automatic tests. They run on Linux and Windows
 | Start the macOS installer | One Intel laptop | |
 | Install macOS without internet | **Not yet** | The download and the stick, but not the start |
 | Start macOS without the stick | **Not yet** | Yes, with a stand-in for macOS |
+| Hackbook inside macOS | **Not yet on a hackintosh**. It opens on GitHub's Macs | Yes, with a stand-in for macOS and its password |
+| Update OpenCore, and repair sleep and sound in macOS | **Not yet** | The changes of the files, but not their effect |
 | Check the USB ports, Windows | **Not yet** | Yes, with made-up ports |
 | AMD PCs | **Not yet** | Yes, made-up ones |
 | Workstations, first Core processors, the newest Intel processors and Microsoft Surface | **Not yet** | Yes, made-up ones |

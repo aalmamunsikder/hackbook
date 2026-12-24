@@ -98,6 +98,8 @@ pub struct Papers {
     pub graphics: Option<Vec<u8>>,
     /// `CHECK IN MACOS.html`: what to try when macOS runs.
     pub list: Option<Vec<u8>>,
+    /// `Open Hackbook.command`: Hackbook for macOS. Only for the versions that it runs on.
+    pub app: Option<Vec<u8>>,
     /// Name and text of each licence, for the folder `Licences`.
     pub licences: BTreeMap<RelPath, Vec<u8>>,
 }
@@ -438,7 +440,7 @@ fn papers(input: &PlanInput<'_>, resolved: &ResolvedPlan) -> Result<Vec<FilePlac
         }
         BuildProfile::Daily => {}
     }
-    let programs = [(hackbook_build::COPY_FILE, &input.papers.copy), (hackbook_build::GRAPHICS_FILE, &input.papers.graphics), (hackbook_build::LIST_FILE, &input.papers.list)];
+    let programs = [(hackbook_build::COPY_FILE, &input.papers.copy), (hackbook_build::GRAPHICS_FILE, &input.papers.graphics), (hackbook_build::LIST_FILE, &input.papers.list), (hackbook_build::APP_FILE, &input.papers.app)];
     for (name, program) in programs {
         if let Some(program) = program {
             files.push(made(path(name)?, program.clone()));

@@ -29,7 +29,7 @@ mod error;
 mod host;
 mod job;
 mod layout;
-pub use layout::{COPY_FILE, FOR_MACOS, GRAPHICS_FILE, LIST_FILE};
+pub use layout::{APP_FILE, COPY_FILE, FOR_MACOS, GRAPHICS_FILE, LIST_FILE};
 mod parts;
 mod place;
 mod store;

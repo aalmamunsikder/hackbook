@@ -106,7 +106,18 @@ pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -
     page + "</body>\n</html>\n"
 }
 
-/// `CHECK IN MACOS.html`: the list of [`crate::after`] for macOS, where Hackbook does not run. The ticks are only for the
+/// Hackbook itself starts in this macOS.
+pub(crate) fn runs_hackbook(release: Release) -> bool {
+    release >= Release::Catalina
+}
+
+/// How to open Hackbook in macOS. A browser marks what it gets, and then macOS wants to be told that the app is wanted.
+const OPEN: &str = "<div class=\"box\"><b>Hackbook can look for you</b><br>Double-click <b>Open Hackbook</b> on this stick. It gets Hackbook for macOS, checks most of this by itself, and helps later with updates and repairs. It needs the internet once.</div>\n";
+const STOPPED: &str = "<h2>If macOS does not want to open it</h2>\n<p>macOS asks about every program that Apple does not know. Hackbook is free and made by volunteers, so it is not registered there.</p>\n\
+<ol><li>Close the message with Done. Don't choose Move to Trash.</li>\n<li>Open System Settings, then Privacy &amp; Security. In older versions it is System Preferences, then Security &amp; Privacy.</li>\n\
+<li>Scroll down to Security. Beside the name of the file, choose Open Anyway.</li>\n<li>Confirm it once more. macOS asks only the first time.</li></ol>\n";
+
+/// `CHECK IN MACOS.html`: the list of [`crate::after`] for macOS, for people who don't open Hackbook there. The ticks are only for the
 /// eye, because the page can't save anything.
 pub(crate) fn list_page(pc: &str, release: Release, checks: &[Check]) -> String {
     let row = |check: &Check| format!("<label><input type=\"checkbox\"><span><b>{}</b><br>{}</span></label>\n", escape(check.title), escape(&check.how));
@@ -114,9 +125,11 @@ pub(crate) fn list_page(pc: &str, release: Release, checks: &[Check]) -> String 
         "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Check in macOS</title>\n<style>{STYLE}{LIST_STYLE}</style></head>\n<body>\n\
          <h1>Does everything work?</h1>\n\
          <p>Try these in macOS on this PC. Then start your usual system and tell Hackbook what did not work.</p>\n\
-         <div class=\"list\">\n{}</div>\n\
+         {}<div class=\"list\">\n{}</div>\n{}\
          <p><small>Made by Hackbook for {} and macOS {}. It holds no serial numbers.</small></p>\n</body>\n</html>\n",
+        if runs_hackbook(release) { OPEN } else { "" },
         checks.iter().map(row).collect::<String>(),
+        if runs_hackbook(release) { STOPPED } else { "" },
         escape(pc),
         release.name(),
     )
@@ -166,6 +179,9 @@ mod tests {
         let html = list_page("<b>PC</b>", Release::Sequoia, &checks);
         assert_eq!(html.matches("type=\"checkbox\"").count(), 7);
         assert!(html.contains("&lt;b&gt;PC&lt;/b&gt; and macOS Sequoia") && html.contains("HeliPort") && !html.contains("<script"));
+        assert!(html.contains("Double-click <b>Open Hackbook</b>") && html.contains("choose Open Anyway"));
+        // Hackbook does not start there.
+        assert!(!list_page("PC", Release::Mojave, &checks).contains("Open Hackbook"));
     }
 
     #[test]

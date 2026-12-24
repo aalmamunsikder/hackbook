@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Linux or Windows. On Windows, only GitHub's test machines have run Hackbook so far ([what is known](../app/engine/detect/WINDOWS.md)).
+- Linux, Windows or macOS 10.15 and newer (Intel). On Windows, only GitHub's test machines have run Hackbook so far ([what is known](../app/engine/detect/WINDOWS.md)).
 - [Rust](https://rustup.rs/), a current stable version. Built with 1.93.
 - On Linux: a C compiler, GTK 3 and WebKitGTK 4.1 with their developer files. UDisks2 and polkit to write drives; most desktops have them.
 - On Windows: the "Desktop development with C++" part of the Visual Studio Build Tools. WebView2 is already in Windows 11 and in current Windows 10.

@@ -1,20 +1,21 @@
 {
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "nsis"],
+    "targets": ["deb", "rpm", "nsis", "app"],
     "publisher": "The Hackbook authors",
     "homepage": "https://github.com/aalmamunsikder/hackbook",
     "category": "Utility",
     "license": "BSD-3-Clause",
     "shortDescription": "Prepares a PC for macOS",
     "longDescription": "Checks a PC, builds its OpenCore files and makes the macOS installer drive, step by step.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico", "icons/icon.icns"],
     "externalBin": ["../target/package/hackbook-cli"],
     "resources": { "../target/package/LICENCES.txt": "LICENCES.txt" },
     "linux": {
       "deb": { "depends": ["udisks2", "pkexec | policykit-1"] },
       "rpm": { "depends": ["udisks2", "polkit"] }
     },
-    "windows": { "nsis": { "installMode": "currentUser" } }
+    "windows": { "nsis": { "installMode": "currentUser" } },
+    "macOS": { "minimumSystemVersion": "10.15", "signingIdentity": "-" }
   }
 }

@@ -58,7 +58,8 @@ export const works = page({
   id: "works",
   cls: "works",
   subtitle: forWhom,
-  status: "The same list is on the stick, for when you are in macOS.",
+  // Hackbook runs in macOS from Catalina on.
+  status: (app) => (["high-sierra", "mojave"].includes(viewOf(app).release) ? "The same list is on the stick, for when you are in macOS." : "In macOS, “Open Hackbook” on the stick checks most of this by itself."),
   buttons: (app) => [{ label: "Open the Guide", act: () => app.go("after") }],
   view(app) {
     const view = viewOf(app);

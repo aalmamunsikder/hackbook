@@ -5,6 +5,7 @@
 | Document | What it is |
 |---|---|
 | [Get started](getting-started.md) | From the first check to the installation |
+| [When macOS runs](your-hackintosh.md) | Updates, repairs and copies, with Hackbook inside macOS |
 | [If macOS does not start](if-macos-does-not-start.md) | What to do when the screen stops |
 | [AI agents](ai-agents.md) | Claude, ChatGPT and others |
 | [What was tried](tested.md) | And what nobody has tried on a real PC yet |

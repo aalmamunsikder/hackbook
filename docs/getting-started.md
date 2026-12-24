@@ -73,6 +73,8 @@ Hackbook asks at its next start whether macOS started. If it did not, go on with
 
 If it did, the page **After Installing** goes through seven things with you: picture, sound, Wi-Fi and Bluetooth, USB sockets, sleep, the Apple Account and the start without the stick. Say what works. For the rest, Hackbook offers what helps, for example other sound settings that it writes right on the stick. The same list is on the stick as `CHECK IN MACOS.html`.
 
+It is easier with Hackbook in macOS: double-click `Open Hackbook` on the stick. It checks most of this by itself, and helps later with updates, repairs and copies of the startup files. [When macOS runs](your-hackintosh.md)
+
 Some graphics cards need one more step, because Apple removed their driver or never made one. Hackbook then says so and shows each click. Double-click `Set up the graphics` on the stick to begin.
 
 At first, macOS starts only with the stick. When everything works, open the stick **in macOS** and double-click `Start without the stick`. It copies the startup files to the small start area of the drive with macOS. If another system starts from that drive, it changes nothing and says so. Keep the stick for emergencies. A stick made with Hackbook 0.1.0 doesn't have this file yet: build again and update the stick.

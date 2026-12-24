@@ -513,6 +513,7 @@ impl TestPc {
                 graphics: None,
                 list: Some(b"<!doctype html><p>Try these".to_vec()),
                 copy: Some(b"#!/bin/sh".to_vec()),
+                app: None,
                 licences: [(path("OpenCore.txt"), b"made-up licence".to_vec())].into(),
             },
             build: BuildProfile::Install,

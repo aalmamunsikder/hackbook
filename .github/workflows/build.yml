@@ -1,4 +1,4 @@
-# Tests Hackbook and builds its packages for Linux and Windows.
+# Tests Hackbook and builds its packages for Linux, Windows and macOS on a PC.
 # Every push and pull request: the packages are under "Artifacts" of the run.
 # A tag like v0.1.0: a draft release with the packages, which a person then checks and publishes.
 name: Build
@@ -21,6 +21,7 @@ env:
   RUST: "1.93.1"
   TAURI_CLI: "2.13.1"
   CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: "10.15"
 
 defaults:
   run:
@@ -36,6 +37,7 @@ jobs:
         include:
           - { name: Linux, os: ubuntu-24.04 }
           - { name: Windows, os: windows-2025 }
+          - { name: macOS, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -69,6 +71,8 @@ jobs:
           # The oldest Ubuntu that has WebKitGTK 4.1, so that the program starts on more systems.
           - { name: Linux, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, bundles: "deb,rpm" }
           - { name: Windows, os: windows-2025, target: x86_64-pc-windows-msvc, bundles: nsis }
+          # For hackintoshes, so only for Intel and AMD.
+          - { name: macOS, os: macos-15-intel, target: x86_64-apple-darwin, bundles: app }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -99,6 +103,9 @@ jobs:
             mkdir "Hackbook-$version"
             cp target/release/hackbook.exe target/release/hackbook-cli.exe target/package/LICENCES.txt "Hackbook-$version/"
             7z a -bso0 "$out/Hackbook-$version-windows-x64.zip" "Hackbook-$version"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            # "Open Hackbook.command" on the USB stick looks for this name.
+            ditto -c -k --keepParent target/release/bundle/macos/Hackbook.app "$out/Hackbook-$version-macos-x64.zip"
           else
             cp target/release/bundle/deb/*.deb "$out/hackbook-$version-linux-x64.deb"
             cp target/release/bundle/rpm/*.rpm "$out/hackbook-$version-linux-x64.rpm"
@@ -146,6 +153,26 @@ jobs:
           if ($app.HasExited) { Write-Host "It closed by itself with $($app.ExitCode)"; exit 1 }
           Stop-Process $app
           exit 0
+      - name: Install and start it (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          # The program on the USB stick gets it, with this folder in the place of GitHub.
+          (cd target/out && shasum -a 256 -- * > SHA256SUMS.txt)
+          sed -e "s|^FROM=.*|FROM=file://$PWD/target/out|" -e "s|'=https'|'=file'|g" core/src/open_hackbook.sh > "$RUNNER_TEMP/Open Hackbook.command"
+          HACKBOOK_DEMO=ready sh "$RUNNER_TEMP/Open Hackbook.command"
+          rm target/out/SHA256SUMS.txt
+          app=/Applications/Hackbook.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          plutil -p "$app/Contents/Info.plist"
+          "$app/Contents/MacOS/hackbook-cli" --help
+          sleep 20
+          screencapture -x target/window.png || true
+          pgrep -x hackbook
+          pkill -x hackbook
+      - name: Keep a picture of its window (macOS)
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: window-macOS, path: app/target/window.png, if-no-files-found: ignore }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hackbook-${{ matrix.name }}
@@ -163,7 +190,7 @@ jobs:
       run: { working-directory: . }
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { path: files, merge-multiple: true }
+        with: { path: files, pattern: "hackbook-*", merge-multiple: true }
       - name: Make the draft
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
