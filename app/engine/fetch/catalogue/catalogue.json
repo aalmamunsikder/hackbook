@@ -1,8 +1,8 @@
 {
   "format": 1,
   "status": "published",
-  "sequence": 9,
-  "publishedUtc": "2026-12-24T05:00:00Z",
+  "sequence": 10,
+  "publishedUtc": "2026-12-24T18:00:00Z",
   "minAppVersion": "0.1.0",
   "opencoreVersion": "1.0.8",
   "configSchema": "1.0.8",
@@ -79,6 +79,13 @@
             "output": "ocvalidate.exe",
             "isDir": false,
             "treeSha256": "8e3fada2d9a6de1108dec66a4d792d0c97f034f9f9be63e4eb539162e98b9b64"
+          },
+          {
+            "nestedZip": null,
+            "source": "Utilities/ocvalidate/ocvalidate",
+            "output": "ocvalidate.mac",
+            "isDir": false,
+            "treeSha256": "1b8a438610727b06ab81af017cf80acfa3297fafcb1178f11657151a10458e05"
           }
         ],
         "kexts": []
@@ -90,7 +97,7 @@
         "notice": null
       },
       "notes": [
-        "ocvalidate is the check program: one for Linux and one for Windows. Only the one for the system in use is started."
+        "ocvalidate is the check program: one for Linux, one for Windows and one for macOS. Only the one for the system in use is started."
       ]
     },
     {
@@ -165,6 +172,13 @@
             "output": "ocvalidate.exe",
             "isDir": false,
             "treeSha256": "8e3fada2d9a6de1108dec66a4d792d0c97f034f9f9be63e4eb539162e98b9b64"
+          },
+          {
+            "nestedZip": null,
+            "source": "Utilities/ocvalidate/ocvalidate",
+            "output": "ocvalidate.mac",
+            "isDir": false,
+            "treeSha256": "1b8a438610727b06ab81af017cf80acfa3297fafcb1178f11657151a10458e05"
           }
         ],
         "kexts": []

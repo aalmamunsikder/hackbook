@@ -1,4 +1,4 @@
-//! Runs OpenCore's `ocvalidate`, which comes with the OpenCore download for Linux and for Windows.
+//! Runs OpenCore's `ocvalidate`, which comes with the OpenCore download for Linux, Windows and macOS.
 //!
 //! Its text can hold serial numbers, so it never leaves this file. Exit codes: 05, section
 //! 3.15, layer 3. Its text names the version and the number of problems. The real program of
@@ -10,10 +10,16 @@ use std::path::{Path, PathBuf};
 use hackbook_build::{ConfigValidator, UnpackedPart, Verdict};
 
 /// Without the check program every build stops at its end, so nobody should begin one.
-pub const CAN_CHECK: bool = cfg!(any(target_os = "linux", windows));
+pub const CAN_CHECK: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
 
 /// The name of the program in the catalogue.
-const PROGRAM: &str = if cfg!(windows) { "ocvalidate.exe" } else { "ocvalidate" };
+const PROGRAM: &str = if cfg!(windows) {
+    "ocvalidate.exe"
+} else if cfg!(target_os = "macos") {
+    "ocvalidate.mac"
+} else {
+    "ocvalidate"
+};
 
 /// `ocvalidate` of one unpacked OpenCore. It keeps the bytes that were compared with the
 /// catalogue, so nobody can swap the program between the comparison and the start.
@@ -45,7 +51,7 @@ impl SettingsChecker {
     /// `None` if it could not run, for example on another system. `secrets` are taken out of its
     /// text, because it repeats values that it does not like.
     pub fn opinion(&self, config: &[u8], secrets: &[String]) -> Option<Opinion> {
-        #[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
+        #[cfg(any(target_os = "linux", target_os = "macos", windows, hackbook_check_windows))]
         {
             let (program, version) = self.program.as_ref()?;
             let (code, text) = run::run_bytes(program, config, &self.temporary, run::LONGEST)?;
@@ -57,7 +63,7 @@ impl SettingsChecker {
             let lines = if problems == 0 { Vec::new() } else { run::lines(&text, secrets) };
             Some(Opinion { problems, lines })
         }
-        #[cfg(not(any(target_os = "linux", windows, hackbook_check_windows)))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows, hackbook_check_windows)))]
         {
             let _ = (config, secrets);
             None
@@ -73,7 +79,7 @@ impl ConfigValidator for SettingsChecker {
     }
 
     fn check(&self, config: &Path) -> Verdict {
-        #[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
+        #[cfg(any(target_os = "linux", target_os = "macos", windows, hackbook_check_windows))]
         {
             let Some((program, version)) = &self.program else { return Verdict::CouldNotRun };
             match run::run(program, config, &self.temporary, run::LONGEST) {
@@ -82,7 +88,7 @@ impl ConfigValidator for SettingsChecker {
             }
         }
         // Not yet: the program file of another system needs its own way to start.
-        #[cfg(not(any(target_os = "linux", windows, hackbook_check_windows)))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows, hackbook_check_windows)))]
         {
             let _ = (config, &self.temporary);
             Verdict::CouldNotRun
@@ -105,7 +111,7 @@ fn checked_program(opencore: &UnpackedPart) -> Option<(Vec<u8>, String)> {
     same.then(|| (bytes, opencore.part.version.clone()))
 }
 
-#[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows, hackbook_check_windows))]
 pub(crate) mod run {
     use std::fs;
     use std::io::{self, ErrorKind};

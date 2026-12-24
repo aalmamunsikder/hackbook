@@ -1,5 +1,5 @@
 //! Where the app keeps its files. On Linux it follows the XDG rules, on Windows everything is in
-//! the local data folder of the user.
+//! the local data folder of the user, and in macOS it is in the two folders that Apple names for it.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -8,8 +8,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 const APP: &str = "hackbook";
-/// Programs on Windows write their name with a capital letter.
-const APP_WINDOWS: &str = "Hackbook";
+/// Programs on Windows and in macOS write their name with a capital letter.
+const APP_NAME: &str = "Hackbook";
 
 /// All five exist, belong to this user, and are closed to others.
 #[derive(Clone, PartialEq, Eq)]
@@ -45,10 +45,13 @@ pub enum FoldersError {
 
 impl Folders {
     /// Below `~/.local/share/hackbook` and `~/.cache/hackbook`, or where the user has moved
-    /// them. On Windows below `%LOCALAPPDATA%\Hackbook`. Makes what is missing.
+    /// them. On Windows below `%LOCALAPPDATA%\Hackbook`, in macOS below `~/Library`. Makes what is missing.
     pub fn of_this_user() -> Result<Folders, FoldersError> {
         if cfg!(windows) {
             return Folders::from_windows_variables(|name| std::env::var_os(name));
+        }
+        if cfg!(target_os = "macos") {
+            return Folders::from_mac_variables(|name| std::env::var_os(name));
         }
         if !cfg!(target_os = "linux") {
             return Err(FoldersError::NotYet);
@@ -77,8 +80,15 @@ impl Folders {
     pub(crate) fn from_windows_variables(variable: impl Fn(&str) -> Option<OsString>) -> Result<Folders, FoldersError> {
         let absolute = |name: &str| variable(name).map(PathBuf::from).filter(|path| path.is_absolute());
         let usual = || Some(absolute("USERPROFILE")?.join("AppData").join("Local"));
-        let root = absolute("LOCALAPPDATA").or_else(usual).ok_or(FoldersError::NoHome)?.join(APP_WINDOWS);
+        let root = absolute("LOCALAPPDATA").or_else(usual).ok_or(FoldersError::NoHome)?.join(APP_NAME);
         Folders::make(&root, &root)
+    }
+
+    /// macOS may empty `Caches` when the drive is full. The downloads come again then.
+    pub(crate) fn from_mac_variables(variable: impl Fn(&str) -> Option<OsString>) -> Result<Folders, FoldersError> {
+        let home = variable("HOME").map(PathBuf::from).filter(|path| path.is_absolute()).ok_or(FoldersError::NoHome)?;
+        let library = home.join("Library");
+        Folders::make(&library.join("Application Support").join(APP_NAME), &library.join("Caches").join(APP_NAME))
     }
 
     fn make(data: &Path, cache: &Path) -> Result<Folders, FoldersError> {

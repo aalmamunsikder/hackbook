@@ -16,6 +16,16 @@ export const system = () => invoke("system");
 /** The name of a sample PC when the program was started as a demo. */
 export const demo = () => invoke("demo");
 export const sample = (name) => invoke("sample", { name });
+/** "Your Hackintosh". `running`: macOS runs here. `look` gives {macos, release, laptop, specs, facts: [[name, value]], title, text,
+ * rows: [{id, icon, title, detail, state: good|bad|open, act: play|look|driver|null}], works, news}, and so does `tell`.
+ * `play` gives where the sound goes, or null. */
+export const home = {
+  running: () => invoke("in_macos"),
+  look: () => invoke("look_at_macos"),
+  tell: (id, works) => invoke("tell_home", { id, works }),
+  play: () => invoke("play_music"),
+  quiet: () => invoke("stop_music"),
+};
 /** Looks at this PC. */
 export const check = () => invoke("check");
 /** The same PC again, after the person said what kind it is: laptop, desktop, miniPc or allInOne. */

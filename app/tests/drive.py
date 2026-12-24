@@ -10,6 +10,7 @@ import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import made_up_mac
 import made_up_pc
 
 BINARY = Path(__file__).resolve().parent.parent / "target/debug/hackbook"
@@ -73,6 +74,9 @@ class App:
             self.pc["HACKBOOK_DRIVES"] = os.pathsep.join(str(self.home / place) for place in DRIVES[name])
         if name == "real-settings":  # there is a newer Hackbook. Test builds never ask GitHub.
             self.pc["HACKBOOK_NEWER"] = "99.0.0"
+        if name in MACS:  # macOS runs here. Its programs are only a list of answers.
+            made_up_mac.write(self.home / "mac.json", **MACS[name])
+            self.pc |= {"HACKBOOK_DEMO": "", "HACKBOOK_MAC": str(self.home / "mac.json")}
         if name in EDITS:  # a text file stands in for the person in a file dialog
             self.pc["HACKBOOK_PICK"] = str(self.home / "pick.txt")
         self.binary, self.shell = binary, shell
@@ -2872,6 +2876,7 @@ def real_two_sticks(a):
 STICKS = ("real-return", "real-stick", "real-offline", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone")
 DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"], "real-editor-update": ["drives/SanDisk Ultra"]}
 EDITS = ("real-why", "real-editor-update", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
+MACS = {"mac": {}}   # macOS runs already: what is different there
 OFFLINE = (*STICKS, *EDITS, "real-ports", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
 REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723") for name in STICKS}, "real-desktop": made_up_pc.desktop, "real-build": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), "real-raid": lambda root: made_up_pc.desktop(root, raid=True), "this-pc": "/",
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
@@ -3480,7 +3485,48 @@ def setup_window(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
+def mac(a):
+    """Hackbook in macOS: it looks by itself, and the person answers the rest."""
+    a.on("overview")
+    a.wait("$('.turns') && on('Check Again')", 20)
+    rows = lambda: a.js("return $$('.checks .row').map((r) => plain(r.querySelector('b').textContent) + ': ' + plain(r.querySelector('small').textContent))")
+    a.check("every part has its words", rows() == [
+        "Picture: The graphics driver is running.", "Sound: The driver is running. Do you hear it?", "Wi-Fi and Bluetooth: Both are on.", "USB sockets: macOS leaves none of them out.",
+        "Sleep: It woke up by itself three times last night.", "Apple Account: Only you can see if messages arrive.", "Start without the stick: macOS started from WD Blue SN570."], rows())
+    a.expect("one thing needs a look", "text('.head h2') === 'One thing needs a look' && text('.caption b') === '4 of 7 work' && $$('.turns path.good').length === 4 && $$('.turns path.care').length === 1")
+    a.expect("nothing here sets up a PC", "!/Choose macOS|USB Stick|PC Report/.test(text('#sidebar')) && /Your Hackintosh/.test(text('#sidebar')) && /Core i5-10400, Radeon RX 6600/.test(text('#sidebar .pc'))")
+    a.expect("the macOS is named", "text('#toolbar p') === 'macOS Sequoia 15.8.4'")
+    fits_window(a, "overview")
+    a.press("Play a Sound")
+    a.sheet("Do you hear the music?")
+    a.expect("it says where the sound goes", "text('.playing b') === 'Headphones'", "the music")
+    a.press("Play Again")
+    a.sheet("Do you hear the music?")
+    a.press("Yes, I Do")
+    a.wait("text('.caption b') === '5 of 7 work'")
+    a.expect("the sound was heard today", "/You heard it today/.test(text('.checks'))")
+    a.click("[data-ask=account]")
+    a.sheet("Do messages arrive?")
+    a.press("Not Now")
+    a.settle()
+    a.expect("no answer changes nothing", "text('.caption b') === '5 of 7 work'")
+    a.click("[data-ask=account]")
+    a.sheet("Do messages arrive?")
+    a.press("Yes, They Do")
+    a.wait("text('.caption b') === '6 of 7 work'")
+    # macOS was updated, and this card needs a driver that every update takes away. The answers are still there after a restart.
+    made_up_mac.write(a.home / "mac.json", macos="15.8.5", driver=False, wakes=())
+    a.again()
+    a.on("overview")
+    a.wait("on('Check Again')", 20)
+    a.expect("the update took the driver away", "text('.head h2') === 'The picture needs its driver again' && /The update took the graphics driver away/.test(text('.checks')) && /updated from 15.8.4/.test(text('#foot p')) && text('.caption b') === '6 of 7 work'", "after an update")
+    made_up_mac.write(a.home / "mac.json", macos="15.8.5", wakes=())
+    a.press("Check Again")
+    a.wait("text('.caption b') === '7 of 7 work'", 20)
+    a.expect("everything works", "text('.head h2') === 'Everything works' && $$('.turns path.good').length === 7", "everything works")
+
+
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

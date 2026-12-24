@@ -23,7 +23,8 @@ hackbook-usb = { path = "../engine/usb" }
 hackbook-ports = { path = "../engine/ports" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = [] }
+# The window draws its own round corners. In macOS that needs a clear background, which has this name.
+tauri = { version = "2", features = ["macos-private-api"] }
 # The portal shows the desktop's own file dialog and attaches it to the window. The GTK one does not block it.
 tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
 

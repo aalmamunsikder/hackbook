@@ -1,0 +1,132 @@
+//! What the running macOS says about itself, without a password: whether the drivers for the picture and the sound
+//! work, how it slept, and which drive it started from.
+//!
+//! Every answer comes from a program of macOS. Their texts hold serial numbers and names of networks, so only the few
+//! values below leave this module. What a program does not say stays `None`: unknown is not "broken".
+//!
+//! [`look`] takes the programs as a trait, so all of it is tested on every system with the real output of
+//! macOS 15 and 26 from the virtual machines of GitHub. Those have no real graphics card, sound chip or sleep.
+
+mod read;
+mod sleep;
+
+pub use sleep::{Cause, Moment, Rest};
+
+/// One picture of this computer. No serial number, no name of a person or a network.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    /// `15.8.4`
+    pub macos: Option<String>,
+    /// `1.0.8`. `None` if this macOS was not started by OpenCore, or OpenCore does not tell.
+    pub opencore: Option<String>,
+    /// The words of the processor: `Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz`
+    pub cpu: Option<String>,
+    /// The Mac that the startup files name: `iMac20,1`
+    pub model: Option<String>,
+    pub graphics: Vec<Graphics>,
+    pub sound: Option<Sound>,
+    /// `None` if macOS sees no Wi-Fi. An Intel card with HeliPort looks like a cable, so that is no fault.
+    pub wifi: Option<bool>,
+    pub bluetooth: Option<bool>,
+    pub usb: Option<Usb>,
+    /// The last time that it slept.
+    pub rest: Option<Rest>,
+    /// Where macOS itself is.
+    pub home: Option<Drive>,
+    /// Where OpenCore was started from.
+    pub started: Option<Drive>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Graphics {
+    /// `Radeon RX 6600`
+    pub name: String,
+    /// The driver of macOS runs. Without it everything is slow.
+    pub driver: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sound {
+    /// macOS has a driver for the sockets of the PC itself.
+    pub own: bool,
+    /// Where the sound goes now: `Headphones`.
+    pub output: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Usb {
+    pub ports: usize,
+    /// macOS leaves out every port after the fifteenth of one controller.
+    pub too_many: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drive {
+    /// `WD Blue SN570`
+    pub name: String,
+    pub usb: bool,
+}
+
+/// The programs of macOS.
+pub trait Programs {
+    /// Everything that it writes. `None` if it is missing, slow or fails.
+    fn ask(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>>;
+}
+
+const OPENCORE: &str = "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102";
+
+/// Takes a few seconds, so never on the thread that draws the window.
+pub fn look(programs: &dyn Programs) -> Seen {
+    let text = |program: &str, arguments: &[&str]| programs.ask(program, arguments).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    let nvram = |name: &str| text("/usr/sbin/nvram", &[&format!("{OPENCORE}:{name}")]);
+    let profile = programs.ask("/usr/sbin/system_profiler", &["-json", "SPDisplaysDataType", "SPAudioDataType", "SPBluetoothDataType"]);
+    let profile = profile.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(serde_json::Value::Null);
+    let wifi = text("/usr/sbin/networksetup", &["-listallhardwareports"]).and_then(|ports| read::wifi_device(&ports));
+    let drive_of = |id: &str| programs.ask("/usr/sbin/diskutil", &["info", "-plist", id]).and_then(|bytes| read::drive(&bytes));
+    let disks = programs.ask("/usr/sbin/diskutil", &["list", "-plist"]);
+    let home = programs.ask("/usr/sbin/diskutil", &["info", "-plist", "/"]).and_then(|bytes| read::home_partition(&bytes));
+    let started = nvram("boot-path").and_then(|path| read::partition_uuid(&path));
+    Seen {
+        macos: text("/usr/bin/sw_vers", &["-productVersion"]).and_then(|version| read::macos_version(&version)),
+        opencore: nvram("opencore-version").and_then(|line| read::opencore_version(&line)),
+        cpu: text("/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]).and_then(|name| read::clean(&name)),
+        model: text("/usr/sbin/sysctl", &["-n", "hw.model"]).and_then(|name| read::clean(&name)),
+        graphics: read::graphics(&profile),
+        sound: read::sound(&profile),
+        wifi: wifi.and_then(|device| text("/usr/sbin/networksetup", &["-getairportpower", &device])).and_then(|line| read::wifi_on(&line)),
+        bluetooth: read::bluetooth(&profile),
+        usb: programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleUSBHostPort", "-d", "1"]).and_then(|bytes| read::usb(&bytes)),
+        rest: text("/usr/bin/pmset", &["-g", "log"]).and_then(|log| sleep::last_rest(&log)),
+        home: home.and_then(|partition| drive_of(&read::whole_disk(&partition)?)),
+        started: started.and_then(|uuid| read::disk_with(&disks?, &uuid)).and_then(|disk| drive_of(&disk)),
+    }
+}
+
+/// The programs of this computer, each with an end to our patience. On Linux none of them is there.
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ThisMac;
+
+#[cfg(unix)]
+impl Programs for ThisMac {
+    fn ask(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
+        use crate::program::{read_all, Running};
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+        /// The log about sleep grows for a week.
+        const MOST: u64 = 64 << 20;
+        let until = Instant::now().checked_add(Duration::from_secs(40))?;
+        let (output, write) = std::io::pipe().ok()?;
+        // Without the language of the person, so that the words are always English.
+        let mut command = Command::new(program);
+        command.args(arguments).env_clear().env("LANG", "C").stdin(Stdio::null()).stdout(write).stderr(Stdio::null());
+        let mut running = Running::new(command.spawn().ok()?);
+        // It holds the other end of the pipe, and reading would never come to an end.
+        drop(command);
+        let bytes = read_all(output, MOST, until)?;
+        running.end(until.saturating_duration_since(Instant::now()))?.success().then_some(bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests;

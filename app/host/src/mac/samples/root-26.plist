@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>APFSPhysicalStores</key>
+	<array>
+		<dict>
+			<key>APFSPhysicalStore</key>
+			<string>disk0s2</string>
+		</dict>
+	</array>
+	<key>BusProtocol</key>
+	<string>SATA</string>
+	<key>DeviceIdentifier</key>
+	<string>disk1s5s1</string>
+	<key>IORegistryEntryName</key>
+	<string>com.apple.os.update-C504F81773F7A187617F0EB9D360502DFCCF5E5D36F4E346E233F63C9099A00C</string>
+	<key>MediaName</key>
+	<string></string>
+	<key>ParentWholeDisk</key>
+	<string>disk1</string>
+	<key>VolumeName</key>
+	<string>Macintosh HD</string>
+</dict>
+</plist>

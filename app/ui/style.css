@@ -444,3 +444,8 @@ details p { color: var(--soft); line-height: 18px; margin: 7px 0 0 17px; }
 .patch .lines .row { min-height: 66px; } .patch .lines .row > div { flex: 1; }
 .click { flex: none; padding: 5px 9px; border-radius: 7px; background: var(--raised); border: 1px solid var(--edge, var(--line)); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .never { display: grid; grid-template-columns: 20px 1fr; gap: 10px; padding: 14px; border-radius: 12px; background: var(--care-wash); } .never b { font-weight: 600; } .never .click { grid-column: 1 / 3; text-align: center; } .never p { grid-column: 1 / 3; font-size: 12px; line-height: 17px; }
+
+/* Your Hackintosh */
+#sidebar .needs { width: 8px; height: 8px; border-radius: 50%; background: #f08a00; margin-left: auto; margin-right: 4px; }
+.group.music { margin-top: 16px; } .music .row.playing { height: 78px; gap: 14px; } .playing > div { flex: 1; min-width: 0; } .playing .meter { margin-top: 12px; }
+.playing .meter i { width: 100%; transform-origin: left; animation: play 9s linear both; } @keyframes play { from { transform: scaleX(0); } to { transform: scaleX(1); } }

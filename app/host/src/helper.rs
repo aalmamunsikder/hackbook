@@ -35,14 +35,13 @@ pub fn run_helper_if_asked() -> bool {
     true
 }
 
-/// The window must not run with these rights. False on systems other than Linux, where we
-/// don't look yet.
+/// The window must not run with these rights. False on Windows, where we don't look yet.
 pub fn is_administrator() -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         rustix::process::geteuid().is_root()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(unix))]
     {
         false
     }

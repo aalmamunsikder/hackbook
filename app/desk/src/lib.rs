@@ -3,6 +3,9 @@
 
 pub mod after;
 pub mod editor;
+pub mod installed;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod tune;
 pub mod logs;
 pub mod news;
 pub mod real;

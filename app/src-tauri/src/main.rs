@@ -4,6 +4,7 @@ mod after;
 mod commands;
 mod editor;
 mod frame;
+mod installed;
 mod ports;
 mod redraw;
 mod settings;
@@ -42,6 +43,7 @@ fn main() {
         .manage(editor::Desk::default())
         .manage(hackbook_desk::why::Visit::default())
         .manage(after::Samples::default())
+        .manage(installed::Area(hackbook_desk::installed::Home::open().map(std::sync::Arc::new)))
         .manage(redraw::Redrawn::default())
         .setup(|app| {
             frame::prepare(app, frame::HACKBOOK)?;
@@ -127,6 +129,11 @@ fn main() {
             after::graphics_done,
             after::plan_sound,
             after::put_sound,
+            installed::in_macos,
+            installed::look_at_macos,
+            installed::tell_home,
+            installed::play_music,
+            installed::stop_music,
             why::returning,
             why::macos_runs,
             why::start_over,
@@ -147,6 +154,7 @@ fn main() {
         .run(|app, event| {
             // The window is gone. A stick is brought to a safe end before the program ends too.
             if let tauri::RunEvent::Exit = event {
+                installed::stop_music(app.state());
                 app.state::<commands::Jobs>().wind_down();
                 while app.state::<hackbook_desk::why::Visit>().holds() {
                     std::thread::sleep(std::time::Duration::from_millis(50));

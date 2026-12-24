@@ -12,13 +12,15 @@ import { settings, install, after, load, printGuide } from "./pages/guide.js";
 import { editor, mayClose, updated } from "./pages/editor.js";
 import { finish, fix, graphics, openWorks, patch as graphicsSteps, works } from "./pages/after.js";
 import { again, comeBack, plug, why } from "./pages/return.js";
+import { AREA, lookAgain, overview } from "./pages/home.js";
 
-const PAGES = { welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, works, graphics, patch: graphicsSteps, fix, finish, editor, return: comeBack, plug, why, again, updated };
+const PAGES = { overview, welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, works, graphics, patch: graphicsSteps, fix, finish, editor, return: comeBack, plug, why, again, updated };
 /** After a start from the installer drive. They need no checked PC, and Back follows the history. */
 const BACK = ["return", "plug", "why", "again", "updated"];
 const GUIDE = ["settings", "install", "after"];
 const STEPS = [["Check", "search"], ["Choose macOS", "layers"], ["Build", "hammer"], ["USB Stick", "usb"], ["Install", "install"], ["After Installing", "done"]];
-const HOME = { id: "welcome", reading: false };
+/** The first page. In macOS there is nothing to set up, so it is the one about the PC. */
+let HOME = { id: "welcome", reading: false };
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, pageEl = $("page"), { appWindow } = core;
 const mac = /mac/i.test(navigator.platform);
@@ -54,7 +56,7 @@ const fresh = () => ({
 });
 // `sample` is the made-up PC of the demo, or null for this PC. `pc` is null until the first check.
 // `system` says what works on this system: {check, build, note, limit}.
-const state = { system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, updated: null, byHand: false, ...fresh() };
+const state = { mac: false, home: null, system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, updated: null, byHand: false, ...fresh() };
 
 /** Checks this PC, or loads the sample of the demo. */
 const look = () => (state.sample ? core.sample(state.sample) : core.check().then(complete));
@@ -115,6 +117,7 @@ async function hold(work, words = "") {
 function fits({ id, reading }) {
   // A real PC has a guide only with its finished files.
   if (reading) return usable() && (state.pc.demo || (state.built && !!state.drive));
+  if (AREA.some(([one]) => one === id)) return state.mac;
   if (id === "welcome") return true;
   if (id === "editor") return !!state.editor;
   if (BACK.includes(id)) return { return: !!state.from, plug: true, why: !!state.why, again: !!state.fixed, updated: !!state.updated && !!state.editor }[id];
@@ -255,6 +258,7 @@ const app = {
     return "ready";
   },
   refresh,
+  has: (id) => id in PAGES,
   onPage: (id) => here.id === id,
   /** The finished files were changed, so what is said about them is new too. The stick has the same change. */
   async newAdvice() {
@@ -537,8 +541,21 @@ const NOBODY = { report: { pc: "This PC", summary: "Not checked yet" }, choices:
 const comesBack = ({ pc, name }) => ({ ...NOBODY, report: { pc, summary: `macOS ${name}` } });
 /** A newer Hackbook is told at the bottom, on every page. It never opens anything by itself. */
 const withNews = (html) => (app.newer ? html.replace('<div class="end">', `<div class="end news"><button class="newer" data-do="news" aria-label="Hackbook ${esc(app.newer)} is available. Get it">${icon("download", 18, 1.8)}<span><b>Hackbook ${esc(app.newer)}</b><small>is available</small></span>${icon("next", 13, 2.2)}</button>`) : html);
+/** The sidebar in macOS. */
+function area() {
+  const { home } = state, bad = home?.rows.some((row) => row.state === "bad");
+  const one = ([id, label, glyph]) => `<button data-do="area ${id}" ${page.area === id ? 'aria-current="page"' : ""} ${locked() ? "disabled" : ""}>${icon(glyph, 18, 1.8)}${label}${id === "repairs" && bad ? '<i class="needs" role="img" aria-label="needs a look"></i>' : ""}</button>`;
+  return `<div class="pc"><img src="art/${kindOf(home)}-small.webp" alt=""><div><b>This PC</b><small>${esc(home?.specs || "macOS")}</small></div></div>
+    <h2>Your Hackintosh</h2>
+    ${AREA.map(one).join("")}
+    <div class="gap"></div>
+    <h2>Reference</h2>
+    <button data-do="help">${icon("help", 18, 1.8)}Get Help</button>
+    <div class="end"><button class="quiet" data-do="prefs">${icon("gear", 17, 1.7)}Settings</button></div>`;
+}
 function sidebar() {
   if (page.sidebar) return page.sidebar(app);
+  if (state.mac) return area();
   const off = locked(), step = state.reading ? -1 : page.step, { report, choices, drive, demo } = state.pc ?? (BACK.includes(page.id) && state.from ? comesBack(state.from) : NOBODY);
   const blank = BACK.includes(page.id) && !state.pc;     // these pages can be open before a check
   const tried = state.works?.choice === app.choice() ? state.works.view : null, runs = state.runs || tried?.checks.some((c) => c.answer !== null);
@@ -595,6 +612,7 @@ function press(name) {
   const [act, step] = name.split(" ");
   if (name === "step 5") return locked() || !canWork() || (here.id === "works" && !here.reading) || run(() => openWorks(app));
   if (act === "news") return run(ACTS.news);
+  if (act === "area") return wait || locked() || page.area === step || visit(step);
   if (wait && !["help", "prefs"].includes(act)) return;
   if (page.press) return run(() => page.press(app, name));
   if (act !== "step") return run(ACTS[act]);
@@ -839,6 +857,8 @@ try {
   const [pc, from] = await Promise.all([state.sample && core.sample(state.sample), state.sample ? null : core.starts.returning().catch(() => null), loadArt(), document.fonts.load("400 13px Inter").catch(() => {})]);
   take(pc);
   state.from = from;
+  state.mac = !state.sample && await core.home.running();
+  if (state.mac) HOME = { id: "overview", reading: false };
   if (from) past = [HOME];
   show(from ? { id: "return", reading: false } : HOME);
 } catch (error) {
@@ -852,6 +872,7 @@ else run(await core.redrawn().catch(() => false) ? afterRedraw : afterStart);
 
 /** The program may have ended while a stick was made. Nobody should use that stick. */
 async function afterStart() {
+  if (state.mac) await lookAgain(app).catch(app.fail);
   if (!state.sample) lookForNews().catch(console.error);
   const told = state.sample ? null : await core.lastStick();
   if (told) await app.sheet({ ...told, buttons: [{ label: "OK", kind: "primary", value: null }] });

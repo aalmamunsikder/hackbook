@@ -40,7 +40,7 @@ const waitsForDriver = (app) => viewOf(app).graphics?.done === false;
 // ---------------------------------------------------------------- the list
 const TONE = { true: "good", false: "care", null: "" };
 /** macOS in a ring with one piece for every check. */
-function ring({ release, name, checks }) {
+export function ring({ release, name, checks }) {
   const C = 110, R = 104, step = 360 / checks.length;
   const at = (deg) => { const a = (deg - 90) * Math.PI / 180; return `${(C + R * Math.cos(a)).toFixed(2)} ${(C + R * Math.sin(a)).toFixed(2)}`; };
   const piece = (c, i) => `<path class="${TONE[c.answer]}" d="M${at(i * step + 5)}A${R} ${R} 0 0 1 ${at((i + 1) * step - 5)}"/>`;

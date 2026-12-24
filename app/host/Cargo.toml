@@ -17,13 +17,15 @@ hackbook-build = { path = "../engine/build" }
 hackbook-prepare = { path = "../engine/prepare" }
 hackbook-smbios = { path = "../engine/smbios" }
 hackbook-types = { path = "../engine/types" }
+# The lists that macOS writes about drives and USB ports.
+plist = { version = "1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 thiserror = "2"
 
 # Waiting for a pipe without hanging on it.
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1", features = ["event", "process"] }
 
 # Declarations of Windows functions, only for `src/windows/system.rs`.

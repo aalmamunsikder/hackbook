@@ -77,6 +77,18 @@ fn the_places_on_windows() {
     assert_eq!(short("/home/example"), "/home/example");
 }
 
+#[test]
+fn the_places_in_macos() {
+    let test = TestFolder::new();
+    let home = test.0.canonicalize().unwrap();
+    let with = |path: PathBuf| Folders::from_mac_variables(move |known| (known == "HOME").then(|| OsString::from(&path)));
+    let folders = with(home.clone()).unwrap();
+    assert!(folders.identities == home.join("Library/Application Support/Hackbook/identities") && folders.identities.is_dir());
+    assert!(folders.backups == home.join("Library/Application Support/Hackbook/backups"));
+    assert!(folders.downloads == home.join("Library/Caches/Hackbook/downloads"));
+    assert_eq!(with("relative".into()), Err(FoldersError::NoHome));
+}
+
 /// As on systems where `/home` leads to `/var/home`.
 #[test]
 fn a_home_behind_a_link_works() {

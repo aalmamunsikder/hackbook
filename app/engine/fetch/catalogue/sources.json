@@ -58,6 +58,10 @@
           {
             "source": "Utilities/ocvalidate/ocvalidate.exe",
             "output": "ocvalidate.exe"
+          },
+          {
+            "source": "Utilities/ocvalidate/ocvalidate",
+            "output": "ocvalidate.mac"
           }
         ]
       },
@@ -68,7 +72,7 @@
         "notice": null
       },
       "notes": [
-        "ocvalidate is the check program: one for Linux and one for Windows. Only the one for the system in use is started."
+        "ocvalidate is the check program: one for Linux, one for Windows and one for macOS. Only the one for the system in use is started."
       ]
     },
     {
@@ -115,6 +119,10 @@
           {
             "source": "Utilities/ocvalidate/ocvalidate.exe",
             "output": "ocvalidate.exe"
+          },
+          {
+            "source": "Utilities/ocvalidate/ocvalidate",
+            "output": "ocvalidate.mac"
           }
         ]
       },

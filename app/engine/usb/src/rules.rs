@@ -24,7 +24,8 @@ pub(crate) const LABEL: &str = "MACSETUP";
 pub(crate) const AREA_KIND: &str = "48465300-0000-11aa-aa11-00306543ecac";
 const MIB: u64 = 1 << 20;
 
-/// Partition types that say something about a drive, as text in small letters.
+/// Partition types that say something about a drive, as text in small letters. In macOS nobody asks for them.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) mod kinds {
     /// Partition types of Apple (GPT): encrypted Core Storage, and APFS.
     pub const CORE_STORAGE: &str = "53746f72-6167-11aa-aa11-00306543ecac";

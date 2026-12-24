@@ -29,7 +29,7 @@ mod contents;
 mod drive;
 mod error;
 // Linux has its own, and only checks ours.
-#[cfg(any(windows, hackbook_check_windows, test))]
+#[cfg(any(windows, hackbook_check_windows, all(test, target_os = "linux")))]
 mod fat32;
 /// Without it, a release build can't even be asked to use a made-up stick.
 #[cfg(debug_assertions)]
@@ -44,7 +44,7 @@ mod rules;
 mod sticks;
 pub mod texts;
 mod update;
-#[cfg(any(windows, hackbook_check_windows, test))]
+#[cfg(any(windows, hackbook_check_windows, all(test, target_os = "linux")))]
 mod windows;
 mod write;
 

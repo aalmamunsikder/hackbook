@@ -1702,6 +1702,7 @@ dependencies = [
  "hackbook-types",
  "hackbook-usb",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
 ]
 
@@ -1761,6 +1762,7 @@ dependencies = [
  "hackbook-prepare",
  "hackbook-smbios",
  "hackbook-types",
+ "plist",
  "rustix",
  "serde",
  "serde_json",

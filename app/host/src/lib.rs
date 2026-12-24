@@ -11,6 +11,7 @@
 //! | The last finished files after a restart | [`IdentityStore::last_files`] |
 //! | Whether the files for one macOS are still there | [`IdentityStore::last_files_of`] |
 //! | Whether a stick was left half finished | [`StickNote`] |
+//! | What the running macOS says about itself | [`mac::look`] |
 //! | English words for the errors | [`texts`] |
 //!
 //! No error, debug text or log of this crate holds a path, a serial number or the output of
@@ -128,7 +129,8 @@ mod folders;
 mod frames;
 mod helper;
 mod identity;
-#[cfg(any(target_os = "linux", windows, hackbook_check_windows))]
+pub mod mac;
+#[cfg(any(target_os = "linux", target_os = "macos", windows, hackbook_check_windows))]
 mod program;
 mod stick_note;
 pub mod texts;
