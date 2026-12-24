@@ -177,6 +177,8 @@ fn all_of_it_together_and_nothing_at_all() {
 }
 
 /// Two drives with a start area, and a stick with the old scheme whose first partition has startup files.
+/// The folders of macOS begin with a slash, so real folders of Windows do not fit here.
+#[cfg(unix)]
 fn drives(folder: &std::path::Path, open: bool) -> Made {
     let text = |bytes: &str| bytes.as_bytes().to_vec();
     let plist = |inside: String| text(&format!("<plist version=\"1.0\">{inside}</plist>"));
@@ -203,6 +205,7 @@ fn drives(folder: &std::path::Path, open: bool) -> Made {
     ]))
 }
 
+#[cfg(unix)]
 #[test]
 fn where_the_startup_files_can_be() {
     let folder = std::env::temp_dir().join(format!("hackbook-areas-{}", std::process::id()));
