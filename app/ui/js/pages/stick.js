@@ -19,9 +19,13 @@ export const toStick = single(async (app) => {
   const before = state.macos ? state.gotWhole : null;
   const way = about.whole ? await askWay(app, about, before ?? state.whole ?? about.whole.best) : false;
   if (way === null) return;
-  state.whole = way;
+  const wished = state.whole;
+  state.whole = way;                    // the notice about the licence depends on it
   if (before === way) return app.go("usb");
-  if (!(way ? about.whole : about).here && !about.agreed && !(state.licence = await askLicence(app, about))) return;
+  if (!(way ? about.whole : about).here && !about.agreed && !(state.licence = await askLicence(app, about))) {
+    state.whole = wished;               // what is here stays, and so does what the pages say about it
+    return;
+  }
   Object.assign(state, { apple: about, gotFor: null });     // the page gets it for this way
   app.sync();
   app.go("macos");
@@ -69,7 +73,7 @@ const waiting = (title, text) => `<div class="stage empty">${usbStick("graphite"
 
 function view(app) {
   const { page } = app.state, stuck = byHand(app);
-  if (stuck) return `${heading(stuck.title, stuck.body)}<h3 class="hand">Make the stick by hand</h3>${lines(stuck.by_hand ?? [], 1)}${app.state.whole ? note("caution", "This stick needs internet", "Only Hackbook can put all of macOS on a stick. With one that you make by hand, the installer gets macOS from Apple.") : ""}`;
+  if (stuck) return `${heading(stuck.title, stuck.body)}<h3 class="hand">Make the stick by hand</h3>${lines(stuck.by_hand ?? [], 1)}${app.state.gotWhole ? note("caution", "This stick needs internet", "Only Hackbook can put all of macOS on a stick. With one that you make by hand, the installer gets macOS from Apple.") : ""}`;
   if (!page) return `${heading("Choose your USB stick", "One moment.")}${waiting(app.external ? "Looking for USB drives" : "Looking for USB sticks", "This takes a few seconds.")}`;
   if (page.problem) return heading(page.title, page.body);
   const count = page.list.length, cards = page.list.map((s) => card(s, app, count > 2)).join("");

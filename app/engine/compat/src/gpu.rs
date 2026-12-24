@@ -305,11 +305,14 @@ pub(crate) fn panel(profile: &HardwareProfile, gpus: &[GpuView], screen: Screen)
     Some(Panel { key: usual.key().clone(), sure: gpus.len() == 1 })
 }
 
-/// Some Lexa cards need another id, and we know none for them. Nobody can make files that use one (05, DP-02), so any
-/// other device comes first, and the card is off beside it.
-fn has_no_id(view: &GpuView, release: MacRelease) -> bool {
+/// Nobody can make files that use one of these: some Lexa cards need another id, and we know none for them (05, DP-02).
+/// Navi 22 and the graphics inside Ryzen processors need a driver whose licence forbids what Hackbook does. So any other
+/// device comes first, and this one is off beside it.
+fn can_not_be_set_up(view: &GpuView, release: MacRelease) -> bool {
     let open = |cell: &SupportCell| cell.needs.contains(&Need::GpuIdentity) && cell.evidence == Uncertain;
-    view.gpu.vendor() == GpuVendor::Amd && view.cell(release).is_some_and(open)
+    let closed = |need: &Need| matches!(need, Need::GraphicsDriver(GraphicsDriver::NootRx | GraphicsDriver::NootedRed));
+    let hopeless = |cell: &SupportCell| open(cell) || cell.needs.iter().any(closed);
+    view.gpu.vendor() == GpuVendor::Amd && view.cell(release).is_some_and(hopeless)
 }
 
 /// Higher shows the better picture in this release. Without a cell, it shows none.
@@ -322,7 +325,7 @@ fn rank(view: &GpuView, release: MacRelease) -> impl Ord {
     // Between two devices of the same tier, one that can use Metal shows the better picture,
     // also if the other one is a card.
     let metal = view.cell(release).is_some_and(|cell| !cell.renderer_limited);
-    (view.cell(release).map(|cell| (!has_no_id(view, release), tier(cell))), metal, discrete, view.has_monitor, std::cmp::Reverse(view.order))
+    (view.cell(release).map(|cell| (!can_not_be_set_up(view, release), tier(cell))), metal, discrete, view.has_monitor, std::cmp::Reverse(view.order))
 }
 
 /// More devices than any real PC has. A damaged report must not cost minutes.
@@ -377,7 +380,7 @@ pub(crate) fn plan(
     let role = |view: &GpuView| {
         let works = view.cell(release).is_some_and(|cell| {
             let own = matches!(cell.path, SupportPath::Native | SupportPath::NativeTweaked);
-            own && cell.stability != Stability::Experimental && standard(cell) && !has_no_id(view, release)
+            own && cell.stability != Stability::Experimental && standard(cell) && !can_not_be_set_up(view, release)
         });
         if view.key() == display.key() {
             GpuRole::Display

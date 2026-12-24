@@ -254,7 +254,8 @@ impl Sticks {
                     Some(false) => return Err(Problem::Format),
                     None => {}
                 },
-                Err(Problem::NotAllowed(_)) => {}
+                // The same if it can't be read right now. `still_there` knows when it was really pulled out.
+                Err(Problem::NotAllowed(_) | Problem::Removed) => {}
                 Err(problem) => return Err(problem),
             }
             if start.elapsed() > SETTLE_LIMIT {

@@ -69,6 +69,7 @@ fn main() {
             commands::tell_shape,
             commands::cores_in_doubt,
             commands::tell_cores,
+            commands::tell_display,
             commands::questions,
             commands::tries_so_far,
             commands::last_files,

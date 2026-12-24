@@ -183,6 +183,12 @@ pub const TEXTS: &[Text] = &[
     // --- one device ----------------------------------------------------------------------
     t("compat.device.yes", "{device} should work", "There is a macOS driver for it in every version we cover.", ""),
     t("compat.device.processorYes", "{device} should work", "Every macOS version we cover runs on it.", ""),
+    t(
+        "compat.device.processorPosed",
+        "{device} should work",
+        "No Mac has a processor like this, so Hackbook tells macOS that it is an older one. Every macOS version we cover should start that way. It may save less power than in Windows.",
+        "",
+    ),
     t("compat.device.driveYes", "{device} should work", "Every macOS version we cover can use this drive.", ""),
     t(
         "compat.device.graphicsOff",
@@ -309,6 +315,12 @@ pub const TEXTS: &[Text] = &[
         "macOS can't use {device}",
         "macOS can't be installed on this drive or read it. Your files on it are fine.",
         "Use another drive for macOS.",
+    ),
+    t(
+        "compat.device.driveKeptAway",
+        "Hackbook hides {device} from macOS",
+        "Drives of this kind can crash macOS, so macOS will not see it. Your files on it are fine, and other systems still use it. We have not tried this on a real PC.",
+        "If macOS stops while it starts, take this drive out or switch off its slot in the BIOS.",
     ),
     t(
         "compat.device.driveMayNotShow",
@@ -445,6 +457,12 @@ pub const TEXTS: &[Text] = &[
         "macOS Sequoia is the safer choice.",
     ),
     t(
+        "compat.release.tahoeProcessor",
+        "Tahoe on AMD processors is new",
+        "macOS needs special changes to run on {cpu}. Those for Tahoe are newer than the others, and we have not tried them on a real PC.",
+        "macOS Sequoia is the safer choice.",
+    ),
+    t(
         "compat.release.oldProcessor",
         "This version was not made for your processor",
         "{cpu} is missing a feature that {release} expects. There is a way around it, but updates are large, and Apple can break it at any time.",
@@ -499,6 +517,12 @@ pub const TEXTS: &[Text] = &[
         "Use a USB headset or speakers, or choose macOS Sequoia.",
     ),
     t(
+        "compat.release.tahoeSoundPatched",
+        "Sound needs one more step",
+        "Apple removed the driver for built-in PC sound in macOS Tahoe. The tool that brings back the graphics can bring it back too, but nobody has confirmed that on this PC.",
+        "Have a USB headset or speakers ready, or choose macOS Sequoia.",
+    ),
+    t(
         "compat.release.noInternetInInstaller",
         "The installer has no internet",
         "The installer downloads macOS from Apple. Your network devices work in {release} only after it is installed.",
@@ -551,6 +575,12 @@ pub const TEXTS: &[Text] = &[
         "Wi-Fi will not work in this version",
         "Apple removed the driver for {wifi}. We leave it off, because bringing it back means changing the system.",
         "Use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS. Or choose macOS Ventura or older if {wifi} matters to you.",
+    ),
+    t(
+        "compat.release.wifiPatched",
+        "Wi-Fi works only after one more step",
+        "Apple removed the driver for {wifi}. The tool that brings back the graphics in {release} brings back this Wi-Fi too, after macOS is installed.",
+        "Until then, use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS.",
     ),
     t(
         "compat.release.noUpdates",
@@ -649,6 +679,12 @@ pub const TEXTS: &[Text] = &[
         "This graphics card can be unstable",
         "{gpu} has a known memory problem in macOS.",
         "Another card is safer.",
+    ),
+    t(
+        "compat.driveKeptAway",
+        "Hackbook keeps macOS away from a drive",
+        "{drives} can crash macOS, so Hackbook hides {drives} there. Your files are fine, and other systems still work as before. We have not tried this on a real PC.",
+        "If macOS stops while it starts, take out what we named, or switch off its slot in the BIOS.",
     ),
     t(
         "compat.driveHidden",
@@ -964,12 +1000,6 @@ pub const TEXTS: &[Text] = &[
         "macOS Tahoe is not ready yet",
         "Tahoe on PCs is still an experiment, and no complete installation has been done.",
         "Choose another version, or wait for a newer version of this app.",
-    ),
-    t(
-        "support.tahoeAmd",
-        "macOS Tahoe is not ready for AMD processors",
-        "macOS needs special changes to run on an AMD processor. The changes that we have may crash the newer versions of Tahoe, so we don't offer it.",
-        "Choose an older version.",
     ),
     t(
         "support.needsCommunityDriver",

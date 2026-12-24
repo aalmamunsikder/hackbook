@@ -24,13 +24,15 @@ pub(crate) const SYSTEM_ITEMS: [&str; 5] =
     ["System Volume Information", "$RECYCLE.BIN", ".Trashes", ".fseventsd", ".Spotlight-V100"];
 /// Mounting these without writing really writes nothing. The others may repair themselves.
 const SAFE_TO_MOUNT: [&str; 6] = ["vfat", "exfat", "ntfs", "iso9660", "udf", "hfsplus"];
+const MAC_SYSTEM: &[&str] = &["system/library/coreservices"];
 /// Folders of an installed system or a backup. All folders of a line have to be there.
+/// Except [`MAC_SYSTEM`] on a stick of Apple's own installer.
 const IMPORTANT: [&[&str]; 6] = [
     &["windows/system32"],
     &["windowsimagebackup"],
     &["filehistory"],
     &["backups.backupdb"],
-    &["system/library/coreservices"],
+    MAC_SYSTEM,
     &["etc", "usr", "var"],
 ];
 
@@ -137,12 +139,17 @@ fn read_folder(folder: &Path, partition: &str) -> io::Result<Inside> {
         all.iter().filter(|name| !SYSTEM_ITEMS.iter().any(|item| item.eq_ignore_ascii_case(name))).collect();
     shown.sort();
     let marker = marker_text(folder);
+    // An installed macOS has its programs in a folder, never beside it.
+    let installer = all.iter().any(|name| {
+        let name = name.to_ascii_lowercase();
+        name.ends_with(".app") && (name.starts_with("install macos ") || name.starts_with("install os x "))
+    });
     Ok(Inside {
         more: shown.len().saturating_sub(SHOWN_NAMES),
         names: shown.into_iter().take(SHOWN_NAMES).map(|name| clean(name)).collect(),
         used: used_bytes(folder),
         files: fingerprint(folder),
-        important: IMPORTANT.iter().any(|all| all.iter().all(|path| has_folder(folder, path))),
+        important: IMPORTANT.iter().filter(|all| !installer || **all != MAC_SYSTEM).any(|all| all.iter().all(|path| has_folder(folder, path))),
         marker: marker.and_then(|bytes| Marker::read(&bytes, partition)),
     })
 }

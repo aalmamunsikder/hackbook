@@ -136,19 +136,21 @@ const fn needed(name: &'static str, form: Form, about: &'static str) -> Field {
 
 const FILES: Field = field("files", Form::Text, "Which startup files: `current` (the usual value, the ones that Hackbook uses now), an id from list_files, or the full path of a drive or folder with EFI in it.");
 const RELEASES: &[&str] = &["high-sierra", "mojave", "catalina", "big-sur", "monterey", "ventura", "sonoma", "sequoia", "tahoe"];
-const SHAPES: &[&str] = &["desktop", "laptop"];
+const SHAPES: &[&str] = &["desktop", "laptop", "miniPc", "allInOne"];
 const SECTIONS: &[&str] = &["options", "drivers", "tables", "devices", "mac", "menu", "all"];
 const LISTS: &[&str] = &["kexts", "tables", "drivers", "tools"];
 const RELEASE: &str = "The version of macOS.";
 const DRIVE: &str = "The id of the drive that macOS goes on, from check_pc.";
 const SHAPE: Field = field("shape", Form::OneOf(SHAPES), "Only if check_pc asks for it, and only what the person says.");
 const CORES: Field = field("cores", Form::Whole, "The number of real cores. Only if check_pc asks for it, and only what the person says.");
+const CORES_SURE: Field = field("cores_sure", Form::Switch, "true after the person was told why the number is probably wrong, and has said that it is right all the same.");
+const GRAPHICS: Field = field("graphics", Form::Text, "The id from `graphics_choices` in check_pc, if the person wants macOS to use other graphics than the ones that Hackbook takes.");
 
 pub const TOOLS: [Tool; 11] = [
     Tool {
         name: "check_pc", title: "Check this PC", looks: true, replaces: false, network: false,
         about: "Looks at the parts of this PC and says whether macOS can run, which versions fit, what will not work, and which drives there are. With `release` and `drive` it also gives the questions that the person has to answer before the files are built.",
-        fields: &[field("release", Form::OneOf(RELEASES), RELEASE), field("drive", Form::Text, DRIVE), SHAPE, CORES],
+        fields: &[field("release", Form::OneOf(RELEASES), RELEASE), field("drive", Form::Text, DRIVE), SHAPE, CORES, CORES_SURE, GRAPHICS],
         run: check_pc,
     },
     Tool {
@@ -227,6 +229,8 @@ pub const TOOLS: [Tool; 11] = [
             field("started_directly", Form::Switch, "What the person says: this PC was started from its own boot menu and not through OpenCore."),
             SHAPE,
             CORES,
+            CORES_SURE,
+            GRAPHICS,
             field("confirm", Form::Text, "The code from the first call. Only after the person has said yes."),
         ],
         run: build_files,
@@ -411,7 +415,17 @@ fn this_pc(given: &Given) -> Result<Pc, Refused> {
         pc = pc.with_shape(shape)?;
     }
     if let Some(cores) = given.whole("cores") {
-        pc = pc.with_cores(u16::try_from(cores).map_err(|_| "No processor has so many cores.".to_owned())?)?;
+        let cores = u16::try_from(cores).map_err(|_| "No processor has so many cores.".to_owned())?;
+        match pc.doubt_about_cores(cores).filter(|_| given.switch("cores_sure") != Some(true)) {
+            // An impossible number has its own answer, whatever the person says.
+            Some(doubt) if pc.with_confirmed_cores(cores).is_ok() => {
+                return Err(Refused::new(&doubt.title, format!("{} Tell the person this and ask again. If the number is right all the same, send it with `cores_sure` true.", doubt.body)));
+            }
+            _ => pc = pc.with_confirmed_cores(cores)?,
+        }
+    }
+    if let Some(display) = given.text("graphics") {
+        pc = pc.with_display(display)?;
     }
     Ok(pc)
 }
@@ -441,6 +455,7 @@ fn check_pc(given: &Given, _: &Call) -> Answer {
     answer(json!({
         "pc": view.report.pc, "summary": view.report.summary, "verdict": view.verdict, "result": view.words, "ask_first": asks,
         "parts": parts, "versions": versions, "older_versions": view.older, "drives": drives, "suggested_drive": view.drive,
+        "graphics_choices": view.displays.iter().map(|one| json!({ "id": one.id, "name": one.name, "versions": one.text, "used_now": one.now })).collect::<Vec<_>>(),
         "will_not_work": value(&view.missing), "notes": view.notes, "limit": view.limit, "questions_for_the_person": questions,
     }))
 }
@@ -485,7 +500,12 @@ fn build_files(given: &Given, call: &Call) -> Answer {
         { "title": "Nobody has tested this", "body": format!("Hackbook makes files for macOS {} on this PC, and nobody has tried them on a PC like this one. Does the person agree to that?", release.name()) },
     ]);
     let drive_name = pc.view().report.drives.iter().find(|one| one.id == drive).map(|one| format!("{}, {}", one.name, one.size));
-    let code = code(&json!([release, drive, tries, agree, pc.detection.profile.board.display_name]));
+    let (pictures, logs) = (given.switch("pictures").unwrap_or(true), given.switch("logs").unwrap_or(true));
+    let direct_start = given.switch("started_directly").unwrap_or(false);
+    // What the person has said about the PC belongs to the request too. Not `started_directly`: the build asks for it
+    // only after the yes, and the answer does not take the yes back.
+    let told = ["shape", "cores", "graphics"].map(|name| given.0.get(name).cloned().unwrap_or_default());
+    let code = code(&json!([release, drive, tries, agree, pc.detection.profile.board.display_name, told, pictures, logs]));
     if given.text("confirm") != Some(&code) {
         let wrong = given.text("confirm").map(|_| "The code does not fit to this request. Ask the person again.");
         return answer(json!({
@@ -494,8 +514,7 @@ fn build_files(given: &Given, call: &Call) -> Answer {
         }));
     }
     let order = Wanted {
-        release, drive: drive.to_owned(), tries, agreed: Agreed { untested: true, direct_start: given.switch("started_directly").unwrap_or(false) },
-        pictures: given.switch("pictures").unwrap_or(true), logs: given.switch("logs").unwrap_or(true),
+        release, drive: drive.to_owned(), tries, told, agreed: Agreed { untested: true, direct_start }, pictures, logs,
     };
     let made = match wait_for_build(pc, order, call)? {
         Work::Done(made) => *made,
@@ -515,6 +534,8 @@ struct Wanted {
     release: Release,
     drive: String,
     tries: Vec<String>,
+    /// The shape, the cores and the graphics, as the person has said.
+    told: [Value; 3],
     agreed: Agreed,
     pictures: bool,
     logs: bool,
@@ -531,6 +552,8 @@ struct Build {
 struct Progress {
     part: f64,
     what: String,
+    /// Stays true when the result was taken away.
+    finished: bool,
     result: Option<Result<Made, Failure>>,
 }
 
@@ -546,14 +569,14 @@ fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn is_building() -> bool {
-    locked(&BUILD).as_ref().is_some_and(|build| locked(&build.state.0).result.is_none())
+    locked(&BUILD).as_ref().is_some_and(|build| !locked(&build.state.0).finished)
 }
 
 /// Nobody is there any more. Waits until a build has cleaned up after itself.
 pub fn stop_work(most: Duration) {
     if let Some(build) = &*locked(&BUILD) {
         build.stop.stop();
-        let _ = build.state.1.wait_timeout_while(locked(&build.state.0), most, |now| now.result.is_none());
+        let _ = build.state.1.wait_timeout_while(locked(&build.state.0), most, |now| !now.finished);
     }
 }
 
@@ -571,7 +594,10 @@ fn start_build(pc: Pc, wanted: Wanted) -> Build {
         };
         let work = AssertUnwindSafe(|| real::build(&pc, order, made_up.as_deref(), &Read::default(), show, |handle| stop.with(move || handle.stop())));
         let result = catch_unwind(work).unwrap_or_else(|_| Err(Failure::new(FailureKind::Other, "Something went wrong", "The build has ended. No files were made.")));
-        locked(&state.0).result = Some(result);
+        {
+            let mut state = locked(&state.0);
+            (state.result, state.finished) = (Some(result), true);
+        }
         state.1.notify_all();
     });
     build
@@ -582,7 +608,7 @@ fn wait_for_build(pc: Pc, wanted: Wanted, call: &Call) -> Result<Work, Refused> 
         let mut slot = locked(&BUILD);
         match &*slot {
             Some(build) if build.wanted == wanted => {}
-            Some(build) if locked(&build.state.0).result.is_none() => return Err(Refused::new("Another build is running", "Send the request for that one again to wait for it.")),
+            Some(build) if !locked(&build.state.0).finished => return Err(Refused::new("Another build is running", "Send the request for that one again to wait for it.")),
             _ => *slot = Some(start_build(pc, wanted)),
         }
         slot.as_ref().map(|build| Arc::clone(&build.state)).unwrap_or_default()
@@ -590,7 +616,7 @@ fn wait_for_build(pc: Pc, wanted: Wanted, call: &Call) -> Result<Work, Refused> 
     call.stop.with(|| if let Some(build) = &*locked(&BUILD) { build.stop.stop() });
     let end = call.patience.map(|most| Instant::now() + most);
     let mut now = locked(&state.0);
-    while now.result.is_none() {
+    while !now.finished {
         (call.show)(now.part, &now.what);
         if end.is_some_and(|end| Instant::now() >= end) {
             return Ok(Work::GoesOn(now.part));
@@ -846,6 +872,7 @@ fn change_files(given: &Given, call: &Call) -> Answer {
         }
         change(&desk, one).map_err(|refused| Refused { title: refused.title, body: format!("Change {} of {}: {} Nothing was saved.", index + 1, changes.len(), refused.body) })?;
     }
+    let before = desk.id();
     let review = desk.review()?;
     if review.changes.is_empty() {
         return answer(json!({ "saved": false, "result": "Nothing would change. The files are like that already." }));
@@ -863,7 +890,9 @@ fn change_files(given: &Given, call: &Call) -> Answer {
             all["saved"] = true.into();
             all["result"] = saved.body.into();
             all["files"] = value(&desk.id());
-            all["to_undo_it"] = value(&desk.versions().ok().and_then(|all| all.first().map(|version| format!("restore_files with the version {}", version.id))));
+            // Hackbook's own files stay as they are beside the new ones. On a drive, the newest copy is the one from just now.
+            let version = before.or_else(|| desk.versions().ok()?.first().map(|version| version.id.clone()));
+            all["to_undo_it"] = value(&version.map(|version| format!("restore_files with the version {version}")));
             all["left"] = saved.frame.findings.iter().map(finding).collect();
         }
         code => {

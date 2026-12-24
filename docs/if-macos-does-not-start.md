@@ -23,6 +23,7 @@ OpenCore's log ends when macOS takes over. If the screen stops after that, take 
 | It stops at `EXITBS:START` | Settings for memory, or the processor's clock. On some laptops the driver **CpuTscSync** helps. Add it in the editor, or let an agent do it |
 | It stops while the text runs | USB ports, graphics or a driver. The photo tells which |
 | A black screen after the text | Graphics |
+| macOS runs, but the PC wakes up right after you put it to sleep | The change **Only the power button wakes the PC**, if Hackbook offers it for your PC |
 
 Hackbook adds CpuTscSync by itself where we know that a PC needs it, and that is not every one. If you added it by hand and then build new files, look whether it is still there.
 

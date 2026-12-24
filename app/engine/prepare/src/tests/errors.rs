@@ -108,9 +108,9 @@ fn an_untested_macos_is_built_only_after_a_yes() {
     assert_eq!(key_of(&stopped.error, &pc), "prepare.neverOffered");
 
     // The person learns the real reason if there are words for it.
-    let offer = Offer::Never { reason: MessageKey::from_static("support.tahoeAmd") };
+    let offer = Offer::Never { reason: MessageKey::from_static("support.tahoeExperimental") };
     let error = PrepareError::NotOffered { release: MacRelease::Tahoe, offer }.user_error();
-    assert_eq!((error.message.key.as_str(), error.message.severity), ("support.tahoeAmd", Severity::Blocker));
+    assert_eq!((error.message.key.as_str(), error.message.severity), ("support.tahoeExperimental", Severity::Blocker));
 }
 
 // --- the ACPI tables ---------------------------------------------------------
@@ -872,6 +872,7 @@ fn a_refused_pc_gets_fitting_words() {
         (E::AmdPatches(A::NoPatchForKernel { kernel: "25.0.0".parse().unwrap() }), "amdPatchesNotForThis", "goBack"),
         (E::AmdPatches(A::AnotherFile), "amdPatches", "checkForUpdates"),
         (E::AmdPatches(A::RolesMissing), "amdPatches", "checkForUpdates"),
+        (E::NetworkPatches(hackbook_config::aquantia::NetworkPatchError::Missing), "networkPatches", "checkForUpdates"),
         (E::AmdPatches(A::WrongRoles), "amdPatches", "checkForUpdates"),
     ];
     for (error, key, action) in table {

@@ -27,9 +27,9 @@ fn warning<'a>(report: &'a CompatReport, key: &str) -> &'a Message {
 
 // --- AMD processors with macOS 26 -----------------------------------------------------
 
-/// KC-07: the patch file ends before 26.4, and the installer takes the newest one.
+/// KC-07: the patches for 26.4 and later are new, so it is an experiment that people are told about.
 #[test]
-fn tahoe_is_never_offered_on_an_amd_processor() {
+fn tahoe_is_an_experiment_on_an_amd_processor() {
     let old = Pc::desktop(C::Vermeer, "AMD FX-8350").no_avx2().edit(|p| {
         p.cpu.codename = Fact::default();
         p.cpu.signature = Some(CpuSignature { family: 0x15, model: 2, stepping: 0 });
@@ -47,12 +47,11 @@ fn tahoe_is_never_offered_on_an_amd_processor() {
     for pc in pcs {
         let report = pc.assess();
         let tahoe = report.release(Tahoe).unwrap();
-        // The hardware could, so the fact stays. Only we do not offer it.
         assert_eq!(tahoe.status, ReleaseStatus::Experimental);
-        let Offer::Never { reason } = &tahoe.offer else { panic!("{:?}", tahoe.offer) };
-        assert!(words(&Message::new(Severity::Info, reason.clone())).contains("AMD"));
+        assert!(matches!(tahoe.offer, Offer::NotYet { .. }), "{:?}", tahoe.offer);
+        assert!(has_problem(&report, Tahoe, "compat.release.tahoeProcessor"));
         assert_ne!(report.suggested, Some(Tahoe));
-        assert!(report.consents.iter().all(|request| !request.releases.contains(&Tahoe)), "nobody agrees for nothing");
+        assert!(report.consents.iter().any(|request| request.releases.contains(&Tahoe)));
     }
     let intel = desktop().assess();
     assert!(matches!(intel.release(Tahoe).unwrap().offer, Offer::NotYet { .. }));
@@ -124,7 +123,7 @@ fn small_devices_say_what_will_not_work() {
         let device = verdict(&report, DeviceCategory::Bluetooth);
         (device.known, device.message.key.to_string())
     };
-    assert_eq!(bluetooth(0x0489, 0xe036), (true, "compat.device.bluetoothNo".into()));
+    assert_eq!(bluetooth(0x0489, 0xe036), (true, "compat.device.some".into()));
     assert_eq!(bluetooth(0x8087, 0x0029), (true, "compat.device.yes".into()));
     // Made by Intel as well, but the driver does not take it.
     assert_eq!(bluetooth(0x8087, 0x07da), (false, "compat.device.notKnown".into()));
@@ -410,9 +409,14 @@ fn sk_hynix_drives_get_their_driver() {
     let second = desktop().nvme(6, "1C5C-174A", "Example second SSD");
     let report = second.assess();
     assert!(report.blockers.is_empty());
-    assert_eq!(report.release(Mojave).unwrap().status, ReleaseStatus::NotPossible);
-    let plan = resolve(&second.0, &report, &choices(Sequoia, &EVERY_CONSENT), data()).unwrap();
-    assert!(plan.needs.contains(&Need::SkHynixDrive));
+    let plan = |release| resolve(&second.0, &report, &choices(release, &EVERY_CONSENT), data()).unwrap();
+    assert!(plan(Sequoia).needs.contains(&Need::SkHynixDrive) && plan(Sequoia).disable.is_empty());
+    // Older ones have no driver for it, so they must not see it.
+    assert_ne!(report.release(Mojave).unwrap().status, ReleaseStatus::NotPossible);
+    assert_eq!(plan(Mojave).disable.iter().map(|one| &one.device).collect::<Vec<_>>(), [&drive_key(6)]);
+    // If it can't be hidden, they stay out of reach.
+    let hidden = desktop().nvme(6, "1C5C-174A", "Example second SSD").edit(|p| p.drives[1].behind_vmd_or_raid = Tri::Yes).assess();
+    assert_eq!(hidden.release(Mojave).unwrap().status, ReleaseStatus::NotPossible);
     // Another bad drive has nothing to do with that number.
     let other = desktop().no_drives().nvme(2, "1344-5410", "Example drive").assess();
     assert_eq!(why_not(&other).unwrap().key.as_str(), "compat.noUsableDrive");

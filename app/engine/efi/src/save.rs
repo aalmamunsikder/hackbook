@@ -18,7 +18,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 const FORMAT: u32 = 1;
-const FILE_MOST: u64 = 512 << 20;
+pub(crate) const FILE_MOST: u64 = 512 << 20;
 const NOTE_MOST: u64 = 16 << 20;
 /// For names and folders.
 const RESERVE: u64 = 1 << 20;
@@ -77,6 +77,12 @@ struct Note {
     files: Vec<Entry>,
 }
 
+impl Note {
+    fn config(&self) -> Option<&Entry> {
+        self.files.iter().find(|file| file.path.split_once('/').is_some_and(|(_, name)| name.eq_ignore_ascii_case("config.plist")))
+    }
+}
+
 /// The files as they were before one change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -112,12 +118,24 @@ impl<'h> Copies<'h> {
         Copies { host, folder: folder.to_owned() }
     }
 
-    /// The copies of one place. Its name says nothing about the place. Two sticks often have the
-    /// same path, so the drive counts too.
-    fn notes(&self, efi: &Path) -> PathBuf {
-        let volume = self.host.volume(efi).unwrap_or_default();
-        let mark = hash(&[efi.as_os_str().as_encoded_bytes(), b"\0", volume.as_bytes()].concat()).to_string();
+    fn named(&self, text: &[&[u8]]) -> PathBuf {
+        let mark = hash(&text.concat()).to_string();
         self.folder.join(mark.get(..16).unwrap_or(&mark))
+    }
+
+    /// The copies of one place. Its name says nothing about the place. A stick is not always at the
+    /// same path, so the drive counts and the place on it.
+    fn notes(&self, efi: &Path) -> PathBuf {
+        match (self.host.volume(efi), self.host.on_volume(efi)) {
+            (Some(volume), Some(place)) => self.named(&[b"\0", volume.as_bytes(), b"\0", place.as_bytes()]),
+            _ => self.notes_by_path(efi),
+        }
+    }
+
+    /// Where Hackbook 1.1 and older had them, and where they are if the system does not name the drive.
+    fn notes_by_path(&self, efi: &Path) -> PathBuf {
+        let volume = self.host.volume(efi).unwrap_or_default();
+        self.named(&[efi.as_os_str().as_encoded_bytes(), b"\0", volume.as_bytes()])
     }
 
     fn folder_there(&self, folder: &Path) -> io::Result<()> {
@@ -181,9 +199,9 @@ impl<'h> Copies<'h> {
     }
 
     fn all(&self, efi: &Path) -> Vec<Note> {
-        let folder = self.notes(efi);
-        let names = self.host.list(&folder).unwrap_or_default();
-        let mut notes: Vec<Note> = names.into_iter().filter_map(|(name, _)| {
+        let folders = std::collections::BTreeSet::from([self.notes(efi), self.notes_by_path(efi)]);
+        let names = folders.iter().flat_map(|folder| self.host.list(folder).unwrap_or_default().into_iter().map(move |(name, _)| (folder, name)));
+        let mut notes: Vec<Note> = names.filter_map(|(folder, name)| {
             let id = name.to_str()?.strip_suffix(".json")?.to_owned();
             let note: Note = serde_json::from_slice(&self.host.read(&folder.join(name), NOTE_MOST).ok()?).ok()?;
             (note.format == FORMAT && note.id == id && note.files.iter().all(|file| is_inside(&file.path))).then_some(note)
@@ -196,13 +214,13 @@ impl<'h> Copies<'h> {
     pub fn list(&self, spot: &Spot) -> Vec<Earlier> {
         let all = self.all(&spot.efi);
         let unsure = self.host.volume(&spot.efi).is_none() && self.host.drive_kind(&spot.efi) != DriveKind::Internal;
-        all.iter().enumerate().rev().map(|(index, note)| Earlier { id: note.id.clone(), made_at: note.made_at, first: index == 0, model: self.model(note), unsure }).collect()
+        // One without settings was made while a broken folder was repaired. It can't be opened, so nobody can go back to it.
+        all.iter().enumerate().rev().filter(|(_, note)| note.config().is_some()).map(|(index, note)| Earlier { id: note.id.clone(), made_at: note.made_at, first: index == 0, model: self.model(note), unsure }).collect()
     }
 
     /// The Mac model in a copy. It helps to tell the copies apart.
     fn model(&self, note: &Note) -> Option<String> {
-        let config = note.files.iter().find(|file| file.path.split_once('/').is_some_and(|(_, name)| name.eq_ignore_ascii_case("config.plist")))?;
-        let doc = Document::read(self.read_object(config).ok()?).ok()?;
+        let doc = Document::read(self.read_object(note.config()?).ok()?).ok()?;
         crate::text(doc.get(&crate::way("PlatformInfo/Generic/SystemProductName")).ok()??).filter(|model| !model.is_empty())
     }
 
@@ -235,14 +253,9 @@ impl<'h> Copies<'h> {
 
     /// Puts an earlier version back. The files as they are now become a copy too.
     pub fn restore(&self, spot: &Spot, id: &str) -> Result<(), SaveError> {
-        let note = self.all(&spot.efi).into_iter().find(|note| note.id == id).ok_or(SaveError::Damaged)?;
-        let now = place::look(self.host, spot.efi.clone(), spot.oc.clone());
-        let now = match now {
-            Ok(now) => now,
-            // Broken files are what this is for.
-            Err(OpenError::NoConfig) => Spot { config: spot.config.clone(), files: BTreeSet::new(), ..spot.clone() },
-            Err(error) => return Err(gone(error)),
-        };
+        let note = self.all(&spot.efi).into_iter().find(|note| note.id == id && note.config().is_some()).ok_or(SaveError::Damaged)?;
+        // Files without settings are what this is for. Everything else that is there still counts.
+        let now = place::look_at_rest(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
         if now.strange {
             return Err(SaveError::Changed);
         }

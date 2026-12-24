@@ -14,8 +14,8 @@ use hackbook_build::{BuildFolder, FinishedBuild};
 use hackbook_types::{MacRelease, MessageKey};
 use hackbook_usb::texts::{ERASE_WARNING, ERASE_WARNING_EXTERNAL, SAVED_EVERYTHING, SAVED_EVERYTHING_EXTERNAL};
 use hackbook_usb::{
-    Allowed, Choice, Contents, Drives, Hide, Load, Made, Needed, Problem, RecoveryFile, RecoveryFiles, Room, Step, StepState, StickEvent, StickView, Sticks, Stop,
-    UsbError, Verdict, ERASE_WORD,
+    Allowed, Choice, Contents, Drives, Hide, Load, Made, Needed, Problem, RecoveryFile, RecoveryFiles, Room, Step, StepState, StickEvent, StickState, StickView, Sticks,
+    Stop, UsbError, Verdict, ERASE_WORD,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -465,12 +465,18 @@ pub struct Done {
     pub released: bool,
 }
 
+/// For everything that is found out before the stick is written to.
+fn untouched(mut failure: Failure) -> Failure {
+    failure.stick.get_or_insert(StickState::NothingChanged);
+    failure
+}
+
 /// From the files on this PC to a finished stick. `began` is called right before the stick is
 /// changed for the first time. macOS is here before this, so nothing is erased for a download that
 /// never ends.
 pub fn write(desk: &Desk, order: Order<'_>, files: &Files<'_>, show: &dyn Fn(Now), stop: &Stop, began: &dyn Fn()) -> Result<Done, Failure> {
-    let (_, own) = desk.known(order.id)?;
-    let load = files.load()?;
+    let (_, own) = desk.known(order.id).map_err(untouched)?;
+    let load = files.load().map_err(untouched)?;
     let choice = match order.how {
         How::Erase => Choice::Erase { saved: order.saved, typed: order.typed },
         How::Update => Choice::Update,

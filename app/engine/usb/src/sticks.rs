@@ -419,7 +419,11 @@ impl Sticks {
         state.slept = slept;
         let settling = state.settling.is_some_and(|until| now.all < until);
 
-        state.known.retain(|known| reading.drives.iter().any(|drive| drive.identity.hardware == known.hardware));
+        // One that could not be read this time is still the same drive. It can't be chosen meanwhile, but it does not
+        // arrive again later.
+        state.known.retain(|known| {
+            reading.unclear.contains(&known.hardware.drive) || reading.drives.iter().any(|drive| drive.identity.hardware == known.hardware)
+        });
         let is_there = |name: &String| {
             reading.unclear.contains(name) || reading.drives.iter().any(|drive| drive.identity.hardware.drive == *name)
         };

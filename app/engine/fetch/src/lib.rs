@@ -19,6 +19,7 @@ mod download;
 mod error;
 mod fetcher;
 mod http;
+mod system;
 pub mod maintainer;
 mod progress;
 #[cfg(feature = "recovery")]

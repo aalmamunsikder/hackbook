@@ -3,7 +3,7 @@ import * as core from "../core.js";
 import { button, caution, esc, heading, lines, note } from "../parts.js";
 
 const PAGES = [["settings", "Settings"], ["install", "Install"], ["after", "Afterwards"]];
-const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
 // ---------------------------------------------------------------- the data
 /** The version and drive to write about. Someone who only reads may not have chosen yet. */
@@ -113,7 +113,7 @@ export const install = page({
 export const after = page({
   id: "after",
   head: "After macOS is installed",
-  sentence: (g) => (g ? `${COUNT[g.after.length]} things to remember once you see the desktop.` : "Things to remember once you see the desktop."),
+  sentence: (g) => (g ? `${COUNT[g.after.length] ?? g.after.length} things to remember once you see the desktop.` : "Things to remember once you see the desktop."),
   status: ({ state }) => (state.reading || state.runs ? "You can open this guide again at any time." : state.opened ? "Take the stick and the guide to that PC." : "Save your work before you restart."),
   last: (app) => (app.state.reading
     ? { label: "Done", kind: "primary", act: () => app.doneReading() }

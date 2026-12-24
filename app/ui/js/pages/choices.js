@@ -92,10 +92,10 @@ function older({ choices, older: why }) {
 
 const sign = (warned) => (warned ? `<span class="warned" role="img" aria-label="There is a note about this drive">${caution(18)}</span>` : "");
 
-function driveRow(d, suggested, on, warned) {
-  const [text, tone] = d.running ? ["Erases this system and your files.", "care"]
+function driveRow(d, suggested, on, warned, opened) {
+  const [text, tone] = d.running ? [opened ? "Erases the system of that PC and all its files." : "Erases this system and your files.", "care"]
     : d.has_windows ? ["Erases Windows and all your files.", "care"]
-    : d.in_use ? ["This PC is using it now. Erases all files on it.", "care"]
+    : d.in_use ? [`${opened ? "That PC was using it." : "This PC is using it now."} Erases all files on it.`, "care"]
     : d.unsure ? ["May hold Windows. Erases everything.", "care"]
     : d.empty ? [`${d.id === suggested ? "Recommended. " : ""}Empty, so Windows stays as it is.`]
     : ["Erases all files on it. Windows stays as it is.", "care"];
@@ -119,13 +119,20 @@ function remarkBox(notes) {
 /** The page needs room for notes, so the versions are smaller. It stays like this for every choice. */
 const full = ({ pc }) => pc.choices.some((c) => c.not_yet || c.notes.length || Object.keys(c.drives).length);
 
-const factsTitle = (version) => `With ${version?.name ?? "macOS"} on this PC`;
+const thisPc = ({ opened }) => (opened ? "that PC" : "this PC");
+const factsTitle = (version, state) => `With ${version?.name ?? "macOS"} on ${thisPc(state)}`;
 const factRows = (version) => (version?.facts ?? []).map((f) => `<div class="row">${esc(f.title)}<span>${esc(f.answer)}</span></div>`).join("");
 
 /** Asks about risky choices. Nothing is stored until every question is answered. */
 async function leaveChoose(app) {
   const { state } = app;
   let { best, version, drive } = chosen(app);
+  // Nothing is erased or built from here, so there is nothing to confirm.
+  if (state.opened && !state.pc.demo) return void await app.sheet({
+    title: "Build the files on that PC",
+    body: "This report comes from another PC. The startup files need details that only that PC has. Open Hackbook there and check it.",
+    buttons: [{ label: "OK", kind: "primary", value: null }],
+  });
   if (drive.running || (drive.unsure && !drive.has_windows)) {
     const now = drive.running;
     if ("keep" !== await app.sheet({
@@ -173,14 +180,10 @@ async function leaveChoose(app) {
   state.release = version.id;
   state.drive = drive.id;
   state.confirmed = app.choice();
+  if (state.wanted && state.wanted.choice !== state.confirmed) Object.assign(state, { wanted: null, making: false });
   app.sync();
   if (state.pc.demo) return app.go("build");
   if (state.built) return await app.filesThere() ? app.go("files") : app.filesGone();
-  if (state.opened) return void await app.sheet({
-    title: "Build the files on that PC",
-    body: "This report comes from another PC. The startup files need details that only that PC has. Open Hackbook there and check it.",
-    buttons: [{ label: "OK", kind: "primary", value: null }],
-  });
   if (!state.system.build) return void await app.sheet({ ...state.system.note, buttons: [{ label: "OK", kind: "primary", value: null }] });
   await toPorts(app);
 }
@@ -189,12 +192,13 @@ async function leaveChoose(app) {
 export async function startBuild(app) {
   const { state } = app, version = state.pc.choices.find((c) => c.id === state.release);
   if (!await askStart(app)) return;
-  const last = await app.hold(core.triesSoFar(state.pc.id, version.id));
+  const wanted = state.wanted?.choice === app.choice() ? state.wanted.tries : null;
+  const last = wanted ?? await app.hold(core.triesSoFar(state.pc.id, version.id));
   const own = [state.last, state.builds[app.choice()]].some((made) => made?.edited && (made.release ?? version.id) === version.id);
   const changes = last.length === 1 ? "the change" : `the ${last.length} changes`;
   const answer = await app.sheet({
     title: "Build the startup files now?",
-    body: `${last.length ? `The new files keep ${changes} that you used last time for macOS ${version.name}. To leave ${last.length === 1 ? "it" : "them"} out, choose Start Fresh.\n\n` : ""}Hackbook downloads OpenCore and the drivers for your parts. Your system may ask for your password, so that Hackbook can read how this PC is built. Nobody has tested the result on a PC like yours yet, so keep a backup of your files.${own ? "\n\nWhat you or an AI agent changed in the editor is not in the new files. The changed files stay on this PC, and Edit Startup Files on the first page opens them." : ""}`,
+    body: `${wanted?.length ? `The new files have ${changes} that you chose. To leave ${last.length === 1 ? "it" : "them"} out, choose Start Fresh.\n\n` : last.length ? `The new files keep ${changes} that you used last time for macOS ${version.name}. To leave ${last.length === 1 ? "it" : "them"} out, choose Start Fresh.\n\n` : ""}Hackbook downloads OpenCore and the drivers for your parts. Your system may ask for your password, so that Hackbook can read how this PC is built. Nobody has tested the result on a PC like yours yet, so keep a backup of your files.${own ? "\n\nWhat you or an AI agent changed in the editor is not in the new files. The changed files stay on this PC, and Edit Startup Files on the first page opens them." : ""}`,
     html: state.pc.limit ? note("about", state.pc.limit.title, state.pc.limit.body) : "",
     buttons: [{ label: "Cancel", value: null }, ...(last.length ? [{ label: "Start Fresh", value: "fresh" }] : []), { label: "Build", kind: "primary", value: "build" }],
   });
@@ -222,7 +226,7 @@ export const choose = {
     const { pc } = app.state;
     const { possible, best, version, drive } = chosen(app);
     const drives = [...pc.report.drives].sort((a, b) => (b.id === pc.drive) - (a.id === pc.drive));
-    const advice = best ? `Not sure? Keep ${best.name}. It is the best match for this PC.` : pc.demo ? "Only an experimental version works with this PC." : "No version is a clear match for this PC. The words under each name say why.";
+    const advice = best ? `Not sure? Keep ${best.name}. It is the best match for ${thisPc(app.state)}.` : pc.demo ? `Only an experimental version works with ${thisPc(app.state)}.` : `No version is a clear match for ${thisPc(app.state)}. The words under each name say why.`;
     const small = possible.length > 5 || full(app.state);
     // The second row of versions has room for the others, if there is only one kind of them.
     const free = full(app.state) && possible.length > 5 && !(pc.older && pc.choices.some((c) => c.not_yet)) ? 10 - possible.length : 0;
@@ -230,8 +234,8 @@ export const choose = {
       <div class="cards5"><div role="radiogroup" aria-label="macOS version">${possible.map((c) => (small ? smallCard : card)(c, c === version)).join("")}</div>${free ? others(pc, free) : ""}</div>
       ${free ? "" : others(pc)}
       <div class="two">
-        <div><h3 id="install-on">Install on</h3><div class="group drives" role="radiogroup" aria-labelledby="install-on">${drives.map((d) => driveRow(d, pc.drive, d === drive, version?.drives[d.id])).join("")}</div></div>
-        <div><h3 class="facts-title">${esc(factsTitle(version))}</h3><div class="group facts">${factRows(version)}</div></div>
+        <div><h3 id="install-on">Install on</h3><div class="group drives" role="radiogroup" aria-labelledby="install-on">${drives.map((d) => driveRow(d, pc.drive, d === drive, version?.drives[d.id], app.state.opened)).join("")}</div></div>
+        <div><h3 class="facts-title">${esc(factsTitle(version, app.state))}</h3><div class="group facts">${factRows(version)}</div></div>
       </div><div class="remarks">${remarkBox(remarks({ version, drive }))}</div>`;
   },
   mount(el, app) {
@@ -249,7 +253,7 @@ export const choose = {
       app.state.release = id;
       app.sync();
       const { version } = chosen(app);
-      el.querySelector(".facts-title").textContent = factsTitle(version);
+      el.querySelector(".facts-title").textContent = factsTitle(version, app.state);
       el.querySelector(".facts").innerHTML = factRows(version);
       for (const input of el.querySelectorAll('[name="drive"]')) {
         const row = input.closest(".row");

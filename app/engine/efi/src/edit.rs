@@ -210,6 +210,35 @@ pub(crate) fn new_value(base: &Base) -> NewValue {
     }
 }
 
+/// What a value of the wrong kind says, in the kind that belongs there. `None` if that is not clear.
+pub(crate) fn converted(value: Value, path: &[Step]) -> Option<NewValue> {
+    let wanted = base(path)?;
+    match (wanted, value) {
+        (Base::Integer(_), Value::Text(text)) => number(&text).ok().map(NewValue::Integer),
+        (Base::Bool(_), Value::Text(text)) => match text.trim().to_ascii_lowercase().as_str() {
+            "true" | "yes" | "1" => Some(NewValue::Bool(true)),
+            "false" | "no" | "0" => Some(NewValue::Bool(false)),
+            _ => None,
+        },
+        (Base::Bool(_), Value::Integer(number @ (0 | 1))) => Some(NewValue::Bool(number == 1)),
+        (Base::Text(_), Value::Integer(number)) => Some(NewValue::Text(number.to_string())),
+        // Older versions of OpenCore had only the names of its drivers, and a # in front of those that are off.
+        (Base::Dict(_), Value::Text(name)) if path.len() == 3 && path.starts_with(&crate::way("UEFI/Drivers")) => {
+            let file = name.trim_start_matches('#').trim();
+            let NewValue::Dict(mut entry) = new_value(wanted) else { return None };
+            for (key, value) in &mut entry {
+                match key.as_str() {
+                    "Path" => *value = NewValue::Text(file.to_owned()),
+                    "Enabled" => *value = NewValue::Bool(!name.starts_with('#')),
+                    _ => {}
+                }
+            }
+            (!file.is_empty()).then_some(NewValue::Dict(entry))
+        }
+        _ => None,
+    }
+}
+
 fn number(text: &str) -> Result<i64, EditError> {
     let text = text.trim();
     let hex = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"));

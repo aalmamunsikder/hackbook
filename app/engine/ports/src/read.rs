@@ -180,10 +180,22 @@ fn controller(pci: &Path, place: PciAddress) -> Option<Controller> {
             Some(0x40) => UsbHostKind::Usb4,
             _ => UsbHostKind::Unknown,
         },
-        removable: text(&pci.join("removable")).as_deref() == Some("removable"),
+        removable: is_removable(pci),
         ports: Vec::new(),
         complete: true,
     })
+}
+
+/// The controller is in something that can be unplugged. The kernel says it if the firmware marks the socket. For other
+/// PCs, everything behind a socket of a Thunderbolt chip counts, but not the chip's own controller: its ports are in the PC.
+fn is_removable(pci: &Path) -> bool {
+    let whole = fs::canonicalize(pci).unwrap_or_else(|_| pci.to_owned());
+    let on_pci = |dir: &Path| dir.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.parse::<PciAddress>().is_ok());
+    let inside = |dir: &Path| names(dir).into_iter().map(|name| dir.join(name)).filter(|dir| on_pci(dir)).collect::<Vec<_>>();
+    // The chip's own bridge has a port with the part that runs Thunderbolt.
+    let is_socket = |chip: &Path| inside(chip).iter().flat_map(|port| inside(port)).any(|part| hex(&part.join("class")) == Some(0x0c_0340));
+    let steps: Vec<&Path> = whole.ancestors().take_while(|dir| on_pci(dir)).collect();
+    steps.iter().any(|dir| text(&dir.join("removable")).as_deref() == Some("removable")) || steps.iter().skip(3).any(|chip| is_socket(chip))
 }
 
 fn ports(bus: u16, half: &Half, halves: &BTreeMap<u16, Half>) -> Vec<Port> {

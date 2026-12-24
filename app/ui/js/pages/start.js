@@ -1,4 +1,5 @@
 // The welcome page, and the check with its result.
+import * as core from "../core.js";
 import { esc, icon, caution, heading, listing, note, button, dot, radio, AREAS, allLit, kindOf, tower, lightUp, mark, spinFans } from "../parts.js";
 import { showNotes } from "../sheets.js";
 import { chooseFiles } from "./editor.js";
@@ -77,7 +78,7 @@ function readySentence(parts) {
 function words({ checked, opened, pc }) {
   if (!checked) return ["Checking this PC", "This takes a few seconds."];
   const which = opened ? "That PC" : "This PC";
-  if (pc.words) return [opened ? pc.words.title.replace("This PC", "That PC").replace("this PC", "that PC") : pc.words.title, pc.words.body];
+  if (pc.words) return [pc.words.title, pc.words.body];
   if (pc.verdict === "blocked") return ["macOS can't use this graphics card", `It is the only part that stops ${opened ? "that" : "this"} PC.`];
   if (pc.verdict === "onechange") return [`${which} can run macOS after one change`, "You make the change later. Hackbook shows you how."];
   return [`${which} can run macOS`, readySentence(pc.report.parts)];
@@ -99,10 +100,14 @@ function rowsOf({ report, missing, cores }) {
   const parts = cores ? report.parts.map((p) => (p.kind === "cpu" ? { ...p, model: `${p.model}, ${cores.text}`, doubt: !!cores.doubt, note: { ...p.note, caution: p.note.caution || !!cores.doubt } } : p)) : report.parts;
   if (!missing) return parts;
   const names = listing.format(missing.names);
-  return [...parts, { kind: "more", title: "Other parts", model: names[0].toUpperCase() + names.slice(1), answer: "Will not work", tone: "bad", note: { ...missing, caution: false } }];
+  return [...parts, { kind: "more", title: "Other parts", model: names[0].toUpperCase() + names.slice(1), answer: missing.answer, tone: missing.answer === "Will not work" ? "bad" : "care", note: { ...missing, caution: false } }];
 }
 
-const partNote = ({ note: n }, cls) => note(n.caution ? "caution" : "about", n.title, n.body, cls);
+/** The notes about graphics have the button for the choice, if there is one. */
+const partNote = ({ kind, note: n }, { displays }, cls) => {
+  const html = note(n.caution ? "caution" : "about", n.title, n.body, cls);
+  return displays?.length && ["gpu", "more"].includes(kind) ? html.replace("</p>", ` <button class="link" data-display>Choose Graphics...</button></p>`) : html;
+};
 const selected = ({ part, pc }) => (rowsOf(pc)[part] ? part : pc.focus);
 const blocked = ({ state }) => state.pc.verdict === "blocked";
 
@@ -169,7 +174,7 @@ export const check = {
       <div class="side">${heading(...words(state))}${meter}
         <div class="group parts ${done ? "done" : ""}" role="${done ? "radiogroup" : "group"}" aria-label="Parts">
           ${parts.map((p, i) => row(p, i, done ? "done" : "wait", done ? pick(p, i, i === now) : "")).join("")}
-        </div>${done ? partNote(parts[now]) : ""}
+        </div>${done ? partNote(parts[now], state.pc) : ""}
       </div></div>`;
   },
   mount(el, app) {
@@ -182,10 +187,11 @@ export const check = {
     // The arrow keys should work at once, without a click in the list first.
     const focusList = () => { if (document.activeElement?.id === "page") list.querySelector(":checked").focus({ preventScroll: true }); };
 
+    el.addEventListener("click", (e) => { if (e.target.closest("[data-display]")) app.tellDisplay(); });
     list.addEventListener("change", (e) => {
       const i = state.part = Number(e.target.value), n = parts[i].note;
       outline(i);
-      $(".note").outerHTML = partNote(parts[i]);
+      $(".note").outerHTML = partNote(parts[i], state.pc);
       app.say(`${n.title}. ${n.body}`);
     });
 
@@ -220,7 +226,7 @@ export const check = {
       list.classList.add("done");
       list.setAttribute("role", "radiogroup");
       outline(now);
-      $(".side").insertAdjacentHTML("beforeend", partNote(parts[now], "new"));
+      $(".side").insertAdjacentHTML("beforeend", partNote(parts[now], state.pc, "new"));
       focusList();
       app.refresh();
       app.say(`${title}. ${sentence} ${state.pc.missing?.body ?? ""}`);

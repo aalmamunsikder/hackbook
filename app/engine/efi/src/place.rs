@@ -176,10 +176,16 @@ pub fn broken(host: &dyn Host, picked: &Path) -> Option<Spot> {
 
 /// Reads the names again.
 pub(crate) fn look(host: &dyn Host, efi: PathBuf, oc: String) -> Result<Spot, OpenError> {
+    let spot = look_at_rest(host, efi, oc)?;
+    if spot.files.contains(&spot.config) { Ok(spot) } else { Err(OpenError::NoConfig) }
+}
+
+/// The same for a folder that may have lost its settings. `config` is then the place where they belong.
+pub(crate) fn look_at_rest(host: &dyn Host, efi: PathBuf, oc: String) -> Result<Spot, OpenError> {
     let mut spot = Spot { config: String::new(), files: BTreeSet::new(), strange: false, efi, oc };
     walk(host, &spot.efi.clone(), &spot.oc.clone(), 0, &mut spot)?;
     let config = format!("{}/config.plist", spot.oc);
-    spot.config = spot.files.iter().find(|file| file.eq_ignore_ascii_case(&config)).cloned().ok_or(OpenError::NoConfig)?;
+    spot.config = spot.files.iter().find(|file| file.eq_ignore_ascii_case(&config)).cloned().unwrap_or(config);
     let (names, _) = list(host, &spot.efi)?;
     if let Some(boot) = child(&names, "BOOT", Kind::Folder) {
         let (names, _) = list(host, &spot.efi.join(&boot))?;

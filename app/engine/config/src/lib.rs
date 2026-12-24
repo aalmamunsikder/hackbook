@@ -12,6 +12,7 @@
 //! **Nothing here was tested on real hardware or with `ocvalidate`.**
 
 pub mod amd;
+pub mod aquantia;
 pub mod check;
 pub mod plist;
 pub mod schema;
@@ -38,6 +39,7 @@ use serde::{Deserialize, Serialize};
 pub use schema::OPENCORE_VERSION;
 
 use amd::{AmdPatchError, AmdPatches};
+use aquantia::{NetworkPatchError, NetworkPatches};
 use check::{CheckContext, Problem};
 use draft::{property_value, Draft, Why};
 use plist::Value;
@@ -60,6 +62,8 @@ pub struct ConfigInput<'a> {
     pub opencore_version: &'a str,
     /// Needed for every AMD processor. See [`AmdPatches::read`].
     pub amd_patches: Option<&'a AmdPatches>,
+    /// For `Need::NetworkPatches`.
+    pub network_patches: Option<&'a NetworkPatches>,
     pub settings: ConfigSettings,
     /// Alternatives that helped before, and the one to try now. Usually empty.
     pub variants: &'a [VariantId],
@@ -210,6 +214,8 @@ pub enum ConfigError {
     AmdPatchesMissing,
     #[error(transparent)]
     AmdPatches(#[from] AmdPatchError),
+    #[error(transparent)]
+    NetworkPatches(#[from] NetworkPatchError),
     #[error("the Mac identity is missing or not usable: {field}")]
     Identity { field: &'static str },
     #[error("the alternative {id:?} does not fit this PC")]
@@ -239,7 +245,7 @@ pub fn generate(input: &ConfigInput) -> Result<ConfigOutput, ConfigError> {
     memory::apply(&mut draft, input, &pc, tables)?;
     kernel::processor(&mut draft, input, &pc)?;
     kernel::amd_patches(&mut draft, input, &pc, tables)?;
-    kernel::aquantia(&mut draft, input);
+    kernel::aquantia(&mut draft, input, &pc)?;
     start::misc(&mut draft, input);
     start::uefi(&mut draft, input, &pc, tables);
     start::identity(&mut draft, input);

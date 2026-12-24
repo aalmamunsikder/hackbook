@@ -8,7 +8,7 @@ use hackbook_types::AcpiOutcome;
 use crate::aml::reader::{read, segment_places, Kind, Namespace, Node, Value};
 use crate::aml::Seg;
 use crate::rules::interrupts::{interrupt_items, without_taken};
-use crate::rules::{Part, Rename};
+use crate::rules::{Change, Part, Rename};
 use crate::simulate::{apply, deleted, places};
 use crate::table::Table;
 
@@ -43,7 +43,7 @@ pub(crate) fn bad_parts(original: &Namespace, parts: &[Part]) -> BTreeSet<usize>
     if !renames.is_empty() {
         let (names, interrupts) = (segment_places(original), interrupt_places(original));
         for (at, rename) in &renames {
-            if !is_clean(rename, &tables, if rename.interrupts { &interrupts } else { &names }) {
+            if !is_clean(rename, &tables, &names, &interrupts) {
                 bad.insert(*at);
             }
             apply(&rename.patch, &mut tables);
@@ -61,7 +61,7 @@ pub(crate) fn bad_parts(original: &Namespace, parts: &[Part]) -> BTreeSet<usize>
 
     // Our tables: readable, every parent there, every name new.
     let unclear = result.dark.iter().chain(&result.uses.dark).map(|(table, _)| *table);
-    let orphans = result.orphan_scopes.iter().map(|(table, _)| *table);
+    let orphans = result.orphan_scopes.iter().map(|one| one.table);
     bad.extend(unclear.chain(orphans).chain(result.uses.unresolved.iter().copied()).filter_map(owner));
     for node in result.nodes.iter().filter(|node| node.kind != Kind::Scope) {
         if let Some(part) = owner(node.table) {
@@ -123,13 +123,28 @@ fn interrupt_places(ns: &Namespace) -> HashSet<(usize, usize)> {
 }
 
 /// It hits names or interrupt items only, at least one, exactly one if it is meant for one place, and
-/// it changes nothing around them. From an interrupt item it may only take.
+/// it changes nothing around them. From an interrupt item it may only take. What the start of a block
+/// may become is a question for [`is_same`], here only its place counts.
 fn is_clean(
     rename: &Rename,
     tables: &[Table],
     names: &HashSet<(usize, usize)>,
+    interrupts: &HashSet<(usize, usize)>,
 ) -> bool {
     let patch = &rename.patch;
+    let place = match rename.change {
+        Change::Block { at } => Some((0, at)),
+        Change::Value { table, at } => Some((table, at)),
+        Change::Name | Change::Interrupts => None,
+    };
+    if let Some(place) = place {
+        let unlimited = hackbook_types::AcpiPatch { count: 0, ..patch.clone() };
+        let hit = |(table, content): (usize, &Table)| {
+            places(&unlimited, content).into_iter().map(move |hit| (table, hit + rename.name_at)).collect::<Vec<_>>()
+        };
+        return patch.count == 1 && tables.iter().enumerate().flat_map(hit).eq([place]);
+    }
+    let names = if rename.change == Change::Interrupts { interrupts } else { names };
     let outside = |at: usize| !(rename.name_at..rename.name_at + 4).contains(&at);
     let only_name = patch.find.len() == patch.replace.len()
         && letters(rename).is_some()
@@ -138,7 +153,7 @@ fn is_clean(
     let hits: Vec<_> = (tables.iter().enumerate())
         .flat_map(|(at, table)| places(&unlimited, table).into_iter().map(move |hit| (at, hit)))
         .collect();
-    let only_takes = !rename.interrupts
+    let only_takes = rename.change != Change::Interrupts
         || letters(rename).is_some_and(|(old, new)| old.try_into().is_ok_and(|old: Seg| without_taken(old) == new));
     only_name
         && only_takes
@@ -148,7 +163,13 @@ fn is_clean(
 }
 
 fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(usize, Rename)]) -> bool {
-    let pairs: Vec<_> = renames.iter().filter(|(_, rename)| !rename.interrupts).filter_map(|(_, rename)| letters(rename)).collect();
+    let pairs: Vec<_> = renames.iter().filter(|(_, rename)| rename.change == Change::Name).filter_map(|(_, rename)| letters(rename)).collect();
+    // A repaired scope: things move out of a condition or into one, but nothing comes or goes.
+    let blocks = renames.iter().any(|(_, rename)| matches!(rename.change, Change::Block { .. }));
+    let faults = |ns: &Namespace| crate::rules::firmware::faults(ns).count();
+    if blocks && faults(after) >= faults(before) {
+        return false;
+    }
     let name_ok = |a: &Seg, b: &Seg| a == b || pairs.iter().any(|(from, to)| *from == a && *to == b);
     let node_ok = |(a, b): (&Node, &Node)| {
         let kind = match (a.kind, b.kind) {
@@ -156,7 +177,10 @@ fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(u
             (a, b) => a == b,
         };
         let (from, to) = (before.path_of(a.path).0, after.path_of(b.path).0);
-        kind && (a.table, a.name_at, &a.body, a.conditional) == (b.table, b.name_at, &b.body, b.conditional)
+        let longer = blocks && a.table == 0 && a.kind == Kind::Scope && a.body.start == b.body.start && a.body.end < b.body.end;
+        kind && (a.table, a.name_at) == (b.table, b.name_at)
+            && (a.body == b.body || longer)
+            && (a.conditional == b.conditional || (blocks && a.table == 0))
             && from.len() == to.len()
             && from.iter().zip(&to).all(|(a, b)| name_ok(a, b))
     };

@@ -152,6 +152,41 @@ fn new_built_in_graphics_are_an_experiment() {
 }
 
 #[test]
+fn a_new_gaming_laptop_is_an_experiment() {
+    let view = ordinary_pc("Raptor Lake laptop with a card").view();
+    assert_eq!((view.verdict, view.words.unwrap().title.as_str()), (Verdict::Ready, "macOS would be an experiment on this PC"));
+    let possible: Vec<_> = view.choices.iter().filter(|c| c.possible).map(|c| (c.id, c.label.as_str())).collect();
+    use Release::*;
+    assert_eq!(possible, [Sequoia, Sonoma, Ventura, Monterey, BigSur, Tahoe].map(|r| (r, "Experimental")));
+    assert_eq!(view.report.drives.len(), 2);
+}
+
+#[test]
+fn one_bad_drive_says_nothing_about_the_others() {
+    let look = |change: &dyn Fn(&mut Detection)| {
+        let made_up = ordinary::PCS.iter().find(|pc| pc.name == "Raptor Lake laptop with a card").unwrap();
+        let mut found = hackbook_detect::import_sniffer_report(made_up.report().to_string().as_bytes()).unwrap();
+        change(&mut found);
+        let view = from_detection(found).unwrap().view();
+        let row = view.report.parts.iter().find(|p| p.kind == PartKind::Drive).unwrap().clone();
+        (view.verdict, row, view.report.drives.len())
+    };
+    let one = |(verdict, row, count): (_, hackbook_core::report::Part, _), answer| {
+        assert_eq!((verdict, row.answer.as_str(), row.tone, count), (Verdict::Ready, answer, Tone::Care, 1));
+        assert!(format!("{:?}", row.note).contains("EXAMPLE NVME 1TB"), "{row:?}");
+        row.note.title
+    };
+    let (verdict, row, count) = look(&|d| d.profile.storage.last_mut().unwrap().mode = Mode::SdCard);
+    assert!(one((verdict, row, count), "One can't be used").starts_with("macOS can't use"));
+    // This one can crash macOS, so Hackbook hides it.
+    let (verdict, row, count) = look(&|d| d.profile.drives.last_mut().unwrap().pci = Some(PciId::new(0x1344, 0x5410)));
+    assert!(one((verdict, row, count), "One stays hidden").starts_with("Hackbook keeps macOS away"));
+    // Only if none is left is the answer no.
+    let (verdict, row, count) = look(&|d| d.profile.storage.iter_mut().for_each(|s| s.mode = Mode::SdCard));
+    assert_eq!((verdict, row.answer.as_str(), count), (Verdict::Blocked, "No macOS driver", 0));
+}
+
+#[test]
 fn the_kind_of_pc_is_asked_when_the_scan_does_not_show_it() {
     assert!(!pc(|_| ()).view().asks_shape);
     let unknown = pc(|d| d.profile.form_factor = Fact::default());
@@ -183,7 +218,7 @@ fn warnings_about_the_whole_pc_are_shown() {
     assert_eq!(view.notes.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["Your PC starts in an older mode"]);
 }
 
-/// 28 made-up reports of ordinary PCs. Each gets a full page, with a reason if the answer is no.
+/// 29 made-up reports of ordinary PCs. Each gets a full page, with a reason if the answer is no.
 #[test]
 fn ordinary_pcs_get_a_clear_page() {
     for made_up in &ordinary::PCS {
@@ -705,4 +740,42 @@ fn nobody_is_told_that_the_stick_is_missing_where_hackbook_makes_it() {
     assert_eq!(hackbook_core::pc::here(false).limit, None);
     // The sample PCs show the step with the stick everywhere.
     assert_eq!(View::from(hackbook_core::sample::ready()).limit, None);
+}
+
+/// The built-in graphics of the processor and a newer NVIDIA card: both can show macOS, so the person chooses.
+#[test]
+fn the_person_chooses_between_two_graphics() {
+    let (inside, card) = ("pci:0000:00:02.0", "pci:0000:01:00.0");
+    let two = |d: &mut Detection| {
+        // The card sits where the Radeon was, and the built-in graphics are where they always are.
+        let place = d.profile.pci.iter().find(|one| one.key.as_str() == card).unwrap().key.clone();
+        let mut intel = d.profile.pci.iter().find(|one| one.key.as_str() == "pci:0000:00:14.0").unwrap().clone();
+        intel = serde_json::from_str(&serde_json::to_string(&intel).unwrap().replace("00:14.0", "00:02.0").replace("Pci(0x14,", "Pci(0x2,").replace("[20,0]", "[2,0]").replace("8086-A36D", "8086-3E92")).unwrap();
+        built_in_graphics(d);
+        d.profile.gpus[0].key = intel.key.clone();
+        d.profile.pci.push(intel);
+        let mut card = Gpu::new(place, PciId::new(0x10de, 0x2503));
+        card.kind = Fact::measured(GpuKind::Discrete, "test");
+        card.family = Fact::measured(hackbook_data::HardwareData::bundled().unwrap().gpus.lookup(card.id).unwrap().family, "test");
+        card.name = "GeForce RTX 3060".into();
+        d.profile.gpus.push(card);
+    };
+    let first = pc(two);
+    let view = first.view();
+    let now = |view: &View| view.displays.iter().filter(|one| one.now).map(|one| one.id.clone()).collect::<Vec<_>>();
+    assert_eq!(view.displays.iter().map(|one| one.id.clone()).collect::<Vec<_>>(), [inside, card]);
+    assert_eq!(now(&view), [inside], "what Apple has a driver for comes first");
+    assert!(view.displays.iter().all(|one| one.text.starts_with("For macOS ")));
+
+    let second = first.with_display(card).unwrap();
+    assert_eq!(now(&second.view()), [card]);
+    // The other choice stays, so the person can go back.
+    assert_eq!(second.view().displays.len(), 2);
+    assert!(!second.opened);
+    let mut opened = second;
+    opened.opened = true;
+    assert!(opened.with_display(card).unwrap().opened);
+    assert!(first.with_display("nobody").is_err());
+    // One graphics chip is no choice.
+    assert!(pc(built_in_graphics).view().displays.is_empty());
 }

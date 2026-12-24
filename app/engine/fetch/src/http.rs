@@ -2,6 +2,7 @@
 //! in for it.
 
 use std::io::{self, Read};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
@@ -117,22 +118,39 @@ pub(crate) fn send_and_follow(
 /// The real thing. It sends the name and version of the app, and nothing else that
 /// the caller did not put into the request (07, rule D4).
 ///
-/// Certificates are checked against Mozilla's list, which is built in. 07 asks for
-/// the list of the operating system. That needs the feature `platform-verifier` of
-/// `ureq` and one more package.
+/// Certificates are checked against Mozilla's list, which is built in. If that says no, the list
+/// of the operating system counts too, because security programs and networks at work put
+/// their own certificates there. Browsers do the same. What we load has a known hash anyway.
 #[derive(Clone, Debug)]
-pub struct UreqHttp(ureq::Agent);
+pub struct UreqHttp {
+    agent: ureq::Agent,
+    /// Made when it is needed first. `None` if the system has no list.
+    by_system: Arc<OnceLock<Option<ureq::Agent>>>,
+    make: fn(AppVersion) -> Option<ureq::Agent>,
+    app_version: AppVersion,
+}
 
 impl UreqHttp {
     pub fn new(app_version: AppVersion) -> Self {
-        Self::with_proxy(app_version, ureq::Proxy::try_from_env())
+        Self::with_proxy(app_version, crate::system::proxy())
     }
 
     fn with_proxy(app_version: AppVersion, proxy: Option<ureq::Proxy>) -> Self {
+        let agent = Self::agent(app_version, proxy, ureq::tls::RootCerts::WebPki);
+        UreqHttp { agent, by_system: Arc::default(), make: Self::with_system_list, app_version }
+    }
+
+    fn with_system_list(app_version: AppVersion) -> Option<ureq::Agent> {
+        let list = crate::system::certificates();
+        (!list.is_empty()).then(|| Self::agent(app_version, crate::system::proxy(), ureq::tls::RootCerts::new_with_certs(&list)))
+    }
+
+    fn agent(app_version: AppVersion, proxy: Option<ureq::Proxy>, roots: ureq::tls::RootCerts) -> ureq::Agent {
         let host = proxy.as_ref().map(|proxy| proxy.host().to_owned());
         let resolver = PublicOnly { inner: DefaultResolver::default(), proxy: host };
-        let config = Self::config(app_version, SILENCE).proxy(proxy).build();
-        UreqHttp(ureq::Agent::with_parts(config, DefaultConnector::default(), resolver))
+        let tls = ureq::tls::TlsConfig::builder().root_certs(roots).build();
+        let config = Self::config(app_version, SILENCE).proxy(proxy).tls_config(tls).build();
+        ureq::Agent::with_parts(config, DefaultConnector::default(), resolver)
     }
 
     fn config(
@@ -158,12 +176,31 @@ impl UreqHttp {
     /// For the server in the tests. It may use local addresses and no proxy.
     #[cfg(test)]
     pub fn for_tests(silence: Duration) -> Self {
-        let version = AppVersion { major: 0, minor: 0, patch: 1 };
-        UreqHttp(Self::config(version, silence).proxy(None).build().new_agent())
+        let app_version = AppVersion { major: 0, minor: 0, patch: 1 };
+        let agent = Self::config(app_version, silence).proxy(None).build().new_agent();
+        UreqHttp { agent, by_system: Arc::default(), make: |_| None, app_version }
     }
 
     /// `address` is the text of `request.url`, except in tests.
     pub(crate) fn send_to(&self, address: &str, request: &Request<'_>) -> Result<Reply, SendError> {
+        if let Some(Some(agent)) = self.by_system.get() {
+            // It has worked before, but Mozilla's list can know a server that the system does not.
+            return Self::send_by(agent, address, request).or_else(|error| match error {
+                SendError::Tls => Self::send_by(&self.agent, address, request),
+                error => Err(error),
+            });
+        }
+        match Self::send_by(&self.agent, address, request) {
+            // Nothing was sent yet: the certificate comes first.
+            Err(SendError::Tls) => match self.by_system.get_or_init(|| (self.make)(self.app_version)) {
+                Some(agent) => Self::send_by(agent, address, request),
+                None => Err(SendError::Tls),
+            },
+            result => result,
+        }
+    }
+
+    fn send_by(agent: &ureq::Agent, address: &str, request: &Request<'_>) -> Result<Reply, SendError> {
         let refused = |_| SendError::RefusedAddress;
         let method = match request.method {
             Method::Get => ureq::http::Method::GET,
@@ -176,12 +213,12 @@ impl UreqHttp {
         }
         let reply = match request.method {
             Method::Get => {
-                let request = self.0.configure_request(head.body(()).map_err(refused)?);
-                self.0.run(request.timeout_global(limit).build())
+                let request = agent.configure_request(head.body(()).map_err(refused)?);
+                agent.run(request.timeout_global(limit).build())
             }
             Method::Post => {
-                let request = self.0.configure_request(head.body(request.body).map_err(refused)?);
-                self.0.run(request.timeout_global(limit).build())
+                let request = agent.configure_request(head.body(request.body).map_err(refused)?);
+                agent.run(request.timeout_global(limit).build())
             }
         };
         let (head, body) = reply.map_err(kind_of)?.into_parts();
@@ -303,7 +340,7 @@ mod tests {
     #[test]
     fn the_time_limits_of_the_app() {
         let http = UreqHttp::new("0.0.1".parse().unwrap());
-        let (limits, per_read) = (http.0.config().timeouts(), http.0.config().timeout_per_read());
+        let (limits, per_read) = (http.agent.config().timeouts(), http.agent.config().timeout_per_read());
         assert_eq!((limits.connect, limits.resolve), (Some(Duration::from_secs(15)), Some(Duration::from_secs(15))));
         assert_eq!((limits.recv_response, per_read), (Some(Duration::from_secs(30)), Some(Duration::from_secs(30))));
         assert_eq!((limits.global, limits.recv_body), (None, None));

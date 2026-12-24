@@ -61,7 +61,8 @@ fn guide(folder: &std::path::Path) -> String {
 
 /// Nothing of the update is left beside the files.
 fn tidy(folder: &std::path::Path) -> bool {
-    ["EFI.new", "EFI.old", "START HERE.new"].iter().all(|name| !folder.join(name).exists())
+    let programs = [PROGRAM, GRAPHICS].map(|name| format!("{name}.new"));
+    ["EFI.new", "EFI.old", "START HERE.new"].iter().all(|name| !folder.join(name).exists()) && programs.iter().all(|name| !folder.join(name).exists())
 }
 
 /// The same startup files for another drive: only the guide is different.
@@ -201,6 +202,39 @@ fn a_stopped_update_changes_nothing() {
         assert_eq!(on_stick(&folder(&rig), "EFI"), efi(&old));
         assert!(guide(&folder(&rig)).contains("drive one") && tidy(&folder(&rig)));
         assert_eq!(look(&rig).1.contents, Some(Contents::MadeByUs));
+    }
+}
+
+/// The programs belong to the files: a guide that names one must find it.
+#[test]
+fn a_stopped_update_leaves_the_programs_alone() {
+    let with = |tag: &str, programs: &[&'static str]| {
+        let mut files = startup_files(tag);
+        files.extend(programs.iter().map(|name| (*name, format!("{name} {tag}").into_bytes())));
+        Files::with(files, BuildProfile::Install)
+    };
+    // Everything new was written already, and nothing has changed places yet.
+    for (step, state) in [(Step::CopyStartup, StepState::Done), (Step::CheckCopy, StepState::Running)] {
+        let (rig, _) = made();
+        let at = folder(&rig);
+        for member in ["PowerOff", "Eject"] {
+            rig.fake.world().errors.insert(member, "org.freedesktop.UDisks2.Error.Failed");
+        }
+        update(&rig, &with("two", &[PROGRAM, GRAPHICS]), &Stop::default(), &|_| {}).unwrap();
+        let before = contents(&at);
+        assert!(at.join(GRAPHICS).exists());
+        let stop = Stop::default();
+        let error = update(&rig, &with("three", &[PROGRAM]), &stop, &|event| {
+            if event.step == step && event.state == state {
+                stop.request();
+            }
+        })
+        .unwrap_err();
+        assert_eq!((error.problem, error.state), (Problem::Stopped, StickState::NothingChanged), "{step:?}");
+        assert_eq!(contents(&at), before, "{step:?}");
+        update(&rig, &with("three", &[PROGRAM]), &Stop::default(), &|_| {}).unwrap();
+        assert!(tidy(&at) && !at.join(GRAPHICS).exists());
+        assert_eq!(fs::read_to_string(at.join(PROGRAM)).unwrap(), format!("{PROGRAM} three"));
     }
 }
 

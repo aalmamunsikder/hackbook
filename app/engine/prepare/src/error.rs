@@ -351,10 +351,11 @@ fn config_key(error: &ConfigError) -> (&'static str, &'static str) {
         ConfigError::NeedNotMet { need } => match need {
             Need::GraphicsDriver(_) | Need::RootPatcher | Need::KabyLakeIdentity | Need::GpuIdentity => ("prepare.graphicsNotReady", "goBack"),
             Need::CryptexFixup | Need::NvmeFix | Need::SkHynixDrive => ("prepare.driverNotThere", "goBack"),
-            Need::AmdKernelPatches | Need::CometLakeCpuIdentity => ("prepare.ourMistake", "saveReport"),
+            Need::AmdKernelPatches | Need::NetworkPatches | Need::CometLakeCpuIdentity => ("prepare.ourMistake", "saveReport"),
         },
         ConfigError::AmdPatches(AmdPatchError::NoPatchForKernel { .. }) => ("prepare.amdPatchesNotForThis", "goBack"),
         ConfigError::AmdPatchesMissing | ConfigError::AmdPatches(_) => ("prepare.amdPatches", "checkForUpdates"),
+        ConfigError::NetworkPatches(_) => ("prepare.networkPatches", "checkForUpdates"),
         ConfigError::Identity { .. } => ("prepare.identityNotUsable", "goBack"),
         ConfigError::VariantDoesNotFit { .. } => ("prepare.variantDoesNotFit", "goBack"),
         ConfigError::OpenCoreVersion => ("prepare.openCoreVersion", "updateApp"),

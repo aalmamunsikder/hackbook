@@ -12,6 +12,7 @@
     {"classes": ["intel400"], "shapes": ["laptop"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "verified"},
     {"classes": ["intel400"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": true, "evidence": "verified"},
     {"classes": ["iceLake"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": true, "evidence": "verified", "mmio": [{"rule": "05.BM-01", "address": 4284481536, "evidence": "referenceOnly"}]},
+    {"classes": ["intel600", "intel700"], "shapes": ["laptop"], "DevirtualiseMmio": false, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "referenceOnly", "weaker": {"SetupVirtualMap": "uncertain"}},
     {"classes": ["intel500", "intel600", "intel700"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": true, "evidence": "referenceOnly", "weaker": {"SetupVirtualMap": "uncertain"}},
     {"classes": ["intelHedtModern"], "maker": "asus", "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": false, "ProtectUefiServices": false, "evidence": "verified"},
     {"classes": ["intelHedtModern"], "DevirtualiseMmio": true, "EnableWriteUnprotector": false, "SetupVirtualMap": true, "ProtectUefiServices": false, "evidence": "verified"},

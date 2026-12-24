@@ -12,12 +12,13 @@ use crate::rename::targeted;
 
 const RULE: &str = "06.R5.11";
 
-pub(crate) fn rule(pc: &Pc) -> Part {
+/// `asked`: the person wants it, because USB sockets don't work.
+pub(crate) fn rule(pc: &Pc, asked: bool) -> Part {
     let asus = pc.has_desktop_rules() && pc.profile.board.has_word_start("ASUS");
     let class = pc.profile.board.chipset.value().map(|chipset| chipset.class).unwrap_or_default();
     let essential = if asus && class == ChipsetClass::Intel400 {
         true
-    } else if pc.is_laptop() && pc.generation() == CpuGeneration::IceLake {
+    } else if asked || (pc.is_laptop() && pc.generation() == CpuGeneration::IceLake) {
         false
     } else if asus && class == ChipsetClass::Unknown && pc.generation() == CpuGeneration::CometLake {
         return Part::failed(RULE, false, "acpi.reason.hubNotCertain", "acpi.usbPorts");
@@ -52,8 +53,28 @@ pub(crate) fn rule(pc: &Pc) -> Part {
 /// The device has a status of its own. It gets the name `XSTA`, and other systems still
 /// see its answer. For macOS the device is off.
 pub(super) fn with_own_status(pc: &Pc, hub: PathId, comment: &str) -> Option<(Vec<u8>, super::Rename)> {
-    let rename = renamed(pc, hub, b"_STA", b"XSTA", comment)?;
-    Some((status(int(0), path(&pc.child_path(hub, b"XSTA"))), rename))
+    with_answer(pc, hub, 0, comment)
+}
+
+/// The same with any other answer for macOS.
+fn with_answer(pc: &Pc, device: PathId, macos: u64, comment: &str) -> Option<(Vec<u8>, super::Rename)> {
+    let rename = renamed(pc, device, b"_STA", b"XSTA", comment)?;
+    Some((status(int(macos), path(&pc.child_path(device, b"XSTA"))), rename))
+}
+
+/// A table part that gives the device this status in macOS, whether or not it has one already.
+/// `None` if there is no safe way.
+pub(super) fn answers(pc: &Pc, device: PathId, macos: u64) -> Option<(Vec<u8>, Option<super::Rename>)> {
+    let (body, rename) = match pc.has_member(device, b"_STA") {
+        Tri::No => (status(int(macos), int(15)), None),
+        Tri::Yes => {
+            let own = String::from_utf8_lossy(&pc.ns.last_name(device)).trim_end_matches('_').to_owned();
+            let (body, rename) = with_answer(pc, device, macos, &format!("Status of {own} to XSTA"))?;
+            (body, Some(rename))
+        }
+        Tri::Unknown => return None,
+    };
+    Some((scope(&place(pc, device), body), rename))
 }
 
 /// Gives a member of the device another name. Our table has a replacement for it.

@@ -139,6 +139,17 @@ fn what_did_not_stop_it_comes_later() {
     assert!(late.next.iter().any(|next| next.contains("panic-")));
 }
 
+/// OpenCore remarks on settings that it does not know, and goes on. That is not why macOS stops later.
+#[test]
+fn remarks_about_settings_are_not_the_reason() {
+    let remark = "00:010 00:001 OCS: No schema for Old at 1 index, context <Misc>!\n";
+    let early = diagnose(Some(&log(&["00:000 00:000 OC: Starting OpenCore...\n", remark])), None);
+    assert_eq!((early.causes[0].id, early.causes[0].sure), ("otherSettings", Sure::Likely));
+    let late = diagnose(Some(&log(&[START, remark, CHOSEN, STARTER, KERNEL, OVER])), None);
+    assert_eq!(ids(&late), ["otherSettings", "stopsAtOnce"]);
+    assert!(late.causes.iter().all(|cause| cause.sure == Sure::Possible));
+}
+
 /// The BIOS has changed the clock of a core, and nothing in the files makes them equal.
 #[test]
 fn clocks_that_do_not_agree() {
@@ -152,6 +163,7 @@ fn clocks_that_do_not_agree() {
     none(&[&clock("0")]);
     none(&[&clock("?")]);
     none(&[&changed, "00:013 00:001 OC: Prelinked injection CpuTscSync.kext (CpuTscSync) - Success\n"]);
+    none(&["00:011 00:001 OCCPU: Found AMD Ryzen 5 5600X 6-Core Processor\n", &changed]);
     // It stopped before macOS had anything to do with clocks.
     let early = diagnose(Some(&log(&[START, &changed])), None);
     assert!(early.causes.iter().all(|cause| cause.id != "clocks"));

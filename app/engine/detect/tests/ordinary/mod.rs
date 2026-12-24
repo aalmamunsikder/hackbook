@@ -39,7 +39,7 @@ const M2: &str = "1d.0/00.0";
 const M2_AMD: &str = "01.1/00.0";
 const SATA_AMD: &str = "01.2/00.1";
 
-pub const PCS: [Pc; 28] = [
+pub const PCS: [Pc; 29] = [
     Pc { name: "Core 2 Quad desktop", linux: false, laptop: false, simd: CORE_2, cpu: ("Intel(R) Core(TM)2 Quad CPU    Q9550  @ 2.83GHz", "Penryn", "04"), board: ("Example P5Q", "P45"),
         gpus: &[("1002-67DF", "Ellesmere", true)], network: &["10EC-8168"], codec: "10EC-0888",
         storage: &[("Standard Dual Channel PCI IDE Controller", "8086-3A20", "82771043", SATA_OLD, &["EXAMPLE HDD 1TB"])] },
@@ -88,6 +88,10 @@ pub const PCS: [Pc; 28] = [
         gpus: &[("8086-A780", "Raptor Lake-S", false), ("1002-73BF", "Navi 21", true)], network: &["8086-125C"], codec: "10EC-0897",
         // A chip and a drive that no list has. The names of the Windows drivers tell the class.
         storage: &[(AHCI, "8086-7AFE", "7D911462", SATA, &["EXAMPLE SSD 1TB"]), (NVME, "1FFE-0001", "00011FFE", M2, &["EXAMPLE NVME 1TB"])] },
+    // A gaming laptop. Its screen hangs on the graphics in the processor, and the card helps in games.
+    Pc { name: "Raptor Lake laptop with a card", linux: false, laptop: true, simd: AVX2, cpu: ("13th Gen Intel(R) Core(TM) i7-13620H", "Raptor Lake-H", "10"), board: ("Example A16", "HM770"),
+        gpus: &[("8086-A7A8", "Raptor Lake-P", false), ("10DE-28A1", "AD107", true)], network: &["10EC-8168", "8086-51F1"], codec: "10EC-0245",
+        storage: &[(NVME, "15B7-5041", "504115B7", "06.0/00.0", &["WD Blue SN580 1TB"]), (NVME, "2646-501A", "501A2646", M2, &["EXAMPLE NVME 1TB"])] },
     Pc { name: "FX desktop", linux: false, laptop: false, simd: FX, cpu: ("AMD FX(tm)-8350 Eight-Core Processor", "Unknown", "08"), board: ("Example 970A", "970"),
         gpus: &[("1002-67DF", "Ellesmere", true)], network: &["10EC-8168"], codec: "10EC-0887", storage: &[(AHCI, "1002-4391", "B0021458", "11.0", &["EXAMPLE SSD 250GB"])] },
     Pc { name: "Ryzen 5 2600 desktop", linux: false, laptop: false, simd: RYZEN, cpu: ("AMD Ryzen 5 2600 Six-Core Processor", "Pinnacle Ridge", "06"), board: ("Example B450M", "B450"),

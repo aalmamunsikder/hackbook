@@ -3,7 +3,7 @@
 
 use hackbook_types::{CpuGeneration, Evidence, MacRelease, Message, Tri};
 
-use super::usb_hub::with_own_status;
+use super::usb_hub::{answers, with_own_status};
 use super::{place, resources, Part};
 use crate::aml::eval::is_present;
 use crate::aml::reader::{Kind, PathId, Value};
@@ -18,7 +18,7 @@ pub(crate) fn rule(pc: &Pc) -> Part {
     let has_new_clock = !pc.ns.devices_with(&["ACPI000E"]).is_empty();
     let certain = |id: &&_| pc.ns.fixed(**id).is_some();
     let states: Vec<Tri> = clocks.iter().filter(certain).map(|id| is_present(pc.ns, *id, &[])).collect();
-    if workstation(pc) {
+    if pc.resolved.target.release >= MacRelease::BigSur {
         if let Some(part) = whole_range(pc, &clocks, has_new_clock) {
             return part;
         }
@@ -28,6 +28,14 @@ pub(crate) fn rule(pc: &Pc) -> Part {
     }
     if let Some(part) = switch_on(pc, &clocks) {
         return part;
+    }
+    // Code decides about the only clock, and we don't know how.
+    if let (false, [clock], [Tri::Unknown]) = (has_new_clock, &clocks[..], &states[..]) {
+        if let Some((body, rename)) = answers(pc, *clock, 15) {
+            let part = Part::made(RULE, "acpi.reason.clockForced", Evidence::ReferenceOnly).essential(true);
+            let part = Part { renames: rename.into_iter().collect(), ..part };
+            return part.table(pc, "RTC0", "RTC0", 0, "System clock for macOS", body);
+        }
     }
     let maybe_hidden = pc.ns.may_mention("PNP0B00");
     if clocks.is_empty() && !maybe_hidden {
@@ -46,21 +54,36 @@ pub(crate) fn rule(pc: &Pc) -> Part {
 
 /// Boards for these large processors forget some ports of the clock, and macOS from Big Sur on
 /// stops because of that.
-fn workstation(pc: &Pc) -> bool {
+pub(super) fn workstation(pc: &Pc) -> bool {
     use CpuGeneration as G;
     let affected = matches!(pc.generation(), G::Haswell | G::Broadwell | G::Skylake | G::KabyLake | G::CascadeLake);
-    affected && pc.profile.cpu.is_hedt().is_yes() && pc.resolved.target.release >= MacRelease::BigSur
+    affected && pc.profile.cpu.is_hedt().is_yes()
 }
 
 /// A clock with all ports instead of one with a gap. `None` if the usual way is right.
 fn whole_range(pc: &Pc, clocks: &[PathId], has_new_clock: bool) -> Option<Part> {
+    if !workstation(pc) {
+        // Other boards may have few ports, but nothing missing between them.
+        let [clock] = clocks else { return None };
+        let gap = ports(pc, *clock).map(|ports| ports.checked_shr(ports.trailing_zeros()).unwrap_or(0)).is_some_and(|ports| ports & ports.wrapping_add(1) != 0);
+        if !gap || has_new_clock || !is_present(pc.ns, *clock, &[]).is_yes() {
+            return None;
+        }
+        let part = another(pc, clocks).filter(|part| part.table.is_some())?;
+        return Some(part.evidence(Evidence::ReferenceOnly).essential(false));
+    }
     let whole = |id: &PathId| ports(pc, *id).is_some_and(|ports| ports == 0xff);
     if clocks.is_empty() || clocks.iter().any(whole) {
         return None;
     }
-    let mut part = fake(pc, "acpi.reason.clockGap", Evidence::Verified);
     // Beside a new clock, the old one is off already.
-    if has_new_clock || part.table.is_none() {
+    if has_new_clock { Some(fake(pc, "acpi.reason.clockGap", Evidence::Verified)) } else { another(pc, clocks) }
+}
+
+/// Our own clock instead of the only one of the firmware.
+fn another(pc: &Pc, clocks: &[PathId]) -> Option<Part> {
+    let mut part = fake(pc, "acpi.reason.clockGap", Evidence::Verified);
+    if part.table.is_none() {
         return Some(part);
     }
     let failed = |reason| Some(Part::failed(RULE, true, reason, "acpi.clock"));
@@ -85,7 +108,7 @@ fn whole_range(pc: &Pc, clocks: &[PathId], has_new_clock: bool) -> Option<Part> 
 
 /// Which of the ports 0x70 to 0x77 the clock has, one bit for each. `None` if the tables
 /// don't say it plainly.
-fn ports(pc: &Pc, clock: PathId) -> Option<u8> {
+pub(super) fn ports(pc: &Pc, clock: PathId) -> Option<u8> {
     let mut nodes = pc.ns.at(pc.ns.child(clock, b"_CRS")?);
     let node = nodes.next().filter(|node| !node.conditional)?;
     let Value::Buffer(area) = &node.value else { return None };

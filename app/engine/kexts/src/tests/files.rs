@@ -198,6 +198,10 @@ fn the_wifi_settings_of_itlwm() {
     assert_eq!(network.get("WiFi_1").unwrap().get("ssid").unwrap().text(), Some("Example <net>"));
     assert!(!format!("{login:?} {file:?}").contains("S3cret"));
     assert!(clean_itlwm_plist(&xml("<dict/>"), None).is_err());
+    // An update of the driver keeps the networks of the person, and nothing of the sample.
+    let updated = keep_itlwm_networks(file.expose(), &xml(sample)).unwrap();
+    assert_eq!(Plist::read(updated.expose()), Plist::read(file.expose()));
+    assert!(keep_itlwm_networks(&xml("<dict/>"), &xml(sample)).is_none());
 }
 
 fn port(index: u8, speed: UsbSpeed, plug: UsbPlug) -> UsbMapPort {

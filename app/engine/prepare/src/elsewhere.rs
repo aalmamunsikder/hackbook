@@ -46,14 +46,15 @@ const STEPS: &[(&str, Way, &str)] = &[
     ("compat.release.slowGraphics", Way::Another, ""),
     ("compat.release.graphicsUntried", Way::Another, ""),
     ("compat.release.tahoeAmd", Way::Only(Sequoia), ""),
+    ("compat.release.tahoeProcessor", Way::Only(Sequoia), ""),
     ("compat.release.oldProcessor", Way::UpTo(Monterey), ""),
     ("compat.release.tahoe", Way::Another, "Don't use it for important work."),
     ("compat.release.tahoeSound", Way::Only(Sequoia), "Use a USB headset or speakers."),
+    ("compat.release.tahoeSoundPatched", Way::Only(Sequoia), "Have a USB headset or speakers ready."),
     ("compat.release.wifiRemoved", Way::UpTo(Ventura), CABLE_OR_ADAPTER),
     ("compat.consent.rootPatching", Way::Older, "Say no if you don't want that."),
     ("compat.choice.notAvailable", Way::Another, "Solve the problem on the result page first."),
     ("support.tahoeExperimental", Way::Another, APP_LATER),
-    ("support.tahoeAmd", Way::Older, APP_LATER),
     ("smbios.noModel.macosTooNew", Way::Older, ""),
     ("smbios.noModel.macosTooOld", Way::Newer, ""),
     ("prepare.notOffered", Way::Another, "Go back and confirm that you want to try it."),
@@ -140,9 +141,9 @@ mod tests {
         assert_eq!(next(graphics, Some(Sequoia), &[Sequoia]), LATER);
         assert_eq!(next(graphics, Some(Sequoia), &[]), LATER);
         // Only a newer one is left, and the text says "older".
-        let system = "support.tahoeAmd";
-        assert_eq!(next(system, Some(Monterey), &[Ventura]), APP_LATER);
-        assert_eq!(next(system, Some(Ventura), &[Monterey]), "Choose an older version.");
+        let system = "smbios.noModel.macosTooNew";
+        assert_eq!(next(system, Some(Monterey), &[Ventura]), "");
+        assert!(next(system, Some(Ventura), &[Monterey]).contains("older"));
         let wifi = "compat.release.wifiRemoved";
         assert!(!next(wifi, Some(Sequoia), &[MacRelease::Sonoma]).contains("Ventura"));
         assert!(next(wifi, Some(Sequoia), &[Monterey]).contains("Ventura or older"));

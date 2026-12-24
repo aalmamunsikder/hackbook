@@ -1,6 +1,8 @@
 //! The file in the root of a stick that says that we made it. No serial numbers, and
 //! nothing about the PC or the person.
 
+use std::collections::BTreeMap;
+
 use hackbook_build::BuildInfo;
 use hackbook_types::{MacRelease, Sha256Hash};
 use serde::{Deserialize, Serialize};
@@ -56,6 +58,9 @@ pub(crate) struct Update {
     /// The new guide. It names the drive to erase, so an old one must never stay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide: Option<Sha256Hash>,
+    /// The new programs for macOS, by name. `None` if an older Hackbook began the update: it wrote them at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub programs: Option<BTreeMap<String, Sha256Hash>>,
     pub build_id: String,
     pub app_version: String,
 }

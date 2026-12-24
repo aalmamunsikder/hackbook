@@ -7,8 +7,10 @@ use hackbook_types::{
     Carrier, DeviceKey, Drive, Evidence, Message, PciFunction, StorageController, StorageMode, Tri,
 };
 
-use super::{place, Part};
-use crate::aml::writer::{buffer, join, macos_properties, scope, text};
+use super::usb_hub::renamed;
+use super::{place, Part, Rename};
+use crate::aml::reader::Kind;
+use crate::aml::writer::{arg, buffer, device, give, int, join, macos_properties, name, path, properties_or, scope, text};
 use crate::pc::Pc;
 
 const RULE: &str = "06.R5.12";
@@ -28,27 +30,64 @@ pub(crate) fn rule(pc: &Pc) -> (Part, BTreeSet<DeviceKey>) {
         (part.notice(notice), BTreeSet::new())
     };
     // Two drives can sit behind one controller, which is one device.
-    let (mut scopes, mut done) = (Vec::new(), HashSet::new());
+    let (mut scopes, mut renames, mut done) = (Vec::new(), Vec::new(), HashSet::new());
     for key in &wanted {
         if *key == pc.resolved.install_drive || *key == pc.resolved.gpu.display {
             return failed("acpi.reason.planContradictsItself", key);
         }
         let Some(function) = known.nvme_function(key) else { return failed("acpi.reason.notAnNvmeDrive", key) };
-        let Some(device) = pc.locate(function) else { return failed("acpi.reason.driveHasNoPath", key) };
-        if pc.has_member(device, b"_DSM") != Tri::No {
-            return failed("acpi.reason.driveHasProperties", key);
-        }
-        if !done.insert(device) {
+        // With this class, Apple's NVMe driver no longer takes the drive.
+        let class = || vec![text("class-code"), buffer(&[0xFF, 0x08, 0x01, 0x00])];
+        let Some(own) = pc.locate(function) else {
+            // The firmware does not mention the drive, so we describe it.
+            let Some((parent, address)) = pc.locate_parent(function).filter(|(parent, at)| pc.is_address_free(*parent, *at))
+            else {
+                return failed("acpi.reason.driveHasNoPath", key);
+            };
+            if !done.insert((parent, Some(address))) {
+                continue;
+            }
+            let mut names = [b"HKD0", b"HKD1", b"HKD2", b"HKD3"].into_iter();
+            let used = done.iter().filter(|(other, address)| *other == parent && address.is_some()).count();
+            let Some(new) = names.nth(used - 1).filter(|new| pc.is_free(&pc.child_path(parent, new))) else {
+                return failed("acpi.reason.nameNotCertain", key);
+            };
+            let members = [name(*b"_ADR", int(address)), macos_properties(class())];
+            scopes.push(scope(&place(pc, parent), device(*new, join(members))));
+            continue;
+        };
+        if !done.insert((own, None)) {
             continue;
         }
-        // With this class, Apple's NVMe driver no longer takes the drive.
-        let class = vec![text("class-code"), buffer(&[0xFF, 0x08, 0x01, 0x00])];
-        scopes.push(scope(&place(pc, device), macos_properties(class)));
+        let properties = match pc.has_member(own, b"_DSM") {
+            Tri::No => macos_properties(class()),
+            Tri::Yes => match passed_on(pc, own) {
+                Some((others, rename)) => {
+                    renames.push(rename);
+                    properties_or(class(), others)
+                }
+                None => return failed("acpi.reason.driveHasProperties", key),
+            },
+            Tri::Unknown => return failed("acpi.reason.driveHasProperties", key),
+        };
+        scopes.push(scope(&place(pc, own), properties));
     }
     // The class value is known from OpCore Simplify only, and nobody has tested it for us.
     let part = Part::made(RULE, "acpi.reason.driveHidden", Evidence::ReferenceOnly).essential(true);
+    let part = Part { renames, ..part };
     let part = part.table(pc, "HIDE-NVME", "NVMEOFF", 0, "Hides unsupported drives from macOS", join(scopes));
     (part, wanted)
+}
+
+/// The device has a `_DSM` of its own, which other systems still get.
+fn passed_on(pc: &Pc, drive: crate::aml::reader::PathId) -> Option<(Vec<u8>, Rename)> {
+    let node = pc.ns.at(pc.ns.child(drive, b"_DSM")?).next()?;
+    if node.kind != (Kind::Method { arguments: 4 }) {
+        return None;
+    }
+    let rename = renamed(pc, drive, b"_DSM", b"XDSM", "Properties of the hidden drive to XDSM")?;
+    let call = [path(&pc.child_path(drive, b"XDSM")), vec![arg(0), arg(1), arg(2), arg(3)]].concat();
+    Some((give(call), rename))
 }
 
 /// The lists of the profile by key, because there can be many drives to hide.

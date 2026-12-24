@@ -8,7 +8,7 @@ use crate::guide::{how_to_open, keys, line, Guide, Line};
 use crate::pc::{mac, Pc};
 use crate::rows::{NO_INTERNET, OLD_SOUND, WIFI};
 use crate::versions::Release;
-use hackbook_types::{DeviceCategory, Drive, Message, NetKind, Tri};
+use hackbook_types::{DeviceCategory, Drive, Message, NetKind, StorageMode, Tri};
 
 /// These hide a drive from macOS, and Windows needs them as they were.
 pub(crate) const SATA: &str = "SATA mode";
@@ -179,11 +179,11 @@ impl Pc {
     fn after(&self, release: Release, target: &Drive, others: &[&Drive], advice: &Advice) -> Vec<Line> {
         let key = self.start_key();
         let mut after = vec![
-            line("Keep the USB stick in this PC", format!("To start macOS, tap {key} and choose the stick."), None),
+            line("Keep the USB stick in this PC", format!("To start macOS, tap {key} and choose the stick.{}", self.slow_start(target)), None),
             line("Skip two things at first", "Choose Set Up Later for the Apple Account, and leave FileVault off.", None),
         ];
         after.extend(self.told(release, &WIFI));
-        after.extend(self.told(release, &["compat.release.tahoeSound", OLD_SOUND]));
+        after.extend(self.told(release, &["compat.release.tahoeSound", "compat.release.tahoeSoundPatched", OLD_SOUND]));
         let needs = self.plan(mac(release), &target.key).ok().map(|(plan, _)| plan.needs);
         let driver = needs.and_then(|needs| Driver::of(&needs, mac(release)));
         after.extend(driver.into_iter().flat_map(Driver::steps));
@@ -199,6 +199,13 @@ impl Pc {
         };
         after.extend(system.map(|(title, what)| line(title, format!("{}Restart, tap {key} and choose {what} from the list.", change_back(advice)), None)));
         after
+    }
+
+    /// macOS cleans up these drives while it starts, and they take long for it.
+    fn slow_start(&self, target: &Drive) -> &'static str {
+        let nvme = target.controller.as_ref().is_some_and(|key| self.profile().storage.iter().any(|s| s.key == *key && s.mode == StorageMode::Nvme));
+        let samsung = target.pci.map_or_else(|| target.model.to_ascii_uppercase().contains("SAMSUNG"), |id| id.vendor == 0x144d);
+        if nvme && samsung { " With this Samsung drive, that can take some minutes longer than usual." } else { "" }
     }
 
     fn undo(&self, target: &Drive) -> String {

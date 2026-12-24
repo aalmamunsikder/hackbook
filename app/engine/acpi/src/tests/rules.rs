@@ -3,13 +3,15 @@
 
 use hackbook_types::*;
 
+use super::compare::loaded;
 use super::fixtures::*;
 use crate::aml::eval::is_present;
 use crate::aml::reader::read;
-use crate::aml::Stop;
+use crate::aml::{Seg, Stop};
 use crate::aml::writer::*;
 use crate::plan::{keep_only_good, started_through_opencore};
-use crate::rules::{Part, Rename};
+use crate::rules::{Change, Part, Rename};
+use crate::simulate::apply;
 use crate::table::{RawTable, TableSource};
 use AcpiOutcome::*;
 
@@ -42,17 +44,29 @@ fn t05_a_laptop_keeps_its_controller() {
 }
 
 #[test]
-fn t06_a_controller_with_its_own_status_stays() {
+fn t06_a_controller_with_its_own_status_is_off_in_macos_only() {
     let plan = simple(CpuCodename::KabyLake, [controller(Some(constant_status(15)))]).plan();
+    assert!(contains(bytes(&plan, "EC"), b"H_ECXSTA"));
+    assert_eq!((result(&plan, EC).evidence, plan.patches.len()), (Evidence::Verified, 1));
+    // Off already.
+    let plan = simple(CpuCodename::KabyLake, [controller(Some(constant_status(0)))]).plan();
     assert_eq!((bytes(&plan, "EC").len(), plan.patches.len()), (104, 0));
-    assert_eq!(result(&plan, EC).evidence, Evidence::Uncertain);
+    // No safe way: then macOS sees it, and we say that we don't know.
+    let taken = join([constant_status(15), name(*b"XST_", int(1)), name(*b"XSTA", int(1))]);
+    let mut plan = simple(CpuCodename::KabyLake, [controller(Some(taken))]);
+    plan.confirmed = true;
+    assert!(plan.plan().is_blocked(), "XSTA means that the tables are patched already");
 }
 
 #[test]
-fn t07_a_controller_named_ec_is_enough() {
-    let plan = simple(CpuCodename::Skylake, [device(*b"EC__", hid("PNP0C09"))]).plan();
-    assert_eq!(outcome(&plan, EC), AlreadyPresent);
-    assert_eq!(files(&plan), ["USBX"]);
+fn t07_a_controller_named_ec_is_enough_for_a_laptop() {
+    let own = || device(*b"EC__", hid("PNP0C09"));
+    let plan = TestPc::laptop(CpuCodename::Skylake, pci0([lpcb([clock(), own()])])).plan();
+    assert_eq!((outcome(&plan, EC), files(&plan)), (AlreadyPresent, vec!["USBX"]));
+    // On a desktop, Apple's driver must not get it, so ours stands elsewhere.
+    let plan = simple(CpuCodename::Skylake, [own()]).plan();
+    assert_eq!((outcome(&plan, EC), files(&plan)), (Generated, vec!["EC", "USBX"]));
+    assert!(contains(bytes(&plan, "EC"), b"LPCBEC__\x14") && contains(bytes(&plan, "EC"), b"\x5C_SB_\x5B\x82"));
 }
 
 #[test]
@@ -164,11 +178,12 @@ fn t13_no_clock_and_no_place_for_one_blocks() {
 }
 
 #[test]
-fn a_clock_with_an_unclear_status_and_no_other_stays() {
+fn a_clock_with_an_unclear_status_and_no_other_is_switched_on() {
     let unclear = method(*b"_STA", 0, give(b"STAS".to_vec()));
     let body = join([switch(), pci0([lpcb([device(*b"RTC_", join([hid("PNP0B00"), unclear]))])])]);
     let plan = TestPc::desktop(CpuCodename::Haswell, body).plan();
-    assert_eq!((outcome(&plan, CLOCK), result(&plan, CLOCK).evidence), (NotNeeded, Evidence::Uncertain));
+    assert_eq!((outcome(&plan, CLOCK), result(&plan, CLOCK).evidence), (Generated, Evidence::ReferenceOnly));
+    assert!(contains(bytes(&plan, "RTC0"), b"RTC_XSTA") && plan.patches.len() == 1);
 }
 
 #[test]
@@ -313,7 +328,7 @@ fn check_spoiled(part: Part) -> Part {
 /// A rename of `_OSI`-like letters with its table.
 fn spoilable(find: &[u8], replace: &[u8], table: Option<Vec<u8>>) -> Part {
     let patch = AcpiPatch { find: find.into(), replace: replace.into(), ..AcpiPatch::default() };
-    let rename = Rename { patch, name_at: 0, order: 2, replacement: Some(p("\\XOSI")), interrupts: false };
+    let rename = Rename { patch, name_at: 0, order: 2, replacement: Some(p("\\XOSI")), change: Change::Name };
     let table = table.map(|bytes| GeneratedTable {
         file_name: "SSDT-XOSI.aml".parse().unwrap(),
         comment: String::new(),
@@ -409,8 +424,18 @@ fn every_drive_to_hide_is_hidden_or_the_plan_stops() {
     assert_eq!(plan.hints.switched_off.iter().cloned().collect::<Vec<_>>(), [key("0000:03:00.0")]);
     assert_eq!(result(&plan, HIDE).evidence, Evidence::ReferenceOnly);
 
-    let taken = drive_pc(method(*b"_DSM", 4, give(int(0)))).plan();
+    // Other systems still get the properties of the firmware.
+    let own = drive_pc(method(*b"_DSM", 4, give(int(0)))).plan();
+    assert_eq!((outcome(&own, HIDE), own.hints.switched_off.len(), own.patches.len()), (Generated, 1, 1));
+    assert!(contains(bytes(&own, "HIDE-NVME"), b"PXSXXDSM\x68\x69\x6A\x6B"));
+    let taken = drive_pc(name(*b"_DSM", int(0))).plan();
     assert_eq!((outcome(&taken, HIDE), taken.hints.switched_off.len()), (Blocked, 0));
+    // The firmware knows the slot, but no device in it.
+    let mut empty = drive_pc(Vec::new());
+    empty.tables[0] = dsdt(pci0([lpcb([clock()]), device(*b"RP05", adr(0x1D_0000))]));
+    let empty = empty.plan();
+    assert_eq!(outcome(&empty, HIDE), Generated, "{:?}", empty.results);
+    assert!(contains(bytes(&empty, "HIDE-NVME"), b"_SB_PCI0RP05\x5B\x82"));
     let mut no_path = drive_pc(Vec::new());
     no_path.profile.pci.last_mut().unwrap().acpi = None;
     assert_eq!(notice(&no_path.plan(), HIDE), Some("acpi.driveNotHidden"));
@@ -488,22 +513,85 @@ fn an_unknown_start_is_never_taken_for_a_clean_one() {
 fn a_build_always_contains_a_table_of_ours() {
     let plug = scope(&p("\\_SB.PR00"), method(*b"_DSM", 4, give(int(0))));
     let body = join([processors(1), plug, pci0([lpcb([clock(), device(*b"EC__", hid("PNP0C09"))])])]);
-    let plan = TestPc::desktop(CpuCodename::Haswell, body).plan_by(Maker::OURS);
+    let mut pc = TestPc::laptop(CpuCodename::KabyLake, body);
+    pc.model = Some("MacBookPro12,1".parse().unwrap());
+    let plan = pc.plan_by(Maker::OURS);
     assert_eq!(files(&plan), ["HACKBOOK"]);
     let ours = RawTable(plan.tables[0].bytes.0.clone());
     assert_eq!(started_through_opencore(&[dsdt(pci0([])), ours], Tri::Unknown), Tri::Yes);
 }
 
+/// The main table, and how it is after the patches of the plan.
+fn main_table(body: Vec<u8>) -> (AcpiPlan, Vec<u8>, Vec<u8>) {
+    let pc = TestPc::desktop(CpuCodename::Haswell, join([body, pci0([lpcb([clock()])])]));
+    let plan = pc.plan();
+    let mut tables = loaded(&pc.tables);
+    let before = tables[0].bytes.clone();
+    plan.patches.iter().for_each(|patch| apply(patch, &mut tables));
+    (plan, before, tables.remove(0).bytes)
+}
+
+fn opens(name: &str, body: Vec<u8>) -> Vec<u8> {
+    scope(&p(name), body)
+}
+
 #[test]
-fn t23_a_scope_of_something_conditional_blocks() {
-    let maybe = when(int(1), device_at_system());
-    let body = |first: Vec<u8>| join([first, scope(&p("\\_SB.ABCD"), Vec::new()), pci0([lpcb([clock()])])]);
-    let plan = TestPc::desktop(CpuCodename::Haswell, body(maybe)).plan();
+fn t23_a_scope_of_something_that_nobody_declares_blocks() {
+    let (plan, ..) = main_table(opens("\\_SB.ABCD", Vec::new()));
     assert_eq!((outcome(&plan, "06.R3"), notice(&plan, "06.R3")), (Blocked, Some("acpi.firmwareFault")));
-    assert!(!TestPc::desktop(CpuCodename::Haswell, body(device_at_system())).plan().is_blocked());
+    let (plan, ..) = main_table(join([device_at_system(), opens("\\_SB.ABCD", Vec::new())]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (NotNeeded, false));
+    // Declared, but only afterwards.
+    let (plan, ..) = main_table(join([opens("\\_SB.ABCD", Vec::new()), when(int(1), device_at_system())]));
+    assert!(plan.is_blocked());
     // The same mistake in another table only loses that table.
     let other = simple(CpuCodename::Haswell, []).with_table(ssdt("OTHER", scope(&p("\\_SB.ABCD"), Vec::new())));
     assert!(!other.plan().is_blocked());
+}
+
+#[test]
+fn a_scope_right_after_the_condition_moves_into_it() {
+    let maybe = |scopes: Vec<u8>| when(int(1), join([device_at_system(), scopes]));
+    let one = opens("\\_SB.ABCD", name(*b"XYZW", int(5)));
+    let (plan, _, after) = main_table(join([maybe(Vec::new()), one.clone()]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (Generated, false), "{:?}", plan.results);
+    assert_eq!(result(&plan, "06.R3").evidence, Evidence::ReferenceOnly);
+    assert!(after[36..].starts_with(&maybe(one.clone())));
+    // Two in a row need one change only.
+    let (plan, _, after) = main_table(join([maybe(Vec::new()), one.clone(), opens("\\_SB.ABCD", Vec::new())]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.patches.len()), (Generated, 1));
+    assert!(after[36..].starts_with(&maybe(join([one.clone(), opens("\\_SB.ABCD", Vec::new())]))));
+    // The condition is the last thing in another scope, which then has to grow as well.
+    let nested = |more: Vec<u8>| opens("\\_SB", when(int(1), join([device(*b"ABCD", Vec::new()), more])));
+    let (plan, _, after) = main_table(join([nested(Vec::new()), one.clone()]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (Generated, false), "{:?}", plan.results);
+    assert_eq!(result(&plan, "06.R3").evidence, Evidence::ReferenceOnly);
+    assert!(after[36..].starts_with(&nested(one)));
+}
+
+#[test]
+fn a_condition_that_cannot_grow_is_opened() {
+    // One byte of length is not enough for all of it.
+    let long = opens("\\_SB.ABCD", join((0..9).map(|n| name([b'X', b'Y', b'0', b'0' + n], int(5)))));
+    let (plan, before, after) = main_table(join([when(int(1), device_at_system()), long.clone()]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (Generated, false), "{:?}", plan.results);
+    assert_eq!(result(&plan, "06.R3").evidence, Evidence::Uncertain);
+    assert_eq!((&after[36..39], &after[39..]), (&[0xA3; 3][..], &before[39..]));
+    // Something stands between the two.
+    let between = |first: Vec<u8>| main_table(join([first, name(*b"ZZZZ", int(1)), long.clone()])).0;
+    assert_eq!(outcome(&between(when(int(1), device_at_system())), "06.R3"), Generated);
+    // With an `Else`, both are opened, if they have nothing in common.
+    let other = |name: Seg| otherwise(scope(&p("\\_SB"), device(name, Vec::new())));
+    let plan = between(join([when(int(1), device_at_system()), other(*b"EFGH")]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.patches.len()), (Generated, 2));
+    // The same name in both is always there: no mistake at all.
+    let plan = between(join([when(int(1), device_at_system()), other(*b"ABCD")]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (NotNeeded, false));
+    // Two conditions with the same device, or a condition that does something, stay as they are.
+    let twice = join([when(int(1), device_at_system()), when(int(0), device_at_system())]);
+    assert!(between(twice).is_blocked());
+    let does = when(int(1), join([device_at_system(), vec![0x70, 0x01, 0x5B, 0x31]]));
+    assert!(between(does).is_blocked());
 }
 
 fn device_at_system() -> Vec<u8> {

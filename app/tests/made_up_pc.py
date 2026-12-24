@@ -54,10 +54,12 @@ def saved(root, found):
     shutil.copy(found, Path(root) / "made-up-pc.json")
 
 
-def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False, chassis=3, uefi=True, skylake=False, amd=False, wifi=None, count=True, usb=(), third=False, seller="System manufacturer", laptop=False):
+def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False, chassis=3, uefi=True, skylake=False, amd=False, wifi=None, count=True, usb=(), third=False, seller="System manufacturer", laptop=False, new=False, inside=None):
     """A Coffee Lake desktop (or a Skylake or AMD one) with a graphics card, an SSD with Windows, an SSD with the running system and a cable.
     `wifi`: the ids of a Wi-Fi card. `count` = False: nobody can count the cores. `usb`: devices built in, as (ids, name). `third`: one more SSD with files.
-    `seller`: who made the PC. OpenCore writes its own name there. `laptop`: the graphics are in the processor and drive a built-in screen."""
+    `seller`: who made the PC. OpenCore writes its own name there. `laptop`: the graphics are in the processor and drive a built-in screen.
+    `inside`: the graphics in the processor beside the card, as (ids, name).
+    `new`: a gaming laptop of 2023, with an NVIDIA card beside them and two NVMe drives. One of these is known to crash macOS."""
     chassis = 10 if laptop else chassis
     root = Path(root)
 
@@ -97,6 +99,8 @@ def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False,
     model, brand, stepping = (33, "AMD Ryzen 7 5800X 8-Core Processor", 0) if amd else (94, "Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz", 3) if skylake else (158, "Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz", 10)
     if laptop:
         cores, model, brand, stepping = 2, 78, "Intel(R) Core(TM) i7-6600U CPU @ 2.60GHz", 3
+    if new:
+        cores, model, brand, stepping = 10, 186, "13th Gen Intel(R) Core(TM) i7-13620H", 2
     maker, family = ("AuthenticAMD", 25) if amd else ("GenuineIntel", 6)
     for thread in range(cores * 2):
         cpu += (f"processor\t: {thread}\nvendor_id\t: {maker}\ncpu family\t: {family}\nmodel\t\t: {model}\nmodel name\t: {brand}\n"
@@ -127,6 +131,19 @@ def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False,
         link(f"sys/class/drm/{out}", f"sys/devices/{gpu}/drm/card1/{out}")
     disk("sda", f"{Z}/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block", 0, 500, "EXAMPLE SSD 500", [(EFI, "vfat", 1), (LINUX, "ext4", 400)])
     disk("sdb", f"{Z}/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block", 16, 1000, "EXAMPLE DATA 1TB", [(EFI, "vfat", 1), ("e3c9e316-0b5c-4db8-817d-f92df00215ae", "", 0), (DATA, "ntfs", 900)])
+    for slot, (ids, title) in enumerate((("15b7:5041", "WD Blue SN580 1TB"), ("1344:5410", "Micron 2200S 512GB")) if new else ()):
+        where = f"{Z}/0000:00:06.{slot}/0000:{slot + 4:02x}:00.0"
+        pci(f"{Z}/0000:00:06.{slot}", "8086:a74d", "060400")
+        pci(where, ids, "010802")
+        files(f"sys/devices/{where}/nvme/nvme{slot}", model=title)
+        disk(f"nvme{slot}n1", f"{where}/nvme/nvme{slot}", 64 + 16 * slot, 1000 if slot == 0 else 512, title, [(DATA, "ntfs", 400)])
+    if new:
+        pci(f"{Z}/0000:00:01.0/0000:01:00.0", "10de:28a1", "030000")
+        write("run/udev/data/+pci:0000:01:00.0", "E:ID_VENDOR_FROM_DATABASE=NVIDIA Corporation\nE:ID_MODEL_FROM_DATABASE=AD107M [GeForce RTX 4050]\n")
+    if inside:
+        ids, title = inside
+        pci(f"{Z}/0000:00:02.0", ids, "030000")
+        write("run/udev/data/+pci:0000:00:02.0", f"E:ID_VENDOR_FROM_DATABASE=Intel Corporation\nE:ID_MODEL_FROM_DATABASE={title}\n")
     if third:
         disk("sdc", f"{Z}/0000:00:17.0/ata3/host2/target2:0:0/2:0:0:0/block", 32, 256, "EXAMPLE MORE 256", [(EFI, "vfat", 1), (DATA, "ntfs", 200)])
     write("proc/self/mountinfo", "30 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw\n31 30 0:5 / /proc rw - proc proc rw\n")

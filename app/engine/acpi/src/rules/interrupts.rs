@@ -4,7 +4,7 @@
 use hackbook_types::{CpuGeneration, Evidence, Tri};
 
 use super::usb_hub::renamed;
-use super::{place, resources, Part, Rename};
+use super::{place, resources, Change, Part, Rename};
 use crate::aml::reader::{Node, PathId, Value};
 use crate::aml::writer::{buffer, device, eisa, give, in_macos, int, join, macos_only, method, name, otherwise, path, scope, status, when};
 use crate::aml::Seg;
@@ -53,7 +53,7 @@ fn build(pc: &Pc) -> Option<Part> {
             let own = String::from_utf8_lossy(&pc.ns.last_name(owner)).trim_end_matches('_').to_owned();
             let comment = format!("Interrupts of {own} for the timer");
             let mut patch = targeted(&tables, table, at, &new, &pc.ns.uses.volatile, &comment)?;
-            patch.interrupts = true;
+            patch.change = Change::Interrupts;
             apply(&patch.patch, &mut tables);
             renames.push(patch);
         }
@@ -118,11 +118,12 @@ fn buffers<'a>(pc: &'a Pc, owner: PathId) -> Vec<&'a Node> {
     pc.ns.nodes.iter().filter(own).filter(|node| matches!(node.value, Value::Buffer(_))).collect()
 }
 
-/// Table and place of every interrupt item. `None` if code puts the list together.
+/// Table and place of every interrupt item. Code may choose between lists of the device, so all
+/// of them count. `None` if code puts the list together itself.
 fn interrupts(pc: &Pc, owner: PathId) -> Option<Vec<(usize, usize)>> {
     let known = buffers(pc, owner);
     let own = pc.ns.child(owner, b"_CRS").filter(|id| pc.ns.at(*id).next().is_some());
-    if own.is_some_and(|own| !known.iter().any(|node| node.path == own)) {
+    if own.is_some() && known.is_empty() {
         return None;
     }
     let places = |node: &&Node| {

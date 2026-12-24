@@ -433,6 +433,21 @@ fn an_unclear_drive_does_not_arrive_later() {
     assert_eq!(rig.sticks.list().unwrap().sticks[0].verdict, Verdict::NeedsReplug);
 }
 
+/// One reading in between fails. The drive was there all the time, so it does not count as just plugged in.
+#[test]
+fn a_drive_that_is_unclear_for_a_moment_does_not_arrive() {
+    let fake = Fake::new();
+    fake.plug(stick("sdb", vec![fat(&[])]));
+    let rig = Rig::open(fake);
+    let verdict = || rig.sticks.list().unwrap().sticks.first().map(|stick| stick.verdict);
+    assert_eq!(verdict(), Some(Verdict::NeedsReplug));
+    rig.clock.pass(Duration::from_secs(31));
+    let size = rig.fake.world().objects.get_mut(&block("sdb")).unwrap().get_mut(BLOCK).unwrap().remove("Size").unwrap();
+    assert_eq!(verdict(), None);
+    rig.fake.world().set(&block("sdb"), BLOCK, "Size", size);
+    assert_eq!(verdict(), Some(Verdict::NeedsReplug));
+}
+
 /// Hidden drives have a count and a reason, but no name. The app chooses nothing.
 #[test]
 fn hidden_drives_are_only_counted() {
@@ -519,6 +534,9 @@ fn a_backup_or_a_system_is_never_erased() {
         // It stays blocked in the list.
         assert!(rig.sticks.list().unwrap().sticks.iter().any(|stick| stick.id == id && stick.verdict == view.verdict));
     }
+    // Apple's own installer sticks have the folder of a system too, but beside the installer.
+    let rig = Rig::new(stick("sdb", vec![fat(&["System/Library/CoreServices/x", "Install macOS Sequoia.app/Contents/x"])]));
+    assert_eq!(rig.sticks.look(&rig.id()).unwrap().verdict, Verdict::Eligible);
     // The installer of Windows is not an installed Windows.
     let rig = Rig::new(stick("sdb", vec![fat(&["sources/install.wim", "bootmgr"])]));
     assert_eq!(rig.sticks.look(&rig.id()).unwrap().verdict, Verdict::Eligible);

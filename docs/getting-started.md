@@ -11,7 +11,9 @@ You need the PC, a USB stick that may be erased, and internet for the downloads.
 
 Hackbook reads which parts your PC has. It changes nothing. Then it says whether macOS can run, and what won't work, for example a Wi-Fi card or a second graphics chip. Click a part to read more.
 
-If the answer is no, it says which part is the reason.
+If the answer is no, it says which part is the reason. If two graphics chips can show macOS, you can choose which one it uses.
+
+You can also look at another PC: **Open a Report** takes a report that Hackbook saved there, or the `Report.json` of Hardware Sniffer, which OpCore Simplify uses. The startup files themselves have to be made on the PC they are for.
 
 ## 2. Choose macOS
 

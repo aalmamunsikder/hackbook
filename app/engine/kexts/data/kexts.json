@@ -150,10 +150,11 @@
       ]
     },
     {
-      "id": "AppleALC", "order": 70, "tier": "feature", "kernel": {"min": "", "max": "24.99.99"}, "group": "audio", "priority": 10, "requires": ["Lilu"],
-      "source": "github.com/acidanthera/AppleALC", "licence": "BSD style", "evidence": "verified", "note": "macOS 26 no longer has the driver that this kext patches (Dortania).",
+      "id": "AppleALC", "order": 70, "tier": "feature", "kernel": {"min": "", "max": "25.99.99"}, "group": "audio", "priority": 10, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/AppleALC", "licence": "BSD style", "evidence": "verified", "note": "macOS 26 no longer has the driver that this kext patches (Dortania). OpenCore Legacy Patcher brings it back, so there the kext is of use if the PC needs that tool anyway.",
       "rules": [
-        {"rule": "04.AUDIO-2", "when": "soundChip", "last": "sequoia", "reason": "kexts.why.sound", "evidence": "verified"}
+        {"rule": "04.AUDIO-2", "when": "soundChip", "last": "sequoia", "kernel": {"max": "24.99.99"}, "reason": "kexts.why.sound", "evidence": "verified"},
+        {"rule": "04.AUDIO-2", "when": "soundAfterPatches", "first": "tahoe", "reason": "kexts.why.sound", "evidence": "referenceOnly"}
       ],
       "builds": [
         {"component": "applealc", "bundles": [
@@ -165,7 +166,7 @@
       "id": "SimpleHDA", "order": 80, "tier": "experimental", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "group": "audio", "priority": 20, "requires": ["Lilu"],
       "source": "github.com/laobamac/SimpleHDA", "licence": null, "evidence": "verified", "note": "Contains the AppleALC settings, so AppleALC is not added as well. No licence for the whole, and its author says that it holds parts made by Apple. Its README says that sound was not checked on a real PC.",
       "rules": [
-        {"rule": "04.AUDIO-3", "when": "soundChip", "first": "tahoe", "reason": "kexts.why.soundExperimental", "evidence": "verified"}
+        {"rule": "04.AUDIO-3", "when": "soundWithoutPatches", "first": "tahoe", "reason": "kexts.why.soundExperimental", "evidence": "verified"}
       ],
       "builds": [
         {"component": "simplehda", "bundles": [
@@ -300,7 +301,7 @@
       ]
     },
     {
-      "id": "CtlnaAHCIPort", "order": 142, "tier": "feature", "kernel": {"min": "20.0.0", "max": "25.99.99"},
+      "id": "CtlnaAHCIPort", "order": 142, "tier": "feature", "kernel": {"min": "20.0.0", "max": "25.99.99"}, "checksDevice": true,
       "source": "github.com/dortania/OpenCore-Install-Guide", "licence": null, "evidence": "referenceOnly", "note": "Dortania's guide passes it on for controllers that Big Sur does not know any more. No licence was found, so only from there.",
       "rules": [
         {"rule": "04.STO-2", "when": "sataOnList", "reason": "kexts.why.sata", "evidence": "referenceOnly"}
@@ -520,27 +521,40 @@
       ]
     },
     {
-      "id": "IOSkywalkFamily", "order": 262, "tier": "feature", "kernel": {"min": "23.0.0", "max": "25.99.99"},
+      "id": "LegacyWiFiCompat", "order": 261, "tier": "feature", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "Goes with IOSkywalkFamily 1.2.1 and has to load before it.",
+      "rules": [
+        {"rule": "04.WIFI-8", "when": "withOthers", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "legacywificompat", "bundles": [
+          {"path": "LegacyWiFiCompat.kext", "identifier": "org.oclp.LegacyWiFiCompat"}
+        ]}
+      ]
+    },
+    {
+      "id": "IOSkywalkFamily", "order": 262, "tier": "feature", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "group": "wifiParts", "priority": 10, "requires": ["LegacyWiFiCompat"],
       "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "The version of Ventura, in place of the one in macOS. Only for drivers that need it.",
       "rules": [
         {"rule": "04.WIFI-8", "when": "withOthers", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
       ],
       "builds": [
         {"component": "ioskywalkfamily", "bundles": [
-          {"path": "IOSkywalkFamily.kext", "identifier": "com.apple.iokit.IOSkywalkFamily"}
+          {"path": "IOSkywalkFamily.kext", "identifier": "com.apple.iokit.IOSkywalkFamily", "after": ["LegacyWiFiCompat.kext"]}
         ]}
       ]
     },
     {
-      "id": "IO80211FamilyLegacy", "order": 264, "tier": "feature", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "requires": ["IOSkywalkFamily"],
-      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "The Wi-Fi parts of Ventura. Its plug-in is for Broadcom cards, which SimpleBCM drives here.",
+      "id": "IO80211FamilyLegacy", "order": 264, "tier": "feature", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "requires": ["IOSkywalkFamily", "AMFIPass"],
+      "source": "github.com/dortania/OpenCore-Legacy-Patcher", "licence": null, "evidence": "referenceOnly", "note": "The Wi-Fi parts of Ventura. Its plug-in is for Broadcom cards. They need OpenCore Legacy Patcher too, so they get this only in a PC that needs that tool for its graphics. In the others SimpleBCM can be tried.",
       "rules": [
+        {"rule": "04.WIFI-11", "when": {"afterPatches": "wifiBroadcom"}, "first": "sonoma", "last": "sequoia", "reason": "kexts.why.wifi", "evidence": "referenceOnly"},
         {"rule": "04.WIFI-8", "when": "withOthers", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
       ],
       "builds": [
         {"component": "io80211familylegacy", "bundles": [
           {"path": "IO80211FamilyLegacy.kext", "identifier": "com.apple.iokit.IO80211FamilyLegacy"},
-          {"path": "IO80211FamilyLegacy.kext/Contents/PlugIns/AirPortBrcmNIC.kext", "identifier": "com.apple.driver.AirPort.BrcmNIC", "use": "never"}
+          {"path": "IO80211FamilyLegacy.kext/Contents/PlugIns/AirPortBrcmNIC.kext", "identifier": "com.apple.driver.AirPort.BrcmNIC", "use": "withPatchedBroadcom"}
         ]}
       ]
     },
@@ -631,23 +645,23 @@
       ]
     },
     {
-      "id": "BTLEAdvFixup", "order": 274, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "requires": ["Lilu", "ForbiddenItlwm"],
-      "source": "github.com/retropineaple/ForbiddenItlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Only useful with ForbiddenItlwm.",
+      "id": "BTLEAdvFixup", "order": 362, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "group": "intelBtPatch", "priority": 20, "requires": ["Lilu", "ForbiddenItlwm"],
+      "source": "github.com/retropineaple/ForbiddenItlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Only useful with ForbiddenItlwm. It changes the same functions as IntelBTPatcher, so only one of the two may run.",
       "rules": [
         {"rule": "04.WIFI-6", "when": {"asked": "ForbiddenItlwm"}, "reason": "kexts.why.bluetooth", "evidence": "verified"}
       ],
       "builds": [
         {"component": "btleadvfixup-ventura", "kernel": {"min": "22.0.0", "max": "22.99.99"}, "bundles": [
-          {"path": "BTLEAdvFixup-Ventura.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+          {"path": "BTLEAdvFixup-Ventura.kext", "identifier": "com.retropineaple.BTLEAdvFixup", "after": ["IntelBluetoothFirmware.kext", "BlueToolFixup.kext"]}
         ]},
         {"component": "btleadvfixup-sonoma", "kernel": {"min": "23.0.0", "max": "23.99.99"}, "bundles": [
-          {"path": "BTLEAdvFixup-Sonoma.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+          {"path": "BTLEAdvFixup-Sonoma.kext", "identifier": "com.retropineaple.BTLEAdvFixup", "after": ["IntelBluetoothFirmware.kext", "BlueToolFixup.kext"]}
         ]},
         {"component": "btleadvfixup-sequoia", "kernel": {"min": "24.2.0", "max": "24.99.99"}, "bundles": [
-          {"path": "BTLEAdvFixup-Sequoia.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+          {"path": "BTLEAdvFixup-Sequoia.kext", "identifier": "com.retropineaple.BTLEAdvFixup", "after": ["IntelBluetoothFirmware.kext", "BlueToolFixup.kext"]}
         ]},
         {"component": "btleadvfixup-tahoe", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "bundles": [
-          {"path": "BTLEAdvFixup-Tahoe.kext", "identifier": "com.retropineaple.BTLEAdvFixup"}
+          {"path": "BTLEAdvFixup-Tahoe.kext", "identifier": "com.retropineaple.BTLEAdvFixup", "after": ["IntelBluetoothFirmware.kext", "BlueToolFixup.kext"]}
         ]}
       ]
     },
@@ -665,10 +679,11 @@
       ]
     },
     {
-      "id": "AirportBrcmFixup", "order": 290, "tier": "feature", "kernel": {"min": "", "max": "22.99.99"}, "requires": ["Lilu"],
+      "id": "AirportBrcmFixup", "order": 290, "tier": "feature", "kernel": {"min": "", "max": "24.99.99"}, "requires": ["Lilu"],
       "source": "github.com/acidanthera/AirportBrcmFixup", "licence": "BSD style", "evidence": "verified", "note": "AirPortBrcm4360_Injector must not load on macOS 11 and newer (README).",
       "rules": [
-        {"rule": "04.WIFI-2", "when": {"network": "AirportBrcmFixup"}, "reason": "kexts.why.wifi", "evidence": "verified"}
+        {"rule": "04.WIFI-2", "when": {"network": "AirportBrcmFixup"}, "kernel": {"max": "22.99.99"}, "reason": "kexts.why.wifi", "evidence": "verified"},
+        {"rule": "04.WIFI-11", "when": {"afterPatches": "wifiBroadcomFixup"}, "first": "sonoma", "last": "sequoia", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
       ],
       "builds": [
         {"component": "airportbrcmfixup", "bundles": [
@@ -679,7 +694,7 @@
       ]
     },
     {
-      "id": "SimpleBCM", "order": 295, "tier": "experimental", "kernel": {"min": "23.0.0", "max": "25.99.99"},
+      "id": "SimpleBCM", "order": 295, "tier": "experimental", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "group": "wifiParts", "priority": 5,
       "source": "github.com/laobamac/SimpleBCM", "licence": null, "evidence": "verified", "note": "Broadcom Wi-Fi after Apple dropped it. Stands alone: none of the older Wi-Fi parts may be there beside it (its README).",
       "rules": [
         {"rule": "04.WIFI-7", "when": {"networkPci": "wifiBroadcom"}, "first": "sonoma", "reason": "kexts.why.wifi", "evidence": "verified"}
@@ -988,6 +1003,150 @@
       ]
     },
     {
+      "id": "CPUFriend", "order": 470, "tier": "optional", "requires": ["Lilu"],
+      "source": "github.com/acidanthera/CPUFriend", "licence": "BSD-3-Clause", "evidence": "referenceOnly", "note": "Does nothing without a second one that holds the values of the processor. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "cpufriend", "bundles": [
+          {"path": "CPUFriend.kext", "identifier": "org.acidanthera.driver.CPUFriend"}
+        ]}
+      ]
+    },
+    {
+      "id": "FeatureUnlock", "order": 471, "tier": "optional", "kernel": {"min": "18.0.0", "max": ""}, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/FeatureUnlock", "licence": "BSD-3-Clause", "evidence": "referenceOnly", "note": "Only of use with some Mac models. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "featureunlock", "bundles": [
+          {"path": "FeatureUnlock.kext", "identifier": "com.khronokernel.FeatureUnlock"}
+        ]}
+      ]
+    },
+    {
+      "id": "HibernationFixup", "order": 472, "tier": "optional", "requires": ["Lilu"],
+      "source": "github.com/acidanthera/HibernationFixup", "licence": "BSD-3-Clause", "evidence": "referenceOnly", "note": "For people who want to use hibernation. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "hibernationfixup", "bundles": [
+          {"path": "HibernationFixup.kext", "identifier": "as.lvs1974.HibernationFixup"}
+        ]}
+      ]
+    },
+    {
+      "id": "RTCMemoryFixup", "order": 473, "tier": "optional", "requires": ["Lilu"],
+      "source": "github.com/acidanthera/RTCMemoryFixup", "licence": "BSD-3-Clause", "evidence": "referenceOnly", "note": "Needs an argument with the places to leave alone. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "rtcmemoryfixup", "bundles": [
+          {"path": "RTCMemoryFixup.kext", "identifier": "as.lvs1974.RTCMemoryFixup"}
+        ]}
+      ]
+    },
+    {
+      "id": "SMCRadeonSensors", "order": 474, "tier": "optional", "kernel": {"min": "18.0.0", "max": ""}, "requires": ["Lilu", "VirtualSMC"],
+      "source": "github.com/ChefKissInc/SMCRadeonSensors", "licence": null, "evidence": "referenceOnly", "note": "Its licence allows only use without profit. The project is closed. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "smcradeonsensors", "bundles": [
+          {"path": "SMCRadeonSensors.kext", "identifier": "org.ChefKiss.SMCRadeonSensors"}
+        ]}
+      ]
+    },
+    {
+      "id": "RealtekCardReaderFriend", "order": 452, "tier": "optional", "kernel": {"min": "18.0.0", "max": ""}, "requires": ["Lilu", "RealtekCardReader"],
+      "source": "github.com/0xFireWolf/RealtekCardReaderFriend", "licence": "BSD-3-Clause", "evidence": "referenceOnly", "note": "Only changes what System Information shows. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "realtekcardreaderfriend", "bundles": [
+          {"path": "RealtekCardReaderFriend.kext", "identifier": "science.firewolf.rtsf"}
+        ]}
+      ]
+    },
+    {
+      "id": "HoRNDIS", "order": 475, "tier": "optional", "kernel": {"min": "20.0.0", "max": ""},
+      "source": "github.com/TomHeaven/HoRNDIS", "licence": null, "evidence": "referenceOnly", "note": "The build for macOS 11 and newer. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "horndis", "bundles": [
+          {"path": "HoRNDIS.kext", "identifier": "com.joshuawise.kexts.HoRNDIS"}
+        ]}
+      ]
+    },
+    {
+      "id": "PC711ProbeForce", "order": 147, "tier": "optional", "kernel": {"min": "20.0.0", "max": "24.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/hrx114514x/PC711Probe", "licence": "PolyForm-Noncommercial-1.0.0", "evidence": "referenceOnly", "note": "The same as PC711Probe for every NVMe drive. Never both. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "pc711probeforce", "bundles": [
+          {"path": "PC711ProbeForce.kext", "identifier": "com.stationk9.driver.PC711Probe"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooI2CAtmelMXT", "order": 421, "tier": "optional", "requires": ["VoodooI2C"],
+      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "referenceOnly", "note": "A part of VoodooI2C. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "voodooi2c", "bundles": [
+          {"path": "VoodooI2CAtmelMXT.kext", "identifier": "org.coolstar.VoodooI2CAtmelMXT"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooI2CELAN", "order": 422, "tier": "optional", "requires": ["VoodooI2C"],
+      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "referenceOnly", "note": "A part of VoodooI2C. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "voodooi2c", "bundles": [
+          {"path": "VoodooI2CELAN.kext", "identifier": "me.kishorprins.VoodooI2CELAN"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooI2CFTE", "order": 423, "tier": "optional", "requires": ["VoodooI2C"],
+      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "referenceOnly", "note": "A part of VoodooI2C. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "voodooi2c", "bundles": [
+          {"path": "VoodooI2CFTE.kext", "identifier": "me.kishorprins.VoodooI2CFTE"}
+        ]}
+      ]
+    },
+    {
+      "id": "VoodooI2CSynaptics", "order": 424, "tier": "optional", "requires": ["VoodooI2C"],
+      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "referenceOnly", "note": "A part of VoodooI2C. Only for the editor.",
+      "rules": [
+        {"rule": "04.EXTRA-1", "when": "byHand", "reason": "kexts.why.withOthers", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "voodooi2c", "bundles": [
+          {"path": "VoodooI2CSynaptics.kext", "identifier": "com.alexandred.VoodooI2CSynaptics"}
+        ]}
+      ]
+    },
+    {
       "id": "RealtekCardReader", "order": 450, "tier": "optional", "kernel": {"min": "18.0.0", "max": "25.99.99"}, "group": "cardReader", "priority": 10,
       "source": "github.com/0xFireWolf/RealtekCardReader", "licence": "BSD style", "evidence": "verified", "note": "A beta. Added only if the user switches it on.",
       "rules": [
@@ -1001,7 +1160,7 @@
       ]
     },
     {
-      "id": "Sinetek-rtsx", "order": 455, "tier": "optional", "group": "cardReader", "priority": 5,
+      "id": "Sinetek-rtsx", "order": 455, "tier": "optional", "checksDevice": true, "group": "cardReader", "priority": 5,
       "source": "github.com/cholonam/Sinetek-rtsx", "licence": null, "evidence": "referenceOnly", "note": "The older driver for Realtek card readers, for PCs where the other one does not work. Last released in 2021.",
       "rules": [
         {"rule": "04.CARD-2", "when": {"pci": "cardReaderRealtek"}, "reason": "kexts.why.cardReader", "evidence": "referenceOnly"}

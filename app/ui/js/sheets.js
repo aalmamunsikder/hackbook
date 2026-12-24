@@ -309,12 +309,12 @@ async function settings(app) {
 const SHAPES = [["laptop", "Laptop"], ["desktop", "Desktop PC", "A case with a separate screen"], ["miniPc", "Mini PC", "A small box, such as an Intel NUC"], ["allInOne", "All-in-one", "The PC is built into the screen"]];
 
 /** Asks what kind of PC it is. Null when the person cancels. */
-export async function askShape(app) {
+export async function askShape(app, opened = false) {
   let picked = null;
   const answer = await app.sheet({
     role: "dialog",
-    title: "What kind of PC is this?",
-    body: "Hackbook could not tell, and the result depends on it.",
+    title: opened ? "What kind of PC is in the report?" : "What kind of PC is this?",
+    body: opened ? "The report comes from another PC and does not say it. The result depends on it." : "Hackbook could not tell, and the result depends on it.",
     html: `<div class="group pick" role="radiogroup" aria-labelledby="sheet-title">${SHAPES.map(([id, title, detail]) =>
       `<label class="row">${radio("shape", id, false)}<span class="radio"></span><div><b>${title}</b>${detail ? `<small>${detail}</small>` : ""}</div></label>`).join("")}</div>`,
     buttons: [{ label: "Cancel", value: null }, { label: "Continue", kind: "primary", value: "tell", disabled: true }],
@@ -326,10 +326,29 @@ export async function askShape(app) {
   return answer && picked;
 }
 
+/** Asks which graphics macOS uses. The PC with the answer, or null when nothing changes. */
+export async function tellDisplay(app, pc) {
+  const now = pc.displays.find((d) => d.now)?.id;
+  let picked = now;
+  const answer = await app.sheet({
+    role: "dialog",
+    title: "Which graphics should macOS use?",
+    body: "macOS shows the picture through one of them, so connect your monitor there. A version that can't use your choice takes the other one.",
+    html: `<div class="group pick" role="radiogroup" aria-labelledby="sheet-title">${pc.displays.map((d) =>
+      `<label class="row">${radio("display", d.id, d.id === now)}<span class="radio"></span><div><b>${esc(d.name)}</b><small>${esc(d.text)}</small></div></label>`).join("")}</div>`,
+    buttons: [{ label: "Cancel", value: null }, { label: "Use It", kind: "primary", value: "tell", disabled: true }],
+    mount: (el, close, api) => el.querySelectorAll('[name="display"]').forEach((input) => input.addEventListener("change", () => {
+      picked = input.value;
+      api.enable("tell", picked !== now);
+    })),
+  });
+  return answer && core.tellDisplay(pc.id, picked);
+}
+
 /** Asks for the number of cores, and again if it can't be right. The PC with it, the same PC for "I don't know", or null when the person cancels. */
-export async function tellCores(app, pc) {
+export async function tellCores(app, pc, opened = false) {
   for (let wrong = null; ;) {
-    const count = await askCores(app, pc, wrong);
+    const count = await askCores(app, pc, wrong, opened);
     if (!count || count === "unknown") return count && pc;
     wrong = null;
     try {
@@ -349,16 +368,16 @@ export async function tellCores(app, pc) {
 }
 
 /** The number, "unknown", or null. `wrong` says why the last answer can't be right. */
-async function askCores(app, { report, cores }, wrong) {
+async function askCores(app, { report, cores }, wrong, opened) {
   const cpu = report.parts.find((p) => p.kind === "cpu").model;
   let count = 0;
   const answer = await app.sheet({
     role: "dialog",
-    title: "How many cores does the processor have?",
+    title: `How many cores does the processor ${opened ? "of that PC " : ""}have?`,
     body: wrong ? `${wrong} ${cores ? "" : "If you are not sure, choose I Don't Know."}`
       : cores ? `You told Hackbook that it has ${cores.count}. If you change the number, you choose macOS and make the files again.`
       : "Cores are the parts of a processor that do the work, and Hackbook could not count yours. Threads are another number, often twice as high.",
-    html: `${note("search", "Where to find it", `In Windows, open Task Manager and choose Performance, then CPU. The number is beside Cores. Or search the web for ${cpu} and look for its number of cores.`)}
+    html: `${note("search", "Where to find it", `${opened ? "In Windows on that PC, not on this one," : "In Windows,"} open Task Manager and choose Performance, then CPU. The number is beside Cores. Or search the web for ${cpu} and look for its number of cores.`)}
       <div class="count"><label for="core-count">Number of cores</label><input type="text" id="core-count" inputmode="numeric" maxlength="3" autocomplete="off"></div>`,
     buttons: [{ label: "Cancel", value: null }, ...(cores ? [] : [{ label: "I Don't Know", value: "unknown" }]), { label: "Continue", kind: "primary", value: "tell", disabled: true }],
     mount(el, close, api) {

@@ -6,6 +6,7 @@
 
 use std::fmt;
 use std::fs::{self, File};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use hackbook_plist::{path, Document, Entry, Value};
@@ -18,6 +19,7 @@ use crate::cache::{flush_folder, folders, is_plain_file, make_folder, read_plain
 use crate::download::looks_like_html;
 use crate::http::send_and_follow;
 use crate::progress::Meter;
+use crate::tree::read_bytes;
 use crate::{Cache, Cancel, Clock, DiskSpace, FetchError, FetchFailure, FetchStage, Http, Progress, Request, WebUrl};
 
 /// Every release up to macOS 26 is in it.
@@ -144,6 +146,9 @@ impl FullFetcher<'_> {
                     return Ok(Some(VerifiedFull { requested, version, build, package, size }));
                 }
                 Err(FetchError::Cancelled) => return Err(FetchError::Cancelled.into()),
+                // Only a damaged one is deleted. If it could not be read right now, it is worth another try: it can be
+                // many gigabytes.
+                Err(error @ FetchError::Storage(kind)) if kind != ErrorKind::NotFound => return Err(error.into()),
                 Err(_) => fs::remove_dir_all(&folder).map_err(FetchError::from)?,
             }
         }
@@ -213,7 +218,11 @@ impl FullFetcher<'_> {
 }
 
 fn check(folder: &Path, meter: &mut Meter<'_>, cancel: &Cancel) -> Result<u64, FetchError> {
-    let parts = read_plain(&folder.join("parts.chunklist"), MAX_TEXT as usize).ok_or(DAMAGED)?;
+    let parts = folder.join("parts.chunklist");
+    if !is_plain_file(&parts) {
+        return Err(DAMAGED);
+    }
+    let parts = read_bytes(&mut File::open(parts)?, MAX_TEXT, cancel)?;
     let list = Chunklist::without_signature(&parts)?;
     let mut file = File::open(folder.join(PACKAGE))?;
     if file.metadata()?.len() != list.total() {

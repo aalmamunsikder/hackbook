@@ -92,7 +92,7 @@ const RULES: &[Rule] = &[
     },
     Rule {
         id: "driverMissing", sure: Sure::Certain, any: &[&["OC: Driver ", " cannot be found!"]],
-        title: "A driver of OpenCore is not in its folder", text: "The settings name a driver that is not in EFI/OC/Drivers. OpenCore goes on without it, but may then not see the installer. Add the file, or switch the entry off.",
+        title: "A driver of OpenCore is not in its folder", text: "The settings name a driver that is not in EFI/OC/Drivers. OpenCore usually stops there. If it goes on, it may not see the installer. Add the file, or switch the entry off.",
         settings: &["UEFI/Drivers"], fixes: &["missing:Drivers"], tries: &[],
     },
     Rule {
@@ -285,6 +285,10 @@ fn refused(lines: &[Line]) -> Option<Cause> {
 fn clocks(log: &Log) -> Option<Cause> {
     let set = |line: &&Line| line.text.split_once(CLOCK).is_some_and(|(_, by)| by.trim().parse::<u64>().is_ok_and(|by| by != 0));
     let lines: Vec<Line> = log.lines.iter().filter(set).take(1).cloned().collect();
+    // The driver is only for Intel.
+    if log.lines.iter().any(|line| line.text.starts_with("OCCPU:") && line.text.contains("AMD")) {
+        return None;
+    }
     let has_driver = log.lines.iter().any(|line| line.text.contains("CpuTscSync"));
     (log.stage >= Stage::HandedOver && !lines.is_empty() && !has_driver).then(|| Cause {
         id: "clocks", sure: Sure::Likely, title: "The clocks of the processor may not agree".into(),
@@ -339,6 +343,8 @@ pub fn diagnose(log: Option<&Log>, crash: Option<&Crash>) -> Diagnosis {
     // Mistakes that did not hold it up are not why it stopped.
     let stopped_later = |cause: &Cause| match cause.id {
         "settingsDamaged" | "vault" | "secureBootModel" => log.stage >= Stage::Menu,
+        // Only remarks: OpenCore uses its own values and goes on.
+        "otherSettings" => log.stage >= Stage::Menu,
         "nothingToStart" | "secureBoot" | "installerDamaged" | "driverMissing" | "driverBroken" => log.stage >= Stage::AppleStarter,
         "wrongMac" | "noRoomApple" | "noRoom" | "handOver" => log.stage >= Stage::HandedOver,
         _ => false,

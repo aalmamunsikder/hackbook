@@ -152,7 +152,9 @@ pub(crate) mod run {
 
     fn start(folder: &Path, program: &Path, output: io::PipeWriter) -> io::Result<Child> {
         let mut command = Command::new(program);
-        command.arg(folder.join("config.plist")).env_clear().current_dir(folder);
+        // Only the name: on Windows the checker gets its arguments in the old code page of the PC, and
+        // the way to this folder can have letters that are not in it, such as those of a user name.
+        command.arg("config.plist").env_clear().current_dir(folder);
         #[cfg(windows)]
         {
             // Otherwise a black window opens for a moment.
@@ -183,7 +185,8 @@ pub(crate) mod run {
         }
         match (code, problems(text)) {
             (0, 0) => Verdict::NoErrors,
-            (0 | 1 | 255, count) => Verdict::Errors(count.max(1)),
+            // Windows gives the last one back as -1.
+            (0 | 1 | 255 | -1, count) => Verdict::Errors(count.max(1)),
             _ => Verdict::CouldNotRun,
         }
     }

@@ -19,6 +19,7 @@ pub(crate) fn check(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Tables
     for need in &input.plan.needs {
         let met = match need {
             Need::AmdKernelPatches => pc.is_amd() && !kernel.Patch.is_empty(),
+            Need::NetworkPatches => kernel.Quirks.ForceAquantiaEthernet && kernel.Quirks.DisableIoMapper != pc.is_amd(),
             Need::CometLakeCpuIdentity => !kernel.Emulate.Cpuid1Data.is_empty(),
             Need::CryptexFixup => has_kext("CryptexFixup"),
             Need::NvmeFix => has_kext("NVMeFix"),

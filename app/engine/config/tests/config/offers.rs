@@ -233,6 +233,7 @@ fn follow(pc: &HardwareProfile, plan: &ResolvedPlan) -> Vec<String> {
         profile: pc,
         resolved: plan,
         model: Some(&mac.model),
+        asked: Default::default(),
     });
     if acpi.is_blocked() {
         let blocked = acpi.results.iter().filter(|result| result.outcome == AcpiOutcome::Blocked);
@@ -279,6 +280,7 @@ fn follow(pc: &HardwareProfile, plan: &ResolvedPlan) -> Vec<String> {
         build: BuildProfile::Install,
         opencore_version: OPENCORE_VERSION,
         amd_patches: plan.needs.contains(&Need::AmdKernelPatches).then_some(patches),
+        network_patches: None,
         settings: ConfigSettings::default(),
         variants: &[],
     });

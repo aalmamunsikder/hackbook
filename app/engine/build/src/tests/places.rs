@@ -117,7 +117,7 @@ fn nothing_is_added_to_a_finished_build() {
 #[cfg(unix)]
 #[test]
 fn linux_drives_are_recognised() {
-    use crate::place::linux::{drive_kind, drive_name, is_drive_root, volume};
+    use crate::place::linux::{drive_kind, drive_name, is_drive_root, on_volume, volume};
     use std::os::unix::fs::symlink;
 
     // The word "usb3" in the path of the test itself must not matter.
@@ -196,6 +196,8 @@ fn linux_drives_are_recognised() {
     assert_eq!(volume(&root, Path::new("/home/x")).as_deref(), Some("0a1b"), "Btrfs is found by its name");
     assert_eq!(volume(&root, Path::new("/data/card/x")), None);
     assert_eq!(volume(&root, Path::new("/tmp/x")), None);
+    assert_eq!(on_volume(&root, Path::new("/data/USB disk/EFI")).as_deref(), Some("/EFI"));
+    assert_eq!(on_volume(&root, Path::new("/data/USB disk")).as_deref(), Some("/"));
     assert_eq!(drive_name(&root, Path::new("/data/USB disk/EFI")), None);
     let disk = fs::canonicalize(root.join("sys/dev/block/8:17")).unwrap().parent().unwrap().to_owned();
     fs::create_dir_all(disk.join("device")).unwrap();
@@ -206,6 +208,7 @@ fn linux_drives_are_recognised() {
     }
     // A system that says nothing.
     assert_eq!(volume(&root.join("empty"), Path::new("/x")), None);
+    assert_eq!(on_volume(&root.join("empty"), Path::new("/x")), None);
     assert_eq!(drive_kind(&root.join("empty"), Path::new("/x")), DriveKind::Unknown);
     assert_eq!(is_drive_root(&root.join("empty"), Path::new("/x")), Tri::Unknown);
 }

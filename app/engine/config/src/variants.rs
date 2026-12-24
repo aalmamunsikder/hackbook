@@ -37,10 +37,12 @@ pub enum Extra {
     AlpsGestures,
     DellFans,
     RoomLight,
+    OldCardReader,
+    Fingerprint,
 }
 
 /// The driver, what the person sees without it, and what the change says.
-const EXTRAS: [(Extra, &str, &str, &str); 14] = [
+const EXTRAS: [(Extra, &str, &str, &str); 16] = [
     (Extra::SimpleHda, "SimpleHDA", "config.symptom.noSound", "config.change.driverSimpleHda"),
     (Extra::ForbiddenItlwm, "ForbiddenItlwm", "config.symptom.noWifi", "config.change.driverForbiddenItlwm"),
     (Extra::SimpleBcm, "SimpleBCM", "config.symptom.noWifi", "config.change.driverSimpleBcm"),
@@ -55,6 +57,8 @@ const EXTRAS: [(Extra, &str, &str, &str); 14] = [
     (Extra::AlpsGestures, "AlpsHID", "config.symptom.touchpadGestures", "config.change.driverAlpsGestures"),
     (Extra::DellFans, "SMCDellSensors", "config.symptom.noSensors", "config.change.driverDellFans"),
     (Extra::RoomLight, "SMCLightSensor", "config.symptom.noSensors", "config.change.driverRoomLight"),
+    (Extra::OldCardReader, "Sinetek-rtsx", "config.symptom.noCardReader", "config.change.driverOldCardReader"),
+    (Extra::Fingerprint, "NativeTouchID", "config.symptom.noFingerprint", "config.change.driverFingerprint"),
 ];
 
 impl Extra {
@@ -98,12 +102,16 @@ pub enum VariantId {
     FastGraphicsMemory,
     /// V-10: `DevirtualiseMmio` off, for boards that would need a list that nobody can know in advance.
     FewerMemoryChanges,
+    /// V-12: USB devices don't wake the PC. The tables do it, so nothing changes here.
+    StayAsleep,
+    /// V-13: macOS finds the USB sockets itself. The tables do it, too.
+    FreshUsb,
     /// V-11: a driver that is only offered. The kext plan adds it, so nothing changes here.
     Driver(Extra),
 }
 
 /// All without a number. Only used to read a name.
-const PLAIN: [VariantId; 10] = [
+const PLAIN: [VariantId; 12] = [
     VariantId::OtherMemorySettings,
     VariantId::FlipVirtualMap,
     VariantId::PciAddresses,
@@ -114,6 +122,8 @@ const PLAIN: [VariantId; 10] = [
     VariantId::DriveDriver,
     VariantId::FastGraphicsMemory,
     VariantId::FewerMemoryChanges,
+    VariantId::StayAsleep,
+    VariantId::FreshUsb,
 ];
 
 /// The name outside the engine, such as `noStartText` or `soundLayout:7`. Apps save it, so it
@@ -133,6 +143,8 @@ impl fmt::Display for VariantId {
             VariantId::DriveDriver => "driveDriver",
             VariantId::FastGraphicsMemory => "fastGraphicsMemory",
             VariantId::FewerMemoryChanges => "fewerMemoryChanges",
+            VariantId::StayAsleep => "stayAsleep",
+            VariantId::FreshUsb => "freshUsb",
         })
     }
 }
@@ -165,6 +177,8 @@ impl VariantId {
             VariantId::DriveDriver => Message::info("config.change.driveDriver"),
             VariantId::FastGraphicsMemory => Message::info("config.change.fastGraphicsMemory"),
             VariantId::FewerMemoryChanges => Message::info("config.change.fewerMemoryChanges"),
+            VariantId::StayAsleep => Message::info("config.change.stayAsleep"),
+            VariantId::FreshUsb => Message::info("config.change.freshUsb"),
         }
     }
 }
@@ -226,6 +240,12 @@ pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc) -> Vec<Vari
     }
     if pc.vendor == CpuVendor::Amd && used_amd {
         add(V::FastGraphicsMemory, "05.V-09", "config.symptom.slowRadeon", Verified);
+    }
+    if input.acpi.hints.can_hide_hub {
+        add(V::FreshUsb, "05.V-13", "config.symptom.usbDead", ReferenceOnly);
+    }
+    if input.acpi.hints.can_stay_asleep {
+        add(V::StayAsleep, "05.V-12", "config.symptom.wakesAlone", ReferenceOnly);
     }
     list
 }
@@ -309,6 +329,8 @@ fn change(draft: &mut Draft, input: &ConfigInput, pc: &Pc, variant: &Variant) ->
                 return Err(ConfigError::VariantDoesNotFit { id: variant.id });
             }
         }
+        // Fitting means that the plan of the tables has it.
+        VariantId::StayAsleep | VariantId::FreshUsb => {}
         VariantId::SecondScreenA => second_screen(draft, "01050A00000800008701000002040A000008000087010000", reason())?,
         VariantId::SecondScreenB => second_screen(draft, "01050A00000800008701000003060A000004000087010000", reason())?,
         VariantId::DriveDriver => {
@@ -351,6 +373,18 @@ fn replace_note(draft: &mut Draft, path: &[&str], reason: crate::draft::Why) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A driver that a person can add, but that no page offers, would never be used.
+    #[test]
+    fn every_driver_that_can_be_added_is_offered() {
+        let table: serde_json::Value = serde_json::from_str(include_str!("../../kexts/data/kexts.json")).unwrap();
+        for row in table["kexts"].as_array().unwrap() {
+            let id = row["id"].as_str().unwrap();
+            let by_hand = row["rules"][0]["when"] == "byHand";
+            let extra = !by_hand && ["optional", "experimental"].contains(&row["tier"].as_str().unwrap());
+            assert_eq!(Extra::all().any(|extra| extra.kext().as_str() == id), extra, "{id}");
+        }
+    }
 
     #[test]
     fn every_extra_has_its_row_and_its_name() {

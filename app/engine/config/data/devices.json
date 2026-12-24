@@ -4,7 +4,8 @@
   "properties": [
     {"rule": "05.DP-05", "ids": ["14E4-1641", "14E4-1642", "14E4-1643", "14E4-1644", "14E4-1645", "14E4-1646", "14E4-1647", "14E4-1655", "14E4-1656", "14E4-1657", "14E4-1665", "14E4-1683", "14E4-1687", "14E4-1688", "14E4-1689", "14E4-1690", "14E4-1691", "14E4-1692", "14E4-1693", "14E4-1694", "14E4-1699", "14E4-16A0", "14E4-16B1", "14E4-16B2", "14E4-16B3", "14E4-16B5", "14E4-16B6", "14E4-16B7", "14E4-16F3"], "set": {"IOName": {"text": "pci14e4,16b4"}, "device-id": {"data": "B4160000"}}, "evidence": "referenceOnly"},
     {"rule": "05.DP-06", "ids": ["168C-002B", "168C-002E"], "set": {"IOName": {"text": "pci168c,2a"}, "device-id": {"data": "2A000000"}}, "evidence": "referenceOnly"},
-    {"rule": "05.DP-09", "ids": ["8086-15F3"], "minDarwin": "19.0.0", "maxDarwin": "20.4.99", "set": {"device-id": {"data": "F2150000"}}, "evidence": "verified"}
+    {"rule": "05.DP-09", "ids": ["8086-15F3"], "minDarwin": "19.0.0", "maxDarwin": "20.4.99", "set": {"device-id": {"data": "F2150000"}}, "evidence": "verified"},
+    {"rule": "05.DP-11", "ids": ["1D6A-00B1", "1D6A-80B1"], "minDarwin": "19.0.0", "set": {"IOName": {"text": "pci1d6a,91b1"}}, "evidence": "referenceOnly"}
   ],
   "arguments": [
     {"rule": "05.BA-06", "ids": ["1002-6610", "1002-682B", "1002-6837", "1002-683D", "1002-683F"], "argument": "radpg=15", "evidence": "referenceOnly"},

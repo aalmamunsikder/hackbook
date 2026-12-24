@@ -64,8 +64,9 @@ struct Tried {
     all: Vec<String>,
 }
 
+/// What Hackbook keeps about the last drive.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Memory {
+pub struct Memory {
     installer: Option<Installer>,
     tried: Option<Tried>,
 }
@@ -89,8 +90,16 @@ fn remember_in(folders: &Folders, change: impl FnOnce(&mut Memory)) {
 }
 
 /// Right before a drive is erased or changed. What was on it does not count any more.
-pub fn forget_installer(folders: &Folders) {
-    remember_in(folders, |memory| *memory = Memory::default());
+/// What was known goes back to the caller, for [`put_back`].
+pub fn forget_installer(folders: &Folders) -> Memory {
+    let mut before = Memory::default();
+    remember_in(folders, |memory| before = std::mem::take(memory));
+    before
+}
+
+/// The drive was not changed after all, so what was made before is still good. `before`: what [`forget_installer`] gave back.
+pub fn put_back(folders: &Folders, before: Memory) {
+    remember_in(folders, |memory| *memory = before);
 }
 
 /// The person wants to begin again.

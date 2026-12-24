@@ -77,12 +77,13 @@ pub fn advice(pc: &Pc, release: Release, told: &[Question], summary: &Summary, f
 }
 
 /// The person has to get something before the installation, so nobody may miss these.
-const TO_GET: [&str; 7] = [
+const TO_GET: [&str; 8] = [
     "kexts.netNone",
     "kexts.netNoneInstalling",
     "kexts.netUnsure",
     "kexts.cableOnlyUnstable",
     "kexts.wifiRemovedByApple",
+    "kexts.wifiAfterPatches",
     "kexts.wifiAfterwards",
     "kexts.wifiMaybeAfterwards",
 ];

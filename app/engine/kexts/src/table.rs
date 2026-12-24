@@ -80,6 +80,8 @@ pub(crate) enum Group {
     UsbMap,
     IntelBtPatch,
     CardReader,
+    /// The older Wi-Fi parts of macOS, and a driver that must not run beside them.
+    WifiParts,
     Tsc,
     I2cHid,
 }
@@ -132,6 +134,9 @@ pub(crate) enum When {
     MacProWarnings,
     TouchIdModel,
     SoundChip,
+    /// A sound chip in a PC that needs OpenCore Legacy Patcher for its graphics, or not.
+    SoundAfterPatches,
+    SoundWithoutPatches,
     NvmeDrive,
     /// Any but a Surface.
     Laptop,
@@ -156,6 +161,8 @@ pub(crate) enum When {
     SataOnList,
     /// Never by itself, only because another kext requires it.
     WithOthers,
+    /// Never by itself. It is only in the list of the editor.
+    ByHand,
     /// The person asked for this other kext.
     Asked(KextId),
     /// A device in a group of `hackbook-data`.
@@ -163,6 +170,8 @@ pub(crate) enum When {
     Usb(UsbGroup),
     /// A network device in a group of `hackbook-data`, whatever the network table says.
     NetworkPci(PciGroup),
+    /// The same, but only in a PC that needs OpenCore Legacy Patcher for its graphics.
+    AfterPatches(PciGroup),
     /// The network table of `hackbook-data` names this driver for the device. It is the
     /// same table that `compat` uses, so both give the same answer (00, B06).
     Network(KextId),
@@ -215,6 +224,8 @@ pub(crate) enum Policy {
     WithSynapticsI2c,
     WithSynapticsSmbus,
     BeforeTahoe,
+    /// A Broadcom card that OpenCore Legacy Patcher brings back.
+    WithPatchedBroadcom,
 }
 
 impl Table {

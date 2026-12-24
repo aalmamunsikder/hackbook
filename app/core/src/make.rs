@@ -197,8 +197,8 @@ pub struct Now {
 const FOR: [(&str, &[&str]); 6] = [
     ("sound", &["AppleALC", "VoodooHDA", "SimpleHDA"]),
     ("gpu", &["WhateverGreen", "NootedRed", "NootRX", "SSDT-PNLF", "SSDT-GPU"]),
-    ("cable", &["IntelMausi", "RealtekRTL", "LucyRTL", "RTL812xLucy", "AppleIGB", "AppleIGC", "AtherosE2200", "AtherosL1c", "NullEthernet", "IntelLucy", "CatalinaBCM5701"]),
-    ("wifi", &["AirportItlwm", "itlwm", "AirportBrcm", "IntelBluetooth", "IntelBTPatcher", "BlueToolFixup", "BrcmPatchRAM", "BrcmFirmware", "BrcmBluetooth", "AMFIPass", "IOSkywalk", "IO80211", "corecapture", "AirPort", "ForbiddenItlwm", "BTLEAdvFixup", "SimpleBCM", "Ath3kBT", "rtw88", "Feixiao"]),
+    ("cable", &["IntelMausi", "RealtekRTL", "LucyRTL", "RTL812xLucy", "AppleIGB", "AppleIGC", "AtherosE2200", "AtherosL1c", "NullEthernet", "IntelLucy", "CatalinaBCM5701", "HoRNDIS", "aquantia"]),
+    ("wifi", &["AirportItlwm", "itlwm", "AirportBrcm", "IntelBluetooth", "IntelBTPatcher", "BlueToolFixup", "BrcmPatchRAM", "BrcmFirmware", "BrcmBluetooth", "AMFIPass", "IOSkywalk", "IO80211", "LegacyWiFi", "corecapture", "AirPort", "ForbiddenItlwm", "BTLEAdvFixup", "SimpleBCM", "Ath3kBT", "rtw88", "Feixiao"]),
     ("drive", &["NVMeFix", "HfsPlus", "OpenHfsPlus", "SATA-unsupported", "CtlnaAHCI", "PC711Probe"]),
     ("cpu", &["VirtualSMC", "SMCProcessor", "SMCSuperIO", "SMCAMD", "CpuT", "CPUFriend", "RestrictEvents", "AppleMCEReporter", "CpuTscSync", "ForgedInvariant", "AppleIntelCPUPowerManagement", "ASPP-Override", "SSDT-PLUG", "SSDT-CPU", "patches.plist", "amd-vanilla"]),
 ];
@@ -209,7 +209,7 @@ const ALSO: [(&str, &[&str]); 8] = [
     ("For the battery", &["ECEnabler", "SMCBatteryManager"]),
     ("For the USB sockets", &["USBToolBox", "UTBMap", "UTBDefault", "USBMap", "XHCI-unsupported", "GenericUSBXHCI"]),
     ("For the card reader", &["RealtekCardReader", "Sinetek"]),
-    ("For sensors", &["SMCDellSensors", "SMCLightSensor"]),
+    ("For sensors", &["SMCDellSensors", "SMCLightSensor", "SMCRadeonSensors"]),
     ("For the fingerprint reader", &["NativeTouchID"]),
     ("For the start menu", &["menu-", "Resources", "OpenCanopy"]),
     ("OpenCore itself", &["opencore", "BOOTx64"]),

@@ -75,6 +75,16 @@ pub fn drives_of_this_computer(ours: &[PathBuf]) -> Result<Box<dyn Drives>, UsbE
     Ok(Box::new(windows::client::WindowsDrives::of_this_computer(ours)))
 }
 
+/// Keeps the PC awake until the answer is dropped, for a long download or build. `None` if the system does not let us.
+pub fn keep_awake() -> Option<Box<dyn std::any::Any + Send>> {
+    #[cfg(target_os = "linux")]
+    return linux::keep_awake(&zbus::blocking::Connection::system().ok()?, "Getting macOS");
+    #[cfg(windows)]
+    return windows::system::keep_awake("Getting macOS").map(|awake| Box::new(awake) as _);
+    #[cfg(not(any(target_os = "linux", windows)))]
+    None
+}
+
 /// The same, but a disk that is a file counts as a USB drive. For `tests/windows_drive.rs`.
 #[cfg(all(any(windows, hackbook_check_windows), debug_assertions))]
 #[doc(hidden)]

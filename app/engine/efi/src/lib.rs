@@ -249,6 +249,15 @@ impl Editor {
         }
     }
 
+    /// What is in a file below the folder of a list, as it will be saved.
+    pub fn content(&self, host: &dyn Host, list: List, file: &str) -> Option<Vec<u8>> {
+        let path = self.file(&self.spot.inside(list.folder(), file))?;
+        match self.now.files.get(path)? {
+            Some(bytes) => Some(bytes.to_vec()),
+            None => host.read(&self.spot.efi.join(path), save::FILE_MOST).ok(),
+        }
+    }
+
     /// Whether every picture and font is there that the chosen look of the start menu needs.
     pub(crate) fn has_pictures(&self) -> bool {
         let there = |file: &str| self.file(&self.spot.inside(RESOURCES, file)).is_some();

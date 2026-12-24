@@ -79,7 +79,17 @@ fn bundle(component: &Component, info: &KextInfo, plist: &RelPath) -> Result<Bun
 
 /// The download with the kernel patches for AMD processors.
 pub(crate) fn amd_patches(catalogue: &Catalogue) -> Option<&ComponentId> {
-    let mut found = catalogue.components.iter().filter(|item| matches!(item.payload, Payload::PatchPlist { .. }));
+    patch_file(catalogue, "patches.plist")
+}
+
+/// The download with the kernel patches for Aquantia network chips.
+pub(crate) fn network_patches(catalogue: &Catalogue) -> Option<&ComponentId> {
+    patch_file(catalogue, "aquantia.plist")
+}
+
+fn patch_file<'a>(catalogue: &'a Catalogue, name: &str) -> Option<&'a ComponentId> {
+    let own = |item: &&Component| matches!(&item.payload, Payload::PatchPlist { output } if output.as_str() == name);
+    let mut found = catalogue.components.iter().filter(own);
     let first = found.next();
     first.filter(|_| found.next().is_none()).map(|item| &item.id)
 }

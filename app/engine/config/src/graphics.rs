@@ -12,7 +12,7 @@ use hackbook_types::{
 use crate::draft::{device_path, u32_bytes, why, Draft, IgpuChoice, Why};
 use crate::pc::Pc;
 use crate::plist::Value;
-use crate::tables::{ExtraMemory, IgpuCase, IgpuRole, Shape, Tables};
+use crate::tables::{ExtraMemory, IgpuCase, IgpuRole, Tables};
 use crate::{has_bundle, ConfigError, ConfigInput};
 
 /// Where Intel puts its built-in graphics on every processor (Dortania).
@@ -39,8 +39,9 @@ pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Ta
             GpuRole::Disabled => {
                 if !input.acpi.hints.switched_off.contains(key) {
                     switch_off(draft, input, key, "05.DP-01", "config.graphicsNotSupported")?;
-                    // The setting only hides it. Switching off its power needs a table that we don't make (06, 8.2).
-                    if pc.is_laptop() && gpu.kind.or_unknown() == GpuKind::Discrete {
+                    // The setting only hides it. Taking its power away needs a table, and code in the firmware.
+                    let powered = !input.acpi.hints.powered_off.contains(key);
+                    if powered && pc.is_laptop() && gpu.kind.or_unknown() == GpuKind::Discrete {
                         draft.notice(Message::info("config.hiddenGraphicsPower").with("device", key));
                     }
                 }
@@ -60,6 +61,10 @@ pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Ta
             _ if gpu.vendor() == GpuVendor::Amd && weg => radeon(draft, input, pc, tables, gpu)?,
             _ => {}
         }
+    }
+    // From Big Sur on, WhateverGreen has nothing left to do here.
+    if weg && input.plan.target.release <= MacRelease::Catalina && has_screen(pc, false, 3840, 2160) {
+        draft.argument("-cdfon", why("05.BA-08", "config.highResolution", Evidence::ReferenceOnly))?;
     }
     carry_out_requests(draft, input)
 }
@@ -137,6 +142,7 @@ fn built_in_graphics(
         family: gpu.family.or_unknown(),
         id: gpu.id,
         shape: pc.shape,
+        nuc: pc.nuc,
         role,
         release: input.plan.target.release,
         wide_panel: has_screen(pc, true, 1600, 900),
@@ -220,7 +226,7 @@ fn built_in_graphics(
 
     draft.igpu = Some(IgpuChoice { path, key: row.platform_key.clone(), next: row.next.clone() });
     let coffee = matches!(case.family, GpuFamily::CoffeeLake | GpuFamily::CometLake);
-    if role == IgpuRole::Display && pc.shape == Shape::Desktop && coffee && has_bundle(input.kexts, "WhateverGreen") {
+    if role == IgpuRole::Display && !pc.is_laptop() && !pc.nuc && coffee && has_bundle(input.kexts, "WhateverGreen") {
         draft.argument("igfxonln=1", why("05.BA-04", "config.keepScreensOn", Evidence::ReferenceOnly))?;
     }
     mixed_generations(draft, pc)

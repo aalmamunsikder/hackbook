@@ -77,6 +77,7 @@ fn t05_ryzen_with_navi_23() {
     let cell = &device(&report, &card()).support[&Monterey];
     assert_eq!(cell.minimum, Some(MacVersion::new(12, 1, 0)));
     assert!(has_problem(&report, Tahoe, "compat.release.tahoeAmd"));
+    assert!(has_problem(&report, Tahoe, "compat.release.tahoeProcessor"));
 }
 
 #[test]

@@ -12,8 +12,9 @@ use serde::Serialize;
 
 pub(crate) const NO_INTERNET: [&str; 3] = ["compat.release.noInternet", "compat.release.noInternetInInstaller", "compat.release.internetNotSure"];
 /// What a version means for the Wi-Fi.
-pub(crate) const WIFI: [&str; 5] = [
+pub(crate) const WIFI: [&str; 6] = [
     "compat.release.wifiRemoved",
+    "compat.release.wifiPatched",
     "compat.release.intelWifiAfterwards",
     "compat.release.intelWifiInstallerOpen",
     "compat.release.intelWifiOpen",
@@ -32,8 +33,15 @@ pub(crate) const NOT_HERE: &str = "Not in this PC";
 pub struct Missing {
     pub title: String,
     pub body: String,
+    /// "Will not work", or "Stays off" if it is only a graphics card that macOS leaves alone.
+    pub answer: &'static str,
     /// In the middle of a sentence: "Bluetooth", "the card reader".
     pub names: Vec<String>,
+    /// The ones of them that will not work, and the cards that only stay off.
+    #[serde(skip)]
+    pub dead: Vec<String>,
+    #[serde(skip)]
+    pub off: Vec<String>,
 }
 
 impl Pc {
@@ -127,6 +135,10 @@ impl Pc {
         if self.usable().is_empty() && self.main_release().is_some() {
             return row("Not usable", Tone::Bad, Question::new("macOS needs another drive", "None of the drives in this PC can take macOS. Another internal SSD solves this."), false);
         }
+        // What Hackbook does to a drive is said before what may go wrong with others.
+        if let Some((w, q)) = warning("compat.driveKeptAway") {
+            return row(some(w.devices.len(), NO_DRIVER, "One stays hidden", "Some stay hidden"), Tone::Care, q, false);
+        }
         if let Some((_, q)) = warning("compat.driveModeSeen") {
             return row("Not sure", Tone::Care, q, true);
         }
@@ -135,6 +147,11 @@ impl Pc {
         }
         if let Some((w, q)) = warning(MAY_NOT_SHOW).filter(|_| main.is_some_and(may_not_show_in)) {
             return row(some(w.devices.len(), "Not sure", "One may not show", "Some may not show"), Tone::Care, q, true);
+        }
+        // One drive without a driver says nothing about the others.
+        let unusable: Vec<_> = all.iter().filter_map(|d| self.verdict_of(&d.key, DeviceCategory::Drive)).filter(|v| v.known && v.support.is_empty()).collect();
+        if let Some(first) = unusable.first().filter(|_| unusable.len() < all.len()) {
+            return row(some(unusable.len(), NO_DRIVER, "One can't be used", "Some can't be used"), Tone::Care, self.says(&first.message, main), false);
         }
         let first = all.iter().filter_map(|d| self.verdict_of(&d.key, DeviceCategory::Drive)).max_by_key(|v| rank(answer(Some(v), main).1));
         let (answer, tone) = answer(first, main);
@@ -157,7 +174,7 @@ impl Pc {
             return absent(PartKind::Sound, "Sound", "Chip not found", "Your system does not show the sound chip of this PC, so Hackbook can't tell whether the speakers will work. A USB headset is a safe backup.");
         };
         let mut row = self.device(PartKind::Sound, "Sound", short(&chip.name), &chip.key, main);
-        if let Some(problem) = self.problem(main, &["compat.release.tahoeSound", OLD_SOUND]) {
+        if let Some(problem) = self.problem(main, &["compat.release.tahoeSound", "compat.release.tahoeSoundPatched", OLD_SOUND]) {
             row.note = note(self.says(problem, main));
             if problem.key.as_str() == OLD_SOUND {
                 (row.answer, row.tone) = ("Not sure".into(), Tone::Care);
@@ -215,6 +232,11 @@ impl Pc {
         }
     }
 
+    /// Whether macOS has a way to use this graphics device in this version, whatever else is in the PC.
+    fn could_show(&self, key: &DeviceKey, release: Release) -> bool {
+        self.verdict_of(key, DeviceCategory::Graphics).is_some_and(|verdict| verdict.support.contains_key(&mac(release)))
+    }
+
     /// What has no row of its own and will not work in this version. A part that nobody knows is not in it.
     pub(crate) fn missing(&self, main: Option<Release>) -> Option<Missing> {
         let release = main?;
@@ -232,12 +254,33 @@ impl Pc {
             let off = verdict.gpu_plan.as_ref().and_then(|plan| plan.role(&gpu.key)) == Some(GpuRole::Disabled);
             off && gpu.kind.or_unknown() == GpuKind::Discrete
         };
-        names.extend(self.profile().gpus.iter().filter(off).map(|gpu| format!("the {}", short(&gpu.name))));
-        if names.is_empty() {
+        // A card that macOS could use in this version, but leaves alone, has its own reason.
+        let (able, not): (Vec<_>, Vec<_>) = self.profile().gpus.iter().filter(off).partition(|gpu| self.could_show(&gpu.key, release));
+        let called = |gpu: &&hackbook_types::Gpu| format!("the {}", short(&gpu.name));
+        names.extend(not.iter().map(called));
+        let off: Vec<String> = able.iter().map(called).collect();
+        let mut body = Vec::new();
+        if !names.is_empty() {
+            body.push(format!("{} will not work in macOS {}.", start(&listed(&names)), release.name()));
+        }
+        if !off.is_empty() {
+            let stays = if off.len() == 1 { "stays" } else { "stay" };
+            let shows = self.display(main).map(|gpu| short(&gpu.name)).unwrap_or_default();
+            let why = if self.displays.len() > 1 {
+                format!("because macOS uses the {shows} for the screen.")
+            } else {
+                format!("because the built-in screen hangs on the {shows}, and macOS can't switch between the two.")
+            };
+            body.push(format!("{} {stays} off in macOS {}, {why}", start(&listed(&off)), release.name()));
+        }
+        if body.is_empty() {
             return None;
         }
-        let body = format!("{} will not work in macOS {}. Nothing changes in the system you use now.", start(&listed(&names)), release.name());
-        Some(Missing { title: "What will not work".into(), body, names })
+        body.push("Nothing changes in the system you use now.".into());
+        let (title, answer) = if names.is_empty() { ("What stays off", "Stays off") } else { ("What will not work", "Will not work") };
+        let dead = names.clone();
+        names.extend(off.iter().cloned());
+        Some(Missing { off, dead, title: title.into(), body: body.join(" "), answer, names })
     }
 }
 

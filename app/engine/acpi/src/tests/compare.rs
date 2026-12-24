@@ -57,11 +57,11 @@ fn compare(ns: &Namespace, other: &Decoded) -> Result<(), String> {
     let asked: Vec<_> = ns.uses.osi.iter().map(|one| (one.in_method, one.text.clone())).collect();
     let questions: Vec<_> = other.questions.iter().map(|one| (one.2, one.3.clone())).collect();
     same("_OSI", asked == questions, &|| format!("{asked:?} and {questions:?}"))?;
-    let orphans: Vec<_> = ns.orphan_scopes.iter().map(|(table, id)| (*table, path(ns, *id))).collect();
+    let orphans: Vec<_> = ns.orphan_scopes.iter().map(|one| (one.table, path(ns, one.path))).collect();
     same("scopes without a target", orphans == other.orphans, &|| format!("{orphans:?} and {:?}", other.orphans))
 }
 
-fn loaded(tables: &[RawTable]) -> Vec<Table> {
+pub fn loaded(tables: &[RawTable]) -> Vec<Table> {
     tables.iter().map(|table| Table::read(&table.0).unwrap()).filter(Table::has_code).collect()
 }
 
@@ -95,7 +95,11 @@ pub fn check_own_table(bytes: &[u8]) {
     let scopes = decode(&[bytes]).objects.into_iter().filter(|one| one.kind == "Scope");
     let mut known: Vec<String> = scopes.flat_map(|one| ["XSTA", "XCRS"].map(|new| format!("{}.{new}", one.path))).collect();
     known.push("\\STAS".into());
-    let known: Vec<_> = known.iter().map(|path| (path.as_str(), 0)).collect();
+    let mut known: Vec<_> = known.iter().map(|path| (path.as_str(), 0)).collect();
+    // The firmware's own methods that some of our tables call.
+    known.extend([("\\_SB.PCI0.PEG0.PEGP._OFF", 0), ("\\_SB.PCI0.PEG0.PEGP._PS3", 0), ("\\_SB.PCI0.PEG0.PEGP._DSM", 4)]);
+    known.extend([("\\_SB.PCI0.RP05.PXSX.XDSM", 4), ("\\_TZ.WQBI", 1)]);
+    known.extend([("\\XPRW", 2), ("\\YPRW", 2), ("\\USWE", 0), ("\\WOLE", 0)]);
     let result = decode_with(&[bytes], &known);
     assert!(result.unread.is_empty(), "{:?}: {}", result.unread, asl(&result.trees[0], bytes));
     let paths: BTreeSet<_> = result.objects.iter().filter(|one| one.kind != "Scope").map(|one| &one.path).collect();
@@ -227,6 +231,9 @@ fn the_bytes_in_the_spec_mean_what_the_spec_says() {
     assert_eq!(text_of(&golden::hex(golden::PLUG)), plug);
 }
 
+/// With the steps of the light, for graphics up to Ivy Bridge. The places are 0x48254 and 0xC8254.
+const OLD_PANEL: &str = "Scope (\\_SB.PCI0.GFX0) { OperationRegion (HKPC, 0x02, 0x00, 0x14) Field (HKPC, 0x03) { , 128, HKBR, 32 } Device (PNLF) { Name (_HID, EisaId (\"APP0002\")) Name (_CID, \"backlight\") Name (_UID, 0x0E) Method (_STA, 0) { If (_OSI (\"Darwin\")) { Return (0x0B) } Else { Return (0x00) } } Method (_INI, 0) { If (_OSI (\"Darwin\")) { OperationRegion (HKMM, 0x00, And (HKBR, 0xFFFFFFF0, ), 0xC8258) Field (HKMM, 0x03) { , 2364064, HKLV, 32, , 4194272, HKMX, 32 } ShiftRight (HKMX, 0x10, Local1) If (LAnd (Local1, LNot (LEqual (Local1, 0x710)))) { Multiply (HKLV, 0x710, Local0) Divide (Local0, Local1, , Local0) If (LGreater (0x710, Local1)) { Store (0x7100000, HKMX) Store (Local0, HKLV) } Else { Store (Local0, HKLV) Store (0x7100000, HKMX) } } } } } }";
+
 #[test]
 fn every_table_of_ours_means_what_the_spec_says() {
     // 06, R5.1 and R5.2, with the default power values of 4.3.
@@ -289,6 +296,8 @@ fn every_table_of_ours_means_what_the_spec_says() {
     let panel = "Name (_HID, EisaId (\"APP0002\")) Name (_CID, \"backlight\") Name (_UID, 0x13)";
     let panel = format!("Scope (\\_SB.PCI0.GFX0) {{ Device (PNLF) {{ {panel} {} }} }}", sta("0x0B", "0x00"));
     check_text(&plan, "PNLF", &panel);
+    let old = TestPc::laptop(CpuCodename::IvyBridge, pci0([lpcb([clock()]), device(*b"GFX0", adr(0x2_0000))]));
+    check_text(&old.igpu(GpuFamily::IvyBridge).plan(), "PNLF", OLD_PANEL);
     let light = "Name (_HID, \"ACPI0008\") Name (_CID, \"smc-als\") Name (_ALI, 0x12C) \
                  Name (_ALR, Package (0x01) { Package (0x02) { 0x64, 0x12C } })";
     check_text(&plan, "ALS0", &format!("Scope (\\_SB) {{ Device (ALS0) {{ {light} {} }} }}", sta("0x0F", "0x00")));
@@ -314,7 +323,8 @@ fn every_table_of_ours_means_what_the_spec_says() {
 
     // R5.12, and the table that only marks our builds.
     let slot = device(*b"RP05", join([adr(0x1D_0000), device(*b"PXSX", adr(0))]));
-    let mut pc = TestPc::desktop(CpuCodename::Haswell, pci0([lpcb([clock(), device(*b"EC__", hid("PNP0C09"))]), slot]));
+    let mut pc = TestPc::laptop(CpuCodename::KabyLake, pci0([lpcb([clock(), device(*b"EC__", hid("PNP0C09"))]), slot]));
+    pc.model = Some("MacBookPro12,1".parse().unwrap());
     check_text(&pc.plan(), "HACKBOOK", "Name (HKBK, 0x01)");
     let mut drive = function("0000:03:00.0", 0x144D, 0xA808, 0x01_0802);
     drive.acpi = Some(AcpiLocation { path: "\\_SB.PCI0.RP05".parse().unwrap(), below: vec![(0, 0)] });

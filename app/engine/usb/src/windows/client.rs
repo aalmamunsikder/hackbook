@@ -28,6 +28,8 @@ pub(crate) struct WindowsDrives {
     closed: Mutex<Closed>,
     /// What was there when the drives were read the last time.
     there: Mutex<Vec<u16>>,
+    /// The drive was let go, with everything on it closed.
+    leaving: AtomicBool,
 }
 
 struct Writer {
@@ -90,6 +92,7 @@ impl WindowsDrives {
             writer: Mutex::default(),
             closed: Mutex::default(),
             there: Mutex::default(),
+            leaving: AtomicBool::new(false),
         }
     }
 
@@ -106,6 +109,14 @@ impl WindowsDrives {
             *writer = Some(Writer::start(self.images)?);
         }
         writer.as_mut().map_or(Err(DriveError::NotRunning), |writer| writer.ask(ask))
+    }
+
+    fn end_writer(&self) {
+        if let Some(Writer { process, pipe }) = lock(&self.writer).take() {
+            drop(pipe);
+            system::wait_for_end(&process, Duration::from_secs(10));
+        }
+        lock(&self.closed).clear();
     }
 
     fn volume(&self, name: &str) -> Result<(Files, Option<PathBuf>), DriveError> {
@@ -168,7 +179,9 @@ impl Drives for WindowsDrives {
     }
 
     fn unmount(&self, volume: &str) -> Result<(), DriveError> {
-        if lock(&self.closed).contains_key(volume) {
+        // Everything was closed before the drive was let go. Closing again would need the writer, and so another
+        // question for the password of the administrator.
+        if self.leaving.load(Ordering::SeqCst) || lock(&self.closed).contains_key(volume) {
             return Err(DriveError::NotMounted);
         }
         // Nobody can ask that while it is closed.
@@ -204,7 +217,8 @@ impl Drives for WindowsDrives {
 
     fn release(&self, drive: &Identity) -> Result<(), DriveError> {
         // Everything is on the drive since the volume was closed. Now nobody may hold it.
-        self.done();
+        self.end_writer();
+        self.leaving.store(true, Ordering::SeqCst);
         let mut result = Err(DriveError::Failed);
         for _ in 0..5 {
             result = system::eject(&drive.hardware.id);
@@ -217,15 +231,12 @@ impl Drives for WindowsDrives {
     }
 
     fn keep_awake(&self) -> Option<Box<dyn Any + Send>> {
-        system::keep_awake().map(|awake| Box::new(awake) as Box<dyn Any + Send>)
+        system::keep_awake("Making a USB stick").map(|awake| Box::new(awake) as Box<dyn Any + Send>)
     }
 
     fn done(&self) {
-        if let Some(Writer { process, pipe }) = lock(&self.writer).take() {
-            drop(pipe);
-            system::wait_for_end(&process, Duration::from_secs(10));
-        }
-        lock(&self.closed).clear();
+        self.end_writer();
+        self.leaving.store(false, Ordering::SeqCst);
     }
 
     fn flush(&self, volume: &str, _on: &Mounted) -> io::Result<()> {

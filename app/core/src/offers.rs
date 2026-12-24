@@ -4,12 +4,12 @@ use crate::pc::{mac, Pc};
 use crate::report::Tone;
 use crate::rows::{NO_INTERNET, OLD_SOUND, UNSTABLE};
 use crate::versions::{Choice, Fact, Release};
-use crate::words::{words_of, Question};
+use crate::words::{short, words_of, Question};
 use hackbook_types::{FeatureState, Message, NetKind, ReleaseStatus, ReleaseVerdict};
 use std::collections::BTreeSet;
 
 /// What a person has to know before choosing a version. What a question asks later is not here.
-const TO_KNOW: [&str; 27] = [
+const TO_KNOW: [&str; 30] = [
     "compat.release.cableMove",
     "compat.release.plugMonitor",
     "compat.release.panelNotSure",
@@ -20,6 +20,7 @@ const TO_KNOW: [&str; 27] = [
     "compat.release.slowGraphics",
     "compat.release.communityGraphics",
     "compat.release.tahoeAmd",
+    "compat.release.tahoeProcessor",
     "compat.release.oldProcessor",
     "compat.release.processorUntried",
     "compat.release.processorNotSure",
@@ -31,11 +32,13 @@ const TO_KNOW: [&str; 27] = [
     "compat.release.internetNotSure",
     "compat.release.cableUnstable",
     "compat.release.wifiRemoved",
+    "compat.release.wifiPatched",
     "compat.release.intelWifiAfterwards",
     "compat.release.intelWifiInstallerOpen",
     "compat.release.intelWifiOpen",
     "compat.release.intelWifi",
     "compat.release.tahoeSound",
+    "compat.release.tahoeSoundPatched",
     "compat.release.oldLaptopSound",
 ];
 
@@ -109,6 +112,14 @@ impl Pc {
         Some(Question { title: "Not possible on this PC".into(), body: why.into() })
     }
 
+    /// The person has chosen the graphics, and this version can't use them.
+    fn other_display(&self, verdict: &ReleaseVerdict) -> Option<String> {
+        let chosen = self.profile().chosen_display.as_ref()?;
+        let shows = &verdict.gpu_plan.as_ref()?.display;
+        let gpu = self.profile().gpus.iter().find(|gpu| gpu.key == *shows && shows != chosen)?;
+        Some(format!("Uses the {}", short(&gpu.name)))
+    }
+
     fn facts(&self, verdict: &ReleaseVerdict, release: Release) -> Vec<Fact> {
         let f = &verdict.features;
         let has = |key: &str| verdict.problems.iter().any(|p| p.key.as_str() == key);
@@ -134,7 +145,7 @@ impl Pc {
             None => says(f.wifi).into(),
         };
         vec![
-            fact("Graphics", says(f.graphics)),
+            fact("Graphics", &self.other_display(verdict).unwrap_or_else(|| says(f.graphics).into())),
             // A USB headset does not say anything about the speakers.
             fact("Sound", if self.sound_chip().is_none() { "Not known" } else if has(OLD_SOUND) { "Not sure" } else { says(f.audio) }),
             fact("Wi-Fi", &wifi),

@@ -28,6 +28,12 @@ fn trying(picks: &PickMap, device: &NetworkDevice) -> bool {
     picks.values().any(|pick| pick.row.tier == KextTier::Experimental && pick.devices.contains(&device.key))
 }
 
+/// OpenCore Legacy Patcher brings the card back, together with the graphics.
+fn after_patches(facts: &Facts, picks: &PickMap, device: &NetworkDevice) -> bool {
+    let parts = picks.get(&KextId::from_static("IO80211FamilyLegacy"));
+    facts.is_patched() && parts.is_some_and(|pick| pick.devices.contains(&device.key))
+}
+
 /// Apple had a driver or ours worked in Ventura, and Sonoma took that away.
 fn lost_in_sonoma(facts: &Facts, device: &NetworkDevice) -> bool {
     let row = device.id.and_then(|id| facts.input.data.network_row(id));
@@ -93,6 +99,7 @@ pub(crate) fn notices(facts: &Facts, picks: &Picks) -> Vec<Message> {
         }
         let message = match (support, in_macos(support)) {
             _ if trying(picks, device) => Message::info("kexts.netTrying"),
+            _ if after_patches(facts, picks, device) => Message::warning("kexts.wifiAfterPatches"),
             (_, Tri::Yes) => continue,
             (Some(_), _) if picks.offered_for(&device.key) && !lost_in_sonoma(facts, device) => Message::warning("kexts.netTry"),
             // Not in any table. "Not supported" would be a guess.

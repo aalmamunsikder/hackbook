@@ -307,7 +307,7 @@ export const write = working({
   picture: ({ state }) => usbStick(stickTone(state.look)),
   rest: ({ state }) => [state.look.name, state.look.size],
   extra: ({ state, state: { pc, written, result } }) => (written && result?.notes.length ? result.notes.map((n, i) => ({ ...n, caution: !result.released && !i }))
-    : state.whole ? [{ glyph: "shield", title: "No internet needed to install", body: `All of macOS goes on ${called(state, "the stick")}. This takes longer than usual, and longer still on an older stick.` }]
+    : state.gotWhole ? [{ glyph: "shield", title: "No internet needed to install", body: `All of macOS goes on ${called(state, "the stick")}. This takes longer than usual, and longer still on an older stick.` }]
     : [{ glyph: "cable", title: "You need internet to install", body: `${called(state, "The stick starts")} the installation. The full macOS is downloaded from Apple while it installs${pc.demo ? ", so keep the network cable connected." : ". The guide says how to connect this PC."}` }]),
   start: ({ state }, on) => core.write(state.look.id, state.order, state.look.external ? (event) => on(JSON.parse(called(state, JSON.stringify(event)))) : on),
   show: (stage, part, on = false) => stage.classList.toggle("busy", on),

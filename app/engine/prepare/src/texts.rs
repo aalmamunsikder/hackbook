@@ -334,6 +334,12 @@ pub const TEXTS: &[Text] = &[
         "Choose another macOS, or look for a newer version of Hackbook later.",
     ),
     t(
+        "prepare.networkPatches",
+        "The changes for your network adapter are not ready",
+        "Apple's driver does not take this adapter without them, and this version of Hackbook can't use the file that has them.",
+        "Look for a newer version of Hackbook later, or take the adapter out.",
+    ),
+    t(
         "prepare.identityNotUsable",
         "The serial numbers cannot be used",
         "One of the saved values is missing or damaged.",
@@ -410,7 +416,7 @@ pub const TEXTS: &[Text] = &[
         "acpi.driveNotHidden",
         "A drive has to be hidden, and we could not do it",
         "macOS can stop with an error because of the drive {drive}. We found no safe way to hide it.",
-        "Remove this drive from the PC, or send us the report.",
+        "Take this drive out, or switch off its slot in the BIOS. Then check this PC again.",
     ),
     t(
         "acpi.processors",
@@ -591,8 +597,8 @@ pub const TEXTS: &[Text] = &[
     t(
         "fetch.tls",
         "No safe connection",
-        "We could not make sure that we talk to the right server. A wrong clock is a common reason.",
-        "Check the date and time of your PC and try again.",
+        "We could not make sure that we talk to the right server. A wrong clock, a security program or a network at work can be the reason.",
+        "Check the date and time of your PC and try again. If it stays, try another network.",
     ),
     t(
         "fetch.noSpace",
@@ -820,6 +826,18 @@ pub const TEXTS: &[Text] = &[
         "Keep a USB mouse ready, also while you install macOS.",
     ),
     t(
+        "acpi.clockSettings",
+        "The BIOS may show error 005 after macOS",
+        "macOS can change settings that the BIOS of this PC keeps beside its clock, and we found no safe way to stop that.",
+        "If the error comes, confirm it in the BIOS and check that date and time are right.",
+    ),
+    t(
+        "acpi.sensors",
+        "Some sensors of this laptop may not show anything",
+        "The software of the mainboard does not hand their values on, and we found no safe way to correct it.",
+        "",
+    ),
+    t(
         "acpi.oldLaptopSound",
         "Sound may not work on this laptop",
         "Laptops of this age need a correction, and the tables of this one do not allow it.",
@@ -899,6 +917,12 @@ pub const TEXTS: &[Text] = &[
         "Use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS. Or go back and choose macOS Ventura.",
     ),
     t(
+        "kexts.wifiAfterPatches",
+        "Wi-Fi works only after one more step",
+        "Apple removed the driver for {device}. OpenCore Legacy Patcher brings it back together with the graphics.",
+        "Have a USB network adapter made for Mac ready, or a network cable if your socket for it works in macOS. Then run Set up the graphics in macOS.",
+    ),
+    t(
         "kexts.wifiAfterwards",
         "Wi-Fi works only after installing",
         "The installer can't use {device}. Afterwards you connect with a small free app called HeliPort, because the normal Wi-Fi menu does not work with it. AirDrop will not work.",
@@ -951,6 +975,12 @@ pub const TEXTS: &[Text] = &[
         "No built-in sound in macOS Tahoe",
         "Apple removed the driver that {device} needs. Sound over HDMI, DisplayPort or USB does not need it.",
         "If you need the built-in sound, go back and choose macOS Sequoia.",
+    ),
+    t(
+        "kexts.audioAfterPatches",
+        "Sound needs one more step",
+        "Apple removed the driver that {device} needs. OpenCore Legacy Patcher can bring it back together with the graphics.",
+        "Run Set up the graphics in macOS first. If there is no sound afterwards, use a USB headset or speakers.",
     ),
     t(
         "kexts.audioLayoutNotThere",
@@ -1345,9 +1375,39 @@ pub const TEXTS: &[Text] = &[
         "",
     ),
     t(
+        "config.symptom.wakesAlone",
+        "The PC wakes up by itself",
+        "You put it to sleep, and after a few seconds it is on again.",
+        "",
+    ),
+    t(
+        "config.change.stayAsleep",
+        "Only the power button wakes the PC",
+        "Stops USB devices and the network from waking the PC. A key or the mouse does not wake it any more either.",
+        "",
+    ),
+    t(
+        "config.change.freshUsb",
+        "macOS sets up the USB sockets itself",
+        "Hides what the mainboard says about its USB sockets, so that macOS looks at them itself.",
+        "",
+    ),
+    t(
+        "acpi.wakesAlone",
+        "We could not stop the PC from waking up by itself",
+        "The tables of this mainboard leave no safe place for the change.",
+        "",
+    ),
+    t(
         "config.symptom.touchpadGestures",
         "The touchpad knows only one finger",
         "The pointer moves, but scrolling with two fingers does not work.",
+        "",
+    ),
+    t(
+        "config.symptom.noFingerprint",
+        "The fingerprint reader does nothing",
+        "macOS works, but it does not offer to unlock with your finger.",
         "",
     ),
     t(
@@ -1433,6 +1493,18 @@ pub const TEXTS: &[Text] = &[
         "The fans of Dell laptops",
         "Shows the speed of the fans of Dell laptops to apps in macOS.",
         "Some laptops become slow with it. Then go back to the files from before.",
+    ),
+    t(
+        "config.change.driverOldCardReader",
+        "Another driver for the card reader",
+        "Uses an older driver for card readers made by Realtek. It is from 2021, and helps where the newer one does not.",
+        "If macOS does not start with it, go back to the files from before.",
+    ),
+    t(
+        "config.change.driverFingerprint",
+        "The fingerprint reader made by Goodix",
+        "Adds a driver so that you can unlock macOS with your finger. It is new, and few people have tried it.",
+        "You also have to install a small program in macOS. The page of the driver on GitHub, lzhoang2801/NativeTouchID, explains it.",
     ),
     t(
         "config.change.driverRoomLight",

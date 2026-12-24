@@ -64,7 +64,7 @@ async function makeAgain(app, title, text, tries) {
     buttons: [{ label: "Cancel", value: false }, { label: "Make New Files", kind: "primary", value: true }],
     cancel: false,
   }) || !await askStart(app)) return;
-  Object.assign(state, { tries, making: true });
+  Object.assign(state, { tries, making: true, wanted: { choice: app.choice(), tries } });
   app.sync();                           // not built any more, so the build page starts the job
   app.go("build");
 }

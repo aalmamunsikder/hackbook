@@ -1,8 +1,8 @@
 {
   "format": 1,
   "status": "published",
-  "sequence": 8,
-  "publishedUtc": "2026-12-23T20:30:00Z",
+  "sequence": 9,
+  "publishedUtc": "2026-12-24T05:00:00Z",
   "minAppVersion": "0.1.0",
   "opencoreVersion": "1.0.8",
   "configSchema": "1.0.8",
@@ -1323,20 +1323,49 @@
       ]
     },
     {
-      "id": "amd-vanilla",
-      "displayName": "AMD kernel patches",
-      "version": "eaf52ef292ab",
+      "id": "aquantia-patches",
+      "displayName": "Aquantia network patches",
+      "version": "cb6f025cf4e0",
       "origin": {
         "kind": "pinnedCommit",
-        "repo": "AMD-OSX/AMD_Vanilla",
-        "commit": "eaf52ef292abf4ebec899df6d48626569ba50cc6",
+        "repo": "CaseySJ/Aquantia-macOS-Patches",
+        "commit": "cb6f025cf4e04c0884a1037a39bbd1f3b06265a0",
+        "path": "CaseySJ-Aquantia-Patch-Sets-1-and-2.plist"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/CaseySJ/Aquantia-macOS-Patches/cb6f025cf4e04c0884a1037a39bbd1f3b06265a0/CaseySJ-Aquantia-Patch-Sets-1-and-2.plist"
+      ],
+      "size": 9189,
+      "sha256": "d16a2874849e33f662e92ef5e1c6fa90aa243cd152d9952f6406c8638f31fc87",
+      "payload": {
+        "kind": "patchPlist",
+        "output": "aquantia.plist"
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence file found. Only from the author's own address."
+      },
+      "notes": [
+        "The first nine patches are used, the ones with a Base."
+      ]
+    },
+    {
+      "id": "amd-vanilla",
+      "displayName": "AMD kernel patches",
+      "version": "a174cca80efe",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "laobamac/AMD_Vanilla",
+        "commit": "a174cca80efe2377fde3b902666c70863ea66454",
         "path": "patches.plist"
       },
       "urls": [
-        "https://raw.githubusercontent.com/AMD-OSX/AMD_Vanilla/eaf52ef292abf4ebec899df6d48626569ba50cc6/patches.plist"
+        "https://raw.githubusercontent.com/laobamac/AMD_Vanilla/a174cca80efe2377fde3b902666c70863ea66454/patches.plist"
       ],
-      "size": 19661,
-      "sha256": "4bc820109b3d020c3c547fa23c49e0098e4f4a2c625ed6184dd54e390e84e1ab",
+      "size": 21290,
+      "sha256": "dc147342ba068f8221783b43ca5d233587167e4907ae523d83146e5451bf3298",
       "payload": {
         "kind": "patchPlist",
         "output": "patches.plist"
@@ -1348,7 +1377,8 @@
         "notice": "No licence file found. Only from the author's own address."
       },
       "notes": [
-        "The roles of the patches are in engine/config/data/amd_patches.json, for exactly this file."
+        "The roles of the patches are in engine/config/data/amd_patches.json, for exactly this file.",
+        "A copy of AMD-OSX/AMD_Vanilla. Up to macOS 15 every patch is the same. Two more are for macOS 26."
       ]
     },
     {
@@ -2660,6 +2690,34 @@
             "output": "VoodooI2CHID.kext",
             "isDir": true,
             "treeSha256": "60ce5a7089498d819170253f285e076a4a682341c2b314413c3744bd6be4339c"
+          },
+          {
+            "nestedZip": null,
+            "source": "VoodooI2CAtmelMXT.kext",
+            "output": "VoodooI2CAtmelMXT.kext",
+            "isDir": true,
+            "treeSha256": "ed6c22a0f0dbb1b00464bbd44c632727591d24112f30a410ba8abcc351960f00"
+          },
+          {
+            "nestedZip": null,
+            "source": "VoodooI2CELAN.kext",
+            "output": "VoodooI2CELAN.kext",
+            "isDir": true,
+            "treeSha256": "d1b1ff116af9c3cd86a19a824bf5912b9e953a558e2ae28dc804273e9c9199d1"
+          },
+          {
+            "nestedZip": null,
+            "source": "VoodooI2CFTE.kext",
+            "output": "VoodooI2CFTE.kext",
+            "isDir": true,
+            "treeSha256": "97eb86e7c0bfbd31af398eae31aa3c866618b1ada4a526034c9793c7df420d58"
+          },
+          {
+            "nestedZip": null,
+            "source": "VoodooI2CSynaptics.kext",
+            "output": "VoodooI2CSynaptics.kext",
+            "isDir": true,
+            "treeSha256": "aab6bfa840ab4ca917a06f64d784262b2a1a6c4dc0d9d81b4720782b3c7c5c3a"
           }
         ],
         "kexts": [
@@ -2731,6 +2789,54 @@
             "pciMatches": []
           },
           {
+            "path": "VoodooI2CAtmelMXT.kext",
+            "identifier": "org.coolstar.VoodooI2CAtmelMXT",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CAtmelMXT",
+            "libraries": {
+              "com.alexandred.VoodooI2C": "2.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2CELAN.kext",
+            "identifier": "me.kishorprins.VoodooI2CELAN",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CELAN",
+            "libraries": {
+              "com.alexandred.VoodooI2C": "2.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2CFTE.kext",
+            "identifier": "me.kishorprins.VoodooI2CFTE",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CFTE",
+            "libraries": {
+              "com.alexandred.VoodooI2C": "2.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
             "path": "VoodooI2CHID.kext",
             "identifier": "com.alexandred.VoodooI2CHID",
             "bundleVersion": "1",
@@ -2744,6 +2850,21 @@
               "com.apple.kpi.mach": "13.0"
             },
             "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2CSynaptics.kext",
+            "identifier": "com.alexandred.VoodooI2CSynaptics",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CSynaptics",
+            "libraries": {
+              "com.alexandred.VoodooI2C": "2.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.kpi.iokit": "15.6",
+              "com.apple.kpi.libkern": "15.6",
+              "com.apple.kpi.mach": "15.6"
+            },
+            "lowestKernel": "15.6.0",
             "pciMatches": []
           }
         ]
@@ -6901,18 +7022,18 @@
     {
       "id": "io80211familylegacy",
       "displayName": "IO80211FamilyLegacy",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "origin": {
         "kind": "pinnedCommit",
         "repo": "dortania/OpenCore-Legacy-Patcher",
-        "commit": "d9604c36a432eaf243ea18659ff4d208187452d7",
-        "path": "payloads/Kexts/Wifi/IO80211FamilyLegacy-v1.0.0.zip"
+        "commit": "567d4361dcb220806b72b0bbddc291dd3214785f",
+        "path": "payloads/Kexts/Wifi/IO80211FamilyLegacy-v1.0.1.zip"
       },
       "urls": [
-        "https://raw.githubusercontent.com/dortania/OpenCore-Legacy-Patcher/d9604c36a432eaf243ea18659ff4d208187452d7/payloads/Kexts/Wifi/IO80211FamilyLegacy-v1.0.0.zip"
+        "https://raw.githubusercontent.com/dortania/OpenCore-Legacy-Patcher/567d4361dcb220806b72b0bbddc291dd3214785f/payloads/Kexts/Wifi/IO80211FamilyLegacy-v1.0.1.zip"
       ],
-      "size": 4747179,
-      "sha256": "e681dcc76a2cd2cea4b0ad5f27a3c816055fde3cdccd890dd10a3e2c84e96d93",
+      "size": 4735111,
+      "sha256": "4dcd8e1788179924921b0ad09b2d4b3e4a8a3ea6ace8226757b6b3019489da7a",
       "payload": {
         "kind": "zipArchive",
         "extract": [
@@ -6921,7 +7042,7 @@
             "source": "IO80211FamilyLegacy.kext",
             "output": "IO80211FamilyLegacy.kext",
             "isDir": true,
-            "treeSha256": "0151b6d6aeda868972cfa5bb96be38ff07ab4a0d37ec76f3f0f52ddfd0c94f6a"
+            "treeSha256": "8e56e399f0a6d2fe73bfbd04d6d2548ad582cc9e439587ec0422897255d2778e"
           }
         ],
         "kexts": [
@@ -6988,18 +7109,18 @@
     {
       "id": "ioskywalkfamily",
       "displayName": "IOSkywalkFamily",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "origin": {
         "kind": "pinnedCommit",
         "repo": "dortania/OpenCore-Legacy-Patcher",
-        "commit": "d9604c36a432eaf243ea18659ff4d208187452d7",
-        "path": "payloads/Kexts/Wifi/IOSkywalkFamily-v1.2.0.zip"
+        "commit": "567d4361dcb220806b72b0bbddc291dd3214785f",
+        "path": "payloads/Kexts/Wifi/IOSkywalkFamily-v1.2.1.zip"
       },
       "urls": [
-        "https://raw.githubusercontent.com/dortania/OpenCore-Legacy-Patcher/d9604c36a432eaf243ea18659ff4d208187452d7/payloads/Kexts/Wifi/IOSkywalkFamily-v1.2.0.zip"
+        "https://raw.githubusercontent.com/dortania/OpenCore-Legacy-Patcher/567d4361dcb220806b72b0bbddc291dd3214785f/payloads/Kexts/Wifi/IOSkywalkFamily-v1.2.1.zip"
       ],
-      "size": 193303,
-      "sha256": "1e12b7ef42f55b39ea54ada97b46331220668b2c48a28656e9875c5145fe2479",
+      "size": 183938,
+      "sha256": "4cbb889c8f518a8db3d0f0a0f4fde9b6721fac7ec9e89363fe03a5901b2403ec",
       "payload": {
         "kind": "zipArchive",
         "extract": [
@@ -7008,7 +7129,7 @@
             "source": "IOSkywalkFamily.kext",
             "output": "IOSkywalkFamily.kext",
             "isDir": true,
-            "treeSha256": "d6a003ec057e8a898dbf46972d594f17dfbc19134763e3898b4bc665881de9a9"
+            "treeSha256": "e69789673f379b745b854e280035b27777bb1210ce3c01b804d9775c74d12b28"
           }
         ],
         "kexts": [
@@ -7040,6 +7161,504 @@
       },
       "notes": [
         "The same file as OpenCore Legacy Patcher uses."
+      ]
+    },
+    {
+      "id": "legacywificompat",
+      "displayName": "LegacyWiFiCompat",
+      "version": "1.0.0",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "dortania/OpenCore-Legacy-Patcher",
+        "commit": "567d4361dcb220806b72b0bbddc291dd3214785f",
+        "path": "payloads/Kexts/Wifi/LegacyWiFiCompat-v1.0.0.zip"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/dortania/OpenCore-Legacy-Patcher/567d4361dcb220806b72b0bbddc291dd3214785f/payloads/Kexts/Wifi/LegacyWiFiCompat-v1.0.0.zip"
+      ],
+      "size": 19178,
+      "sha256": "7efebb4f9f653365100273c9ba448c603b450b5d167434221ad736bef7c5aac6",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "LegacyWiFiCompat.kext",
+            "output": "LegacyWiFiCompat.kext",
+            "isDir": true,
+            "treeSha256": "086678bb509ae496301547e2af19c0d482998a6da746ac00caab91a66877e43d"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "LegacyWiFiCompat.kext",
+            "identifier": "org.oclp.LegacyWiFiCompat",
+            "bundleVersion": "1.0.0",
+            "executable": "Contents/MacOS/LegacyWiFiCompat",
+            "libraries": {
+              "as.vit9696.Lilu": "1.7.2",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "No licence of its own was found. Only from the original repository."
+      },
+      "notes": [
+        "Goes with IOSkywalkFamily 1.2.1. The same file as OpenCore Legacy Patcher uses."
+      ]
+    },
+    {
+      "id": "cpufriend",
+      "displayName": "CPUFriend",
+      "version": "1.3.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/CPUFriend",
+        "tag": "1.3.0"
+      },
+      "urls": [
+        "https://github.com/acidanthera/CPUFriend/releases/download/1.3.0/CPUFriend-1.3.0-RELEASE.zip"
+      ],
+      "size": 78716,
+      "sha256": "37645d960f0b3c958cfd0a8a041160532267ec535c4979897123df89c7dbdcde",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "CPUFriend.kext",
+            "output": "CPUFriend.kext",
+            "isDir": true,
+            "treeSha256": "cc3f5717c388116abfea666b9b101a9cf664224ef510b2fc4b8bbd516e235c15"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "CPUFriend.kext",
+            "identifier": "org.acidanthera.driver.CPUFriend",
+            "bundleVersion": "1.3.0",
+            "executable": "Contents/MacOS/CPUFriend",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.bsd": "10.0.0",
+              "com.apple.kpi.dsep": "10.0.0",
+              "com.apple.kpi.iokit": "10.0.0",
+              "com.apple.kpi.libkern": "10.0.0",
+              "com.apple.kpi.mach": "10.0.0",
+              "com.apple.kpi.unsupported": "10.0.0"
+            },
+            "lowestKernel": "10.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/CPUFriend/blob/1.3.0/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Only for people who add it in the editor."
+      ]
+    },
+    {
+      "id": "featureunlock",
+      "displayName": "FeatureUnlock",
+      "version": "1.1.8",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/FeatureUnlock",
+        "tag": "1.1.8"
+      },
+      "urls": [
+        "https://github.com/acidanthera/FeatureUnlock/releases/download/1.1.8/FeatureUnlock-1.1.8-RELEASE.zip"
+      ],
+      "size": 94178,
+      "sha256": "b1b85c31fe48fc899ac838b013c9b64a842f6f33265200b5ace3ecec5caa045c",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "FeatureUnlock.kext",
+            "output": "FeatureUnlock.kext",
+            "isDir": true,
+            "treeSha256": "02de11b4a42cd58dcf093a3a89c46c4b620e6f383d76badc9e641a0c79a8386f"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "FeatureUnlock.kext",
+            "identifier": "com.khronokernel.FeatureUnlock",
+            "bundleVersion": "1.1.8",
+            "executable": "Contents/MacOS/FeatureUnlock",
+            "libraries": {
+              "as.vit9696.Lilu": "1.4.7",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/FeatureUnlock/blob/1.1.8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Only for people who add it in the editor."
+      ]
+    },
+    {
+      "id": "hibernationfixup",
+      "displayName": "HibernationFixup",
+      "version": "1.5.4",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/HibernationFixup",
+        "tag": "1.5.4"
+      },
+      "urls": [
+        "https://github.com/acidanthera/HibernationFixup/releases/download/1.5.4/HibernationFixup-1.5.4-RELEASE.zip"
+      ],
+      "size": 113237,
+      "sha256": "89f50c5118e664d981d36b8f2b61e02c91ee6f33a7dfb089be890a4231e3b8ae",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "HibernationFixup.kext",
+            "output": "HibernationFixup.kext",
+            "isDir": true,
+            "treeSha256": "4a0d06c606034c798052c71aa703ad11a54109771fd04a5e7f6bd112c8143bf7"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "HibernationFixup.kext",
+            "identifier": "as.lvs1974.HibernationFixup",
+            "bundleVersion": "1.5.4",
+            "executable": "Contents/MacOS/HibernationFixup",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.4",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/HibernationFixup/blob/1.5.4/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Only for people who add it in the editor."
+      ]
+    },
+    {
+      "id": "rtcmemoryfixup",
+      "displayName": "RTCMemoryFixup",
+      "version": "1.0.7",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "acidanthera/RTCMemoryFixup",
+        "tag": "1.0.7"
+      },
+      "urls": [
+        "https://github.com/acidanthera/RTCMemoryFixup/releases/download/1.0.7/RTCMemoryFixup-1.0.7-RELEASE.zip"
+      ],
+      "size": 58178,
+      "sha256": "defcf370970ec8cdce59c607d9ec95b10f730012c3fce05076eae9dfb387e94a",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RTCMemoryFixup.kext",
+            "output": "RTCMemoryFixup.kext",
+            "isDir": true,
+            "treeSha256": "815e97054ea0c20aaea129ea90c419fb4453ab12c2bddf782d61309d26a46a4a"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RTCMemoryFixup.kext",
+            "identifier": "as.lvs1974.RTCMemoryFixup",
+            "bundleVersion": "1.0.7",
+            "executable": "Contents/MacOS/RTCMemoryFixup",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/acidanthera/RTCMemoryFixup/blob/1.0.7/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Only for people who add it in the editor."
+      ]
+    },
+    {
+      "id": "smcradeonsensors",
+      "displayName": "SMCRadeonSensors",
+      "version": "2.4.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "ChefKissInc/SMCRadeonSensors",
+        "tag": "2.4.0"
+      },
+      "urls": [
+        "https://github.com/ChefKissInc/SMCRadeonSensors/releases/download/2.4.0/SMCRadeonSensors-2.4.0-RELEASE.zip"
+      ],
+      "size": 13772,
+      "sha256": "9a6fd44185b2f51f0c91981c28dd4372a53fef64164dd1e4790c42cf39a97da0",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "SMCRadeonSensors.kext",
+            "output": "SMCRadeonSensors.kext",
+            "isDir": true,
+            "treeSha256": "05878b67d678934166298524deb6d5fbf55b924eaa6ee08d69d9a9885211839c"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "SMCRadeonSensors.kext",
+            "identifier": "org.ChefKiss.SMCRadeonSensors",
+            "bundleVersion": "2.4.0",
+            "executable": "Contents/MacOS/SMCRadeonSensors",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "as.vit9696.VirtualSMC": "1.0.0",
+              "com.apple.iokit.IOPCIFamily": "1.0.0b1",
+              "com.apple.kec.Libm": "1.0",
+              "com.apple.kpi.bsd": "10.0.0",
+              "com.apple.kpi.dsep": "10.0.0",
+              "com.apple.kpi.iokit": "10.0.0",
+              "com.apple.kpi.libkern": "10.0.0",
+              "com.apple.kpi.mach": "10.0.0"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": "https://github.com/ChefKissInc/SMCRadeonSensors/blob/2.4.0/LICENSE",
+        "mayMirror": false,
+        "notice": "Thou Shalt Not Profit License 1.5. Not for commercial use."
+      },
+      "notes": [
+        "Only for people who add it in the editor."
+      ]
+    },
+    {
+      "id": "realtekcardreaderfriend",
+      "displayName": "RealtekCardReaderFriend",
+      "version": "1.0.5",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "0xFireWolf/RealtekCardReaderFriend",
+        "tag": "v1.0.5"
+      },
+      "urls": [
+        "https://github.com/0xFireWolf/RealtekCardReaderFriend/releases/download/v1.0.5/RealtekCardReaderFriend_1.0.5_fd3ac4b_RELEASE.zip"
+      ],
+      "size": 11428,
+      "sha256": "a9916a0d68de8ceaa7bcad7d3911f7966fe2b3e514e535279cfc6f8694906c10",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RealtekCardReaderFriend.kext",
+            "output": "RealtekCardReaderFriend.kext",
+            "isDir": true,
+            "treeSha256": "5851100ec0dee0bb0a67590a5b1633dd7c173633ab30cb1420d180213e397a71"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RealtekCardReaderFriend.kext",
+            "identifier": "science.firewolf.rtsf",
+            "bundleVersion": "1.0.5",
+            "executable": "Contents/MacOS/RealtekCardReaderFriend",
+            "libraries": {
+              "as.vit9696.Lilu": "1.4.7",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/0xFireWolf/RealtekCardReaderFriend/blob/v1.0.5/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Only for people who add it in the editor."
+      ]
+    },
+    {
+      "id": "horndis",
+      "displayName": "HoRNDIS",
+      "version": "9.3",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "TomHeaven/HoRNDIS",
+        "tag": "rel9.3"
+      },
+      "urls": [
+        "https://github.com/TomHeaven/HoRNDIS/releases/download/rel9.3/Release.zip"
+      ],
+      "size": 160602,
+      "sha256": "ab84da0f9047bdb14280d49545474b8ac46f78f901835252d1192751fefe3671",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "Release/HoRNDIS.kext",
+            "output": "HoRNDIS.kext",
+            "isDir": true,
+            "treeSha256": "5f0234a956e43e32ae3d89a1613aee0e0ee291a3f2348dff90b1da7c13f84f70"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "HoRNDIS.kext",
+            "identifier": "com.joshuawise.kexts.HoRNDIS",
+            "bundleVersion": "9.2",
+            "executable": "Contents/MacOS/HoRNDIS",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "3.2",
+              "com.apple.iokit.IOUSBHostFamily": "1.0.1",
+              "com.apple.kpi.bsd": "15.0",
+              "com.apple.kpi.iokit": "15.0",
+              "com.apple.kpi.libkern": "15.0",
+              "com.apple.kpi.mach": "15.0",
+              "com.apple.kpi.unsupported": "15.0"
+            },
+            "lowestKernel": "19.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "GitHub does not recognise its licence. Only from the original repository."
+      },
+      "notes": [
+        "Only for people who add it in the editor."
+      ]
+    },
+    {
+      "id": "pc711probeforce",
+      "displayName": "PC711ProbeForce",
+      "version": "1.8.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "hrx114514x/PC711Probe",
+        "tag": "v1.8.2"
+      },
+      "urls": [
+        "https://github.com/hrx114514x/PC711Probe/releases/download/v1.8.2/PC711ProbeForce-1.8.2.zip"
+      ],
+      "size": 13341,
+      "sha256": "2fdda2a9b850ad93ecb2465c1c30b74d9d47df3ffcf8dd52946a423630e9e665",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "PC711ProbeForce.kext",
+            "output": "PC711ProbeForce.kext",
+            "isDir": true,
+            "treeSha256": "d05b7d00b8b5d900d50722a5b208e3b3fff457d27a298c53019e015ad93776d0"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "PC711ProbeForce.kext",
+            "identifier": "com.stationk9.driver.PC711Probe",
+            "bundleVersion": "1.8.2",
+            "executable": "Contents/MacOS/PC711Probe",
+            "libraries": {
+              "as.vit9696.Lilu": "1.6.1",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "PolyForm-Noncommercial-1.0.0",
+        "textUrl": "https://github.com/hrx114514x/PC711Probe/blob/v1.8.2/LICENSE",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "Only for people who add it in the editor."
       ]
     },
     {

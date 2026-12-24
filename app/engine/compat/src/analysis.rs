@@ -97,7 +97,10 @@ impl<'a> Analysis<'a> {
     }
 
     pub fn gpu_plan(&self, release: MacRelease, wanted: Option<&DeviceKey>) -> Option<GpuPlan> {
-        gpu::plan(&self.gpus, self.panel.as_ref(), release, wanted)
+        let plan = |wanted| gpu::plan(&self.gpus, self.panel.as_ref(), release, wanted);
+        // The person's own device, where this release can use it.
+        let chosen = || self.profile.chosen_display.as_ref().filter(|_| wanted.is_none()).and_then(|chosen| plan(Some(chosen)));
+        chosen().or_else(|| plan(wanted))
     }
 
     pub fn display_cell(&self, plan: &GpuPlan, release: MacRelease) -> Option<&SupportCell> {

@@ -161,6 +161,21 @@ impl<'a> Pc<'a> {
         })
     }
 
+    /// The device that a PCI function without a device of its own hangs on, and its address there.
+    pub fn locate_parent(&self, function: &PciFunction) -> Option<(PathId, u64)> {
+        let address = |(device, function): (u8, u8)| u64::from(device) << 16 | u64::from(function);
+        let told = function.acpi.as_ref().and_then(|place| {
+            let start = self.ns.id(&Path::from(&place.path)).filter(|id| self.ns.fixed(*id).is_some())?;
+            let (last, before) = place.below.split_last()?;
+            let parent = before.iter().try_fold(start, |at, step| self.child_at(at, address(*step)))?;
+            Some((parent, address(*last)))
+        });
+        told.or_else(|| {
+            let place = function.address.filter(|a| a.segment == 0 && a.bus == 0)?;
+            Some((self.root?, address((place.device, place.function))))
+        })
+    }
+
     /// The bridge to the old parts of the PC, by the place that the processor maker uses.
     pub fn lpc_function(&self) -> Option<&'a PciFunction> {
         let (vendor, device, function) = match self.cpu_vendor() {

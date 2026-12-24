@@ -4,8 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 
-use hackbook_acpi::{plan_unless, AcpiInput};
+use hackbook_acpi::{plan_unless, AcpiInput, Asked};
 use hackbook_config::amd::{AmdPatchIndex, AmdPatches};
+use hackbook_config::aquantia::{NetworkPatchError, NetworkPatches};
 use hackbook_config::variants::{Variant, VariantId, APFS_DRIVER};
 use hackbook_config::{
     generate, ConfigDecision, ConfigError, ConfigInput, ConfigOutput, ConfigSettings, IdentityFields, StartLogs, StartMenu,
@@ -22,7 +23,7 @@ use hackbook_types::{
 };
 use sha2::{Digest, Sha256};
 
-use crate::catalogue::{amd_patches, check_published, has_output, holder, kext_catalogue, CheckedFiles};
+use crate::catalogue::{amd_patches, check_published, has_output, holder, kext_catalogue, network_patches, CheckedFiles};
 use crate::error::{device_name, InternalCause, MissingCause, PrepareError};
 use crate::run::{Run, Step};
 use crate::tables::AcpiTables;
@@ -178,20 +179,26 @@ pub fn plan(input: &PlanInput<'_>, run: &Run) -> Result<Prepared, PrepareError> 
             profile,
             resolved: &resolved,
             model: Some(&mac.model),
+            asked: Asked {
+                stay_asleep: input.extras.variants.contains(&VariantId::StayAsleep),
+                usb_hub_off: input.extras.variants.contains(&VariantId::FreshUsb),
+            },
         };
         let acpi = plan_unless(&ask, &|| run.is_stopped()).ok_or(PrepareError::Cancelled)?;
         if acpi.is_blocked() { Err(PrepareError::acpi(&acpi)) } else { Ok(acpi) }
     })?;
 
-    complete(input, Selected { resolved, mac }, acpi, &|| read_patches(input, run), run)
+    complete(input, Selected { resolved, mac }, acpi, (&|| read_patches(input, run), &|| read_network_patches(input, run)), run)
 }
+
+type Reader<'a, T> = &'a dyn Fn() -> Result<(ComponentId, T), PrepareError>;
 
 /// Everything after the tables. [`crate::rehearse`] comes here too, with an empty `acpi`.
 pub(crate) fn complete(
     input: &PlanInput<'_>,
     selected: Selected,
     acpi: AcpiPlan,
-    patches: &dyn Fn() -> Result<(ComponentId, AmdPatches), PrepareError>,
+    (patches, network): (Reader<'_, AmdPatches>, Reader<'_, NetworkPatches>),
     run: &Run,
 ) -> Result<Prepared, PrepareError> {
     let Selection { profile, data, .. } = input.selection;
@@ -237,7 +244,15 @@ pub(crate) fn complete(
         None
     };
 
+    let mut network_id = None;
     let config = run.step(Step::Config, |_| {
+        let network = if resolved.needs.contains(&Need::NetworkPatches) {
+            let (id, patches) = network()?;
+            network_id = Some(id);
+            Some(patches)
+        } else {
+            None
+        };
         generate(&ConfigInput {
             profile,
             data,
@@ -249,6 +264,7 @@ pub(crate) fn complete(
             build: input.build,
             opencore_version: &catalogue.opencore_version,
             amd_patches: patches.as_ref().map(|(_, patches)| patches),
+            network_patches: network.as_ref(),
             settings: ConfigSettings { has_apfs_driver: has_output(catalogue, APFS_DRIVER), ..input.extras.settings },
             variants: &variants,
         })
@@ -272,7 +288,7 @@ pub(crate) fn complete(
             tables: acpi.tables.clone(),
             kexts: kexts.ordered.clone(),
             files,
-            other_components: patches.into_iter().map(|(id, _)| id).collect(),
+            other_components: patches.into_iter().map(|(id, _)| id).chain(network_id).collect(),
             config: config.plist,
         };
         check(&plan, &config.files, &kext_facts)?;
@@ -310,17 +326,28 @@ fn identity_fields(mac: &SmbiosDecision, identity: &MacIdentity) -> Result<Ident
 fn read_patches(input: &PlanInput<'_>, run: &Run) -> Result<(ComponentId, AmdPatches), PrepareError> {
     let error = |error| PrepareError::config(error, input.selection.profile);
     let id = amd_patches(input.files.catalogue()).ok_or_else(|| error(ConfigError::AmdPatchesMissing))?;
-    let bytes = input.files.read(id, run.cancel()).map_err(|failure| match failure.error {
+    let bytes = read_download(input, id, run)?;
+    let index = index_of_patches(input.extras)?;
+    let sha256 = Sha256Hash(Sha256::digest(&bytes).into());
+    let patches = AmdPatches::read(&bytes, sha256, &index).map_err(|cause| error(ConfigError::AmdPatches(cause)))?;
+    Ok((id.clone(), patches))
+}
+
+fn read_network_patches(input: &PlanInput<'_>, run: &Run) -> Result<(ComponentId, NetworkPatches), PrepareError> {
+    let error = |cause| PrepareError::config(ConfigError::NetworkPatches(cause), input.selection.profile);
+    let id = network_patches(input.files.catalogue()).ok_or_else(|| error(NetworkPatchError::Missing))?;
+    let patches = NetworkPatches::read(&read_download(input, id, run)?).map_err(error)?;
+    Ok((id.clone(), patches))
+}
+
+fn read_download(input: &PlanInput<'_>, id: &ComponentId, run: &Run) -> Result<Vec<u8>, PrepareError> {
+    input.files.read(id, run.cancel()).map_err(|failure| match failure.error {
         FetchError::Storage(ErrorKind::NotFound) => match path(id.as_str()) {
             Ok(path) => PrepareError::MissingFile { path, cause: MissingCause::NotDownloaded },
             Err(error) => error,
         },
         _ => failure.into(),
-    })?;
-    let index = index_of_patches(input.extras)?;
-    let sha256 = Sha256Hash(Sha256::digest(&bytes).into());
-    let patches = AmdPatches::read(&bytes, sha256, &index).map_err(|cause| error(ConfigError::AmdPatches(cause)))?;
-    Ok((id.clone(), patches))
+    })
 }
 
 /// The kext plan chooses the sound layout, so a try goes there. Then the plan, the settings and

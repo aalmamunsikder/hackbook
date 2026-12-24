@@ -11,10 +11,7 @@ const RULE: &str = "06.R5.2";
 const NAME: &[u8; 4] = b"USBX";
 
 pub(crate) fn rule(pc: &Pc) -> Part {
-    if matches!(
-        pc.generation(),
-        G::Penryn | G::Nehalem | G::Westmere | G::SandyBridge | G::IvyBridge | G::Haswell | G::Broadwell
-    ) {
+    if !model_wants_it(pc.model).unwrap_or(!is_old(pc.generation())) {
         return Part::not_needed(RULE, "acpi.reason.usbPowerOnlyForNewer");
     }
     match pc.ns.exists(&Pc::system_path(NAME)) {
@@ -37,6 +34,36 @@ pub(crate) fn rule(pc: &Pc) -> Part {
     )
 }
 
+fn is_old(generation: G) -> bool {
+    matches!(
+        generation,
+        G::Penryn | G::Nehalem | G::Westmere | G::SandyBridge | G::IvyBridge | G::Haswell | G::Broadwell
+    )
+}
+
+/// Family and number: `iMac19,1` is `iMac` and 19.
+fn parts(model: &MacModelId) -> (&str, u8) {
+    let model = model.as_str();
+    let (family, number) = model.split_at(model.find(|c: char| c.is_ascii_digit()).unwrap_or(model.len()));
+    (family, number.split(',').next().and_then(|n| n.parse().ok()).unwrap_or(0))
+}
+
+/// Macs from the end of 2015 on ask for these values, so an older PC that pretends to be one
+/// needs them too. `None` if there is no model yet.
+fn model_wants_it(model: Option<&MacModelId>) -> Option<bool> {
+    let (family, major) = parts(model?);
+    Some(match family {
+        "iMac" => major >= 16,
+        "iMacPro" => true,
+        "MacPro" => major >= 7,
+        "Macmini" => major >= 8,
+        "MacBook" => major >= 9,
+        "MacBookPro" => major >= 13,
+        "MacBookAir" => major >= 8,
+        _ => return None,
+    })
+}
+
 /// The table of 06, section 4.3.
 fn values(model: Option<&MacModelId>) -> (Vec<(&'static str, u64)>, Evidence) {
     let all = |supply, port| {
@@ -47,10 +74,7 @@ fn values(model: Option<&MacModelId>) -> (Vec<(&'static str, u64)>, Evidence) {
             ("kUSBWakePortCurrentLimit", port),
         ]
     };
-    let model = model.map_or("", MacModelId::as_str);
-    let (family, number) = model.split_at(model.find(|c: char| c.is_ascii_digit()).unwrap_or(model.len()));
-    let major: u8 = number.split(',').next().and_then(|n| n.parse().ok()).unwrap_or(0);
-    match (family, major) {
+    match model.map_or(("", 0), parts) {
         ("Macmini", 8) => (all(0x0C80, 0x0834), Evidence::ReferenceOnly),
         ("MacBook", 9) => (all(0x05DC, 0x05DC), Evidence::ReferenceOnly),
         ("MacBookPro", 13..=16) | ("MacBookAir", 9) => (

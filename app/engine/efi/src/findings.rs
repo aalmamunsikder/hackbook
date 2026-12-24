@@ -99,8 +99,12 @@ impl Editor {
             if let Some((index, _)) = missing.first() {
                 let who = names(&missing.iter().map(|(_, name)| name.clone()).collect::<Vec<_>>());
                 let (is, it) = if missing.len() == 1 { ("is", "It") } else { ("are", "They") };
-                let level = if list == List::Kexts { Level::Stop } else { Level::Problem };
-                let rest = if list == List::Kexts { "OpenCore stops the start of macOS because of that." } else { "OpenCore shows a mistake and goes on without." };
+                let (level, rest) = match list {
+                    List::Kexts => (Level::Stop, "OpenCore stops the start of macOS because of that."),
+                    // Only the variant with full logs has these messages, and so stops at them.
+                    List::Drivers if self.stops_at_mistakes() => (Level::Stop, "OpenCore stops there and shows no start menu."),
+                    _ => (Level::Problem, "OpenCore shows a mistake and goes on without."),
+                };
                 add(&format!("missing:{folder}"), level, format!("{who} {is} missing"), format!("{it} {} switched on, but the file is not in the folder {folder}. {rest}", if missing.len() == 1 { "is" } else { "are" }), Some("Switch Off"), entry(*index));
             }
             let extra = self.not_listed(list, &listed);
@@ -161,7 +165,7 @@ impl Editor {
             let misfits = self.misfits();
             for (what, id, level, one, many, body, fix) in [
                 (What::Missing, "keys:missing", Level::Problem, "A setting is missing", "settings are missing", "OpenCore 1.0.8 expects them. Hackbook can add them with their usual values:", Some("Add Them")),
-                (What::WrongType, "keys:type", Level::Problem, "A setting has the wrong form", "settings have the wrong form", "OpenCore ignores them. Hackbook can put the usual values there:", Some("Repair Them")),
+                (What::WrongType, "keys:type", Level::Problem, "A setting has the wrong form", "settings have the wrong form", "OpenCore ignores them. Hackbook keeps what they say where that is clear, and puts the usual values in the other places:", Some("Repair Them")),
                 (What::Unknown, "keys:unknown", Level::Advice, "A setting that OpenCore doesn't know", "settings that OpenCore doesn't know", "They may come from another version. OpenCore ignores them:", Some("Remove Them")),
             ] {
                 let these: Vec<&Misfit> = misfits.iter().filter(|misfit| misfit.what == what).collect();
@@ -304,6 +308,16 @@ impl Editor {
         found
     }
 
+    /// OpenCore stops at the first message about a real mistake. The variant without full logs doesn't have most of them.
+    fn stops_at_mistakes(&self) -> bool {
+        const MISTAKE: i128 = 0x8000_0000;
+        let level = match self.at("Misc/Security/HaltLevel").map(|entry| entry.value()) {
+            Some(Value::Integer(level)) => i128::from(level),
+            _ => MISTAKE,
+        };
+        level & MISTAKE != 0 && self.opencore().is_none_or(|known| known.logs)
+    }
+
     fn has_sample_numbers(&self) -> bool {
         let of = |key: &str| self.text_in(&way("PlatformInfo/Generic"), key);
         let (serial, board, uuid) = (of("SystemSerialNumber"), of("MLB"), of("SystemUUID"));
@@ -401,7 +415,14 @@ impl Editor {
                 for misfit in self.misfits().iter().rev() {
                     let base = || edit::base(&misfit.path).map(new_value).ok_or(EditError::Other);
                     match (what, misfit.what) {
-                        ("missing", What::Missing) | ("type", What::WrongType) => set(next, &misfit.path, base()?)?,
+                        ("missing", What::Missing) => set(next, &misfit.path, base()?)?,
+                        ("type", What::WrongType) => {
+                            let kept = self.get(&misfit.path).and_then(|entry| edit::converted(entry.value(), &misfit.path));
+                            set(next, &misfit.path, match kept {
+                                Some(kept) => kept,
+                                None => base()?,
+                            })?;
+                        }
                         ("unknown", What::Unknown) => next.doc.apply(&[Change::Remove { path: misfit.path.clone() }])?,
                         _ => {}
                     }

@@ -1,7 +1,7 @@
 // Starts Hackbook: the window, navigation, sidebar, toolbar, bottom bar and keyboard.
 import * as core from "./core.js";
 import { esc, icon, button, kindOf, loadArt, single } from "./parts.js";
-import { createSheets, openSettings, openHelp, askShape, askStart, needDrive, tellCores } from "./sheets.js";
+import { createSheets, openSettings, openHelp, askShape, askStart, needDrive, tellCores, tellDisplay } from "./sheets.js";
 import { welcome, check, goOn } from "./pages/start.js";
 import { terms, choose, key } from "./pages/choices.js";
 import { ports } from "./pages/ports.js";
@@ -29,6 +29,7 @@ const mac = /mac/i.test(navigator.platform);
 // for the next files, and `about` is the open tab of the files page.
 // `confirmed` = the version and the drive for which the person has answered every question about erasing. Nothing is
 // built for another choice.
+// `wanted`: the changes that the next files of one choice must have, while its questions are asked again: {choice, tries}.
 // The USB ports: `ports` is their page, or null if there is nothing to check on this PC. Finished files with `old` in
 // `builds` don't have the last result yet.
 // macOS from Apple: `apple` is the notice before it, `licence` = the person pressed its button, `gotFor` = the version
@@ -43,7 +44,7 @@ const mac = /mac/i.test(navigator.platform);
 // The running job: `task` is its place in the list, `canStop`, `stopping`, and `closing` = the window closes after it.
 const fresh = () => ({
   checked: false, opened: false, part: 0, noted: false, agreed: false, direct: false, release: null, drive: null,
-  builds: {}, last: null, making: false, advice: null, tries: [], about: "next", built: false,
+  builds: {}, last: null, making: false, wanted: null, advice: null, tries: [], about: "next", built: false,
   confirmed: null, ports: null,
   apple: null, licence: false, macos: false, gotFor: null, gotMacos: null, whole: null, gotWhole: false,
   page: null, stick: null, look: null, order: null, refused: null, stickLost: null, made: {}, written: false, result: null,
@@ -57,16 +58,24 @@ const state = { system: { check: true, build: true, note: null, limit: null }, s
 const look = () => (state.sample ? core.sample(state.sample) : core.check().then(complete));
 
 /** Asks for what a scan often can't see. Null when the person cancels. The cores can stay unknown. */
-async function complete(pc) {
+async function complete(pc, opened = false) {
   if (pc?.asks_shape) {
-    const shape = await askShape(app);
+    const shape = await askShape(app, opened);
     pc = shape && await core.tellShape(pc.id, shape);
   }
-  return pc?.asks_cores ? tellCores(app, pc) : pc;
+  return pc?.asks_cores ? tellCores(app, pc, opened) : pc;
+}
+
+/** The texts of the core speak about this PC. For a saved report they are about another one. */
+function aboutThatPc(it) {
+  if (typeof it === "string") return it.replace(/\b([Tt])his PC\b/g, "$1hat PC");
+  if (it && typeof it === "object") for (const key of Object.keys(it)) it[key] = aboutThatPc(it[key]);
+  return it;
 }
 
 /** Puts a PC in place and forgets everything that was decided for the last one. `opened`: it comes from a saved report. */
 function take(pc, opened = false) {
+  if (opened) aboutThatPc(pc);
   Object.assign(state, fresh(), { pc, opened, checked: opened, part: pc?.focus ?? 0 });
 }
 const choices = ({ release, drive } = state) => `${release} ${drive}`;
@@ -76,7 +85,7 @@ const usable = () => state.checked && state.pc?.verdict !== "blocked";
 
 // ---------------------------------------------------------------- navigation
 let page = welcome, here = HOME, past = [], ahead = [];
-let cleanup = null, turn = 0, shownAt = 0, saying = 0;
+let cleanup = null, turn = 0, shown = 0, shownAt = 0, saying = 0;
 const val = (v) => (typeof v === "function" ? v(app) : v);
 const tools = () => val(page.tools) ?? [];
 /** A check or a job is running, or the editor is open, so the way out is the page's own button. */
@@ -141,6 +150,7 @@ function show(entry, back = false) {
   cleanup = null;
   // A stick that is plugged in from now on does not count. After a failure the list is needed again.
   if (state.pc && !state.pc.demo && ["usb", "write"].includes(here.id) && !["usb", "write"].includes(entry.id)) core.closeSticks().catch(console.error);
+  shown++;                            // a page that is only drawn again does not count
   here = entry;
   page = PAGES[entry.id];
   root.dataset.page = entry.id;
@@ -313,20 +323,21 @@ const app = {
       // The core knows only the last files of each version, and a stick with the ones before is out of date.
       if (!demo) for (const old of Object.keys(state.builds)) if (old.startsWith(`${state.release} `)) delete state.builds[old];
       delete state.made[now];
-      Object.assign(state, { making: false, about: "next", builds: { ...state.builds, [now]: { advice: result, here: true } } });
+      Object.assign(state, { making: false, wanted: null, about: "next", builds: { ...state.builds, [now]: { advice: result, here: true } } });
     } else if (id === "write") {
       // They are about the drive from before. pages/return.js asks the core for the new one.
       Object.assign(state, { from: null, why: null, place: null, fixed: null, runs: false });
       if (demo) state.made[state.stick] = done ? { is: now, name: state.pc.choices.find((c) => c.id === state.release).name } : null;
       // It may be the stick that was made for another version, and nobody can tell. So only the last one counts.
-      else state.made = done ? { [now]: { result, whole: !!result && !!state.whole } } : { was: state.made };
+      else state.made = done ? { [now]: { result, whole: !!result && !!state.gotWhole } } : { was: state.made };
     }
     app.sync();
   },
   /** The job of a stick has failed. If nothing on it was changed, the one from before is still good. */
   stickFailed(error) {
     if (state.pc.demo) return;
-    state.made = error?.stick === "nothingChanged" ? state.made.was ?? {} : {};
+    // Words instead of a failure: the job did not even begin.
+    state.made = typeof error === "string" || error?.stick === "nothingChanged" ? state.made.was ?? {} : {};
     app.sync();
   },
   /** The USB ports were checked again, so no finished files have the result. */
@@ -360,7 +371,11 @@ const app = {
   async makeAgain(yes = true) {
     const tries = state.advice?.tries.filter((t) => t.used).map((t) => t.id) ?? [], { drive } = state;
     delete state.builds[choices()];
-    if (yes && drive && !sure()) return app.go("choose");
+    if (yes && drive && !sure()) {
+      state.wanted = { choice: choices(), tries };
+      app.sync();                       // Back must not lead to files that are given up
+      return app.go("choose");
+    }
     const start = yes && drive && await askStart(app);
     if (start) state.tries = tries;
     app.sync();
@@ -384,14 +399,16 @@ const app = {
     restart();
   }),
   /** The number of cores can be told later, and changed. The files depend on it, so every decision starts again. */
-  tellCores: once(async () => {
-    const pc = await tellCores(app, state.pc);
+  tellCores: once(async () => app.changed(await tellCores(app, state.pc, state.opened))),
+  tellDisplay: once(async () => app.changed(await app.hold(tellDisplay(app, state.pc)))),
+  /** The same PC with another answer. Everything that was decided for the last one is gone. */
+  changed(pc) {
     if (!pc || pc === state.pc) return;
     take(pc, state.opened);
     state.checked = true;
     [past, ahead] = [[HOME], []];
     show({ id: "check", reading: false });
-  }),
+  },
   /** Looks for finished files from before. They are only an offer, so an error is no reason for a sheet. */
   async findLast() {
     const { pc } = state;
@@ -415,10 +432,10 @@ const app = {
     });
   }),
   openReport: once(async () => {
-    const asked = turn, found = await core.openReport();
-    if (asked !== turn) return;
-    const pc = await complete(found);
-    if (!pc || asked !== turn) return;     // the person has gone on in the meantime
+    const asked = shown, found = await core.openReport();
+    if (asked !== shown) return;
+    const pc = await complete(found, true);
+    if (!pc || asked !== shown) return;     // the person has gone on in the meantime
     take(pc, true);
     restart();
   }),
@@ -539,8 +556,8 @@ function refresh() {
 }
 
 const ACTS = {
-  back: () => !locked() && before() && backward(),
-  next: () => !locked() && forward(),
+  back: () => !wait && !locked() && before() && backward(),
+  next: () => !wait && !locked() && forward(),
   again: () => app.checkAgain(),
   share: () => app.saveReport(),
   print: () => app.printGuide(),

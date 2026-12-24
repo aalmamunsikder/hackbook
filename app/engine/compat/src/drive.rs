@@ -46,7 +46,10 @@ pub(crate) struct DriveView {
     pub cells: SupportMap,
     /// macOS starts every NVMe drive it finds. This one can crash it, target or not.
     pub dangerous: bool,
-    /// Stops every macOS before Big Sur, target or not.
+    /// Our ACPI table can keep macOS away from it, because it is an NVMe drive that stands alone.
+    /// Whether its place in the tables of the PC allows that comes out while building.
+    pub can_hide: bool,
+    /// Stops every macOS before Big Sur, target or not, unless we keep macOS away from it.
     pub stops_older: bool,
     /// We could not tell a good drive from a bad one with the same id.
     pub unchecked: bool,
@@ -79,6 +82,7 @@ impl DriveView {
             name: String::new(),
             cells: Cells::new("02.D6", Evidence::Uncertain, &[(ALL, NS)]).0,
             dangerous: false,
+            can_hide: false,
             stops_older: false,
             unchecked: false,
             name_only: false,
@@ -204,7 +208,7 @@ pub(crate) fn check(profile: &HardwareProfile, data: &HardwareData, index: &Inde
             Drive { controller: Some(controller.key.clone()), ..Drive::new(controller.key.clone(), &controller.name) };
         drives.push(DriveView { listed: false, ..look_at(index, &drive, data, hiding) });
     }
-    if drives.iter().any(|view| view.stops_older && !view.external.is_yes()) {
+    if drives.iter().any(|view| view.stops_older && !view.can_hide && !view.external.is_yes()) {
         for view in &mut drives {
             view.cells.retain(|release, _| *release >= MacRelease::BigSur);
         }
@@ -342,6 +346,7 @@ fn look_at(index: &Index, drive: &Drive, data: &HardwareData, hiding: Hiding) ->
         name: pc::name(model, id.map(HwId::Pci)),
         cells: cells.0,
         dangerous,
+        can_hide: mode == StorageMode::Nvme && hidden.is_no() && drive.controller.as_ref().is_some_and(|key| index.pci(key).is_some()),
         stops_older: sk_hynix,
         unchecked,
         name_only,

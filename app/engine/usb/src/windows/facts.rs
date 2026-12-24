@@ -263,6 +263,11 @@ fn one(disk: &Disk, snapshot: &Snapshot, images: bool) -> Option<Drive> {
         return None;
     }
     let about = disk.about.as_ref()?;
+    // Without an answer about the medium, nobody knows whether it is still the same one. And a drive that keeps its
+    // medium inside always has one: it only needs a moment to start.
+    if disk.has_medium.is_none() || (disk.has_medium == Some(false) && !about.removable) {
+        return None;
+    }
     let empty = disk.has_medium == Some(false);
     let hardware = Hardware {
         drive: disk.path.clone(),

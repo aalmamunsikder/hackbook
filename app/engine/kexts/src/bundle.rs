@@ -209,6 +209,22 @@ pub struct WifiLogin {
     pub password: Private<String>,
 }
 
+/// The networks that a person has written into the `Info.plist` of `itlwm`, in the file of a newer version.
+/// `None` if one of the files is not as expected.
+pub fn keep_itlwm_networks(old: &[u8], new: &[u8]) -> Option<Private<Vec<u8>>> {
+    let place = |info: &mut Plist| match info.get_mut("IOKitPersonalities")?.get_mut("itlwm")?.get_mut("WiFiConfig")? {
+        Plist::Dict(entries) => Some(std::mem::take(entries)),
+        _ => None,
+    };
+    let is_network = |entry: &(String, Plist)| entry.0.starts_with("WiFi_");
+    let kept: Vec<(String, Plist)> = place(&mut Plist::read(old).ok()?)?.into_iter().filter(is_network).collect();
+    let mut info = Plist::read(new).ok()?;
+    let mut entries: Vec<(String, Plist)> = place(&mut info)?.into_iter().filter(|entry| !is_network(entry)).collect();
+    entries.extend(kept);
+    *info.get_mut("IOKitPersonalities")?.get_mut("itlwm")?.get_mut("WiFiConfig")? = Plist::Dict(entries);
+    Some(Private::new(info.to_xml().into_bytes()))
+}
+
 /// The `Info.plist` of `itlwm` ships with sample networks. This removes all of them, and
 /// adds the one network that the user agreed to save. The password is then readable text
 /// on the stick, so `login` needs its own consent (04, section 3.7).

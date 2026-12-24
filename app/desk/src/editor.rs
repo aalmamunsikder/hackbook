@@ -692,6 +692,9 @@ fn picture_files(parts: &[&Unpacked]) -> Result<Vec<NewFile>, Failure> {
     }).collect()
 }
 
+/// Holds the Wi-Fi networks that itlwm connects to.
+const ITLWM_INFO: &str = "itlwm.kext/Contents/Info.plist";
+
 /// The files of a driver from its download.
 fn driver_files(part: &Unpacked, driver: &KnownDriver) -> Result<Vec<NewFile>, Failure> {
     let inside = format!("{}/", driver.file);
@@ -700,7 +703,7 @@ fn driver_files(part: &Unpacked, driver: &KnownDriver) -> Result<Vec<NewFile>, F
     files.map(|entry| {
         let mut bytes = RealHost.read(&part.folder.join(entry.path.as_str()), entry.size + 1).map_err(|_| wrong())?;
         // It comes with networks of its author.
-        if entry.path.as_str() == "itlwm.kext/Contents/Info.plist" {
+        if entry.path.as_str() == ITLWM_INFO {
             bytes = hackbook_kexts::clean_itlwm_plist(&bytes, None).map_err(|_| wrong())?.expose().clone();
         }
         Ok(NewFile { path: entry.path.to_string(), bytes })
@@ -728,7 +731,16 @@ fn get_drivers(folders: &Folders, desk: &Desk, number: u64, drivers: &[KnownDriv
             if cancel.is_cancelled() || open.number != number {
                 return Err(Failure::new(FailureKind::Stopped, "Stopped", "Nothing was added."));
             }
-            drivers.iter().zip(files).try_for_each(|(driver, files)| open.editor.add_known(driver, files).map_err(refused))
+            drivers.iter().zip(files).try_for_each(|(driver, mut files)| {
+                // The person's own networks are in the file that is replaced.
+                if let Some(info) = files.iter_mut().find(|file| file.path == ITLWM_INFO) {
+                    let old = open.editor.content(&RealHost, driver.list, ITLWM_INFO);
+                    if let Some(kept) = old.and_then(|old| hackbook_kexts::keep_itlwm_networks(&old, &info.bytes)) {
+                        info.bytes = kept.expose().clone();
+                    }
+                }
+                open.editor.add_known(driver, files).map_err(refused)
+            })
         })
     })
 }

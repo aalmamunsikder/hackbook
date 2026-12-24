@@ -136,6 +136,11 @@ impl<'a> Facts<'a> {
         }
     }
 
+    /// The person will run OpenCore Legacy Patcher, because the graphics need it.
+    pub fn is_patched(&self) -> bool {
+        self.input.plan.needs.contains(&hackbook_types::Need::RootPatcher)
+    }
+
     pub fn has_touch(&self, kind: Touch) -> bool {
         self.touch.iter().any(|(touch, _)| *touch == kind)
     }
@@ -188,7 +193,9 @@ impl<'a> Facts<'a> {
             When::CpuNameNeeded => whole(hackbook_types::needs_processor_name(cpu)),
             When::MacProWarnings => whole(self.input.smbios.hints.needs_restrict_events),
             When::TouchIdModel => whole(self.input.smbios.hints.needs_no_touch_id),
-            When::SoundChip => found(self.sound.iter().map(|d| (&d.key, d.id)).collect()),
+            When::SoundAfterPatches if !self.is_patched() => vec![],
+            When::SoundWithoutPatches if self.is_patched() => vec![],
+            When::SoundChip | When::SoundAfterPatches | When::SoundWithoutPatches => found(self.sound.iter().map(|d| (&d.key, d.id)).collect()),
             When::NvmeDrive => {
                 let hidden = |key: &DeviceKey| {
                     // A drive with its own PCI id behind VMD or RAID is an NVMe drive. The
@@ -228,9 +235,10 @@ impl<'a> Facts<'a> {
                 let sata = profile.storage.iter().filter(|c| matches!(c.mode, StorageMode::Ahci | StorageMode::Other));
                 found(sata.filter(|c| c.id.is_some_and(listed)).map(|c| (&c.key, c.id.map(HwId::Pci))).collect())
             }
-            When::WithOthers => vec![],
+            When::WithOthers | When::ByHand => vec![],
             When::Asked(kext) => whole(self.input.choices.experimental.contains(kext) || self.input.choices.add.contains(kext)),
-            When::NetworkPci(group) => {
+            When::AfterPatches(_) if !self.is_patched() => vec![],
+            When::NetworkPci(group) | When::AfterPatches(group) => {
                 let inside = |id: Option<HwId>| id.and_then(HwId::pci).is_some_and(|id| self.input.data.pci_in(*group, id));
                 found(self.network().into_iter().filter(|d| inside(d.id)).map(|d| (&d.key, d.id)).collect())
             }

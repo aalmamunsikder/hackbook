@@ -41,6 +41,51 @@ fn an_offer_changes_nothing_until_somebody_asks() {
     assert!(offers(&real(Pc::laptop(Monterey).net(3, NetKind::WiFi, "8086-02F0"))).is_empty());
 }
 
+/// Both change the same functions of macOS, so only one of them may run.
+#[test]
+fn one_patch_for_intel_bluetooth() {
+    let pc = || real(Pc::laptop(Sequoia).net(3, NetKind::WiFi, "8086-02F0")).bluetooth("8087-0AAA");
+    let before = pc().plan();
+    assert!(has(&before, "IntelBTPatcher") && !has(&before, "BTLEAdvFixup"));
+    let tried = ask(pc(), "ForbiddenItlwm").plan();
+    assert!(!has(&tried, "IntelBTPatcher") && has(&tried, "IntelBluetoothFirmware") && has(&tried, "BlueToolFixup"));
+    let names = names(&tried);
+    let at = |name: &str| names.iter().position(|known| known.starts_with(name)).unwrap_or_else(|| panic!("{name}: {names:?}"));
+    assert!(at("BTLEAdvFixup") > at("IntelBluetoothFirmware") && at("BTLEAdvFixup") > at("BlueToolFixup"));
+}
+
+/// The graphics need OpenCore Legacy Patcher, which brings back Broadcom Wi-Fi and the sound of Tahoe as well.
+#[test]
+fn what_comes_back_with_the_graphics() {
+    let pc = |release, patched| {
+        let mut pc = real(Pc::desktop(release).net(3, NetKind::WiFi, "14E4-43B1").sound("10EC-0897"));
+        if patched {
+            pc.plan.needs.insert(Need::RootPatcher);
+        }
+        pc
+    };
+    let parts = ["LegacyWiFiCompat", "IOSkywalkFamily", "IO80211FamilyLegacy", "IO80211FamilyLegacy/AirPortBrcmNIC"];
+    for release in [Sonoma, Sequoia] {
+        let plan = pc(release, true).plan();
+        let names = names(&plan);
+        let places: Vec<_> = parts.iter().map(|part| names.iter().position(|name| name == part).unwrap_or_else(|| panic!("{part}: {names:?}"))).collect();
+        assert!(places.is_sorted() && has(&plan, "AMFIPass") && has(&plan, "AirportBrcmFixup"), "{names:?}");
+        assert!(notices(&plan).contains(&"wifiAfterPatches") && !notices(&plan).contains(&"wifiRemovedByApple"));
+        assert_eq!(blocked(&plan), ["com.apple.iokit.IOSkywalkFamily"]);
+        // Nobody patches macOS only for the Wi-Fi.
+        let plain = pc(release, false).plan();
+        assert!(parts[..3].iter().all(|part| !has(&plain, part)) && notices(&plain).contains(&"wifiRemovedByApple"));
+        // The other driver must not run beside the older parts.
+        let tried = ask(pc(release, true), "SimpleBCM").plan();
+        assert!(has(&tried, "SimpleBCM") && !has(&tried, "IOSkywalkFamily") && !has(&tried, "IO80211FamilyLegacy"));
+    }
+    let (patched, plain) = (pc(Tahoe, true).plan(), pc(Tahoe, false).plan());
+    assert!(has(&patched, "AppleALC") && notices(&patched).contains(&"audioAfterPatches") && !notices(&patched).contains(&"audioTahoe"));
+    assert!(!has(&plain, "AppleALC") && notices(&plain).contains(&"audioTahoe"));
+    assert!(offers(&pc(Tahoe, false)).contains(&"SimpleHDA".into()) && !offers(&pc(Tahoe, true)).contains(&"SimpleHDA".into()));
+    assert!(!has(&patched, "IOSkywalkFamily"));
+}
+
 #[test]
 fn wifi_that_only_an_experiment_drives() {
     // Broadcom, new and old Realtek, Atheros.
@@ -112,7 +157,8 @@ fn processors_of_other_times() {
     pc.profile.cpu.topology.physical_cores = Fact::measured(24, "test");
     pc.profile.cpu.topology.efficiency_cores = Some(16);
     assert_eq!(offers(&pc), ["CpuTopologyRebuild"]);
-    assert!(arguments(&ask(pc, "CpuTopologyRebuild").plan()).contains(&"ctrsmt=full"));
+    // Its author recommends the way without an argument.
+    assert!(!arguments(&ask(pc, "CpuTopologyRebuild").plan()).iter().any(|text| text.starts_with("ctrsmt")));
 }
 
 #[test]

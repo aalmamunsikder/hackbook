@@ -10,3 +10,4 @@ mod hostile;
 mod interrupts;
 mod platforms;
 mod rules;
+mod added;

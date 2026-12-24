@@ -597,13 +597,20 @@
       ]
     },
     {
+      "id": "aquantia-patches", "displayName": "Aquantia network patches", "version": "cb6f025cf4e0",
+      "from": {"kind": "commit", "repo": "CaseySJ/Aquantia-macOS-Patches", "commit": "cb6f025cf4e04c0884a1037a39bbd1f3b06265a0", "path": "CaseySJ-Aquantia-Patch-Sets-1-and-2.plist"},
+      "take": {"kind": "patches", "output": "aquantia.plist"},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence file found. Only from the author's own address."},
+      "notes": ["The first nine patches are used, the ones with a Base."]
+    },
+    {
       "id": "amd-vanilla",
       "displayName": "AMD kernel patches",
-      "version": "eaf52ef292ab",
+      "version": "a174cca80efe",
       "from": {
         "kind": "commit",
-        "repo": "AMD-OSX/AMD_Vanilla",
-        "commit": "eaf52ef292abf4ebec899df6d48626569ba50cc6",
+        "repo": "laobamac/AMD_Vanilla",
+        "commit": "a174cca80efe2377fde3b902666c70863ea66454",
         "path": "patches.plist"
       },
       "take": {
@@ -617,7 +624,8 @@
         "notice": "No licence file found. Only from the author's own address."
       },
       "notes": [
-        "The roles of the patches are in engine/config/data/amd_patches.json, for exactly this file."
+        "The roles of the patches are in engine/config/data/amd_patches.json, for exactly this file.",
+        "A copy of AMD-OSX/AMD_Vanilla. Up to macOS 15 every patch is the same. Two more are for macOS 26."
       ]
     },
     {
@@ -1028,6 +1036,26 @@
             "source": "VoodooI2CHID.kext",
             "output": "VoodooI2CHID.kext",
             "identifier": "com.alexandred.VoodooI2CHID"
+          },
+          {
+            "source": "VoodooI2CAtmelMXT.kext",
+            "output": "VoodooI2CAtmelMXT.kext",
+            "identifier": "org.coolstar.VoodooI2CAtmelMXT"
+          },
+          {
+            "source": "VoodooI2CELAN.kext",
+            "output": "VoodooI2CELAN.kext",
+            "identifier": "me.kishorprins.VoodooI2CELAN"
+          },
+          {
+            "source": "VoodooI2CFTE.kext",
+            "output": "VoodooI2CFTE.kext",
+            "identifier": "me.kishorprins.VoodooI2CFTE"
+          },
+          {
+            "source": "VoodooI2CSynaptics.kext",
+            "output": "VoodooI2CSynaptics.kext",
+            "identifier": "com.alexandred.VoodooI2CSynaptics"
           }
         ]
       },
@@ -1826,18 +1854,81 @@
       "notes": ["The same file as OpenCore Legacy Patcher uses."]
     },
     {
-      "id": "io80211familylegacy", "displayName": "IO80211FamilyLegacy", "version": "1.0.0",
-      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Wifi/IO80211FamilyLegacy-v1.0.0.zip"},
+      "id": "io80211familylegacy", "displayName": "IO80211FamilyLegacy", "version": "1.0.1",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "567d4361dcb220806b72b0bbddc291dd3214785f", "path": "payloads/Kexts/Wifi/IO80211FamilyLegacy-v1.0.1.zip"},
       "take": {"kind": "zip", "files": [{"source": "IO80211FamilyLegacy.kext", "output": "IO80211FamilyLegacy.kext", "identifier": "com.apple.iokit.IO80211FamilyLegacy"}]},
       "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
       "notes": ["The same file as OpenCore Legacy Patcher uses."]
     },
     {
-      "id": "ioskywalkfamily", "displayName": "IOSkywalkFamily", "version": "1.2.0",
-      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "d9604c36a432eaf243ea18659ff4d208187452d7", "path": "payloads/Kexts/Wifi/IOSkywalkFamily-v1.2.0.zip"},
+      "id": "ioskywalkfamily", "displayName": "IOSkywalkFamily", "version": "1.2.1",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "567d4361dcb220806b72b0bbddc291dd3214785f", "path": "payloads/Kexts/Wifi/IOSkywalkFamily-v1.2.1.zip"},
       "take": {"kind": "zip", "files": [{"source": "IOSkywalkFamily.kext", "output": "IOSkywalkFamily.kext", "identifier": "com.apple.iokit.IOSkywalkFamily"}]},
       "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "Made by Apple, from an older macOS. Never pass it on. Only from the original repository."},
       "notes": ["The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "legacywificompat", "displayName": "LegacyWiFiCompat", "version": "1.0.0",
+      "from": {"kind": "commit", "repo": "dortania/OpenCore-Legacy-Patcher", "commit": "567d4361dcb220806b72b0bbddc291dd3214785f", "path": "payloads/Kexts/Wifi/LegacyWiFiCompat-v1.0.0.zip"},
+      "take": {"kind": "zip", "files": [{"source": "LegacyWiFiCompat.kext", "output": "LegacyWiFiCompat.kext", "identifier": "org.oclp.LegacyWiFiCompat"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "No licence of its own was found. Only from the original repository."},
+      "notes": ["Goes with IOSkywalkFamily 1.2.1. The same file as OpenCore Legacy Patcher uses."]
+    },
+    {
+      "id": "cpufriend", "displayName": "CPUFriend", "version": "1.3.0",
+      "from": {"kind": "release", "repo": "acidanthera/CPUFriend", "tag": "1.3.0", "asset": "CPUFriend-1.3.0-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "CPUFriend.kext", "output": "CPUFriend.kext", "identifier": "org.acidanthera.driver.CPUFriend"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/acidanthera/CPUFriend/blob/1.3.0/LICENSE.txt", "mayMirror": false, "notice": null},
+      "notes": ["Only for people who add it in the editor."]
+    },
+    {
+      "id": "featureunlock", "displayName": "FeatureUnlock", "version": "1.1.8",
+      "from": {"kind": "release", "repo": "acidanthera/FeatureUnlock", "tag": "1.1.8", "asset": "FeatureUnlock-1.1.8-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "FeatureUnlock.kext", "output": "FeatureUnlock.kext", "identifier": "com.khronokernel.FeatureUnlock"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/acidanthera/FeatureUnlock/blob/1.1.8/LICENSE.txt", "mayMirror": false, "notice": null},
+      "notes": ["Only for people who add it in the editor."]
+    },
+    {
+      "id": "hibernationfixup", "displayName": "HibernationFixup", "version": "1.5.4",
+      "from": {"kind": "release", "repo": "acidanthera/HibernationFixup", "tag": "1.5.4", "asset": "HibernationFixup-1.5.4-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "HibernationFixup.kext", "output": "HibernationFixup.kext", "identifier": "as.lvs1974.HibernationFixup"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/acidanthera/HibernationFixup/blob/1.5.4/LICENSE.txt", "mayMirror": false, "notice": null},
+      "notes": ["Only for people who add it in the editor."]
+    },
+    {
+      "id": "rtcmemoryfixup", "displayName": "RTCMemoryFixup", "version": "1.0.7",
+      "from": {"kind": "release", "repo": "acidanthera/RTCMemoryFixup", "tag": "1.0.7", "asset": "RTCMemoryFixup-1.0.7-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "RTCMemoryFixup.kext", "output": "RTCMemoryFixup.kext", "identifier": "as.lvs1974.RTCMemoryFixup"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/acidanthera/RTCMemoryFixup/blob/1.0.7/LICENSE.txt", "mayMirror": false, "notice": null},
+      "notes": ["Only for people who add it in the editor."]
+    },
+    {
+      "id": "smcradeonsensors", "displayName": "SMCRadeonSensors", "version": "2.4.0",
+      "from": {"kind": "release", "repo": "ChefKissInc/SMCRadeonSensors", "tag": "2.4.0", "asset": "SMCRadeonSensors-2.4.0-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "SMCRadeonSensors.kext", "output": "SMCRadeonSensors.kext", "identifier": "org.ChefKiss.SMCRadeonSensors"}]},
+      "licence": {"spdx": null, "textUrl": "https://github.com/ChefKissInc/SMCRadeonSensors/blob/2.4.0/LICENSE", "mayMirror": false, "notice": "Thou Shalt Not Profit License 1.5. Not for commercial use."},
+      "notes": ["Only for people who add it in the editor."]
+    },
+    {
+      "id": "realtekcardreaderfriend", "displayName": "RealtekCardReaderFriend", "version": "1.0.5",
+      "from": {"kind": "release", "repo": "0xFireWolf/RealtekCardReaderFriend", "tag": "v1.0.5", "asset": "RealtekCardReaderFriend_1.0.5_fd3ac4b_RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "RealtekCardReaderFriend.kext", "output": "RealtekCardReaderFriend.kext", "identifier": "science.firewolf.rtsf"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/0xFireWolf/RealtekCardReaderFriend/blob/v1.0.5/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Only for people who add it in the editor."]
+    },
+    {
+      "id": "horndis", "displayName": "HoRNDIS", "version": "9.3",
+      "from": {"kind": "release", "repo": "TomHeaven/HoRNDIS", "tag": "rel9.3", "asset": "Release.zip"},
+      "take": {"kind": "zip", "files": [{"source": "Release/HoRNDIS.kext", "output": "HoRNDIS.kext", "identifier": "com.joshuawise.kexts.HoRNDIS"}]},
+      "licence": {"spdx": null, "textUrl": null, "mayMirror": false, "notice": "GitHub does not recognise its licence. Only from the original repository."},
+      "notes": ["Only for people who add it in the editor."]
+    },
+    {
+      "id": "pc711probeforce", "displayName": "PC711ProbeForce", "version": "1.8.2",
+      "from": {"kind": "release", "repo": "hrx114514x/PC711Probe", "tag": "v1.8.2", "asset": "PC711ProbeForce-1.8.2.zip"},
+      "take": {"kind": "zip", "files": [{"source": "PC711ProbeForce.kext", "output": "PC711ProbeForce.kext", "identifier": "com.stationk9.driver.PC711Probe"}]},
+      "licence": {"spdx": "PolyForm-Noncommercial-1.0.0", "textUrl": "https://github.com/hrx114514x/PC711Probe/blob/v1.8.2/LICENSE", "mayMirror": false, "notice": null},
+      "notes": ["Only for people who add it in the editor."]
     },
     {
       "id": "airportatheros40-tahoe", "displayName": "AirPortAtheros40 for Tahoe", "version": "1.0.1",

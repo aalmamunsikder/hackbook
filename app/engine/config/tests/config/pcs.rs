@@ -1,5 +1,6 @@
 //! Made-up PCs. No value here was copied from a real computer.
 
+use hackbook_config::aquantia::NetworkPatches;
 use hackbook_config::amd::{AmdPatchError, AmdPatchIndex, AmdPatchRole, AmdPatches, IndexedPatch, EXPECTED_PATCHES};
 use hackbook_config::plist::{self, Value};
 use hackbook_config::schema::{KernelPatch, Node};
@@ -26,6 +27,7 @@ pub struct Case {
     pub kexts: KextPlan,
     pub build: BuildProfile,
     pub amd: Option<AmdPatches>,
+    pub network: Option<NetworkPatches>,
     pub settings: ConfigSettings,
     pub variants: Vec<VariantId>,
 }
@@ -43,6 +45,7 @@ impl Case {
             build: self.build,
             opencore_version: OPENCORE_VERSION,
             amd_patches: self.amd.as_ref(),
+            network_patches: self.network.as_ref(),
             settings: self.settings,
             variants: &self.variants,
         })
@@ -237,6 +240,7 @@ fn empty(shape: FormFactor) -> Case {
         },
         build: BuildProfile::Install,
         amd: None,
+        network: None,
         settings: ConfigSettings { cfg_lock_off: Tri::No, ..ConfigSettings::default() },
         variants: vec![],
     }
@@ -322,6 +326,29 @@ pub fn amd_index() -> AmdPatchIndex {
 
 pub fn read_amd(change: impl Fn(&mut Vec<KernelPatch>)) -> Result<AmdPatches, AmdPatchError> {
     AmdPatches::read(&amd_file(change), MADE_UP_HASH, &amd_index())
+}
+
+/// A made-up file with the form of CaseySJ's network patches: nine with a function name, and the
+/// same change in another form.
+pub fn network_file(change: impl Fn(&mut Vec<KernelPatch>)) -> Vec<u8> {
+    let patch = |base: &str, min: &str, max: &str| KernelPatch {
+        Arch: "x86_64".into(),
+        Base: base.into(),
+        Comment: "made up | network".into(),
+        Count: 1,
+        Find: vec![0x90; 4].into(),
+        Identifier: "com.apple.driver.AppleEthernetAquantiaAqtion".into(),
+        MinKernel: min.into(),
+        MaxKernel: max.into(),
+        Replace: vec![3; 4].into(),
+        ..KernelPatch::default()
+    };
+    let mut patches = vec![patch("example", "21.0.0", "25.99.99"); 8];
+    patches.push(patch("example", "23.0.0", "25.99.99"));
+    patches.extend(vec![patch("", "21.0.0", "25.99.99"); 2]);
+    change(&mut patches);
+    let kernel = Value::Dict([("Patch".to_owned(), patches.to_value())].into());
+    plist::write(&Value::Dict([("Kernel".to_owned(), kernel)].into())).unwrap()
 }
 
 /// A made-up file with the form of `patches.plist` of AMD_Vanilla. The bytes to find are

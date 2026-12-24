@@ -169,6 +169,17 @@ fn amd_file() -> Vec<u8> {
     .into_bytes()
 }
 
+/// The same for the network patches.
+fn network_file() -> Vec<u8> {
+    let patch = "<dict><key>Arch</key><string>x86_64</string><key>Base</key><string>example</string>\
+         <key>Comment</key><string>made up</string><key>Count</key><integer>1</integer><key>Enabled</key><false/>\
+         <key>Find</key><data>AQID</data><key>Identifier</key><string>com.apple.driver.AppleEthernetAquantiaAqtion</string>\
+         <key>Limit</key><integer>0</integer><key>Mask</key><data></data><key>MaxKernel</key><string>25.99.99</string>\
+         <key>MinKernel</key><string>21.0.0</string><key>Replace</key><data>AQIE</data><key>ReplaceMask</key><data></data>\
+         <key>Skip</key><integer>0</integer></dict>";
+    format!("<plist version=\"1.0\"><dict><key>Kernel</key><dict><key>Patch</key><array>{}</array></dict></dict></plist>", patch.repeat(9)).into_bytes()
+}
+
 fn base64(bytes: &[u8]) -> String {
     const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     bytes
@@ -264,6 +275,7 @@ pub fn shop() -> &'static Shop {
             add(&id, "1", bytes, json!({ "kind": "singleFile", "output": name }));
         }
         add("amd-vanilla", "1", amd_file(), json!({ "kind": "patchPlist", "output": "patches.plist" }));
+        add("aquantia-patches", "1", network_file(), json!({ "kind": "patchPlist", "output": "aquantia.plist" }));
         // Only the helper on the stick downloads these.
         for id in ["whateverxe-graphics", "nullmoth-nvk", "oclp", "oclp-tahoe"] {
             add(id, "1", id.into(), json!({ "kind": "singleFile", "output": format!("{id}.pkg") }));
@@ -598,6 +610,24 @@ impl TestPc {
         pc.function((0, 0x14, 0), "8086-A2AF", 0x0C_0330);
         pc.sound((0, 0x1F, 3), "8086-A2F0", "10EC-0887");
         pc.graphics((1, 0, 0), GpuKind::Discrete, "1002-67DF");
+        pc
+    }
+
+    /// The Intel desktop with a second drive that crashes macOS.
+    pub fn with_a_crashing_drive(own: bool) -> TestPc {
+        let mut pc = TestPc { tables: firmware::intel_desktop_with_slot(own), ..TestPc::intel_desktop() };
+        let id: PciId = "1344-5410".parse().unwrap();
+        pc.function((5, 0, 0), "1344-5410", 0x01_0802);
+        let acpi = AcpiLocation { path: "\\_SB.PCI0.RP05".parse().unwrap(), below: vec![(0, 0)] };
+        pc.profile.pci.last_mut().unwrap().acpi = Some(acpi);
+        pc.profile.storage.push(StorageController { id: Some(id), ..StorageController::new(key(5, 0, 0), StorageMode::Nvme) });
+        pc.profile.drives.push(Drive {
+            controller: Some(key(5, 0, 0)),
+            bytes: Some(512_110_190_592),
+            pci: Some(id),
+            external: Tri::No,
+            ..Drive::new(DeviceKey::child(&key(5, 0, 0), ChildKind::Drive, 0), "Example 2200S 512GB")
+        });
         pc
     }
 

@@ -41,6 +41,44 @@ fn a_card_without_an_id_leaves_the_picture_to_another_device() {
     assert_eq!(listed.gpu.display, card());
 }
 
+/// These two need a driver that Hackbook can't use. With another device in the PC, they must not cost any version.
+#[test]
+fn a_device_that_nobody_can_set_up_leaves_the_picture_to_another_one() {
+    let alder = Pc::desktop(C::AlderLakeS, "Intel Core i5-12400").igpu("8086-4692").card("1002-73DF");
+    let apu = Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638").card("10DE-1C03");
+    for (pc, display) in [(alder, igpu()), (apu, card())] {
+        let other = if display == card() { igpu() } else { card() };
+        let report = pc.assess();
+        for release in [Monterey, Ventura, Sonoma, Sequoia] {
+            let plan = report.release(release).unwrap().gpu_plan.as_ref().unwrap_or_else(|| panic!("{release}"));
+            assert_eq!((&plan.display, plan.role(&other)), (&display, Some(GpuRole::Disabled)), "{release}");
+        }
+    }
+}
+
+/// An NVIDIA card with a driver from volunteers beside Intel graphics that simply work: Hackbook takes the safe one,
+/// and the person can take the other one.
+#[test]
+fn the_person_can_choose_the_graphics() {
+    let pc = desktop().card("10DE-2503");
+    assert_eq!(pc.resolve(Sequoia, &[]).unwrap().gpu.display, igpu());
+    let mut chosen = pc.clone();
+    chosen.0.chosen_display = Some(card());
+    let report = chosen.assess();
+    let display = |release| report.release(release).unwrap().gpu_plan.as_ref().unwrap().display.clone();
+    assert_eq!(display(Sequoia), card());
+    // This version has no driver for the card.
+    assert_eq!(display(Monterey), igpu());
+    let consents = [Consent::ExperimentalRelease, Consent::LessProtection];
+    let plan = chosen.resolve(Sequoia, &consents).unwrap();
+    assert_eq!((&plan.gpu.display, plan.gpu.role(&igpu())), (&card(), Some(GpuRole::Disabled)));
+    assert!(plan.decisions.iter().any(|decision| decision.reason.as_str() == "compat.decision.displayByUser"));
+    // A built-in screen hangs on one device for sure, so a wish changes nothing.
+    let mut laptop = Pc::laptop(C::KabyLakeR, "Intel Core i5-8250U").igpu("8086-5917").card("10DE-1D10").panel(igpu());
+    laptop.0.chosen_display = Some(card());
+    assert_eq!(laptop.resolve(Sequoia, &[]).unwrap().gpu.display, igpu());
+}
+
 /// 00 B05: one test per wiring. The roles do not follow the monitor, the cable does.
 #[test]
 fn b05_every_wiring_has_the_same_roles() {

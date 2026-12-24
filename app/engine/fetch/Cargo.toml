@@ -10,8 +10,9 @@ license.workspace = true
 default = ["recovery"]
 recovery = ["dep:hackbook-plist", "dep:ring"]
 
-[lints]
-workspace = true
+[lints.rust]
+warnings = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(hackbook_check_windows)"] }
 
 [dependencies]
 hackbook-plist = { path = "../plist", optional = true }
@@ -23,3 +24,11 @@ sha2 = "0.10"
 thiserror = "2"
 ureq = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# Declarations of Windows functions, only for `src/system/windows.rs`.
+[target.'cfg(any(windows, hackbook_check_windows))'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Registry",
+] }

@@ -56,6 +56,9 @@ pub(crate) struct IgpuRow {
     pub rule: RuleId,
     pub families: BTreeSet<GpuFamily>,
     pub shapes: BTreeSet<Shape>,
+    /// Only for a mini PC that is called NUC.
+    #[serde(default)]
+    pub nuc: bool,
     pub role: IgpuRole,
     #[serde(default)]
     pub min_release: Option<MacRelease>,
@@ -126,6 +129,7 @@ pub(crate) struct IgpuCase {
     pub family: GpuFamily,
     pub id: PciId,
     pub shape: Shape,
+    pub nuc: bool,
     pub role: IgpuRole,
     pub release: MacRelease,
     pub wide_panel: bool,
@@ -147,6 +151,7 @@ impl IgpuRow {
         let device = format!("{:04X}", case.id.device);
         self.families.contains(&case.family)
             && self.shapes.contains(&case.shape)
+            && (!self.nuc || case.nuc)
             && self.role == case.role
             && self.min_release.is_none_or(|min| min <= case.release)
             && self.max_release.is_none_or(|max| case.release <= max)
@@ -383,7 +388,7 @@ mod tests {
             for shape in [Shape::Desktop, Shape::MiniPc, Shape::Laptop] {
                 for release in MacRelease::ALL {
                     let id = PciId::new(0x8086, 0xffff);
-                    let case = IgpuCase { family, id, shape, role: IgpuRole::Display, release, wide_panel: false };
+                    let case = IgpuCase { family, id, shape, nuc: false, role: IgpuRole::Display, release, wide_panel: false };
                     assert!(tables.igpu(&case).is_some(), "{family:?} {shape:?} {release}");
                 }
             }

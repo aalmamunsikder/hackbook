@@ -45,6 +45,10 @@ pub struct HardwareProfile {
     /// The running system was started through OpenCore or Clover, so parts of this
     /// profile may describe a disguise. Unknown must never be treated as clean.
     pub started_through_opencore: Tri,
+    /// The person wants this graphics device to show the picture. Versions of macOS that can't use it take another
+    /// one. `None`: Hackbook takes the best one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chosen_display: Option<DeviceKey>,
 }
 
 fn no_version() -> u32 {
@@ -63,6 +67,7 @@ impl Default for HardwareProfile {
             board: Board::default(),
             firmware: Firmware::default(),
             cpu: CpuInfo::default(),
+            chosen_display: None,
             gpus: Vec::new(),
             monitors: Vec::new(),
             storage: Vec::new(),

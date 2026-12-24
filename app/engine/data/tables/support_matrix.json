@@ -12,7 +12,7 @@
  "notes": [
   "NOT TESTED: no PC of any kind has completed an installation yet. So nothing is offered, every row is notYet or never, and testedOn is empty everywhere.",
   "To offer a row after a real installation: put exactly the tested kind of PC, graphics and release in a row of its own, with \"offer\": \"offered\", \"evidence\": \"hardwareTested\" and the kind of PC in testedOn. Take the same combination out of the old row, because the more careful row wins.",
-  "Reasons: support.ring1NotTested is first in line for a test (macOS 13 to 15 in 00, section 5.3). support.notTested is planned and comes later. support.tahoeExperimental is macOS 26, and support.tahoeAmd is macOS 26 on AMD processors. support.needsCommunityDriver needs a driver whose licence forbids what Hackbook does.",
+  "Reasons: support.ring1NotTested is first in line for a test (macOS 13 to 15 in 00, section 5.3). support.notTested is planned and comes later. support.tahoeExperimental is macOS 26. support.needsCommunityDriver needs a driver whose licence forbids what Hackbook does.",
   "The releases from High Sierra to Monterey are here because the owner decided on 22 December 2026 to cover all of them.",
   "Limits that a row cannot say: B365 boards have the class intel300 with a Coffee Lake processor, but 00 wants them tested on their own first. X570 needs a current BIOS. X570, B550 and A520 have the same class amd500, although only X570 is in ring 1.",
   "What macOS itself supports is decided by the rules in compat, not here."
@@ -88,17 +88,6 @@
     "gpus": ["kabyLake", "amberLake", "coffeeLake", "cometLake", "iceLake", "skylake", "polaris10", "polaris11", "polaris12", "vega10", "vega20",
              "navi10", "navi12", "navi14", "navi21", "navi23"], "releases": ["tahoe"],
     "offer": {"notYet": {"reason": "support.tahoeExperimental"}}, "evidence": "uncertain", "testedOn": []},
-
-   {"note": "Tahoe on AMD processors, with every kind of graphics. The patch file that we use has no patch for macOS 26.4 and later, and Apple's installer always takes the newest one (05, KP-08)",
-    "platform": {"vendor": "amd"},
-    "gpus": ["intelGma", "ironLake", "sandyBridge", "ivyBridge", "haswell", "broadwell", "skylake", "kabyLake", "amberLake",
-             "coffeeLake", "cometLake", "cannonLake", "iceLake", "intelAtom", "intelXeLp", "intelXeNewer", "intelArc",
-             "amdPreGcn", "gcn1", "gcn2", "gcn3", "polaris10", "polaris11", "polaris12", "polaris22", "vega10", "vega12",
-             "vega20", "navi10", "navi12", "navi14", "navi21", "navi22", "navi23", "navi24", "navi3x", "navi4x", "amdOldApu",
-             "vegaApu", "rdnaApu", "nvidiaPreTesla", "tesla", "fermi", "kepler", "maxwell", "pascal", "volta", "turing",
-             "ampere", "adaLovelace", "blackwell"],
-    "releases": ["tahoe"],
-    "offer": {"never": {"reason": "support.tahoeAmd"}}, "evidence": "uncertain", "testedOn": []},
 
    {"note": "Shown but not built: the licences of NootRX and NootedRed forbid any use for or with artificial intelligence",
     "platform": {},

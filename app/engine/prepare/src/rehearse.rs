@@ -8,16 +8,17 @@ use std::io::ErrorKind;
 use hackbook_acpi::refused_without_tables;
 use hackbook_compat::ResolveError;
 use hackbook_config::amd::{AmdPatchError, AmdPatches};
+use hackbook_config::aquantia::{NetworkPatchError, NetworkPatches};
 use hackbook_config::ConfigError;
 use hackbook_data::HardwareData;
 use hackbook_fetch::{Cancel, Catalogue, FetchError, FetchFailure};
 use hackbook_smbios::identity::{MacIdentity, RANDOM_LEN};
 use hackbook_types::{
-    AcpiPlan, BootMode, BuildProfile, Choices, CompatReport, ComponentId, DeviceKey, Fact, HardwareProfile, MacModelId,
+    AcpiHints, AcpiPlan, BootMode, BuildProfile, Carrier, Choices, CompatReport, ComponentId, DeviceKey, Fact, HardwareProfile, MacModelId,
     MacRelease, Message, Offer, ReleaseStatus,
 };
 
-use crate::catalogue::{amd_patches, CheckedFiles};
+use crate::catalogue::{amd_patches, network_patches, CheckedFiles};
 use crate::error::{InternalCause, PrepareError};
 use crate::plan::{complete, index_of_patches, select, Extras, Papers, PlanInput, Selected, Selection};
 use crate::run::{Run, Step};
@@ -148,7 +149,10 @@ impl Stage<'_> {
             build: BuildProfile::Install,
             papers: &papers,
         };
-        complete(&input, selected, AcpiPlan::default(), &|| self.patches(), run).map(drop)
+        // The tables of the PC are not here, so nobody can say yet that they keep a drive visible.
+        let by_acpi = selected.resolved.disable.iter().filter(|request| request.carried_out_by == Carrier::Acpi);
+        let hints = AcpiHints { switched_off: by_acpi.map(|request| request.device.clone()).collect(), ..AcpiHints::default() };
+        complete(&input, selected, AcpiPlan { hints, ..AcpiPlan::default() }, (&|| self.patches(), &|| self.network_patches()), run).map(drop)
     }
 
     /// The file with the AMD patches is not here yet. The catalogue must have the very file
@@ -164,6 +168,12 @@ impl Stage<'_> {
             return Err(error(ConfigError::AmdPatches(AmdPatchError::RolesMissing)));
         }
         Ok((id.clone(), AmdPatches::stand_in()))
+    }
+
+    fn network_patches(&self) -> Result<(ComponentId, NetworkPatches), PrepareError> {
+        let missing = || PrepareError::config(ConfigError::NetworkPatches(NetworkPatchError::Missing), self.profile);
+        let id = network_patches(self.catalogue).ok_or_else(missing)?;
+        Ok((id.clone(), NetworkPatches::stand_in()))
     }
 }
 

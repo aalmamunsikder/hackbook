@@ -4,12 +4,13 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use hackbook_data::PciGroup;
 use hackbook_types::{ComponentId, FileKind, FilePlacement, FileSource, KernelRange, KextId, MacRelease, PlannedKext, RelPath};
 
 use crate::bundle::{BundleMeta, KextCatalogue};
 use crate::choose::{hull, supported, Pick, PickMap, Picks};
 use crate::facts::{Facts, Touch};
-use crate::table::{BundleRow, Policy, Table};
+use crate::table::{BundleRow, Policy, Table, When};
 use crate::usb::{usb_map_plist, USB_MAP_ID, USB_MAP_VERSION, USB_TOOL_BOX};
 use crate::KextError;
 
@@ -91,6 +92,7 @@ pub(crate) fn uses(policy: Policy, facts: &Facts, picks: &PickMap) -> bool {
         Policy::WithoutVoodooSmbus => !has("VoodooSMBus"),
         Policy::WithSynapticsI2c => facts.has_touch(Touch::SynapticsI2c) && has("VoodooI2C"),
         Policy::BeforeTahoe => facts.release < MacRelease::Tahoe,
+        Policy::WithPatchedBroadcom => !facts.hits(&When::AfterPatches(PciGroup::WifiBroadcom)).is_empty() && facts.release < MacRelease::Tahoe,
         Policy::WithSynapticsSmbus => facts.has_touch(Touch::SynapticsSmbus),
     }
 }

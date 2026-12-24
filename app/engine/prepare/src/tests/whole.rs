@@ -43,6 +43,18 @@ fn has_secret(text: &str, secrets: &[String]) -> bool {
 }
 
 #[test]
+fn a_drive_that_crashes_macos_is_hidden_in_the_finished_folder() {
+    let net = Net::new();
+    let prepared = TestPc::with_a_crashing_drive(false).plan_as(&net, &Run::quiet()).unwrap_or_else(|error| panic!("{:?}", error.details()));
+    let hides = |table: &[u8]| [&b"RP05PXSX"[..], b"_DSM", b"class-code"].iter().all(|part| table.windows(part.len()).any(|at| at == *part));
+    assert_eq!(prepared.plan().tables.iter().filter(|table| hides(&table.bytes)).count(), 1);
+    // The maker's own method gets another name, and other systems still use it.
+    let own = TestPc::with_a_crashing_drive(true).plan_as(&net, &Run::quiet()).unwrap_or_else(|error| panic!("{:?}", error.details()));
+    let table = own.plan().tables.iter().find(|table| hides(&table.bytes)).unwrap();
+    assert!(table.bytes.windows(4).any(|part| part == b"XDSM"));
+}
+
+#[test]
 fn three_pcs_get_a_finished_folder() {
     for (name, pc) in TestPc::all() {
         let net = Net::new();
@@ -147,6 +159,17 @@ fn the_plans_fit_the_pcs() {
 
     let laptop = plan(&TestPc::ice_lake_laptop());
     assert!(has(&laptop, "VoodooPS2Controller"));
+
+    // An Aquantia card brings its own patches, on both kinds of processor.
+    for (mut pc, others) in [(TestPc::intel_desktop(), 1), (TestPc::amd_desktop(), 2)] {
+        pc.network(7, NetKind::Ethernet, "1D6A-07B1");
+        let with_card = plan(&pc);
+        let names = &with_card.plan().other_components;
+        assert!(names.len() == others && names.contains(&ComponentId::from_static("aquantia-patches")));
+        let config = config(with_card.plan().config.expose());
+        assert_eq!(config.Kernel.Patch.iter().filter(|patch| patch.Identifier.ends_with("Aqtion") && patch.Enabled).count(), 9);
+        assert!(!with_card.summary().notices.iter().any(|notice| notice.key.as_str() == "config.networkNeedsVtd"));
+    }
     assert!(laptop.plan().tables.iter().any(|table| table.file_name.as_str().contains("PNLF")));
 }
 

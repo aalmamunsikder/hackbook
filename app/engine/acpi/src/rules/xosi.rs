@@ -4,7 +4,7 @@
 
 use hackbook_types::{AcpiPatch, Bus, Bytes, Evidence, InputKind, Message};
 
-use super::{Part, Rename};
+use super::{Change, Part, Rename};
 use crate::aml::reader::{segment_places, OsiUse};
 use crate::aml::writer::{arg, give, in_macos, join, method, scope, text, when};
 use crate::aml::{Path, Seg};
@@ -107,6 +107,14 @@ fn only_names(rename: &Rename, tables: &[crate::table::Table], names: &Places) -
     hits.into_iter().all(|hit| names.contains(&hit))
 }
 
+/// Another name for everything that has this one. `None` if the letters also stand elsewhere, or
+/// if somebody has the new name already.
+pub(super) fn everywhere(pc: &Pc, from: &Seg, to: &Seg) -> Option<Rename> {
+    let one = Rename { order: 1, ..rename(from, to, None) };
+    let new = |table: &crate::table::Table| table.bytes.windows(4).any(|four| four == to);
+    (only_names(&one, pc.ns.tables, &segment_places(pc.ns)) && !pc.ns.tables.iter().any(new)).then_some(one)
+}
+
 fn rename(from: &Seg, to: &Seg, replacement: Option<Path>) -> Rename {
     let text = |name: &Seg| String::from_utf8_lossy(name).into_owned();
     let patch = AcpiPatch {
@@ -115,5 +123,5 @@ fn rename(from: &Seg, to: &Seg, replacement: Option<Path>) -> Rename {
         replace: Bytes::from(*to),
         ..AcpiPatch::default()
     };
-    Rename { patch, name_at: 0, order: 2, replacement, interrupts: false }
+    Rename { patch, name_at: 0, order: 2, replacement, change: Change::Name }
 }

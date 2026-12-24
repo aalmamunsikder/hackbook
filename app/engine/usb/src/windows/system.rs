@@ -299,8 +299,8 @@ pub(crate) fn now() -> Moment {
 }
 
 /// The computer does not go to sleep by itself until this is dropped.
-pub(crate) fn keep_awake() -> Option<Handle> {
-    let mut reason = wide("Making a USB stick");
+pub(crate) fn keep_awake(why: &str) -> Option<Handle> {
+    let mut reason = wide(why);
     let context = REASON_CONTEXT {
         Version: 0,
         Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,

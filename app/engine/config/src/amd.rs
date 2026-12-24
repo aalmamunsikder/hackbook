@@ -1,6 +1,7 @@
 //! The kernel patches that every AMD processor needs. They are made by the AMD-OSX project
-//! (AMD_Vanilla, `patches.plist`). We found no licence for that file, so it is not part of
-//! this program: the caller downloads it, calculates its hash and passes both in.
+//! (AMD_Vanilla, `patches.plist`), and we take the copy of laobamac, which knows macOS Tahoe.
+//! We found no licence for that file, so it is not part of this program: the caller downloads
+//! it, calculates its hash and passes both in.
 //!
 //! What a patch is for comes from our own index, which belongs to one exact file. It is never
 //! read from the comments: their authors may reword them at any time (05, section 3.9).
@@ -14,7 +15,7 @@ use crate::plist::{self, PlistError, Value};
 use crate::schema::{KernelPatch, Node};
 
 /// The number of patches in the pinned file (05, KP-01). Change it only together with the pin.
-pub const EXPECTED_PATCHES: usize = 25;
+pub const EXPECTED_PATCHES: usize = 27;
 
 /// The patches that hold the core count, recognised by the bytes that they write. Byte 1 is
 /// the count, and 0 in the file. This is checked besides the index.

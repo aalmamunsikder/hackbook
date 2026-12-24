@@ -3,8 +3,11 @@
 
 pub(crate) mod backlight;
 pub(crate) mod clock;
+pub(crate) mod cmos;
+pub(crate) mod conditions;
 pub(crate) mod ec;
 pub(crate) mod firmware;
+pub(crate) mod gpu_power;
 pub(crate) mod hide_nvme;
 pub(crate) mod hints;
 pub(crate) mod imei;
@@ -12,11 +15,14 @@ pub(crate) mod interrupts;
 pub(crate) mod old_cpu;
 pub(crate) mod plug;
 pub(crate) mod pmc;
+pub(crate) mod smbus;
 pub(crate) mod surface;
 pub(crate) mod uncore;
 pub(crate) mod usb_hub;
+pub(crate) mod wake;
 pub(crate) mod usbx;
 pub(crate) mod xosi;
+pub(crate) mod yoga;
 
 use hackbook_types::{
     AcpiDelete, AcpiOutcome, AcpiPatch, AcpiResult, Bytes, Evidence, GeneratedTable, Message, MessageKey, RuleId,
@@ -27,18 +33,31 @@ use crate::aml::writer::table;
 use crate::aml::Path;
 use crate::pc::Pc;
 
-/// A patch that gives one name another name of the same length, or takes interrupts away.
+/// What a patch changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Change {
+    /// One name gets another one of the same length.
+    Name,
+    /// The four bytes are an interrupt item of a resource list and the byte after it.
+    Interrupts,
+    /// The start of a block of the main table: its length, or the whole condition. `at` is
+    /// the place of the first byte that changes.
+    Block { at: usize },
+    /// One number, at this place of this table.
+    Value { table: usize, at: usize },
+}
+
+/// A patch and what we know about it.
 #[derive(Clone, Debug)]
 pub(crate) struct Rename {
     pub patch: AcpiPatch,
-    /// Where the name starts inside the pattern.
+    /// Where the name, or whatever changes, starts inside the pattern.
     pub name_at: usize,
     /// Lower numbers are applied first.
     pub order: u8,
     /// Something in the tables or in our own table must have this path afterwards.
     pub replacement: Option<Path>,
-    /// The four bytes are an interrupt item of a resource list and the byte after it.
-    pub interrupts: bool,
+    pub change: Change,
 }
 
 /// The result of one rule with everything that belongs to it.

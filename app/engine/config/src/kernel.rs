@@ -2,9 +2,10 @@
 
 use hackbook_types::{
     AcpiPlan, Bytes, CpuCodename, CpuGeneration, CpuVendor, Evidence, KernelQuirk, KernelRange, KextPlan, MacRelease,
-    Message, SkuLine, Tri,
+    Message, Need, SkuLine, Tri,
 };
 
+use crate::aquantia::NetworkPatchError;
 use crate::draft::{why, Draft, Why};
 use crate::pc::Pc;
 use crate::schema::{self, AcpiAdd, AcpiDelete, AcpiPatch, KernelAdd, KernelBlock};
@@ -223,6 +224,12 @@ pub(crate) fn processor(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Resu
         let why = why("05.KQ-03", "config.workstationProcessor", Evidence::Verified);
         on(&mut quirks.AppleXcpmExtraMsrs, "AppleXcpmExtraMsrs", why);
     }
+    // OpenCore's manual names the server processors of this time, but Dortania does without it on X299.
+    let server = pc.chipset.is_some_and(|chipset| chipset.name.starts_with("C62") || chipset.name == "Lewisburg");
+    if server && pc.codename.is_hedt() && matches!(pc.generation, G::Skylake | G::CascadeLake) {
+        let why = why("05.KQ-03", "config.workstationProcessor", Evidence::ReferenceOnly);
+        on(&mut quirks.AppleXcpmExtraMsrs, "AppleXcpmExtraMsrs", why);
+    }
     if !pc.is_amd() {
         let why = why("05.KQ-06", "config.deviceIsolation", Evidence::Verified);
         on(&mut quirks.DisableIoMapper, "DisableIoMapper", why);
@@ -236,8 +243,10 @@ pub(crate) fn processor(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Resu
         G::RaptorLake => {
             on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::ReferenceOnly));
         }
+        // The author of CpuTopologyRebuild says that Arrow Lake does not need it.
+        G::ArrowLake => {}
         // They also have two kinds of core. Nobody we read says more.
-        G::Lakefield | G::MeteorLake | G::LunarLake | G::ArrowLake | G::PantherLake => {
+        G::Lakefield | G::MeteorLake | G::LunarLake | G::PantherLake => {
             on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::Uncertain));
         }
         _ => {}
@@ -265,8 +274,7 @@ pub(crate) fn quirk(draft: &mut Draft, quirk: KernelQuirk, reason: Why) {
         KernelQuirk::ForceAquantiaEthernet => {
             quirks.ForceAquantiaEthernet = true;
             draft.note("Kernel/Quirks/ForceAquantiaEthernet", reason);
-            // OpenCore's manual: this quirk needs VT-d on and `DisableIoMapper` off. The patches
-            // that work without VT-d have no clear licence, so we don't have them (05, KQ-10).
+            // OpenCore's manual: this quirk needs VT-d on and `DisableIoMapper` off (05, KQ-10).
             if draft.config.Kernel.Quirks.DisableIoMapper {
                 draft.config.Kernel.Quirks.DisableIoMapper = false;
                 draft.notes.retain(|note| note.path.last().is_none_or(|name| name != "DisableIoMapper"));
@@ -276,14 +284,25 @@ pub(crate) fn quirk(draft: &mut Draft, quirk: KernelQuirk, reason: Why) {
     }
 }
 
-/// Apple's own driver takes these cables' chips in a PC only with this setting, from Monterey on.
-pub(crate) fn aquantia(draft: &mut Draft, input: &ConfigInput) {
+/// Apple's own driver takes these chips in a PC only with this setting, from macOS 10.15.4 on.
+pub(crate) fn aquantia(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(), ConfigError> {
+    let reason = || why("05.KQ-10", "config.askedByNetwork", Evidence::ReferenceOnly);
+    if input.plan.needs.contains(&Need::NetworkPatches) {
+        let patches = input.network_patches.ok_or(NetworkPatchError::Missing)?;
+        draft.config.Kernel.Patch.extend_from_slice(patches.patches());
+        draft.config.Kernel.Quirks.ForceAquantiaEthernet = true;
+        draft.note("Kernel/Quirks/ForceAquantiaEthernet", reason());
+        draft.note("Kernel/Patch", why("05.KP-09", "config.networkPatches", Evidence::ReferenceOnly));
+        return Ok(());
+    }
     let inside = |id: hackbook_types::HwId| id.pci().is_some_and(|id| input.data.pci_in(hackbook_data::PciGroup::EthernetAquantia, id));
     let off = |key: &hackbook_types::DeviceKey| input.plan.disable.iter().any(|request| request.device == *key);
     let there = input.profile.network.iter().any(|device| device.id.is_some_and(inside) && !off(&device.key));
-    if there && input.plan.target.release >= MacRelease::Monterey {
-        quirk(draft, KernelQuirk::ForceAquantiaEthernet, why("05.KQ-10", "config.askedByNetwork", Evidence::ReferenceOnly));
+    // The patches are for newer versions. These want VT-d, which only Intel has.
+    if there && !pc.is_amd() && input.plan.target.release >= MacRelease::Catalina {
+        quirk(draft, KernelQuirk::ForceAquantiaEthernet, reason());
     }
+    Ok(())
 }
 
 /// An entry of `Kernel/Patch` for a kext that we add.

@@ -176,6 +176,32 @@ pub(crate) struct OsiUse {
     pub text: Option<String>,
 }
 
+/// `Scope`, `If`, `Else` or `While`, outside methods.
+#[derive(Clone, Debug)]
+pub(crate) struct Block {
+    pub table: usize,
+    pub op: u8,
+    /// Place of the opcode. The length follows it.
+    pub at: usize,
+    /// The first statement inside, after the name or the condition.
+    pub start: usize,
+    pub end: usize,
+    /// Where the list ends that this block stands in.
+    pub limit: usize,
+}
+
+/// A scope, outside any condition, whose target was not certainly declared before.
+#[derive(Clone, Debug)]
+pub(crate) struct Orphan {
+    pub table: usize,
+    pub path: PathId,
+    /// The whole block, from the opcode on.
+    pub at: usize,
+    pub end: usize,
+    /// Its name starts at the root, so it means the same wherever it stands.
+    pub absolute: bool,
+}
+
 /// Everything about single bytes. Only the last round collects it.
 #[derive(Default)]
 pub(crate) struct Uses {
@@ -261,8 +287,10 @@ pub(crate) struct Namespace<'t> {
     /// Areas outside methods that we could not read.
     pub dark: Vec<(usize, Range<usize>)>,
     dark_names: HashSet<Seg>,
-    /// Scopes, outside any condition, whose target was not declared before.
-    pub orphan_scopes: Vec<(usize, PathId)>,
+    pub orphan_scopes: Vec<Orphan>,
+    pub blocks: Vec<Block>,
+    /// Statements outside methods that do something instead of declaring something.
+    pub actions: Vec<(usize, usize)>,
     pub uses: Uses,
     /// The devices with their ids. Many rules look for one.
     device_ids: OnceCell<Vec<(PathId, Vec<String>)>>,
@@ -289,6 +317,8 @@ pub(crate) fn read<'t>(tables: &'t [Table], stop: &'t Stop<'t>) -> Result<Namesp
         dark: Vec::new(),
         dark_names: HashSet::new(),
         orphan_scopes: Vec::new(),
+        blocks: Vec::new(),
+        actions: Vec::new(),
         uses: Uses::default(),
         device_ids: OnceCell::new(),
     };
@@ -316,6 +346,8 @@ impl<'t> Namespace<'t> {
         self.by_path.clear();
         self.dark.clear();
         self.orphan_scopes.clear();
+        self.blocks.clear();
+        self.actions.clear();
         self.uses = Uses { on: collect, ..Uses::default() };
         for (table, content) in self.tables.iter().enumerate().filter(|(_, t)| t.has_code()) {
             let mut reader = Reader { ns: self, table, data: &content.bytes };
@@ -897,7 +929,7 @@ impl Reader<'_, '_> {
                 self.declare(Kind::Name, &name, start..next, value, place)?;
                 Ok(next)
             }
-            0x10 => self.block(at + 1, end, place, Self::scope),
+            0x10 => self.block(at + 1, end, place, |reader, body, place| reader.scope(at, body, end, place)),
             0x14 => self.block(at + 1, end, place, |reader, body, place| {
                 let (name, next) = reader.name(body.start, body.end)?;
                 let arguments = byte(reader.data, next, body.end)? & 7;
@@ -920,13 +952,15 @@ impl Reader<'_, '_> {
             // If and While have a condition, Else has none.
             0xA0..=0xA2 => self.block(at + 1, end, place, |reader, body, place| {
                 let start = if op == 0xA1 { body.start } else { reader.term(body.start, body.end, place)? };
+                reader.note_block(op, at, start..body.end, end, place);
                 reader.list(start, body.end, Place { conditional: true, ..place });
                 Ok(())
             }),
             // CreateDWordField and its relatives.
             0x8A..=0x8D | 0x8F => self.buffer_field(at + 1, 2, end, place),
             0x5B => self.long_statement(byte(self.data, at + 1, end)?, at, end, place),
-            _ => self.term(at, end, place),
+            0xA3 => Ok(at + 1),
+            _ => self.action(at, end, place),
         }
     }
 
@@ -970,8 +1004,22 @@ impl Reader<'_, '_> {
                 reader.list(members.start, members.end, Place { scope, ..place });
                 Ok(())
             }),
-            _ => self.term(at, end, place),
+            _ => self.action(at, end, place),
         }
+    }
+
+    fn note_block(&mut self, op: u8, at: usize, inside: Range<usize>, limit: usize, place: Place) {
+        if !place.method {
+            let block = Block { table: self.table, op, at, start: inside.start, end: inside.end, limit };
+            self.ns.blocks.push(block);
+        }
+    }
+
+    fn action(&mut self, at: usize, end: usize, place: Place) -> Result<usize, Bad> {
+        if !place.method {
+            self.ns.actions.push((self.table, at));
+        }
+        self.term(at, end, place)
     }
 
     fn buffer_field(&mut self, first: usize, values: u8, end: usize, place: Place) -> Result<usize, Bad> {
@@ -981,8 +1029,9 @@ impl Reader<'_, '_> {
         Ok(next)
     }
 
-    fn scope(&mut self, body: Range<usize>, place: Place) -> Result<(), Bad> {
+    fn scope(&mut self, at: usize, body: Range<usize>, limit: usize, place: Place) -> Result<(), Bad> {
         let (name, next) = self.name(body.start, body.end)?;
+        self.note_block(0x10, at, next..body.end, limit, place);
         let ns = &*self.ns;
         // Only what came before counts: tables are loaded from top to bottom.
         let certain = |id: PathId| id == ROOT || ns.here(id).is_some_and(|here| here.certain);
@@ -996,7 +1045,8 @@ impl Reader<'_, '_> {
             None => self.declared_path(&name, place)?,
         };
         if orphan && !place.conditional && !place.method {
-            self.ns.orphan_scopes.push((self.table, target));
+            let orphan = Orphan { table: self.table, path: target, at, end: body.end, absolute: name.absolute };
+            self.ns.orphan_scopes.push(orphan);
         }
         if target != ROOT {
             self.add_node(Kind::Scope, target, name.last_at(), next..body.end, Value::None, place)?;

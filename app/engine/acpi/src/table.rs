@@ -22,7 +22,7 @@ pub const OUR_CREATOR_ID: [u8; 4] = *b"HKBK";
 pub const KNOWN_TABLE_MAKERS: [&str; 5] = ["ACDT", "DRTNIA", "CORP", "ZPSS", "HACKBK"];
 
 /// Names that well-known patches put in place of firmware names.
-pub(crate) const PATCHED_NAMES: [[u8; 4]; 4] = [*b"XOSI", *b"XPRW", *b"XSTA", *b"XCRS"];
+pub(crate) const PATCHED_NAMES: [[u8; 4]; 6] = [*b"XOSI", *b"XPRW", *b"XSTA", *b"XCRS", *b"XNLF", *b"XQBI"];
 
 /// One table with its header. The bytes identify this PC, so they never print.
 #[derive(Clone, PartialEq, Eq)]

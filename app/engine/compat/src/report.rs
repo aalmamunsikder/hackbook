@@ -339,10 +339,10 @@ fn blockers(pc: &Analysis) -> Vec<Blocker> {
             add(BlockerCode::NoUsableDrive, false, keys(&internal), message);
         }
     }
-    // macOS starts every NVMe drive it finds, so a bad one has to go even if it is not
-    // the target (00, B11). Taking it out needs no purchase, so the user can solve it.
+    // macOS starts every NVMe drive it finds, so a bad one that we can't hide has to go even
+    // if it is not the target. Taking it out needs no purchase, so the user can solve it.
     // If no other drive is left, the message about the missing drive already says it.
-    let bad: Vec<_> = drives.iter().filter(|drive| drive.dangerous).collect();
+    let bad: Vec<_> = drives.iter().filter(|drive| drive.dangerous && !drive.can_hide).collect();
     if !bad.is_empty() && !no_usable_drive {
         let message = Message::blocker("compat.problemDrive").with("drives", names(&bad));
         add(BlockerCode::ProblemDrivePresent, true, keys(&bad), message);
@@ -431,6 +431,9 @@ fn device_message(category: DeviceCategory, name: &str, known: bool, support: &S
         }
     } else if easy.len() == MacRelease::ALL.len() {
         Message::info(match category {
+            DeviceCategory::Processor if support.values().any(|cell| cell.stability == Stability::Community) => {
+                "compat.device.processorPosed"
+            }
             DeviceCategory::Processor => "compat.device.processorYes",
             DeviceCategory::Drive => "compat.device.driveYes",
             _ => "compat.device.yes",
@@ -484,6 +487,9 @@ fn devices(pc: &Analysis) -> Vec<DeviceVerdict> {
         let mut entry = verdict(&drive.key, DeviceCategory::Drive, known, &drive.cells, &drive.name);
         if drive.name_only {
             entry.message = Message::warning("compat.device.driveNameOnly").with("device", &drive.name);
+        }
+        if drive.dangerous && drive.can_hide {
+            entry.message = Message::warning("compat.device.driveKeptAway").with("device", &drive.name);
         }
         if drive.may_not_show {
             entry.message = Message::warning("compat.device.driveMayNotShow").with("device", &drive.name);
@@ -675,6 +681,9 @@ fn problems(
             found.push(Message::warning("compat.release.tahoeAmd").with("gpu", &name));
         }
     }
+    if tahoe && cpu.is_some_and(|cell| cell.needs.contains(&Need::AmdKernelPatches)) {
+        found.push(Message::warning("compat.release.tahoeProcessor").with("cpu", pc.cpu_name()));
+    }
     if cpu.is_some_and(|cell| cell.needs.contains(&Need::CryptexFixup)) {
         found.push(Message::warning("compat.release.oldProcessor").with("cpu", pc.cpu_name()));
     } else if untried(cpu) {
@@ -698,15 +707,18 @@ fn problems(
     // If no macOS has sound with this chip, an older one is no advice.
     let never = |device: &AudioDevice| parts::driver_takes(device, pc.data) == Some(Tri::No);
     let has_sound = pc.audio.iter().any(|(device, _)| speakers(device) && !never(device));
+    let patched = display.is_some_and(|cell| cell.path == SupportPath::RootPatch);
     if tahoe {
         found.push(Message::warning("compat.release.tahoe"));
-        if has_sound {
+        if has_sound && patched {
+            found.push(Message::warning("compat.release.tahoeSoundPatched"));
+        } else if has_sound {
             found.push(Message::warning("compat.release.tahoeSound"));
         }
     } else if has_sound && old_laptop(pc.profile) {
         found.push(Message::warning("compat.release.oldLaptopSound"));
     }
-    found.extend(internet(pc, release));
+    found.extend(internet(pc, release, patched));
     if !gets_updates(pc, release) {
         found.push(Message::warning("compat.release.noUpdates"));
     }
@@ -720,7 +732,8 @@ fn old_laptop(profile: &HardwareProfile) -> bool {
     profile.form_factor.or_unknown().is_portable() && old.contains(&profile.cpu.generation())
 }
 
-fn internet(pc: &Analysis, release: MacRelease) -> Vec<Message> {
+/// `patched`: the graphics need OpenCore Legacy Patcher, which brings back some Wi-Fi as well.
+fn internet(pc: &Analysis, release: MacRelease, patched: bool) -> Vec<Message> {
     let mut found = Vec::new();
     let facts = |pick: fn(&NetworkSupport) -> Tri| {
         let states = pc.network.iter().map(|(_, view)| view.support.get(&release).map(pick).unwrap_or_default());
@@ -755,6 +768,9 @@ fn internet(pc: &Analysis, release: MacRelease) -> Vec<Message> {
             (_, Some(_)) if !stable && view.unstable.contains(&release) => {
                 found.push(Message::warning("compat.release.cableUnstable").with("cable", name));
             }
+            (NetFamily::RemovedWifi, Some(SupportPath::RootPatch)) if patched && release < MacRelease::Tahoe => {
+                found.push(Message::warning("compat.release.wifiPatched").with("wifi", name));
+            }
             (NetFamily::RemovedWifi, Some(SupportPath::RootPatch)) => {
                 found.push(Message::warning("compat.release.wifiRemoved").with("wifi", name));
             }
@@ -770,8 +786,10 @@ fn score(pc: &Analysis, verdict: &ReleaseVerdict) -> Option<Score> {
         return None;
     }
     let cell = verdict.gpu_plan.as_ref().and_then(|plan| pc.display_cell(plan, verdict.release));
+    let chosen = pc.profile.chosen_display.as_ref();
     Some(Score {
         offered: verdict.offer.is_offered(),
+        wanted: chosen.is_none_or(|key| verdict.gpu_plan.as_ref().is_some_and(|plan| plan.display == *key)),
         safe: verdict.status != ReleaseStatus::Experimental,
         graphics: cell.map_or(0, gpu::tier),
         modern: verdict.release >= MacRelease::Monterey,
@@ -940,6 +958,12 @@ fn warnings(pc: &Analysis) -> Vec<Message> {
         found.push(message.with("gpu", pc.gpu_name(view.key())));
     }
 
+    // Also a drive that the scan shows only by its controller.
+    let away: Vec<_> = pc.storage.drives.iter().filter(|drive| drive.dangerous && drive.can_hide).collect();
+    if !away.is_empty() {
+        let message = Message::warning("compat.driveKeptAway").about(away.iter().map(|drive| drive.key.clone()));
+        found.push(message.with("drives", list(away.iter().map(|drive| drive.name.clone()))));
+    }
     let drives: Vec<_> = pc.storage.drives.iter().filter(|drive| drive.listed).collect();
     let mut note = |message: Message, applies: &dyn Fn(&DriveView) -> bool| {
         let names: BTreeSet<_> = drives.iter().filter(|d| applies(d)).map(|d| d.name.clone()).collect();

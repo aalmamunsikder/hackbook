@@ -34,6 +34,8 @@ pub struct Pc {
     pub opened: bool,
     /// The number of cores is open, and with it Hackbook could make files for some version.
     asks_cores: bool,
+    /// The graphics devices that the person can choose from, with the versions that each can show. Empty without a choice.
+    pub(crate) displays: Vec<(DeviceKey, Vec<Release>)>,
 }
 
 /// Everything the check and choose screens need.
@@ -66,6 +68,20 @@ pub struct View {
     /// What Hackbook can't do yet on this system, to say before the build. `None` for a sample PC
     /// and if nothing can be made.
     pub limit: Option<Question>,
+    /// The graphics devices that the person can choose from. Empty if there is nothing to choose. The answer goes to
+    /// `Pc::with_display`.
+    pub displays: Vec<Display>,
+}
+
+/// A graphics device that can show the picture of macOS.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Display {
+    pub id: String,
+    pub name: String,
+    /// "For macOS Sequoia and Tahoe".
+    pub text: String,
+    /// macOS uses this one now.
+    pub now: bool,
 }
 
 /// A number of cores that the person told us.
@@ -105,6 +121,7 @@ impl From<Report> for View {
             notes: Vec::new(),
             missing: None,
             limit: None,
+            displays: Vec::new(),
             choices,
             report,
         }
@@ -192,6 +209,14 @@ pub fn check(root: &Path) -> Result<Pc, String> {
 
 /// Applies the rules of today, also to a report that was saved earlier.
 pub fn from_detection(detection: Detection) -> Result<Pc, String> {
+    let mut pc = judged(detection)?;
+    pc.asks_cores = pc.cores_matter();
+    pc.displays = pc.possible_displays();
+    Ok(pc)
+}
+
+/// The same without the questions about cores and graphics.
+fn judged(detection: Detection) -> Result<Pc, String> {
     let data = data()?;
     let profile = &detection.profile;
     // Asks for a Mac model before anything is shown, so nobody is told yes and refused later.
@@ -200,9 +225,7 @@ pub fn from_detection(detection: Detection) -> Result<Pc, String> {
     let catalogue = catalogue().ok_or("Hackbook's own list of downloads can't be read, so it can't check any PC.")?;
     // The same for the drivers and settings.
     let not_yet = rehearse(profile, &compat, data, catalogue);
-    let mut pc = Pc { detection, compat, not_yet, opened: false, asks_cores: false };
-    pc.asks_cores = pc.cores_matter();
-    Ok(pc)
+    Ok(Pc { detection, compat, not_yet, opened: false, asks_cores: false, displays: Vec::new() })
 }
 
 /// The plan for one version and one drive, and what the person has to agree to first.
@@ -363,6 +386,52 @@ impl Pc {
         Ok(Pc { opened: self.opened, ..from_detection(told)? })
     }
 
+    /// The graphics devices with the versions that each of them can really show. Empty if there are not two of them.
+    fn possible_displays(&self) -> Vec<(DeviceKey, Vec<Release>)> {
+        const MOST: usize = 4;
+        let shows = |pc: &Pc, key: &DeviceKey| -> Vec<Release> {
+            let display = |r: &Release| pc.can_make(*r).and_then(|verdict| verdict.gpu_plan.as_ref()).is_some_and(|plan| plan.display == *key);
+            let mut all: Vec<_> = Release::PREFERRED.into_iter().filter(display).collect();
+            all.sort();
+            all
+        };
+        let gpus = &self.profile().gpus;
+        if !(2..=MOST).contains(&gpus.len()) || self.wrong_pc().is_some() {
+            return Vec::new();
+        }
+        let found = gpus.iter().filter_map(|gpu| {
+            let mut wish = self.detection.clone();
+            wish.profile.chosen_display = Some(gpu.key.clone());
+            let releases = shows(&judged(wish).ok()?, &gpu.key);
+            (!releases.is_empty()).then(|| (gpu.key.clone(), releases))
+        });
+        Some(found.collect::<Vec<_>>()).filter(|found| found.len() > 1).unwrap_or_default()
+    }
+
+    /// The same PC after the person chose the graphics device for the picture. The key is one of [`View::displays`].
+    pub fn with_display(&self, key: &str) -> Result<Pc, String> {
+        let (key, _) = self.displays.iter().find(|(known, _)| known.as_str() == key).ok_or("macOS can't use these graphics on this PC.")?;
+        let mut detection = self.detection.clone();
+        detection.profile.chosen_display = Some(key.clone());
+        Ok(Pc { opened: self.opened, ..from_detection(detection)? })
+    }
+
+    fn displays_in_words(&self, main: Option<Release>) -> Vec<Display> {
+        let now = self.display(main).map(|gpu| &gpu.key);
+        let one = |(key, releases): &(DeviceKey, Vec<Release>)| {
+            let gpu = self.profile().gpus.iter().find(|gpu| gpu.key == *key)?;
+            let (first, last) = (releases.first()?, releases.last()?);
+            let whole = Release::PREFERRED.into_iter().filter(|r| r >= first && r <= last).count() == releases.len();
+            let versions = match releases.as_slice() {
+                [one] => one.name().to_owned(),
+                [_, _, _, ..] if whole => format!("{} to {}", first.name(), last.name()),
+                all => crate::words::listed(&all.iter().map(|r| r.name().to_owned()).collect::<Vec<_>>()),
+            };
+            Some(Display { id: key.as_str().to_owned(), name: short(&gpu.name), text: format!("For macOS {versions}"), now: now == Some(key) })
+        };
+        self.displays.iter().filter_map(one).collect()
+    }
+
     pub fn is_laptop(&self) -> bool {
         matches!(self.profile().form_factor.or_unknown(), FormFactor::Laptop | FormFactor::Tablet)
     }
@@ -506,6 +575,7 @@ impl Pc {
             notes: self.compat.warnings.iter().filter(|w| ABOUT_THE_PC.contains(&w.key.as_str()) && !told(w)).map(|w| self.says(w, main)).collect(),
             missing,
             limit: if verdict == Verdict::Blocked { None } else { no_stick(CAN_MAKE_STICKS) },
+            displays: self.displays_in_words(main),
             choices,
             report,
         }
@@ -620,7 +690,13 @@ fn outlook(parts: &[Part], missing: Option<&Missing>) -> String {
         says.push(format!("We can't tell yet about {}.", listed(&unknown)));
     }
     if let Some(missing) = missing {
-        says.push(format!("{} will not work.", start(&listed(&missing.names))));
+        let mut about = |names: &[String], what: &str| {
+            if !names.is_empty() {
+                says.push(format!("{} {what}.", start(&listed(names))));
+            }
+        };
+        about(&missing.dead, "will not work");
+        about(&missing.off, if missing.off.len() == 1 { "stays off" } else { "stay off" });
     }
     if says.is_empty() {
         says.push("Every part in the list should work.".into());

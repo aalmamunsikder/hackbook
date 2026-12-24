@@ -63,9 +63,8 @@
    {"from": "highSierra", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "AtherosE2200Ethernet", "evidence": "verified"},
    {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "AtherosE2200Ethernet", "evidence": "uncertain"}]},
   {"rule": "ethAquantia", "groups": {"pci": ["ethernetAquantia"]}, "releases": [
-   {"from": "highSierra", "to": "bigSur", "installer": "no", "macos": "no", "evidence": "uncertain"},
-   {"from": "monterey", "to": "tahoe", "installer": "unknown", "macos": "unknown", "evidence": "uncertain"}],
-   "note": "Apple has a driver. From Monterey on, OpenCore's setting ForceAquantiaEthernet lets it work in PCs, if VT-d is on in the BIOS. The patches for older versions have no licence."},
+   {"from": "highSierra", "to": "tahoe", "installer": "unknown", "macos": "unknown", "evidence": "uncertain"}],
+   "note": "Apple has a driver. OpenCore's manual: it takes these chips by itself before 10.15.4, and with ForceAquantiaEthernet and VT-d from there on. The patches of CaseySJ do without VT-d from 12.3 on."},
   {"rule": "ethIntelX500", "groups": {"pci": ["ethernetIntelX500"]}, "releases": [
    {"from": "highSierra", "to": "mojave", "installer": "no", "macos": "no", "evidence": "verified"},
    {"from": "catalina", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "IntelLucy", "evidence": "uncertain"},

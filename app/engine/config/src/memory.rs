@@ -49,7 +49,7 @@ pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Ta
     quirks.SyncRuntimePermissions = !old;
     quirks.SetupVirtualMap = row.setup_virtual_map;
     quirks.ProtectUefiServices = row.protect_uefi_services;
-    quirks.ProtectMemoryRegions = pc.maker == Maker::Google;
+    quirks.ProtectMemoryRegions = pc.chromebook;
     for (setting, rule) in [
         ("DevirtualiseMmio", "05.BQ-02"),
         ("EnableWriteUnprotector", "05.BQ-04"),
@@ -60,7 +60,7 @@ pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Ta
     ] {
         draft.note(&format!("Booter/Quirks/{setting}"), why(rule, "config.memoryForChipset", of(setting)));
     }
-    if pc.maker == Maker::Google {
+    if pc.chromebook {
         let why = why("05.BQ-11", "config.chromebook", Evidence::ReferenceOnly);
         draft.note("Booter/Quirks/ProtectMemoryRegions", why);
     }

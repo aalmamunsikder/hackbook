@@ -122,7 +122,10 @@ impl Jobs {
     }
 
     pub fn start(&self, running: Running) -> Result<Mine, String> {
-        self.next(Some(running))
+        let mine = self.next(Some(running))?;
+        // How the last stick ended is old news now. After a fault of the window it would hide that this job was stopped.
+        *open(&self.talk) = None;
+        Ok(mine)
     }
 
     pub fn start_stick(&self, stop: hackbook_usb::Stop, tasks: JobEvent, events: Channel<JobEvent>) -> Result<Talk, String> {
@@ -291,6 +294,14 @@ pub fn tell_cores(pcs: State<Pcs>, pc: usize, cores: u16, sure: Option<bool>) ->
     let Source::Real(real) = &*source else { return Err("This is a sample PC.".into()) };
     let told = if sure == Some(true) { real.with_confirmed_cores(cores) } else { real.with_cores(cores) };
     Ok(pcs.add(Source::Real(told?)))
+}
+
+/// The same PC again after the person chose the graphics for macOS.
+#[tauri::command(async)]
+pub fn tell_display(pcs: State<Pcs>, pc: usize, display: &str) -> Result<Checked, String> {
+    let source = pcs.get(pc)?;
+    let Source::Real(real) = &*source else { return Err("This is a sample PC.".into()) };
+    Ok(pcs.add(Source::Real(real.with_display(display)?)))
 }
 
 /// What to ask before this version goes on this drive.
@@ -537,14 +548,11 @@ fn file_name(name: &str) -> String {
 
 #[tauri::command]
 pub async fn open_report(app: AppHandle, window: WebviewWindow, pcs: State<'_, Pcs>) -> Result<Option<Checked>, String> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_parent(&window)
-        .set_title("Open a Report")
-        .add_filter("Hackbook report", &["json"])
-        .blocking_pick_file();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    let picked = crate::editor::made_up_choice().or_else(|| {
+        let dialog = app.dialog().file().set_parent(&window).set_title("Open a Report");
+        dialog.add_filter("Hackbook or Hardware Sniffer report", &["json"]).blocking_pick_file()?.into_path().ok()
+    });
+    let Some(path) = picked else { return Ok(None) };
     let mut pc = read_report(&path)?;
     pc.opened = true;
     Ok(Some(pcs.add(Source::Real(pc))))
@@ -555,18 +563,27 @@ struct Mark {
     format: u32,
 }
 
+/// Our own report, or the `Report.json` that Hardware Sniffer makes for OpCore Simplify.
 fn read_report(path: &std::path::Path) -> Result<Pc, String> {
-    const NOT_OURS: &str = "This file is not a Hackbook report.";
-    if std::fs::metadata(path).map_err(|e| format!("The report could not be opened. {e}"))?.len() > 2_000_000 {
+    const NOT_OURS: &str = "This file is not a report from Hackbook or Hardware Sniffer.";
+    if std::fs::metadata(path).map_err(|e| format!("The report could not be opened. {e}"))?.len() > 5_000_000 {
         return Err(NOT_OURS.into());
     }
-    let text = std::fs::read_to_string(path).map_err(|_| NOT_OURS)?;
+    let text = std::fs::read(path).map_err(|e| format!("The report could not be opened. {e}"))?;
     // The number comes first, because another version may have other fields.
-    let mark: Mark = serde_json::from_str(&text).map_err(|_| NOT_OURS)?;
+    let Ok(mark) = serde_json::from_slice::<Mark>(&text) else {
+        let found = hackbook_detect::import_sniffer_report(&text).map_err(|error| match error {
+            hackbook_detect::ImportError::Incomplete { missing } if missing.len() < 3 => {
+                "This report is not complete. Make it again with Hardware Sniffer, or check that PC with Hackbook.".to_owned()
+            }
+            _ => NOT_OURS.to_owned(),
+        })?;
+        return pc::from_detection(found);
+    };
     if mark.format != Saved::FORMAT {
         return Err("This report was made by a different version of Hackbook.".into());
     }
-    let saved: Saved = serde_json::from_str(&text).map_err(|_| NOT_OURS)?;
+    let saved: Saved = serde_json::from_slice(&text).map_err(|_| NOT_OURS)?;
     pc::from_detection(saved.detection)
 }
 
@@ -592,6 +609,17 @@ mod tests {
         }
         std::fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
         assert!(read_report(&file).is_err());
+        // The report of Hardware Sniffer, which OpCore Simplify uses. Windows may put a mark in front.
+        let sniffer = r#"{"Motherboard": {"Name": "Example Board Z390", "Chipset": "Intel Z390", "Platform": "Desktop"},
+            "BIOS": {"Firmware Type": "UEFI", "System Type": "x64-based PC"},
+            "CPU": {"Manufacturer": "Intel", "Processor Name": "Intel Core i7-8700K", "Codename": "Coffee Lake-S", "Core Count": "6", "CPU Count": "1", "SIMD Features": "SSE4.2, AVX2"},
+            "GPU": {"Intel UHD Graphics 630": {"Manufacturer": "Intel", "Codename": "Coffee Lake", "Device ID": "8086-3E92", "Device Type": "Integrated GPU"}}}"#;
+        for text in [sniffer.to_owned(), format!("\u{feff}{sniffer}")] {
+            std::fs::write(&file, text).unwrap();
+            assert!(read_report(&file).unwrap().detection.profile.gpus.len() == 1);
+        }
+        std::fs::write(&file, r#"{"CPU": {"Processor Name": "Example"}}"#).unwrap();
+        assert!(read_report(&file).is_err_and(|e| e.contains("not complete")));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -653,7 +681,7 @@ mod tests {
     fn a_real_pc_answers_every_question_of_the_pages() {
         let empty = Detection { profile: Default::default(), questions: vec![], issues: vec![] };
         let checked = serde_json::to_value(Pcs::default().add(Source::Real(pc::from_detection(empty).unwrap()))).unwrap();
-        for field in ["id", "demo", "report", "verdict", "focus", "choices", "drive", "words", "older", "asks_shape", "asks_cores", "cores", "notes", "missing", "limit"] {
+        for field in ["id", "demo", "report", "verdict", "focus", "choices", "drive", "words", "older", "asks_shape", "asks_cores", "cores", "notes", "missing", "limit", "displays"] {
             assert!(checked.get(field).is_some(), "{field}");
         }
     }

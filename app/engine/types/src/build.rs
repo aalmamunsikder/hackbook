@@ -318,6 +318,15 @@ pub struct AcpiHints {
     /// Devices that our tables switch off for macOS. Every `DisableRequest` with
     /// the carrier `Acpi` must be in here, or the plan is blocked.
     pub switched_off: BTreeSet<DeviceKey>,
+    /// Graphics chips that our tables take the power from. They are hidden as well.
+    #[serde(default)]
+    pub powered_off: BTreeSet<DeviceKey>,
+    /// Two changes that nobody gets without asking would work here, or are in the plan because
+    /// the person asked: no waking by USB, and USB root hubs that macOS sets up itself.
+    #[serde(default)]
+    pub can_stay_asleep: bool,
+    #[serde(default)]
+    pub can_hide_hub: bool,
     /// Names of PCI devices, as far as the tables show them.
     pub paths: BTreeMap<DeviceKey, AcpiPath>,
 }

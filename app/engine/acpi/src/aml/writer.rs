@@ -123,6 +123,52 @@ pub(crate) fn otherwise(body: Vec<u8>) -> Vec<u8> {
     sized(&[0xA1], body)
 }
 
+/// `Store (value, target)`
+pub(crate) fn store(value: Vec<u8>, target: Vec<u8>) -> Vec<u8> {
+    [vec![0x70], value, target].concat()
+}
+
+/// `And (a, b)`
+pub(crate) fn and(a: Vec<u8>, b: Vec<u8>) -> Vec<u8> {
+    [vec![0x7B], a, b, vec![0x00]].concat()
+}
+
+/// `OperationRegion`: 0 is memory, 2 the settings of a PCI device.
+pub(crate) fn area(name: Seg, space: u8, start: Vec<u8>, length: Vec<u8>) -> Vec<u8> {
+    [vec![0x5B, 0x80], name.to_vec(), vec![space], start, length].concat()
+}
+
+/// `Field` with values of 32 bits: the place in bytes, from low to high, and the name.
+pub(crate) fn words(region: Seg, members: &[(usize, Seg)]) -> Vec<u8> {
+    // Read and written as 32 bits. Everything around a value stays.
+    let mut body = [&region[..], &[0x03]].concat();
+    let mut at = 0;
+    for (place, name) in members {
+        let skipped = place.saturating_sub(at) * 8;
+        if skipped > 0 {
+            body.push(0);
+            body.extend(bits(skipped));
+        }
+        body.extend(name);
+        body.extend(bits(32));
+        at = place + 4;
+    }
+    sized(&[0x5B, 0x81], body)
+}
+
+/// A number of bits in the form of a length, which does not count itself here.
+fn bits(count: usize) -> Vec<u8> {
+    let extra = match count {
+        0..=0x3F => return vec![count as u8],
+        ..=0xFFF => 1,
+        ..=0xF_FFFF => 2,
+        _ => 3,
+    };
+    let mut out = vec![(extra << 6 | count & 0x0F) as u8];
+    out.extend((count >> 4).to_le_bytes().iter().take(extra));
+    out
+}
+
 pub(crate) fn give(value: Vec<u8>) -> Vec<u8> {
     [vec![0xA4], value].concat()
 }
@@ -154,8 +200,13 @@ pub(crate) fn dsm_query() -> Vec<u8> {
 
 /// A `_DSM` that hands device properties to macOS and says "nothing here" to others.
 pub(crate) fn macos_properties(properties: Vec<Vec<u8>>) -> Vec<u8> {
+    properties_or(properties, give(buffer(&[0])))
+}
+
+/// The same with another end for the other systems.
+pub(crate) fn properties_or(properties: Vec<Vec<u8>>, others: Vec<u8>) -> Vec<u8> {
     let macos = when(in_macos(), join([dsm_query(), give(package(properties))]));
-    method(*b"_DSM", 4, join([macos, give(buffer(&[0]))]))
+    method(*b"_DSM", 4, join([macos, others]))
 }
 
 /// The whole table with a correct length and checksum. Never a `DSDT`.

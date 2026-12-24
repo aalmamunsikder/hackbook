@@ -3,10 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use hackbook_data::HardwareData;
+use hackbook_data::{HardwareData, PciGroup};
 use hackbook_types::{
     BlockerCode, Carrier, Choices, CompatReport, Consent, DarwinVersion, Decision, DeviceKey, DisableRequest, Evidence,
-    GpuPlan, GpuRole, GraphicsDriver, HardwareProfile, InternetPlan, MacRelease, MacTarget, MacVersion, Message, MessageKey, Need, NetKind,
+    GpuPlan, GpuRole, GraphicsDriver, HardwareProfile, InternetPlan, MacRelease, MacTarget, MacVersion, Message, MessageKey, Need, NetKind, PciId,
     ReleaseStatus, ResolvedPlan, RuleId, SupportCell, SupportPath,
 };
 
@@ -145,12 +145,13 @@ fn plan(
     }
 
     let internet = internet(pc, choices);
+    let patched = display.path == SupportPath::RootPatch && release < MacRelease::Tahoe;
     let plan = ResolvedPlan {
         target: target(pc, choices, facts.latest.darwin),
         offer: pc.offer(Some(&gpu), release),
-        disable: disable(&gpu),
+        disable: disable(pc, &gpu, choices.release),
         needs: needs(pc, choices, cpu_cell, &gpu, &drive.key),
-        not_working: not_working(pc, choices),
+        not_working: not_working(pc, choices, patched),
         decisions: decisions(pc, choices, cpu_cell, &gpu, drive, drive_cell, &internet),
         pending_drive_mode_change: !drive.hidden.is_no(),
         install_drive: drive.key.clone(),
@@ -186,17 +187,22 @@ fn target(pc: &Analysis, choices: &Choices, latest: DarwinVersion) -> MacTarget 
     target
 }
 
-/// Only graphics. Bad drives are a blocker, and spare Wi-Fi cards may stay (00, B11).
-/// The config step switches a device off with a property and refuses the build if it can't.
-fn disable(gpu: &GpuPlan) -> Vec<DisableRequest> {
-    let off = gpu.roles.iter().filter(|(_, role)| **role == GpuRole::Disabled);
-    off.map(|(device, _)| DisableRequest {
+/// Graphics that macOS can't use, and drives that can crash it. Spare Wi-Fi cards may stay.
+/// The step that carries a request out refuses the build if it can't.
+fn disable(pc: &Analysis, gpu: &GpuPlan, release: MacRelease) -> Vec<DisableRequest> {
+    let request = |device: &DeviceKey, why, carried_out_by| DisableRequest {
         device: device.clone(),
-        why: MessageKey::from_static("compat.decision.graphicsOff"),
+        why: MessageKey::from_static(why),
         mandatory: true,
-        carried_out_by: Carrier::Config,
-    })
-    .collect()
+        carried_out_by,
+    };
+    let graphics = gpu.roles.iter().filter(|(_, role)| **role == GpuRole::Disabled);
+    let graphics = graphics.map(|(device, _)| request(device, "compat.decision.graphicsOff", Carrier::Config));
+    let drives = pc.storage.drives.iter().filter(|drive| {
+        let stops = drive.dangerous || (drive.stops_older && release < MacRelease::BigSur);
+        stops && drive.can_hide
+    });
+    graphics.chain(drives.map(|drive| request(&drive.key, "compat.driveKeptAway", Carrier::Acpi))).collect()
 }
 
 fn needs(
@@ -214,15 +220,22 @@ fn needs(
         .into_iter()
         .chain(graphics.map(|view| view.cell(release)))
         .chain(drives.map(|drive| drive.cell(release)));
-    cells.flatten().flat_map(|cell| cell.needs.iter().copied()).collect()
+    let mut needs: BTreeSet<Need> = cells.flatten().flat_map(|cell| cell.needs.iter().copied()).collect();
+    let aquantia = |id: PciId| pc.data.pci_in(PciGroup::EthernetAquantia, id);
+    let there = pc.network.iter().any(|(device, _)| device.id.and_then(|id| id.pci()).is_some_and(aquantia));
+    if there && release >= MacRelease::Monterey {
+        needs.insert(Need::NetworkPatches);
+    }
+    needs
 }
 
 /// Known devices without a working driver. A device that we do not know is left out:
 /// nobody can say that it will not work.
-fn not_working(pc: &Analysis, choices: &Choices) -> Vec<DeviceKey> {
+/// `with_graphics`: the tool that brings back the graphics brings back this Wi-Fi as well.
+fn not_working(pc: &Analysis, choices: &Choices, with_graphics: bool) -> Vec<DeviceKey> {
     let release = choices.release;
-    // Wi-Fi that needs a patched system stays off: a cable is the safer way (02, section 6.1).
-    let patched = |cell: &SupportCell| matches!(cell.path, SupportPath::RootPatch | SupportPath::PostInstall);
+    // Wi-Fi alone is no reason to patch the system: a cable is the safer way (02, section 6.1).
+    let patched = |cell: &SupportCell| !with_graphics && matches!(cell.path, SupportPath::RootPatch | SupportPath::PostInstall);
     let drives = pc.storage.drives.iter().filter(|d| d.listed && d.cell(release).is_none()).map(|d| &d.key);
     let network = pc.network.iter().filter(|(_, view)| view.known && view.cells.get(&release).is_none_or(patched));
     let missing = |(known, map): &Look| *known && !map.contains_key(&release);
@@ -265,7 +278,7 @@ fn decisions(
     let panel = pc.panel.as_ref();
     let best = pc.gpu_plan(choices.release, None).is_some_and(|best| best.display == gpu.display);
     let reason = match panel {
-        _ if choices.display.is_some() => "compat.decision.displayByUser",
+        _ if choices.display.is_some() || pc.profile.chosen_display.as_ref() == Some(&gpu.display) => "compat.decision.displayByUser",
         _ if !best => "compat.decision.displayForModel",
         Some(_) => "compat.decision.displayBuiltIn",
         None => "compat.decision.displayBest",

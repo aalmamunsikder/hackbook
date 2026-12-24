@@ -89,15 +89,17 @@ fn u08_u09_samsung_drives_share_an_id() {
 }
 
 #[test]
-fn u10_a_bad_second_drive_has_to_go_first() {
-    // Spec 02 wanted to hide it. 00 B11: nobody can carry that out, so it is a blocker.
+fn u10_a_bad_second_drive_is_hidden() {
     let report = desktop().igpu("8086-3E92").nvme(5, "1344-5410", "Example 2200S").assess();
-    assert_eq!(codes(&report), [BlockerCode::ProblemDrivePresent]);
-    assert_eq!(report.blockers[0].devices, [drive_key(5)]);
-    assert_eq!(report.outcome, Outcome::NeedsUserFix);
+    assert!(codes(&report).is_empty() && has_warning(&report, "compat.driveKeptAway"));
+    assert_eq!(device(&report, &drive_key(5)).message.key.as_str(), "compat.device.driveKeptAway");
     assert_eq!(states(&report), "WWWWWWWWX");
-    let answer = desktop().igpu("8086-3E92").nvme(5, "1344-5410", "Example 2200S").resolve(Sequoia, &EVERY_CONSENT);
-    assert!(answer.is_err());
+    let plan = desktop().igpu("8086-3E92").nvme(5, "1344-5410", "Example 2200S").resolve(Sequoia, &EVERY_CONSENT).unwrap();
+    let hidden: Vec<_> = plan.disable.iter().map(|r| (r.device.clone(), r.carried_out_by, r.mandatory)).collect();
+    assert_eq!(hidden, [(drive_key(5), Carrier::Acpi, true)]);
+    // Alone it can't take macOS, and hiding it would help nobody.
+    let alone = desktop().no_drives().igpu("8086-3E92").nvme(5, "1344-5410", "Example 2200S").assess();
+    assert_eq!(codes(&alone), [BlockerCode::NoUsableDrive]);
 }
 
 #[test]
@@ -105,7 +107,8 @@ fn a_bad_nvme_controller_counts_even_without_a_drive_entry() {
     let pc = desktop().igpu("8086-3E92").nvme(5, "1344-5410", "Example 2200S").edit(|p| {
         p.drives.retain(|drive| drive.key != drive_key(5));
     });
-    assert_eq!(codes(&pc.assess()), [BlockerCode::ProblemDrivePresent]);
+    assert!(has_warning(&pc.assess(), "compat.driveKeptAway"));
+    assert_eq!(pc.resolve(Sequoia, &EVERY_CONSENT).unwrap().disable.len(), 1);
 }
 
 #[test]

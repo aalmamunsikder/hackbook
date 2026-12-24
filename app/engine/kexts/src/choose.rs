@@ -385,6 +385,9 @@ fn sound(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) -> Option<Aud
         return None;
     };
     let codec = chip.id.and_then(|id| id.codec())?;
+    if facts.release == MacRelease::Tahoe && driver.row.id.as_str() == "AppleALC" {
+        notices.push(Message::warning("kexts.audioAfterPatches").with("device", &chip.name));
+    }
     let ranked = rank_layouts(facts.input.data.codecs.get(&codec)?, &profile.board, facts.laptop);
     let asked = facts.input.choices.audio_layout;
     let chosen = asked.and_then(|id| ranked.iter().find(|layout| layout.id == id));
@@ -474,9 +477,6 @@ fn requests(facts: &Facts, picks: &Picks) -> Vec<ConfigRequest> {
     }
     if has("IntelBTPatcher") && facts.release == MacRelease::Tahoe {
         ask("IntelBTPatcher", "00.8", Verified, ConfigSetting::BootArgument("-ibtcompatbeta".into()));
-    }
-    if has("CpuTopologyRebuild") {
-        ask("CpuTopologyRebuild", "04.CPU-10", ReferenceOnly, ConfigSetting::BootArgument("ctrsmt=full".into()));
     }
     if has("BTLEAdvFixup") {
         ask("BTLEAdvFixup", "04.WIFI-6", ReferenceOnly, ConfigSetting::BootArgument("-btleadv".into()));

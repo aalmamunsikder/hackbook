@@ -186,17 +186,21 @@ impl Drives for UDisks {
     }
 
     fn keep_awake(&self) -> Option<Box<dyn Any + Send>> {
-        let answer = self.working.call_method(
-            Some("org.freedesktop.login1"),
-            "/org/freedesktop/login1",
-            Some("org.freedesktop.login1.Manager"),
-            "Inhibit",
-            &("sleep:idle", "Hackbook", "Making a USB stick", "block"),
-        );
-        // The computer may sleep again when this is closed.
-        let open: OwnedFd = answer.ok()?.body().deserialize().ok()?;
-        Some(Box::new(open))
+        keep_awake(&self.working, "Making a USB stick")
     }
+}
+
+/// The computer may sleep again when the answer is dropped.
+pub(crate) fn keep_awake(system: &Connection, why: &str) -> Option<Box<dyn Any + Send>> {
+    let answer = system.call_method(
+        Some("org.freedesktop.login1"),
+        "/org/freedesktop/login1",
+        Some("org.freedesktop.login1.Manager"),
+        "Inhibit",
+        &("sleep:idle", "Hackbook", why, "block"),
+    );
+    let open: OwnedFd = answer.ok()?.body().deserialize().ok()?;
+    Some(Box::new(open))
 }
 
 /// A partition as the system opened it for us. It ends where the partition ends.

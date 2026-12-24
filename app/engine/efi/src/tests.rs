@@ -111,6 +111,10 @@ impl Host for Bad {
             None => RealHost.volume(folder),
         }
     }
+    fn on_volume(&self, folder: &Path) -> Option<String> {
+        // In these tests, each stick is a folder of its own.
+        self.stick.map_or_else(|| RealHost.on_volume(folder), |_| Some(format!("/{}", folder.file_name()?.to_str()?)))
+    }
     fn is_drive_root(&self, folder: &Path) -> Tri {
         RealHost.is_drive_root(folder)
     }
@@ -599,6 +603,8 @@ fn every_problem_is_found_and_its_repair_works() {
         ("keys:type", |config, _| {
             set(config, "Misc/Boot/Timeout", Base::Text("5".into()));
             set(config, "Kernel/Block", Base::Bool(true));
+            // As older versions of OpenCore had them.
+            set(config, "UEFI/Drivers", Base::Array(vec![Base::Text("OpenRuntime.efi".into()), Base::Text("OpenHfsPlus.efi".into()), Base::Text("#Old.efi".into())]));
         }),
         ("keys:unknown", |config, _| {
             set(config, "Kernel/Quirks/OldOne", Base::Bool(true));
@@ -829,6 +835,41 @@ fn broken_files_can_be_put_back() {
     assert_eq!(world.files(), now);
 }
 
+/// The settings are gone, but the other files are there. Whatever happens, none of them may get lost.
+#[test]
+fn files_beside_lost_settings_are_safe() {
+    let damaged = || {
+        let world = good();
+        let whole = world.files();
+        let editor = edited(&world);
+        Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
+        fs::remove_file(world.root().join("EFI/OC/config.plist")).unwrap();
+        put(&world.root(), "EFI/OC/OpenCore.efi", b"MZ another one");
+        (world, editor.spot, whole)
+    };
+    let (world, spot, whole) = damaged();
+    let folder = world.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    let list = copies.list(&spot);
+    let host = Bad::never();
+    Copies::new(&host, &folder).restore(&spot, &list[0].id).unwrap();
+    // What was there without settings is no version that anybody could go back to.
+    assert_eq!(copies.list(&spot).len(), list.len());
+    assert_eq!(world.files(), whole);
+    let mut back = 0;
+    for step in 0..host.step.load(Ordering::Relaxed) {
+        let (world, spot, _) = damaged();
+        let before = world.files();
+        let folder = world.copies();
+        let id = Copies::new(&RealHost, &folder).list(&spot)[0].id.clone();
+        if let Err(SaveError::PutBack(_)) = Copies::new(&Bad::at(step, false), &folder).restore(&spot, &id) {
+            back += 1;
+            assert_eq!(world.files(), before, "{step}");
+        }
+    }
+    assert!(back > 3, "{back}");
+}
+
 #[test]
 fn an_error_at_any_step_leaves_whole_files() {
     let steps = {
@@ -1007,6 +1048,31 @@ fn two_sticks_with_the_same_path_have_their_own_copies() {
     assert_eq!(Copies::new(&b, &folder).restore(&editor.spot, &list[0].id), Err(SaveError::Damaged));
     assert_eq!(world.files(), before);
     assert!(Copies::new(&unknown, &folder).list(&editor.spot).is_empty());
+
+    // The same stick with another letter or path keeps its copies, and they go back to it.
+    let elsewhere = world.temp.0.join("stick 2");
+    fs::rename(world.root(), &elsewhere).unwrap();
+    let moved = find(&RealHost, &elsewhere).unwrap();
+    let list = Copies::new(&a, &folder).list(&moved);
+    assert_eq!(list.len(), 1);
+    assert_eq!(Copies::new(&a, &folder).restore(&moved, &list[0].id), Ok(()));
+}
+
+/// Hackbook 1.1 named the copies after the path. They must not disappear with an update.
+#[test]
+fn copies_of_older_versions_are_still_found() {
+    let world = good();
+    let folder = world.copies();
+    let stick = Bad { stick: Some("AAAA-0001"), ..Bad::never() };
+    let mut editor = world.open();
+    on(&mut editor, "Misc/Boot/ShowPicker", false);
+    Copies::new(&stick, &folder).save(&editor).unwrap();
+    let efi = &editor.spot.efi;
+    let old = hackbook_types::Sha256Hash(<sha2::Sha256 as sha2::Digest>::digest([efi.as_os_str().as_encoded_bytes(), b"\0AAAA-0001"].concat()).into()).to_string();
+    let new = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().path()).find(|path| !path.ends_with("objects")).unwrap();
+    assert_ne!(new, folder.join(&old[..16]));
+    fs::rename(&new, folder.join(&old[..16])).unwrap();
+    assert_eq!(Copies::new(&stick, &folder).list(&editor.spot).len(), 1);
 }
 
 #[test]

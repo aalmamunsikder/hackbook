@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use hackbook_data::{HardwareData, PciGroup, SubsystemGroup, TouchpadGroup, UsbGroup, LICENCES};
 use hackbook_types::{
     ChipsetClass, CpuCodename, CpuGeneration, CpuVendor, DarwinVersion, Evidence, FormFactor, GpuFamily, GpuKind, HwId,
-    MacRelease, MacVersion, MessageKey, NetworkSupport, Offer, PciId, PlatformFacts, SubsystemId, Tri,
+    MacRelease, MacVersion, NetworkSupport, Offer, PciId, PlatformFacts, SubsystemId, Tri,
 };
 use serde_json::Value;
 
@@ -504,8 +504,8 @@ fn internet_in_the_installer_is_its_own_fact() {
     assert_eq!(both("10EC-8168", Sequoia), (Yes, Yes));
     assert_eq!(both("10EC-8125", Tahoe), (Yes, Yes));
     assert_eq!(both("8086-15BC", HighSierra), (Yes, Yes));
-    // Aquantia works from Monterey on, if the BIOS allows it. Nobody can promise that.
-    assert_eq!((both("1D6A-07B1", BigSur), both("1D6A-07B1", Sequoia)), ((No, No), (Unknown, Unknown)));
+    // Apple has a driver for Aquantia, but nobody can promise that it takes the chip in a PC.
+    assert_eq!((both("1D6A-07B1", BigSur), both("1D6A-07B1", Sequoia)), ((Unknown, Unknown), (Unknown, Unknown)));
     // Intel X550: from Catalina.
     assert_eq!((both("8086-1563", Mojave), both("8086-1563", Sequoia)), ((No, No), (Yes, Yes)));
     // Not in any table: we don't know, and must not say no.
@@ -538,16 +538,15 @@ fn network_answers_are_never_better_than_their_evidence() {
     }
 }
 
-/// 05, KP-08. For every kind of graphics, so that no combination slips through.
+/// For every kind of graphics. The patches for macOS 26.4 and later are there since December 2026.
 #[test]
-fn tahoe_is_never_offered_on_amd_processors() {
+fn tahoe_is_an_experiment_on_every_processor() {
     for generation in CpuGeneration::ALL {
         for chipset in ChipsetClass::ALL {
             let facts = |vendor| PlatformFacts { vendor, generation: *generation, form_factor: FormFactor::Desktop, chipset: *chipset };
             for gpu in GpuFamily::ALL.iter().filter(|gpu| **gpu != GpuFamily::Unknown) {
                 let offer = |vendor, release| data().support.offer(&facts(vendor), *gpu, release);
-                let reason = MessageKey::from_static("support.tahoeAmd");
-                assert_eq!(offer(CpuVendor::Amd, MacRelease::Tahoe), Offer::Never { reason }, "{gpu:?}");
+                assert!(matches!(offer(CpuVendor::Amd, MacRelease::Tahoe), Offer::NotYet { .. }), "{gpu:?}");
                 assert!(matches!(offer(CpuVendor::Amd, MacRelease::Sequoia), Offer::NotYet { .. }));
                 assert!(matches!(offer(CpuVendor::Intel, MacRelease::Tahoe), Offer::NotYet { .. }));
             }

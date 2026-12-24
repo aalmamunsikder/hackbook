@@ -57,8 +57,8 @@ pub(crate) fn bluetooth(device: &BluetoothDevice, data: &HardwareData) -> Look {
     look(if working.iter().any(|group| data.usb_in(*group, id)) {
         Some(Cells::new("02.6.3", Evidence::ReferenceOnly, &[(ALL, KC)]))
     } else {
-        // 04, section 3.8, leaves Atheros out.
-        data.usb_in(UsbGroup::BluetoothAtheros, id).then(Cells::none)
+        // Its loader ends with Big Sur, because Monterey no longer has the driver of Apple that it feeds.
+        data.usb_in(UsbGroup::BluetoothAtheros, id).then(|| Cells::new("02.6.3", Evidence::ReferenceOnly, &[(17..=20, KC)]))
     })
 }
 
@@ -73,7 +73,11 @@ pub(crate) fn peripheral(device: &PeripheralDevice, data: &HardwareData) -> Look
         PeripheralKind::CardReader if realtek => {
             Some(Cells::new("02.6.3", Evidence::ReferenceOnly, &[(18..=25, KX)]))
         }
-        // A primary source says that macOS cannot use any of them.
+        // One reader has a driver that a person can add (04, section 3.10).
+        PeripheralKind::FingerprintReader if matches!(device.id, Some(HwId::Usb(id)) if data.usb_in(UsbGroup::Fingerprint, id)) => {
+            Some(Cells::new("02.6.3", Evidence::ReferenceOnly, &[(22..=25, KX)]))
+        }
+        // A primary source says that macOS cannot use any of the others.
         PeripheralKind::FingerprintReader => Some(Cells::none()),
         _ => None,
     })

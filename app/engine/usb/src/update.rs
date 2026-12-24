@@ -4,6 +4,7 @@
 //! after the new one was read back from the stick, and the marker always says how far it came.
 //! The guide names the drive to erase, so a stick is never complete with the guide of before.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 
@@ -25,6 +26,8 @@ const EFI: &str = "EFI";
 const NEW: &str = "EFI.new";
 const OLD: &str = "EFI.old";
 const GUIDE_NEW: &str = "START HERE.new";
+/// The same for the programs, after their full name.
+const PROGRAM_NEW: &str = ".new";
 const BACKUP: &str = "EFI.backup-";
 /// Must stay free beside the new files.
 const FREE_RESERVE: u64 = 64 << 20;
@@ -58,6 +61,7 @@ impl Sticks {
         let run = Run { stop, listener };
         let repair = || {
             let watch = run.step(Step::CheckStick, None, |_| self.free_stick(&confirmed, 0))?;
+            let _awake = self.drives.keep_awake();
             let mut stick = self.stick(&confirmed, &*watch, only_volume(&confirmed, &marker, self)?);
             let (what, kept_old) = run.step(Step::CheckCopy, None, |_| repair(&mut stick, &marker, false))?;
             let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, &confirmed, marker.area.is_some())))?;
@@ -129,7 +133,7 @@ fn begin(
         return Err(Problem::CannotUpdate);
     }
     for program in PROGRAMS {
-        if has(stick, program)? {
+        if has(stick, program)? || is_there(stick, &format!("{program}{PROGRAM_NEW}")) {
             return Err(Problem::CannotUpdate);
         }
     }
@@ -141,6 +145,7 @@ fn begin(
         before: hash_of(stick, EFI)?,
         after: efi_hash(&load.files),
         guide: Some(guide.sha256),
+        programs: Some(programs.iter().map(|program| (program.path.as_str().to_owned(), program.sha256)).collect()),
         build_id: load.info().id.clone(),
         app_version: load.info().app_version.clone(),
     };
@@ -173,15 +178,15 @@ fn exchange(
         })
         .collect::<Result<_, Problem>>()?;
     let guide_new: RelPath = GUIDE_NEW.parse().map_err(|_| Problem::FilesDoNotFit)?;
+    let programs_new: Vec<(RelPath, &StickFile)> = programs
+        .iter()
+        .map(|program| Ok((format!("{}{PROGRAM_NEW}", program.path.as_str()).parse().map_err(|_| Problem::FilesDoNotFit)?, *program)))
+        .collect::<Result<_, Problem>>()?;
     let total = Some(bytes(files.iter().copied().chain([guide]).chain(programs.iter().copied())));
     run.step(Step::CopyStartup, total, |counter| {
         new.iter().try_for_each(|(path, file)| stick.write(file, path, counter))?;
         stick.write(guide, &guide_new, counter)?;
-        // They work with any startup files, so they need no way back. The one for the graphics goes away if these
-        // files don't need it.
-        let old = |name: &&str| *name == GRAPHICS_FILE || programs.iter().any(|program| program.path.as_str() == *name);
-        PROGRAMS.into_iter().filter(old).try_for_each(|name| remove_file(stick, name))?;
-        programs.iter().try_for_each(|program| stick.write(program, &program.path, counter))?;
+        programs_new.iter().try_for_each(|(path, program)| stick.write(program, path, counter))?;
         stick.flush()
     })?;
     run.step(Step::CheckCopy, total, |counter| {
@@ -190,8 +195,8 @@ fn exchange(
             return Err(Problem::Verify);
         }
         counter.add(guide.size, GUIDE)?;
-        for program in programs {
-            if file_hash(stick, program.path.as_str())? != Some(program.sha256) {
+        for (path, program) in &programs_new {
+            if file_hash(stick, path.as_str())? != Some(program.sha256) {
                 return Err(Problem::Verify);
             }
             counter.add(program.size, program.path.as_str())?;
@@ -236,6 +241,9 @@ fn complete_new(stick: &mut Stick<'_>, updating: &Marker, update: &Update) -> Re
     if let Some(wanted) = update.guide {
         settle_guide(stick, wanted)?;
     }
+    if let Some(wanted) = &update.programs {
+        settle_programs(stick, wanted)?;
+    }
     let complete = Marker {
         state: MarkerState::Complete,
         build_id: update.build_id.clone(),
@@ -259,6 +267,24 @@ fn settle_guide(stick: &Stick<'_>, wanted: Sha256Hash) -> Result<(), Problem> {
         }
     }
     remove_file(stick, GUIDE_NEW)
+}
+
+/// The new programs take the places of the old ones. The one for the graphics goes away if these files don't need it.
+/// The others work with any startup files, so an old one stays if there is no new one.
+fn settle_programs(stick: &Stick<'_>, wanted: &BTreeMap<String, Sha256Hash>) -> Result<(), Problem> {
+    for name in PROGRAMS {
+        let new = format!("{name}{PROGRAM_NEW}");
+        match wanted.get(name) {
+            Some(hash) if file_hash(stick, name)? != Some(*hash) && file_hash(stick, &new)? == Some(*hash) => {
+                remove_file(stick, name)?;
+                rename(stick, &new, name)?;
+            }
+            None if name == GRAPHICS_FILE => remove_file(stick, name)?,
+            _ => {}
+        }
+        remove_file(stick, &new)?;
+    }
+    Ok(())
 }
 
 /// `back`: the update was stopped a moment ago, so the old files are wanted if they are still there.
@@ -288,6 +314,9 @@ fn repair(stick: &mut Stick<'_>, updating: &Marker, back: bool) -> Result<(MadeW
     }
     if update.guide.is_some() {
         remove_file(stick, GUIDE_NEW)?;
+    }
+    if update.programs.is_some() {
+        PROGRAMS.into_iter().try_for_each(|name| remove_file(stick, &format!("{name}{PROGRAM_NEW}")))?;
     }
     stick.write_marker(&Marker { state: MarkerState::Complete, update: None, ..updating.clone() })?;
     stick.flush()?;
@@ -324,7 +353,7 @@ fn remove_folder(stick: &Stick<'_>, folder: &'static str) -> Result<(), Problem>
 }
 
 /// Only for the guide and the program, which we wrote, and only while the marker says that it is replaced.
-fn remove_file(stick: &Stick<'_>, name: &'static str) -> Result<(), Problem> {
+fn remove_file(stick: &Stick<'_>, name: &str) -> Result<(), Problem> {
     stick.check()?;
     stick.remove_file(&name.parse().map_err(|_| Problem::Write)?)
 }

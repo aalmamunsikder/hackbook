@@ -107,6 +107,8 @@ pub(crate) mod linux {
 
     struct Mount {
         device: String,
+        /// The part of the file system that is shown at `point`. Mostly all of it.
+        part: String,
         point: PathBuf,
         file_system: String,
         source: String,
@@ -166,6 +168,12 @@ pub(crate) mod linux {
         mine.next()
     }
 
+    /// Where `folder` is inside its file system.
+    pub fn on_volume(root: &Path, folder: &Path) -> Option<String> {
+        let mount = mount_of(root, folder)?;
+        Some(format!("{}/{}", mount.part.trim_end_matches('/'), folder.strip_prefix(&mount.point).ok()?.to_str()?))
+    }
+
     /// `device` is the real folder of a drive or partition below `/sys/devices`.
     fn block_kind(root: &Path, device: &Path, depth: u8) -> DriveKind {
         let below_root = device.strip_prefix(root).unwrap_or(device);
@@ -212,9 +220,10 @@ pub(crate) mod linux {
         let (left, right) = line.split_once(" - ")?;
         let mut left = left.split(' ').skip(2);
         let device = left.next()?.to_owned();
-        let point = plain(left.nth(1)?).into();
+        let part = plain(left.next()?);
+        let point = plain(left.next()?).into();
         let mut right = right.split(' ');
-        Some(Mount { device, point, file_system: right.next()?.to_owned(), source: plain(right.next()?) })
+        Some(Mount { device, part, point, file_system: right.next()?.to_owned(), source: plain(right.next()?) })
     }
 
     /// The kernel writes spaces, tabs, line ends and backslashes as octal numbers.

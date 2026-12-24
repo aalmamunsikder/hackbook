@@ -110,7 +110,7 @@ fn laptops() {
 
     let old = laptop(C::IvyBridge, GpuFamily::IvyBridge);
     let plan = check(&old, &["EC", "PNLF", "ALS0", "XOSI", "HPET"]);
-    assert_eq!(notice(&plan, "06.R5.6"), Some("acpi.brightnessLimited"));
+    assert_eq!((notice(&plan, "06.R5.6"), result(&plan, "06.R5.6").evidence), (None, Evidence::ReferenceOnly));
 }
 
 #[test]
@@ -161,10 +161,15 @@ fn a_clock_with_a_gap_gets_a_whole_one() {
     }
     // The two parts of a whole range may stand apart.
     check(&with(SkylakeX, clock_with(&[(0x70, 4), (0x74, 4)], Vec::new())), &["EC", "USBX", "PLUG"]);
-    // Older releases don't mind, and other boards don't have the mistake.
+    // Older releases don't mind.
     check(&with(SkylakeX, gap()).target(MacRelease::Catalina), &["EC", "USBX", "PLUG"]);
-    check(&with(Skylake, gap()), &["EC", "USBX", "PLUG"]);
-    check(&with(SandyBridgeE, gap()).target(MacRelease::Monterey), &["EC"]);
+    // Other boards rarely have the mistake. Fewer ports without a gap between them are fine there.
+    let plan = check(&with(Skylake, gap()), &["EC", "USBX", "PLUG", "RTC0"]);
+    assert_eq!(result(&plan, "06.R5.4").evidence, Evidence::ReferenceOnly);
+    for ranges in [vec![(0x70, 2)], vec![(0x70, 8)], vec![(0x72, 2), (0x74, 2)]] {
+        check(&with(Skylake, clock_with(&ranges, Vec::new())), &["EC", "USBX", "PLUG"]);
+    }
+    check(&with(SandyBridgeE, gap()).target(MacRelease::Monterey), &["EC", "RTC0"]);
 
     // A status of its own stays for the other systems.
     let own = method(*b"_STA", 0, give(int(15)));

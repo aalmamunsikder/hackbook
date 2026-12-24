@@ -10,6 +10,7 @@ use hackbook_config::plist::Value;
 use hackbook_config::schema::{OcConfig, PickerMode, SecureBootModel};
 use hackbook_config::variants::VariantId;
 use hackbook_config::*;
+use hackbook_data::HardwareData;
 use hackbook_types::*;
 use pcs::*;
 
@@ -233,7 +234,7 @@ fn newer_processors_pose_as_an_older_one_up_to_mojave() {
         let warning = output.notices.iter().find(|notice| notice.key.as_str() == "config.processorNotProven");
         assert!(warning.is_none_or(|warning| warning.args["macos"] == release.to_string()));
         // The general warning is only for other settings, such as the speed of two kinds of core.
-        let two_kinds = matches!(codename.generation(), G::Lakefield | G::MeteorLake | G::LunarLake | G::ArrowLake | G::PantherLake);
+        let two_kinds = matches!(codename.generation(), G::Lakefield | G::MeteorLake | G::LunarLake | G::PantherLake);
         assert_eq!(notice(&output, "config.lessTested"), two_kinds, "{codename:?} {release}");
         let warned = warning.is_some();
         (output.config.Kernel.Emulate.Cpuid1Data.to_string(), decision.rule.to_string(), decision.evidence, warned)
@@ -545,7 +546,7 @@ fn t16_amd_patches_are_checked() {
     assert_eq!(case.run().unwrap_err(), ConfigError::AmdPatchesMissing);
 
     let read = |change: fn(&mut Vec<schema::KernelPatch>)| read_amd(change).unwrap_err();
-    assert_eq!(read(|p| drop(p.pop())), AmdPatchError::WrongCount { found: 24 });
+    assert_eq!(read(|p| drop(p.pop())), AmdPatchError::WrongCount { found: 26 });
     assert_eq!(read(|p| p[1].Replace = vec![0xba, 4, 0, 0, 0, 0].into()), AmdPatchError::CoreCountPatches);
     assert_eq!(read(|p| p[2].Replace = p[1].Replace.clone()), AmdPatchError::CoreCountPatches);
     assert_eq!(read(|p| p[9].Replace = p[1].Replace.clone()), AmdPatchError::CoreCountPatches);
@@ -804,6 +805,19 @@ fn a_threadripper_board_can_do_without_the_memory_areas() {
     assert!(ryzen_desktop().ok().variants.iter().all(|variant| variant.id != VariantId::FewerMemoryChanges));
 }
 
+/// The tables make these two changes. The settings only say whether they fit.
+#[test]
+fn changes_of_the_tables_are_offered_if_they_fit() {
+    let mut case = comet_lake_desktop();
+    let offered = |case: &Case, id| case.ok().variants.iter().any(|variant| variant.id == id);
+    assert!(!offered(&case, VariantId::StayAsleep) && !offered(&case, VariantId::FreshUsb));
+    case.variants = vec![VariantId::StayAsleep];
+    assert!(matches!(case.run(), Err(ConfigError::VariantDoesNotFit { id: VariantId::StayAsleep })));
+    case.acpi.hints.can_stay_asleep = true;
+    case.acpi.hints.can_hide_hub = true;
+    assert!(offered(&case, VariantId::FreshUsb) && !offered(&case, VariantId::StayAsleep), "one is in use");
+}
+
 /// An app saves these names, so this list may only grow.
 #[test]
 fn every_alternative_has_a_name_that_stays() {
@@ -821,6 +835,8 @@ fn every_alternative_has_a_name_that_stays() {
         (V::DriveDriver, "driveDriver"),
         (V::FastGraphicsMemory, "fastGraphicsMemory"),
         (V::FewerMemoryChanges, "fewerMemoryChanges"),
+        (V::StayAsleep, "stayAsleep"),
+        (V::FreshUsb, "freshUsb"),
     ];
     let mut changes = std::collections::BTreeSet::new();
     for (id, name) in names {
@@ -1036,6 +1052,10 @@ fn uhd_630_poses_as_hd_630_on_high_sierra() {
     let high_sierra = |shape, needs: &[Need]| {
         let mut case = coffee_lake_desktop().release(MacRelease::HighSierra, 7);
         case.profile.form_factor = Fact::measured(shape, "test");
+        if shape == FormFactor::MiniPc {
+            // With the processor of a desktop it would be one.
+            case.profile.cpu.codename = Fact::measured(CpuCodename::CoffeeLakeH, "test");
+        }
         case.plan.needs = needs.iter().copied().collect();
         case
     };
@@ -1142,7 +1162,7 @@ fn a_config_for_another_opencore_is_refused() {
     let case = comet_lake_desktop();
     let input = |version| ConfigInput {
         profile: &case.profile, data: &case.data, plan: &case.plan, mac: &case.mac, identity: &case.identity,
-        acpi: &case.acpi, kexts: &case.kexts, build: case.build, opencore_version: version, amd_patches: None,
+        acpi: &case.acpi, kexts: &case.kexts, build: case.build, opencore_version: version, amd_patches: None, network_patches: None,
         settings: case.settings, variants: &[],
     };
     assert!(generate(&input("1.0.8")).is_ok());
@@ -1207,4 +1227,76 @@ fn every_change_is_explained() {
         }
         assert!(output.decisions.iter().all(|d| d.evidence != Evidence::HardwareTested));
     }
+}
+
+/// Aquantia chips: patches from macOS 12.3 on, for every processor. Before, VT-d on Intel only.
+#[test]
+fn aquantia_network_works_without_vtd() {
+    use hackbook_config::aquantia::{NetworkPatchError, NetworkPatches};
+    let with_card = |mut case: Case| {
+        case.data = HardwareData::bundled().unwrap().clone();
+        let id: PciId = "1D6A-07B1".parse().unwrap();
+        case.profile.network.push(NetworkDevice::new(pci_key(0x1b), NetKind::Ethernet, HwId::Pci(id)));
+        case
+    };
+    for (case, before) in [(comet_lake_desktop(), 0), (ryzen_desktop(), EXPECTED_PATCHES)] {
+        let amd = before > 0;
+        let mut case = with_card(case.release(MacRelease::Sequoia, 6));
+        case.plan.needs.insert(Need::NetworkPatches);
+        assert_eq!(case.run().unwrap_err(), ConfigError::NetworkPatches(NetworkPatchError::Missing));
+        case.network = Some(NetworkPatches::read(&network_file(|_| {})).unwrap());
+        let output = case.ok();
+        let kernel = &output.config.Kernel;
+        let own: Vec<_> = kernel.Patch.iter().filter(|patch| patch.Identifier.ends_with("Aqtion")).collect();
+        assert!(own.len() == 9 && own.iter().all(|patch| patch.Enabled && !patch.Base.is_empty()));
+        assert_eq!((own[0].MinKernel.as_str(), own[8].MinKernel.as_str()), ("21.4.0", "23.0.0"));
+        assert_eq!(kernel.Patch.len(), before + 9);
+        assert!(kernel.Quirks.ForceAquantiaEthernet && kernel.Quirks.DisableIoMapper != amd);
+        assert!(!notice(&output, "config.networkNeedsVtd"));
+    }
+    let old = with_card(comet_lake_desktop().release(MacRelease::BigSur, 6)).ok();
+    assert!(old.config.Kernel.Quirks.ForceAquantiaEthernet && !old.config.Kernel.Quirks.DisableIoMapper);
+    assert!(notice(&old, "config.networkNeedsVtd"));
+    // Nobody can turn on VT-d on an AMD board.
+    let old = with_card(ryzen_desktop().release(MacRelease::BigSur, 6)).ok();
+    assert!(!old.config.Kernel.Quirks.ForceAquantiaEthernet && !notice(&old, "config.networkNeedsVtd"));
+
+    let wrong = |change: fn(&mut Vec<hackbook_config::schema::KernelPatch>)| NetworkPatches::read(&network_file(change)).unwrap_err();
+    let at = |path: &str| NetworkPatchError::WrongForm { path: path.into() };
+    assert_eq!(wrong(|p| drop(p.remove(0))), at("Kernel/Patch"));
+    assert_eq!(wrong(|p| p[2].Identifier = "kernel".into()), at("Kernel/Patch/2"));
+    assert_eq!(wrong(|p| p[3].Replace = vec![1].into()), at("Kernel/Patch/3"));
+    assert_eq!(wrong(|p| p[4].MinKernel = "x".into()), at("Kernel/Patch/4"));
+    assert!(matches!(NetworkPatches::read(b"<html>404</html>"), Err(NetworkPatchError::NotReadable(_))));
+}
+
+/// A mini PC with the parts of a desktop gets the settings of a desktop. One called NUC does not.
+#[test]
+fn mini_pcs_and_their_screens() {
+    let mini = |codename, name: &str| {
+        let mut case = comet_lake_desktop().maker(name);
+        case.profile.form_factor = Fact::measured(FormFactor::MiniPc, "test");
+        case.profile.cpu.codename = Fact::measured(codename, "test");
+        let output = case.ok();
+        (has(&output, IGPU, "AAPL,ig-platform-id").unwrap(), args(&output).contains("igfxonln=1"))
+    };
+    assert_eq!(mini(CpuCodename::CometLakeS, "Example"), ("00009B3E".into(), true));
+    assert_eq!(mini(CpuCodename::CometLakeH, "Example"), ("00009B3E".into(), true));
+    assert_eq!(mini(CpuCodename::CometLakeH, "NUC10"), ("07009B3E".into(), false));
+}
+
+#[test]
+fn a_chromebook_of_another_maker_keeps_its_memory_protected() {
+    let mut case = kaby_lake_laptop().maker("HP");
+    assert!(!case.ok().config.Booter.Quirks.ProtectMemoryRegions);
+    case.profile.pci[0].subsystem = Some(SubsystemId { vendor: 0x1ae0, device: 1 });
+    let quirks = case.ok().config;
+    assert!(quirks.Booter.Quirks.ProtectMemoryRegions && quirks.Kernel.Quirks.LapicKernelPanic);
+}
+
+#[test]
+fn a_4k_screen_needs_an_argument_up_to_catalina() {
+    let with = |release, width, height| args(&comet_lake_desktop().release(release, 6).screen(width, height, false).ok()).contains("-cdfon");
+    assert!(with(MacRelease::Catalina, 3840, 2160) && !with(MacRelease::Catalina, 2560, 1440));
+    assert!(!with(MacRelease::BigSur, 3840, 2160));
 }

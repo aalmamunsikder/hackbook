@@ -1261,6 +1261,10 @@ def real_settings(a):
     a.wait("/Hackbook 99.0.0 is available/.test(text('.edit')) && on('Get It...')")
     a.expect("the last question is kept, so that a day passes before the next", "Date.now() - Number(localStorage.getItem('asked')) < 60000 && localStorage.getItem('newest') === '99.0.0'")
     fits_window(a, "news")
+    a.js("""const real = window.fetch;
+        window.fetch = (url, ...rest) => String(url).endsWith("/show_newer_version") ? (window.__shown = true, Promise.resolve(new Response("null", { headers: { "Tauri-Response": "ok", "Content-Type": "application/json" } }))) : real(url, ...rest);""")
+    a.click(".edit button")
+    a.expect("the button opens the page of the new version", "window.__shown === true && !$('.panel')")
     a.press("Check This PC", "check")
     result(a)
     a.press("Settings", "sheet")
@@ -2609,7 +2613,7 @@ def real_two_sticks(a):
 
 STICKS = ("real-return", "real-stick", "real-offline", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone")
 DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"]}
-EDITS = ("real-why", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder")
+EDITS = ("real-why", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
 OFFLINE = (*STICKS, *EDITS, "real-ports", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
 REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723") for name in STICKS}, "real-desktop": made_up_pc.desktop, "real-build": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), "real-raid": lambda root: made_up_pc.desktop(root, raid=True), "this-pc": "/",
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
@@ -2630,8 +2634,11 @@ REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:
         "real-why": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
         "real-tower": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
         "real-laptop": lambda root: made_up_pc.desktop(root, "8086:1916", "Skylake GT2 [HD Graphics 520]", laptop=True, skylake=True, wifi="8086:2723"),
+        "real-laptop-new": lambda root: made_up_pc.desktop(root, "8086:a7a8", "Raptor Lake-P [UHD Graphics]", laptop=True, new=True, wifi="8086:51f1"),
+        "real-two-chips": lambda root: made_up_pc.desktop(root, "10de:2503", "GA106 [GeForce RTX 3060]", inside=("8086:3e92", "CoffeeLake-S GT2 [UHD Graphics 630]")),
         "real-laptop-screen": lambda root: made_up_pc.desktop(root, chassis=10, skylake=True, wifi="8086:2723"),
         "real-editor-folder": made_up_pc.desktop,
+        "real-report": made_up_pc.desktop,
         "real-editor-care": made_up_pc.desktop,
         "real-editor-damaged": made_up_pc.desktop,
         "real-quick-hands": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
@@ -3016,6 +3023,99 @@ def real_laptop(a):
     fits_window(a, "ready", ("usual",))
 
 
+def real_laptop_new(a):
+    """A gaming laptop of 2023: no Mac has its graphics, its card stays off, and one of its drives can crash macOS."""
+    a.press("Check This PC", "check")
+    result(a)
+    a.expect("it is an experiment and not a no", "/would be an experiment/.test(text('.head h2'))")
+    row = lambda name: a.js("return [...$$('[name=part]')].map((i) => i.getAttribute('aria-label') || i.closest('label')?.textContent || '').find((t) => t.trim().startsWith(arguments[0])) || ''", name)
+    a.check("one bad drive does not speak for the others", "One stays hidden" in row("Drives"), row("Drives"))
+    a.check("the graphics are an experiment", "Experimental" in row("Graphics"), row("Graphics"))
+    fits_window(a, "result")
+    a.press("Continue", "terms")
+    a.pick("I understand")
+    a.press("Continue", "choose")
+    a.expect("the good drives are offered and the bad one is not", "/SN580/.test(document.body.innerText) && !/2200S/.test(text('#page'))")
+    a.shot("choose")
+
+
+def real_two_chips(a):
+    """An NVIDIA card beside Intel graphics that simply work. macOS takes the Intel ones, and the person can choose the card."""
+    a.press("Check This PC", "check")
+    result(a)
+    a.pick("Other parts")
+    a.expect("the card is not called broken", "/What stays off.*RTX 3060 stays off in macOS.*Choose Graphics/.test(text('.check .note')) && /Stays off/.test($$('.parts .row').at(-1).textContent)")
+    fits_window(a, "card off")
+    a.press("Choose Graphics...", "sheet")
+    a.expect("both are offered with their versions, and the present one is chosen", "$$('[name=display]').length === 2 && $$('.pick small').every((s) => /^For macOS /.test(s.textContent)) && /UHD/.test($('[name=display]:checked').closest('.row').textContent) && !on('Use It')")
+    fits_window(a, "graphics")
+    a.pick("RTX 3060")
+    a.press("Use It")
+    # The PC is judged again, and the page can't be used until that is done.
+    a.wait("!sheet() && $('.parts') && /RTX 3060/.test($$('.parts .row').find((r) => /Graphics/.test(r.textContent)).textContent)", 20)
+    a.settle()
+    a.expect("the list is about the card now", "!/Stays off/.test(text('.parts'))")
+    fits_window(a, "card chosen")
+    a.press("Continue", "terms")
+    a.pick("I understand")
+    a.press("Continue", "choose")
+    a.pick("macOS 12")
+    a.expect("a version without a driver for the card says what it uses", "/Uses the Intel UHD/.test(text('.facts'))")
+    fits_window(a, "older version")
+
+
+SNIFFER = {
+    "Motherboard": {"Name": "Example Board Z390", "Chipset": "Intel Z390"},
+    "BIOS": {"Firmware Type": "UEFI", "System Type": "x64-based PC"},
+    "CPU": {"Manufacturer": "Intel", "Processor Name": "Intel Core i7-8700K", "Codename": "Coffee Lake-S", "Core Count": "6", "CPU Count": "1", "SIMD Features": "SSE4.2, AVX2"},
+    "GPU": {"Intel UHD Graphics 630": {"Manufacturer": "Intel", "Codename": "Coffee Lake", "Device ID": "8086-3E92", "Device Type": "Integrated GPU"}},
+    "Network": {"Example Ethernet": {"Bus Type": "PCI", "Device ID": "8086-15BC"}},
+    "Storage Controllers": {"Example SSD 990": {"Bus Type": "PCI", "Device ID": "144D-A80C", "Disk Drives": ["Example SSD 990"]}},
+}
+
+
+def real_report(a):
+    """The report that Hardware Sniffer made on another PC, and files that are none."""
+    def choose(text):
+        (a.home / "report.json").write_text(text)
+        (a.home / "pick.txt").write_text(str(a.home / "report.json"))
+        a.press("Open a Report...")
+
+    choose("not a report")
+    a.sheet()
+    a.expect("another file is refused with a reason", "/not a report from Hackbook or Hardware Sniffer/.test(text('.panel'))")
+    a.press("OK")
+    a.wait("!sheet()")
+    choose(json.dumps({"CPU": SNIFFER["CPU"]}))
+    a.sheet()
+    a.expect("half a report is refused with what to do", "/not complete/.test(text('.panel')) && /Hardware Sniffer/.test(text('.panel'))")
+    a.press("OK")
+    a.wait("!sheet()")
+    # Without a drive there is much to say, and all of it is about the other PC.
+    choose(json.dumps({**SNIFFER, "Motherboard": {**SNIFFER["Motherboard"], "Platform": "Desktop"}, "Storage Controllers": {}}))
+    a.on("check")
+    result(a)
+    a.expect("the advice is about that PC", "/check that PC again/.test(text('#page')) && !/this PC/i.test(text('#page'))")
+    a.back("welcome")
+    choose(json.dumps(SNIFFER))
+    a.sheet("What kind of PC is in the report?")
+    a.expect("the question is about the other PC", "!/this PC/i.test(text('.panel'))")
+    a.pick("Desktop PC")
+    a.press("Continue", "check")
+    result(a)
+    a.expect("the result is about that PC", "/that PC/i.test(text('.head h2')) && !/this PC/i.test(text('.head')) && text('#toolbar p') === 'From a saved report'")
+    fits_window(a, "report")
+    a.press("Continue", "terms")
+    a.pick("I understand")
+    a.press("Continue", "choose")
+    a.pick("macOS 14")
+    a.expect("the version is about that PC", "/on that PC/.test(text('#page'))")
+    fits_window(a, "choose")
+    a.pick("Example SSD 990")
+    a.press("Continue", "sheet")
+    a.expect("it says why the files are made on that PC", "/Build the files on that PC/.test(text('.panel'))")
+
+
 def real_laptop_screen(a):
     """The screen hangs on the graphics card. Nobody has tried this, and the person hears it before the first decision."""
     a.press("Check This PC", "check")
@@ -3079,7 +3179,7 @@ def setup_window(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_screen, setup_window)}
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

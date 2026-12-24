@@ -1,7 +1,7 @@
 //! The few questions that the rules ask about a PC, answered once.
 
 use hackbook_types::{
-    Chipset, ChipsetClass, CpuCodename, CpuGeneration, CpuInfo, CpuVendor, Evidence, FormFactor, HardwareProfile,
+    Chipset, ChipsetClass, CpuCodename, CpuGeneration, CpuInfo, CpuSegment, CpuVendor, Evidence, FormFactor, HardwareProfile,
     SkuLine, Tri,
 };
 
@@ -14,7 +14,11 @@ pub(crate) struct Pc<'a> {
     pub codename: CpuCodename,
     pub generation: CpuGeneration,
     pub shape: Shape,
+    /// Intel's own mini PC, or one that is called like it.
+    pub nuc: bool,
     pub maker: Maker,
+    /// Also one with the name of another maker.
+    pub chromebook: bool,
     pub chipset: Option<&'a Chipset>,
     pub class: ChipsetClass,
     /// `Uncertain` when the class was only worked out from the processor.
@@ -31,9 +35,13 @@ impl<'a> Pc<'a> {
         if vendor == CpuVendor::Other {
             return Err(ConfigError::UnknownProcessor);
         }
-        let shape = match profile.form_factor.or_unknown() {
-            // Some makers call their mini PC a desktop. The names of these are well known.
-            FormFactor::Desktop | FormFactor::MiniPc if profile.board.has_word_start("NUC") => Shape::MiniPc,
+        let form = profile.form_factor.or_unknown();
+        // Some makers call their mini PC a desktop. The names of these are well known.
+        let nuc = matches!(form, FormFactor::Desktop | FormFactor::MiniPc) && profile.board.has_word_start("NUC");
+        let shape = match form {
+            _ if nuc => Shape::MiniPc,
+            // A small case with the parts of a big one: the screens are connected like there.
+            FormFactor::MiniPc if codename.segment() == CpuSegment::Desktop => Shape::Desktop,
             FormFactor::MiniPc => Shape::MiniPc,
             FormFactor::Desktop | FormFactor::AllInOne | FormFactor::Server => Shape::Desktop,
             FormFactor::Laptop | FormFactor::Tablet => Shape::Laptop,
@@ -58,7 +66,9 @@ impl<'a> Pc<'a> {
             codename,
             generation,
             shape,
+            nuc,
             maker: maker(profile),
+            chromebook: has_google_chip(profile) || profile.board.has_word("Google"),
             chipset,
             class,
             class_evidence,
@@ -154,18 +164,21 @@ fn class_of(codename: CpuCodename) -> Option<ChipsetClass> {
     })
 }
 
+/// The chips of a Chromebook carry Google's vendor id.
+fn has_google_chip(profile: &HardwareProfile) -> bool {
+    profile.pci.iter().filter_map(|f| f.subsystem).any(|subsystem| subsystem.vendor == 0x1ae0)
+}
+
 fn maker(profile: &HardwareProfile) -> Maker {
     let board = &profile.board;
     let any = |words: &[&str]| words.iter().any(|word| board.has_word(word));
-    // The chips of a Chromebook carry Google's vendor id.
-    let google_chip = profile.pci.iter().filter_map(|f| f.subsystem).any(|subsystem| subsystem.vendor == 0x1ae0);
     if any(&["Lenovo", "ThinkPad", "IdeaPad", "ThinkBook", "Yoga"]) {
         Maker::Lenovo
     } else if any(&["HP", "Hewlett"]) {
         Maker::Hp
     } else if any(&["ASUS", "ASUSTeK"]) {
         Maker::Asus
-    } else if google_chip || any(&["Google"]) {
+    } else if has_google_chip(profile) || any(&["Google"]) {
         Maker::Google
     } else if board.system_manufacturer.is_none() && board.board_manufacturer.is_none() {
         Maker::Unknown

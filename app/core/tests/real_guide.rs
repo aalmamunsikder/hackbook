@@ -186,3 +186,18 @@ fn the_way_back_names_what_is_there_and_the_setting_that_was_changed() {
     assert!(gone.after.iter().all(|l| !l.title.contains("Windows")) && gone.undo.contains("Windows and everything else on that drive is gone"));
     assert_eq!(gone.after.last().unwrap().title, "Going back to the system you use now");
 }
+
+#[test]
+fn a_samsung_nvme_drive_gets_a_word_about_the_slow_start() {
+    let stick = |id| {
+        let pc = pc(|d| {
+            let drive = &mut d.profile.drives[0];
+            drive.pci = Some(id);
+            let controller = drive.controller.clone().unwrap();
+            d.profile.storage.iter_mut().filter(|s| s.key == controller).for_each(|s| s.mode = hackbook_types::StorageMode::Nvme);
+        });
+        guide(&pc, Release::Sequoia, 0).after.remove(0).detail
+    };
+    assert!(stick(hackbook_types::PciId::new(0x144d, 0xa80a)).contains("some minutes longer"));
+    assert!(!stick(hackbook_types::PciId::new(0x15b7, 0x5041)).contains("minutes"));
+}

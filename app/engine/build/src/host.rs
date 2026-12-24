@@ -64,6 +64,11 @@ pub trait Host: Send + Sync {
         let _ = folder;
         None
     }
+    /// Where `folder` is on its drive or partition, whatever letter or path that has today.
+    fn on_volume(&self, folder: &Path) -> Option<String> {
+        let _ = folder;
+        None
+    }
     /// The name of the drive from its maker: "SanDisk Ultra". `None` if the system does not say.
     fn drive_name(&self, folder: &Path) -> Option<String> {
         let _ = folder;
@@ -223,6 +228,10 @@ impl Host for RealHost {
         system::volume(folder)
     }
 
+    fn on_volume(&self, folder: &Path) -> Option<String> {
+        system::on_volume(folder)
+    }
+
     #[cfg(unix)]
     fn drive_name(&self, folder: &Path) -> Option<String> {
         crate::place::linux::drive_name(Path::new("/"), folder)
@@ -282,6 +291,10 @@ mod system {
 
     pub fn volume(folder: &Path) -> Option<String> {
         linux::volume(Path::new("/"), folder)
+    }
+
+    pub fn on_volume(folder: &Path) -> Option<String> {
+        linux::on_volume(Path::new("/"), folder)
     }
 
     pub fn is_drive_root(folder: &Path) -> Tri {
@@ -452,6 +465,14 @@ mod system {
         // may be null.
         let ok = unsafe { GetVolumeInformationW(root.as_ptr(), none(), 0, &mut serial, std::ptr::null_mut(), std::ptr::null_mut(), none(), 0) };
         (ok != 0).then(|| format!("{serial:08X}"))
+    }
+
+    /// Everything after `C:\`.
+    pub fn on_volume(folder: &Path) -> Option<String> {
+        let mut parts = folder.components();
+        let (Some(Component::Prefix(_)), Some(Component::RootDir)) = (parts.next(), parts.next()) else { return None };
+        let names: Option<Vec<_>> = parts.map(|part| part.as_os_str().to_str()).collect();
+        Some(format!("/{}", names?.join("/")))
     }
 
     /// Many USB hard drives call themselves "fixed". This does not find them.

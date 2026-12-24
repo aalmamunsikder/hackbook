@@ -20,5 +20,5 @@ mod table;
 mod tests;
 
 pub use fingerprint::{structure_id, StructureId};
-pub use plan::{plan, plan_unless, refused_without_tables, started_through_opencore, AcpiInput};
+pub use plan::{plan, plan_unless, refused_without_tables, started_through_opencore, AcpiInput, Asked};
 pub use table::{RawTable, TableSource, KNOWN_TABLE_MAKERS, OUR_CREATOR_ID, OUR_OEM_ID};

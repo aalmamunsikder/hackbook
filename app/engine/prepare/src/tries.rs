@@ -41,7 +41,9 @@ const PURPOSES: &[(&str, &str)] = &[
     ("config.symptom.slowProcessor", "Against a slow processor."),
     ("config.symptom.usbDead", "Against USB sockets that don't work."),
     ("config.symptom.touchpadGestures", "Against a touchpad without gestures."),
+    ("config.symptom.noFingerprint", "Against a fingerprint reader that does nothing."),
     ("config.symptom.noSensors", "Against missing readings."),
+    ("config.symptom.wakesAlone", "Against waking up at once."),
 ];
 
 /// `None` only if a text is missing here, which a test excludes.

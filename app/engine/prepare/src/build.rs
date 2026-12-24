@@ -17,7 +17,7 @@ use hackbook_kexts::{clean_itlwm_plist, BundleMeta, KextError};
 use hackbook_types::{BuildPlan, ComponentId, FileKind, FilePlacement, FileSource, Need, PlannedKext, RelPath, ResolvedPlan, Sha256Hash};
 use sha2::{Digest, Sha256};
 
-use crate::catalogue::{amd_patches, check_published, is_opencore};
+use crate::catalogue::{amd_patches, check_published, is_opencore, network_patches};
 use crate::error::{MissingCause, PrepareError};
 use crate::plan::Prepared;
 use crate::run::{Counter, Downloads, Run, Step};
@@ -67,16 +67,20 @@ fn stopped(stopped: BuildStopped) -> Stopped {
     Stopped { error: stopped.error.into(), kept: stopped.kept }
 }
 
-/// Downloads the one file that a plan has to look into: the kernel patches for an AMD
-/// processor. Does nothing for other PCs.
+/// Downloads the files that a plan has to look into: the kernel patches for an AMD processor
+/// and for some network chips. Does nothing for other PCs.
 pub fn fetch_for_plan(resolved: &ResolvedPlan, fetcher: &Fetcher<'_>, run: &Run) -> Result<(), PrepareError> {
-    if !resolved.needs.contains(&Need::AmdKernelPatches) {
+    let amd = resolved.needs.contains(&Need::AmdKernelPatches);
+    let network = resolved.needs.contains(&Need::NetworkPatches);
+    if !amd && !network {
         return Ok(());
     }
     run.step(Step::Download, |counter| {
         check_published(fetcher.catalogue)?;
         // Without an entry, the plan says what is missing.
-        let ids: BTreeSet<ComponentId> = amd_patches(fetcher.catalogue).cloned().into_iter().collect();
+        let amd = amd_patches(fetcher.catalogue).filter(|_| amd);
+        let network = network_patches(fetcher.catalogue).filter(|_| network);
+        let ids: BTreeSet<ComponentId> = amd.into_iter().chain(network).cloned().collect();
         download(&ids, fetcher, run, counter)
     })
 }

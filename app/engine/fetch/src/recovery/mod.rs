@@ -26,7 +26,7 @@ mod tests;
 
 use std::fmt;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -258,6 +258,9 @@ impl RecoveryFetcher<'_> {
             match meter.finish(result) {
                 Ok(found) => return Ok(Some(found)),
                 Err(FetchError::Cancelled) => return Err(FetchError::Cancelled.into()),
+                // Only a damaged one is deleted. If it could not be read right now, it is worth another try: it can be
+                // many gigabytes.
+                Err(error @ FetchError::Storage(kind)) if kind != ErrorKind::NotFound => return Err(error.into()),
                 Err(_) => fs::remove_dir_all(&folder).map_err(FetchError::from)?,
             }
         }

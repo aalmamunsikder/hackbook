@@ -199,6 +199,8 @@ pub enum Stability {
 pub enum Need {
     /// The kernel patches for AMD processors.
     AmdKernelPatches,
+    /// The kernel patches for Aquantia network chips.
+    NetworkPatches,
     /// Present an 11th generation or newer Intel processor as Comet Lake.
     CometLakeCpuIdentity,
     /// For processors without AVX2 on Ventura and newer.
@@ -444,6 +446,8 @@ pub enum FeatureState {
 #[serde(rename_all = "camelCase")]
 pub struct Score {
     pub offered: bool,
+    /// macOS uses the graphics that the person has chosen, or nobody has chosen any.
+    pub wanted: bool,
     /// Not experimental.
     pub safe: bool,
     /// Graphics tier 0 to 3.
@@ -597,6 +601,7 @@ mod tests {
     #[test]
     fn scores_compare_from_the_top() {
         let base = Score {
+            wanted: true,
             offered: false,
             safe: true,
             graphics: 3,

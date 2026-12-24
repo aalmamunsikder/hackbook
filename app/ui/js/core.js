@@ -25,6 +25,8 @@ export const coresInDoubt = (pc, cores) => invoke("cores_in_doubt", { pc, cores 
 /** The same PC again, after the person said how many real cores it has. An impossible number is an error with a text,
  * and so is a doubtful one unless they are `sure`. */
 export const tellCores = (pc, cores, sure) => invoke("tell_cores", { pc, cores, sure });
+/** The same PC again, after the person chose the graphics for macOS: an id of `displays`. */
+export const tellDisplay = (pc, display) => invoke("tell_display", { pc, display });
 /** [{title, body}] to ask before this version goes on this drive. */
 export const questions = (pc, release, drive) => invoke("questions", { pc, release, drive });
 /** Ids of the alternatives in the last finished files for this PC and version, also from before a restart. */

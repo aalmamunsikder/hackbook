@@ -100,6 +100,14 @@ pub fn intel_desktop() -> PcTables {
     live(vec![dsdt(processors(6), &[bridge(b"LPCB", 0x1F_0000, false)])])
 }
 
+/// The same with a slot for a second NVMe drive. `own` says that the maker did something with it.
+pub fn intel_desktop_with_slot(own: bool) -> PcTables {
+    let method = sized(&[0x14], [b"_DSM".to_vec(), vec![4, 0xA4, 0]].concat());
+    let drive = device(b"PXSX", &[adr(0), if own { method } else { Vec::new() }]);
+    let slot = device(b"RP05", &[adr(0x1C_0004), drive]);
+    live(vec![dsdt(processors(6), &[bridge(b"LPCB", 0x1F_0000, false), slot])])
+}
+
 pub fn amd_desktop() -> PcTables {
     live(vec![dsdt(processors(6), &[bridge(b"SBRG", 0x14_0003, false)])])
 }

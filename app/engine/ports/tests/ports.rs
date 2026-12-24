@@ -320,6 +320,29 @@ fn a_dock_is_not_part_of_this_pc() {
     assert!(map.controllers.len() == 1 && map.open.is_empty());
 }
 
+/// The firmware does not mark the socket, but the dock is behind a Thunderbolt chip. The chip has a controller too, and
+/// its ports are in the PC.
+#[test]
+fn a_dock_behind_a_thunderbolt_chip_is_not_part_of_this_pc() {
+    const CHIP: &str = "0000:00:1c.0/0000:01:00.0";
+    let behind = |way: &str| {
+        let pc = small();
+        let (place, whole) = ("0000:2a:00.0", format!("{CHIP}/{way}/0000:2a:00.0"));
+        pc.controller(place, "0x3333", "\\_SB_.PCI0.TDM0.XHCD").half(place, 3, "480", &slow("hotplug", 1, 2));
+        put(&pc.pci(&format!("{CHIP}/0000:02:00.0/0000:03:00.0")), "class", "0x0c0340");
+        fs::create_dir_all(pc.pci(&whole).parent().unwrap()).unwrap();
+        fs::rename(pc.pci(place), pc.pci(&whole)).unwrap();
+        for (link, to) in [(format!("sys/bus/pci/devices/{place}"), whole.clone()), ("sys/bus/usb/devices/usb3".into(), format!("{whole}/usb3"))] {
+            fs::remove_file(pc.0.join(&link)).unwrap();
+            symlink(format!("../../../devices/pci0000:00/{to}"), pc.0.join(link)).unwrap();
+        }
+        let scan = read(&pc.0);
+        scan.controllers.iter().find(|controller| controller.id.device == 0x3333).unwrap().removable
+    };
+    assert!(behind("0000:02:01.0/0000:05:00.0/0000:06:02.0"));
+    assert!(!behind("0000:02:02.0"));
+}
+
 #[test]
 fn a_controller_that_resets_loses_nothing() {
     let pc = small();

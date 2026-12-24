@@ -107,7 +107,7 @@ fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
         "BrightnessKeys" => return Purpose::Brightness,
         "VoodooPS2Controller" => return Purpose::Keyboard,
         "RestrictEvents" | "AsusSMC" | "YogaSMC" => return Purpose::Other,
-        "IOSkywalkFamily" | "IO80211FamilyLegacy" | "corecaptureElCap" | "AirPortAtheros40-Tahoe" => return Purpose::Wifi,
+        "LegacyWiFiCompat" | "IOSkywalkFamily" | "IO80211FamilyLegacy" | "corecaptureElCap" | "AirPortAtheros40-Tahoe" => return Purpose::Wifi,
         "BTLEAdvFixup" => return Purpose::Bluetooth,
         "PC711Probe" => return Purpose::Drive,
         _ => {}
@@ -121,14 +121,14 @@ fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
         When::Pci(PciGroup::CardReaderRealtek) => Purpose::CardReader,
         When::AmdLaptopUsb => Purpose::Usb,
         When::NvmeDrive | When::SataOnList => Purpose::Drive,
-        When::SoundChip => Purpose::Sound,
+        When::SoundChip | When::SoundAfterPatches | When::SoundWithoutPatches => Purpose::Sound,
         When::WideEcFields => Purpose::Battery,
         When::Usb(UsbGroup::CardReaderRealtek) => Purpose::CardReader,
         When::Usb(_) => Purpose::Bluetooth,
         When::I2cTouchpad | When::I2cHidTouchpad | When::SynapticsOverI2c | When::SynapticsOverSmbus | When::ElanOverSmbus | When::AlpsTouchpad => {
             Purpose::Touchpad
         }
-        When::Network(_) | When::NetworkPci(_) => {
+        When::Network(_) | When::NetworkPci(_) | When::AfterPatches(_) => {
             let device = facts.input.profile.network.iter().find(|device| pick.devices.contains(&device.key));
             if device.is_some_and(|device| device.kind == NetKind::WiFi) { Purpose::Wifi } else { Purpose::Cable }
         }

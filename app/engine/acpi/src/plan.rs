@@ -27,6 +27,16 @@ pub struct AcpiInput<'a> {
     pub resolved: &'a ResolvedPlan,
     /// The chosen Mac model. It sets the USB power values.
     pub model: Option<&'a MacModelId>,
+    pub asked: Asked,
+}
+
+/// Changes that nobody gets without asking. [`AcpiHints`] says which of them fit this PC.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    /// The PC wakes up at once.
+    pub stay_asleep: bool,
+    /// USB sockets don't work.
+    pub usb_hub_off: bool,
 }
 
 const TABLES_RULE: &str = "06.R0";
@@ -88,11 +98,13 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     let repairs = rules::firmware::repairs(&original);
     let mut repaired = tables.clone();
     repairs.iter().flat_map(|part| &part.renames).for_each(|rename| apply(&rename.patch, &mut repaired));
+    let scopes = rules::conditions::repair(&original, &mut repaired);
     let Ok(ns) = read(&repaired, stop) else { return refuse("acpi.reason.tablesTooLarge", "acpi.tablesDamaged") };
     let pc = Pc::new(input.profile, input.resolved, input.model, &ns, maker);
     let mut hints = rules::hints::hints(&pc);
 
-    parts.push(rules::firmware::scopes(&ns));
+    let left = rules::firmware::scopes(&ns);
+    parts.push(scopes.filter(|_| left.result.outcome != AcpiOutcome::Blocked).unwrap_or(left));
     parts.extend(repairs);
     parts.extend([
         rules::ec::rule(&pc),
@@ -102,15 +114,23 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
         rules::uncore::rule(&pc),
         rules::pmc::rule(&pc),
         rules::imei::rule(&pc),
+        rules::smbus::rule(&pc),
+        rules::cmos::rule(&pc),
+        rules::yoga::rule(&pc),
     ]);
     parts.extend(rules::backlight::rules(&pc));
     parts.push(rules::surface::rule(&pc));
     parts.push(rules::xosi::rule(&pc));
     let hub = parts.len();
-    parts.push(rules::usb_hub::rule(&pc));
+    parts.push(rules::usb_hub::rule(&pc, input.asked.usb_hub_off));
+    let wake = parts.len();
+    parts.push(if input.asked.stay_asleep { rules::wake::rule(&pc) } else { rules::wake::not_asked() });
     let drives = parts.len();
     let (hide, switched_off) = rules::hide_nvme::rule(&pc);
     parts.push(hide);
+    let power = parts.len();
+    let (graphics, powered_off) = rules::gpu_power::rule(&pc);
+    parts.push(graphics);
     parts.push(rules::old_cpu::rule(&pc));
     parts.push(rules::interrupts::rule(&pc));
     parts.push(rules::hints::two_batteries(&pc));
@@ -120,9 +140,17 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     keep_only_good(&original, &mut parts);
 
     let made = |at: usize| parts.get(at).is_some_and(|part| part.result.outcome == AcpiOutcome::Generated);
+    let is_made = |part: Part| part.result.outcome == AcpiOutcome::Generated;
     hints.rhub_disabled = made(hub);
+    // A fault that is there anyway is mended without asking.
+    let needless = !input.asked.usb_hub_off && made(hub);
+    hints.can_hide_hub = !needless && (made(hub) || (!input.asked.usb_hub_off && is_made(rules::usb_hub::rule(&pc, true))));
+    hints.can_stay_asleep = if input.asked.stay_asleep { made(wake) } else { is_made(rules::wake::rule(&pc)) };
     if made(drives) {
         hints.switched_off = switched_off;
+    }
+    if made(power) {
+        hints.powered_off = powered_off;
     }
     finish(parts, hints)
 }
@@ -160,7 +188,10 @@ fn finish(parts: Vec<Part>, hints: AcpiHints) -> AcpiPlan {
         plan.deletes.clear();
         plan.patches.clear();
         plan.hints.rhub_disabled = false;
+        plan.hints.can_hide_hub = false;
+        plan.hints.can_stay_asleep = false;
         plan.hints.switched_off.clear();
+        plan.hints.powered_off.clear();
     }
     plan
 }

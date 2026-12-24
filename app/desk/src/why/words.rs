@@ -435,7 +435,7 @@ fn reason(why: &mut Why, cause: &Cause, files: &Files, tried: Option<&Tried>) ->
     why.make_again = matches!(cause.id, "runtime" | "installerDamaged" | "wrongMac");
     why.new_files = cause.id == "wrongMac";
     let by_setting = || settings(cause.id, files.amd).filter(|_| !files.settled.contains(&cause.id)).map(|all| (Repair { title: "Change the setting".into(), text: ON_THE_DRIVE.into(), get: false }, Work::Set(all)));
-    let work = offer(why, files, finding.and_then(repair_finding).or_else(by_setting).or_else(|| driver(cause.id).filter(|_| !files.has_clock_driver)));
+    let work = offer(why, files, finding.and_then(repair_finding).or_else(by_setting).or_else(|| driver(cause.id).filter(|_| !files.has_clock_driver && !files.amd)));
     // There is no version from before, or it would have been offered already.
     why.make_again |= cause.id == "settingsDamaged" && work.is_none();
     // One thing at a time: the repair first.

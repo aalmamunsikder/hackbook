@@ -36,7 +36,7 @@ use hackbook_types::{
 };
 use serde::{Deserialize, Serialize};
 
-pub use bundle::{clean_itlwm_plist, BundleMeta, KextCatalogue, PciMatch, WifiLogin};
+pub use bundle::{clean_itlwm_plist, keep_itlwm_networks, BundleMeta, KextCatalogue, PciMatch, WifiLogin};
 pub use sound::{rank_layouts, RankedLayout};
 pub use usb::{usb_map_plist, ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS, USB_MAP_ID};
 

@@ -162,9 +162,10 @@ fn reports_keep_their_promises() {
                 assert!(!verdict.problems.is_empty(), "an impossible release needs a reason");
                 assert!(!verdict.can_build());
             }
-            // Whatever the graphics are: nobody gets Tahoe on an AMD processor from us (05, KP-08).
-            if possible && verdict.release == MacRelease::Tahoe && pc.cpu.vendor.or_unknown() == CpuVendor::Amd {
-                assert!(matches!(verdict.offer, Offer::Never { .. }), "{:?}", verdict.gpu_plan);
+            // Whatever the graphics are: everybody with an AMD processor learns that Tahoe is an experiment there.
+            let patched = device(&report, &DeviceKey::cpu()).support.get(&verdict.release).is_some_and(|cell| cell.needs.contains(&Need::AmdKernelPatches));
+            if possible && verdict.release == MacRelease::Tahoe && patched {
+                assert!(verdict.problems.iter().any(|note| note.key.as_str() == "compat.release.tahoeProcessor"), "{:?}", verdict.gpu_plan);
             }
             if verdict.release == MacRelease::Tahoe {
                 assert!(matches!(verdict.status, ReleaseStatus::Experimental | ReleaseStatus::NotPossible));

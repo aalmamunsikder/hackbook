@@ -172,9 +172,10 @@ fn work(place: &Place, system: &System, order: Order<'_>, show: &dyn Fn(hackbook
     let builds = builds(system)?;
     let files = Files { builds: &builds, build: &place.build, macos: &place.macos };
     let note = RefCell::new(None);
+    let before = RefCell::new(None);
     let began = || {
         *note.borrow_mut() = StickNote::begin(&system.folders.temporary);
-        why::forget_installer(&system.folders);
+        *before.borrow_mut() = Some(why::forget_installer(&system.folders));
     };
     let (drive, size) = place.desk.page().ok().and_then(|page| page.list.into_iter().find(|entry| entry.id == order.id)).map(|entry| (entry.name, entry.size)).unwrap_or_default();
     let result = stick::write(&place.desk, order, &files, show, stop, &began);
@@ -182,6 +183,11 @@ fn work(place: &Place, system: &System, order: Order<'_>, show: &dyn Fn(hackbook
         let (pc, key, laptop) = &place.pc;
         let made_at = RealHost.now();
         why::made_installer(&system.folders, Installer { build: place.build.info.id.clone(), release: place.of.1, pc: pc.clone(), drive, size, key: key.map(str::to_owned), laptop: *laptop, made_at, runs: false, whole: place.macos.whole.is_some() });
+    }
+    // The last checks come after `began`, and they can refuse without a change.
+    let untouched = matches!(&result, Err(failure) if failure.stick == Some(hackbook_usb::StickState::NothingChanged));
+    if let Some(before) = before.take().filter(|_| untouched) {
+        why::put_back(&system.folders, before);
     }
     // If nobody learns now that the stick is not ready, the next start has to say it.
     if let Some(note) = note.take().filter(|_| result.is_ok() || is_heard()) {
@@ -221,6 +227,8 @@ pub fn get_macos(jobs: State<Jobs>, bench: Shared<'_>, pcs: State<Pcs>, pc: usiz
     std::thread::spawn(move || {
         let show = |event| if mine.is_mine() { let _ = events.send(event); };
         show(JobEvent::tasks(macos::tasks(whole)));
+        // All of macOS can take hours, and nobody touches the PC meanwhile.
+        let _awake = hackbook_usb::keep_awake();
         let result = System::of_this_computer().and_then(|system| bench.get_macos(&system, release, whole, |now| show(JobEvent::Now(now)), &cancel));
         show(match result {
             Ok(done) => JobEvent::Finished(Finished::Macos(done)),
