@@ -158,6 +158,7 @@ fn only_these_words_reach_the_administrator() {
     assert_eq!((system("Dell"), system("archive"), system("MICROSOFT")), (None, None, Some("Windows".into())));
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 #[test]
 fn the_table_of_a_drive_on_windows() {
     let mut layout = vec![0; 48];
