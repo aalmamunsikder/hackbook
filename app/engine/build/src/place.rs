@@ -149,6 +149,7 @@ pub(crate) mod mac {
 /// What Linux says about the drive of a folder. `root` is `/`, or a made-up system
 /// in the tests.
 #[cfg(unix)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) mod linux {
     use std::fs;
     use std::path::{Path, PathBuf};
