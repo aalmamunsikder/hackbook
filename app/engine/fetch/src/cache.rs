@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Seek, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use hackbook_types::Sha256Hash;
 use serde::{Deserialize, Serialize};
@@ -61,17 +61,22 @@ impl Cache {
     /// Creates the folders below `root` if needed. Fails with
     /// [`FetchError::AlreadyRunning`] if another window has them open.
     pub fn open(root: &Path) -> Result<Cache, FetchError> {
+        Self::open_within(root, Self::PATIENCE)
+    }
+
+    /// Nobody notices this at the start, and a busy PC needs some of it.
+    const PATIENCE: Duration = Duration::from_millis(250);
+
+    pub(crate) fn open_within(root: &Path, patience: Duration) -> Result<Cache, FetchError> {
         for name in ["catalogue", "cache", "partial"] {
             claim(&root.join(name))?;
         }
         let lock = open_lock(&root.join("cache/.lock"))?;
         let mut result = lock.try_lock();
         // A program that starts at this moment has a copy of every lock of ours until it really runs.
-        for _ in 0..4 {
-            if !matches!(result, Err(TryLockError::WouldBlock)) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+        let began = Instant::now();
+        while matches!(result, Err(TryLockError::WouldBlock)) && began.elapsed() < patience {
+            std::thread::sleep(Duration::from_millis(5));
             result = lock.try_lock();
         }
         match result {

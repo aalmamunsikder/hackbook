@@ -665,7 +665,7 @@ fn windows_that_open_at_the_same_moment() {
         let results: Vec<_> = std::thread::scope(|scope| {
             let open = || {
                 start.wait();
-                Cache::open(folder.path())
+                Cache::open_within(folder.path(), Duration::ZERO)
             };
             let threads: Vec<_> = (0..4).map(|_| scope.spawn(open)).collect();
             // All results are kept, so the lock is held until the last one has tried.

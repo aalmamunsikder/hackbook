@@ -37,7 +37,7 @@ const DISK_BLOCK: u64 = 4096;
 const LOCKED_TRIES: u32 = 40;
 const LOCKED_PAUSE: Duration = Duration::from_millis(250);
 const NAME_TRIES: u32 = 16;
-const LEFT_OVER_TRIES: u32 = 10;
+const LEFT_OVER_TRIES: u32 = 50;
 const LEFT_OVER_PAUSE: Duration = Duration::from_millis(5);
 /// No path of ours is deeper (`RelPath` has at most 240 characters).
 const DEPTH_MAX: u8 = 121;
