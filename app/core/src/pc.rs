@@ -581,7 +581,7 @@ impl Pc {
         }
     }
 
-    pub(crate) fn name(&self) -> String {
+    pub fn name(&self) -> String {
         let name = self.profile().board.display_name.trim();
         if name.is_empty() { "This PC".into() } else { name.into() }
     }

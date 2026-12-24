@@ -9,6 +9,7 @@ mod changes;
 mod edit;
 mod findings;
 mod kext;
+mod opencore;
 mod place;
 pub mod save;
 mod view;
@@ -21,6 +22,7 @@ pub use changes::ChangeLine;
 pub use edit::{Edit, EditError, List, NewFile, To};
 pub use findings::{Finding, Level};
 pub use kext::Kext;
+pub use opencore::{Newer, START_FILE};
 pub use place::{broken, find, OpenError, Spot};
 pub use view::{versions, Add, Bit, Control, Crumb, Group, Page, Place, Row, Section};
 
@@ -163,15 +165,15 @@ pub(crate) struct State {
     pub doc: Document,
     pub files: BTreeMap<String, Option<Arc<[u8]>>>,
     pub kexts: Vec<Kext>,
+    /// The file `OpenCore.efi`, if Hackbook knows it.
+    pub main: Option<KnownOpenCore>,
 }
 
 pub struct Editor {
     pub spot: Spot,
     pub known: Known,
-    /// `None` if it is another OpenCore than the one that Hackbook knows.
-    pub version: Option<String>,
-    /// The file that was there when the files were opened.
-    opencore: Option<KnownOpenCore>,
+    /// What another OpenCore said about itself when the files were opened.
+    pub(crate) old: Option<opencore::Old>,
     pub(crate) first: State,
     pub(crate) now: State,
     undo: Vec<State>,
@@ -196,6 +198,8 @@ pub struct Status {
     pub changes: usize,
     pub read_only: Option<&'static str>,
     pub version: Option<String>,
+    /// A newer OpenCore for these files.
+    pub newer: Option<Newer>,
     pub logs: StartLogs,
     /// iMac20,1
     pub model: Option<String>,
@@ -217,22 +221,27 @@ impl Editor {
             (!doc.twice().is_empty()).then_some(ReadOnly::Twice)
         };
         let main = spot.files.iter().find(|file| file.eq_ignore_ascii_case(&format!("{}/{OPENCORE_FILE}", spot.oc)));
-        let bytes = main.filter(|_| !known.opencore.is_empty()).and_then(|file| host.read(&spot.efi.join(file), 64 << 20).ok());
-        let opencore = bytes.and_then(|bytes| known.opencore_of(&bytes).cloned());
-        let version = opencore.as_ref().map(|opencore| opencore.version.clone());
+        let read = |file: &String| host.read(&spot.efi.join(file), 64 << 20).ok();
+        let bytes = main.filter(|_| !known.opencore.is_empty()).and_then(read);
+        let main = bytes.as_ref().and_then(|bytes| known.opencore_of(bytes).cloned());
+        let old = bytes.filter(|_| main.is_none()).and_then(|bytes| {
+            let start = spot.files.iter().find(|file| file.eq_ignore_ascii_case(&format!("BOOT/{START_FILE}"))).and_then(read);
+            opencore::Old::read(&bytes, start.as_deref())
+        });
         let kexts = kext::all(&spot, |file| host.read(&spot.efi.join(file), 4 << 20).ok());
         let files = spot.files.iter().map(|file| (file.clone(), None)).collect();
-        let first = State { doc, files, kexts };
-        Ok(Editor { spot, known, version, opencore, now: first.clone(), first, undo: Vec::new(), redo: Vec::new(), mark: 0, read_only })
+        let first = State { doc, files, kexts, main };
+        Ok(Editor { spot, known, old, now: first.clone(), first, undo: Vec::new(), redo: Vec::new(), mark: 0, read_only })
     }
 
     /// The file `OpenCore.efi` as it is now, if Hackbook knows it.
     pub fn opencore(&self) -> Option<&KnownOpenCore> {
-        let file = self.file(&format!("{}/{OPENCORE_FILE}", self.spot.oc))?;
-        match self.now.files.get(file)? {
-            Some(bytes) => self.known.opencore_of(bytes),
-            None => self.opencore.as_ref(),
-        }
+        self.now.main.as_ref()
+    }
+
+    /// `None` if it is another OpenCore than the one that Hackbook knows.
+    pub fn version(&self) -> Option<&str> {
+        self.opencore().map(|known| known.version.as_str())
     }
 
     /// OpenCore needs 1 to write anything, and 64 to write it to a file.
@@ -274,7 +283,7 @@ impl Editor {
 
     /// Whether these files can use it. OpenCore's own drivers have to come from the same version.
     pub fn fits(&self, driver: &KnownDriver) -> bool {
-        driver.list != List::Drivers || driver.version.is_empty() || self.version.as_ref() == Some(&driver.version)
+        driver.list != List::Drivers || driver.version.is_empty() || self.version() == Some(&driver.version)
     }
 
     /// The version of a driver that is there.
@@ -301,7 +310,8 @@ impl Editor {
             can_redo: !self.redo.is_empty(),
             changes: self.changes().len(),
             read_only: self.read_only.map(ReadOnly::words),
-            version: self.version.clone(),
+            version: self.version().map(str::to_owned),
+            newer: self.newer(),
             logs: self.start_logs(),
             model: model.filter(|model| !model.is_empty()),
             drivers: self.items("Kernel/Add").iter().filter(|(path, _)| self.is_on(path)).count(),
@@ -359,7 +369,17 @@ impl Editor {
     }
 
     /// Takes the new state, if it is a new one.
-    pub(crate) fn step(&mut self, next: State) {
+    pub(crate) fn step(&mut self, mut next: State) {
+        let name = format!("{}/{OPENCORE_FILE}", self.spot.oc);
+        let main = |state: &State| state.files.iter().find(|(file, _)| file.eq_ignore_ascii_case(&name)).map(|(_, bytes)| bytes.clone());
+        let new = main(&next);
+        if new != main(&self.now) {
+            next.main = match new {
+                Some(Some(bytes)) => self.known.opencore_of(&bytes).cloned(),
+                Some(None) => self.first.main.clone(),
+                None => None,
+            };
+        }
         if next.doc == self.now.doc && next.files == self.now.files {
             return;
         }
@@ -368,6 +388,17 @@ impl Editor {
         }
         self.undo.push(std::mem::replace(&mut self.now, next));
         self.mark += 1;
+        self.redo.clear();
+    }
+
+    /// How many steps can be taken back.
+    pub fn steps(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Takes the last steps back for good, because only some of what belongs together was done.
+    pub fn back_to(&mut self, steps: usize) {
+        while self.undo.len() > steps && self.undo() {}
         self.redo.clear();
     }
 

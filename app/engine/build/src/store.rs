@@ -85,6 +85,8 @@ pub struct BuildInfo {
 pub struct EditedFiles {
     pub puts: Vec<(RelPath, Vec<u8>)>,
     pub gone: Vec<RelPath>,
+    /// The version of OpenCore in the changed files, if it is known.
+    pub opencore: Option<String>,
 }
 
 /// A folder with a valid manifest. Only such a folder may go to a stick.
@@ -233,6 +235,7 @@ impl<'h> BuildFolder<'h> {
                     edited_from: if is_edited { Some(build.info.id.clone()) } else { build.info.edited_from.clone() },
                     tree_hash: sha256(tree.hash_input().as_bytes()),
                     tree,
+                    opencore_version: edited.opencore.clone().unwrap_or_else(|| build.info.opencore_version.clone()),
                     ..build.info.clone()
                 };
                 let build = FinishedBuild { folder: PathBuf::new(), info };

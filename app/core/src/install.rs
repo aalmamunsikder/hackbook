@@ -79,7 +79,7 @@ impl Pc {
     }
 
     /// The words of the first of these that the rules say about this version.
-    fn told(&self, release: Release, keys: &[&str]) -> Option<Line> {
+    pub(crate) fn told(&self, release: Release, keys: &[&str]) -> Option<Line> {
         let problem = self.problem_of(release, keys)?;
         let words = self.says(problem, Some(release));
         Some(line(words.title, words.body, None))

@@ -47,6 +47,14 @@ struct Format {
     format: u32,
 }
 
+fn saved_in<F: DeserializeOwned>(file: &Path) -> Option<F> {
+    let bytes = RealHost.read(file, FILES_MAX).ok()?;
+    // The number comes first, because another version may have other fields.
+    let Format { format } = serde_json::from_slice(&bytes).ok()?;
+    let saved: SavedFiles<F> = (format == FORMAT).then(|| serde_json::from_slice(&bytes).ok())??;
+    Some(saved.files)
+}
+
 /// Recognises a drive of this PC without its name, place or serial number.
 pub fn drive_mark(drive: &Drive) -> String {
     let parts = [drive.key.as_str().to_owned(), drive.model.clone(), format!("{:?}", drive.bytes)];
@@ -89,10 +97,7 @@ impl IdentityStore {
 
     /// What nobody can read counts as not there: the person checks the ports again.
     pub fn ports<P: DeserializeOwned>(&self, pc: &PcKey) -> Option<P> {
-        let bytes = RealHost.read(&self.ports_file(pc), FILES_MAX).ok()?;
-        let Format { format } = serde_json::from_slice(&bytes).ok()?;
-        let saved: SavedFiles<P> = (format == FORMAT).then(|| serde_json::from_slice(&bytes).ok())??;
-        Some(saved.files)
+        saved_in(&self.ports_file(pc))
     }
 
     /// True if there was a result.
@@ -102,6 +107,25 @@ impl IdentityStore {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
             Err(error) => Err(StoreError::Disk(error.kind())),
         }
+    }
+
+    fn after_file(&self, pc: &PcKey, release: MacRelease) -> PathBuf {
+        self.folder.join(format!("{}-{release:?}.after", pc.0))
+    }
+
+    /// What the person has said about each part of the finished macOS.
+    pub fn remember_after<A: Serialize>(&self, pc: &PcKey, release: MacRelease, answers: &A) -> Result<(), StoreError> {
+        self.write_whole(&self.after_file(pc, release), &SavedFiles { format: FORMAT, files: answers })
+    }
+
+    /// What nobody can read counts as not there: the person tries the parts again.
+    pub fn after<A: DeserializeOwned>(&self, pc: &PcKey, release: MacRelease) -> Option<A> {
+        saved_in(&self.after_file(pc, release))
+    }
+
+    /// What is known about the last files, without a look at the files themselves.
+    pub fn about_last_files<A: DeserializeOwned>(&self, pc: &PcKey, release: MacRelease) -> Option<LastFiles<A>> {
+        saved_in(&self.last_file(pc, release))
     }
 
     fn starts_file(&self) -> PathBuf {
@@ -116,10 +140,7 @@ impl IdentityStore {
 
     /// What nobody can read counts as not there: then the app does not ask how it went.
     pub fn starts<S: DeserializeOwned>(&self) -> Option<S> {
-        let bytes = RealHost.read(&self.starts_file(), FILES_MAX).ok()?;
-        let Format { format } = serde_json::from_slice(&bytes).ok()?;
-        let saved: SavedFiles<S> = (format == FORMAT).then(|| serde_json::from_slice(&bytes).ok())??;
-        Some(saved.files)
+        saved_in(&self.starts_file())
     }
 
     /// Call it only after a build that finished.
@@ -179,12 +200,9 @@ impl IdentityStore {
     fn newest<A: DeserializeOwned>(&self, pc: &PcKey, builds: &BuildFolder<'_>, releases: &[MacRelease]) -> Option<(FinishedBuild, LastFiles<A>)> {
         let finished = builds.finished().ok()?;
         let read = |release: MacRelease| {
-            let bytes = RealHost.read(&self.last_file(pc, release), FILES_MAX).ok()?;
-            // The number comes first, because another version may have other fields.
-            let Format { format } = serde_json::from_slice(&bytes).ok()?;
-            let saved: SavedFiles<LastFiles<A>> = (format == FORMAT).then(|| serde_json::from_slice(&bytes).ok())??;
-            let build = finished.iter().find(|build| build.info.id == saved.files.build && build.info.release == release)?;
-            Some((build.clone(), saved.files))
+            let last: LastFiles<A> = self.about_last_files(pc, release)?;
+            let build = finished.iter().find(|build| build.info.id == last.build && build.info.release == release)?;
+            Some((build.clone(), last))
         };
         let mut found: Vec<_> = releases.iter().copied().filter_map(read).collect();
         found.sort_by_key(|(build, _)| std::cmp::Reverse(build.info.made_at));

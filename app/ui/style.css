@@ -3,7 +3,7 @@
 :root {
   --content: #ffffff; --sidebar: #e6e9ed; --group: #f6f6f7; --raised: #ffffff; --edge: #00000042; --line: #0000001a; --hair: #00000012;
   --text: #1d1d1f; --soft: #636366; --faint: #7c7c82; --accent: #0071e3; --accent-down: #0062c6; --accent-text: #0066cc; --accent-wash: #0071e314;
-  --pick: #00000017; --fill: #00000012; --fill-down: #00000020; --good: #1f8a3d; --care: #9a5b00; --bad: #d70015; --soft-red: #d8232f1f;
+  --pick: #00000017; --fill: #00000012; --fill-down: #00000020; --good: #1f8a3d; --care: #9a5b00; --bad: #d70015; --soft-red: #d8232f1f; --care-wash: #ff9f0a24;
   --rim: #0000001f; --outline: #00000026; --glass: #fcfcfc; --tile: #e8e9ed; --stage: linear-gradient(#f3f4f6, #dcdfe4); --stage-light: #ffffff66;
   --shadow: 0 9px 24px #0a16284d, 0 0 1.5px #00000066; --scrim: #00000047;
   color-scheme: light;
@@ -11,7 +11,7 @@
 :root[data-theme="dark"] {
   --content: #1e1e20; --sidebar: #25262a; --group: #29292b; --raised: #36373b; --edge: #ffffff4d; --line: #ffffff1f; --hair: #ffffff14;
   --text: #f5f5f7; --soft: #a1a1a6; --faint: #8e8e93; --accent: #0a75e8; --accent-down: #0964c7; --accent-text: #4aa3ff; --accent-wash: #0a84ff2e;
-  --pick: #ffffff24; --fill: #ffffff1c; --fill-down: #ffffff2e; --good: #4cd071; --care: #ffb340; --bad: #ff6961; --soft-red: #ff69612e;
+  --pick: #ffffff24; --fill: #ffffff1c; --fill-down: #ffffff2e; --good: #4cd071; --care: #ffb340; --bad: #ff6961; --soft-red: #ff69612e; --care-wash: #ffb34026;
   --rim: #ffffff2e; --outline: #ffffff33; --glass: #37373b; --tile: #3d3e43; --stage: linear-gradient(#2d2e32, #1a1b1d); --stage-light: #ffffff14;
   --shadow: 0 9px 26px #000000a6, 0 0 1.5px #000000aa; --scrim: #00000073;
   color-scheme: dark;
@@ -321,7 +321,7 @@ label:has(:focus-visible) { outline: 3px solid color-mix(in srgb, var(--accent) 
 #sheet.open { display: grid; place-items: center; animation: fade .16s; }
 .panel { width: 420px; max-height: calc(100% - 60px); overflow: auto; background: var(--raised); border-radius: 16px; padding: 24px; box-shadow: 0 0 0 .5px var(--outline), 0 20px 56px #00000080; animation: drop .22s cubic-bezier(.2, .9, .3, 1.15); transform-origin: 50% 40%; }
 @keyframes drop { from { opacity: 0; transform: scale(.95) translateY(-8px); } }
-.panel.wide-panel { width: 520px; }
+.panel.wide-panel { width: 520px; } .panel > p + .group.lines { margin-top: 16px; }
 .panel h2 { font-size: 16px; font-weight: 700; line-height: 20px; } .panel > p { color: var(--soft); line-height: 19px; margin-top: 6px; white-space: pre-line; }
 .panel .pic { width: 107px; margin: -6px 0 6px -7px; } .panel .pic img { width: 100%; }
 .panel .icon { width: 56px; margin: 0 0 12px -3px; }
@@ -419,3 +419,28 @@ details p { color: var(--soft); line-height: 18px; margin: 7px 0 0 17px; }
 .setup .meter { margin-top: 26px; }
 .setup .what { display: flex; align-items: center; gap: 12px; margin-top: 24px; } .setup .what b { font-weight: 600; } .setup .what .dot { width: 28px; height: 28px; }
 .setup #foot { justify-content: flex-end; padding: 0 24px; }
+
+/* After Installing */
+.turns { position: relative; width: 220px; height: 220px; display: grid; place-items: center; transform: translateY(-28px); }
+.turns svg { position: absolute; inset: 0; } .turns path { fill: none; stroke: var(--fill-down); stroke-width: 6; stroke-linecap: round; transition: stroke .4s; } .turns path.good { stroke: var(--good); } .turns path.care { stroke: #f08a00; }
+.turns .badge { width: 168px; height: 168px; } .turns .badge span { font-size: 30px; line-height: 36px; } .turns .badge span i { font-size: 14px; line-height: 18px; }
+.checks { margin-top: 18px; } .checks .row { width: 100%; height: 55px; gap: 13px; text-align: left; } .checks .row > .i { flex: none; color: var(--soft); margin-left: -4px; } .checks .tile { width: 31px; height: 31px; flex: none; }
+.checks button.row:hover { background: var(--fill); } .checks button.row:active { background: var(--fill-down); } .checks button.row:focus-visible { outline-offset: -3px; border-radius: 12px; } .checks .btn { margin-left: auto; }
+.tried li { height: 60px; } .tried li b { font-weight: 400; } .tried li.now b { font-weight: 600; } .tried li.later { color: var(--faint); } .journey.tried li.now small { color: var(--accent-text); } .journey.tried li.silent small { font-weight: 400; color: var(--soft); }
+.tried .gone, .tried .here { border-radius: 50%; display: grid; place-items: center; } .tried .gone { background: var(--faint); color: var(--content); } .tried .here { background: var(--accent); } .tried .here::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; } .tried li.silent { color: var(--text); }
+.things .row { min-height: 92px; gap: 16px; padding: 12px 16px; } .things .row b { font-size: 14px; } .things .row small { font-size: 13px; line-height: 18px; } .things .btn { margin-left: auto; flex: none; }
+
+/* a newer OpenCore */
+.fresh { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--accent-wash); } .fresh .tile { flex: none; background: var(--raised); color: var(--accent); } .fresh > div { flex: 1; min-width: 0; } .fresh .btn { flex: none; }
+.panel .what { margin-top: 16px; } .panel .what .row { height: auto; min-height: 58px; gap: 13px; } .kept { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0; color: var(--soft); font-size: 13px; } .kept .i { color: var(--good); }
+
+/* a newer Hackbook, in the sidebar */
+#sidebar .news .demo { display: none; }
+#sidebar button.newer { height: 56px; margin-bottom: 14px; padding: 0 12px; gap: 11px; background: var(--raised); border: 1px solid var(--line); text-align: left; } #sidebar .newer b, #sidebar .newer small { display: block; } #sidebar .newer b { font-weight: 600; } #sidebar .newer small { font-size: 11.500px; color: var(--soft); margin-top: 1px; }
+
+/* graphics that need something in macOS */
+.things.low .row { min-height: 66px; padding: 8px 16px; } .things.low .row b { font-size: 13px; } .things.low .row small { font-size: 12px; line-height: 16px; }
+.patch .two { display: grid; grid-template-columns: 1fr 272px; gap: 20px; margin-top: 18px; align-items: start; } .patch .two .note { margin-top: 14px; }
+.patch .lines .row { min-height: 66px; } .patch .lines .row > div { flex: 1; }
+.click { flex: none; padding: 5px 9px; border-radius: 7px; background: var(--raised); border: 1px solid var(--edge, var(--line)); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.never { display: grid; grid-template-columns: 20px 1fr; gap: 10px; padding: 14px; border-radius: 12px; background: var(--care-wash); } .never b { font-weight: 600; } .never .click { grid-column: 1 / 3; text-align: center; } .never p { grid-column: 1 / 3; font-size: 12px; line-height: 17px; }

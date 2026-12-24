@@ -4,6 +4,10 @@
 //! Files that Hackbook made are never changed. A change makes a new set of them, and the old one
 //! is the way back. Files from elsewhere are changed where they are, after a copy.
 
+mod newer;
+
+pub use newer::{Updated, Where};
+
 use crate::real::{host, http, open_cache, Space, TURN};
 use crate::system::System;
 use crate::{ago, open};
@@ -230,6 +234,9 @@ pub struct Frame {
     pub findings: Vec<Finding>,
     /// Drivers with a newer version.
     pub updates: usize,
+    /// Their names.
+    pub newer_drivers: Vec<String>,
+    pub place: Where,
 }
 
 impl Open {
@@ -246,6 +253,8 @@ impl Open {
             status: self.editor.status(),
             findings: self.editor.findings(),
             updates: self.editor.updates().len(),
+            newer_drivers: self.editor.updates().into_iter().map(|driver| driver.name).collect(),
+            place: newer::place_of(self),
         }
     }
 }
@@ -387,12 +396,9 @@ impl Desk {
         self.getting(|cancel| {
             let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
             unpacked(&folders()?, std::slice::from_ref(&id), cancel, |_, parts| {
-                let part = parts.first().ok_or_else(not_open)?;
-                let wanted = |name: &str| name == OPENCORE_FILE || OWN_DRIVERS.contains(&name);
-                let files = part.files.entries().iter().filter(|entry| wanted(entry.path.as_str())).map(|entry| {
-                    let bytes = RealHost.read(&part.folder.join(entry.path.as_str()), entry.size + 1).map_err(|_| failure("OpenCore can't be used", "Hackbook could not read the download. Nothing was changed."))?;
-                    Ok(NewFile { path: entry.path.to_string(), bytes })
-                }).collect::<Result<Vec<_>, Failure>>()?;
+                let mut files = newer::programs(parts.first().ok_or_else(not_open)?)?;
+                // The start program is the same in both variants.
+                files.retain(|file| file.path != hackbook_efi::START_FILE);
                 self.with(|open| {
                     if cancel.is_cancelled() || open.number != number {
                         return Err(Failure::new(FailureKind::Stopped, "Stopped", "Nothing was changed."));
@@ -767,7 +773,7 @@ fn check(folders: &Folders, editor: &Editor) -> Check {
     if !hackbook_host::CAN_CHECK {
         return Check::Unknown { why: "OpenCore's check program does not run on this system." };
     }
-    if editor.version.is_none() {
+    if editor.version().is_none() {
         return Check::Unknown { why: "These files are not from OpenCore 1.0.8, so its check program does not fit." };
     }
     let _turn = match TURN.try_lock() {
@@ -830,6 +836,7 @@ fn save_own(folders: &Folders, build: &FinishedBuild, editor: &Editor) -> Result
     let changed = editor.changed_files();
     let path = |path: &String| path.parse().map_err(|_| failure("This name can't be used", format!("“{path}” has characters that a USB stick can't store, or it is too long. Rename the file first.")));
     let edited = EditedFiles {
+        opencore: editor.version().map(str::to_owned),
         puts: changed.puts.into_iter().map(|(name, bytes)| Ok((path(&name)?, bytes))).collect::<Result<_, Failure>>()?,
         gone: changed.gone.iter().map(path).collect::<Result<_, _>>()?,
     };

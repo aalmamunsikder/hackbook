@@ -1,6 +1,7 @@
 //! What the window and the agent interface have in common: folders, downloads, builds, finished
 //! files and the editor. Nothing in here shows anything, so both do exactly the same.
 
+pub mod after;
 pub mod editor;
 pub mod logs;
 pub mod news;

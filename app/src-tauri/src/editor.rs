@@ -7,7 +7,7 @@ use crate::stick::Bench;
 use hackbook_core::make::{Failure, FailureKind};
 use hackbook_core::versions::Release;
 pub use hackbook_desk::editor::Desk;
-use hackbook_desk::editor::{Ask, Frame, Offer, Opened, OwnFiles, Review, Saved, Shown, Version};
+use hackbook_desk::editor::{Ask, Frame, Offer, Opened, OwnFiles, Review, Saved, Shown, Updated, Version};
 use hackbook_efi::{Edit, List};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,7 +25,7 @@ fn not_now(jobs: &Jobs) -> Result<(), Failure> {
 }
 
 /// The stick gets these files from now on.
-fn use_folder(jobs: &Jobs, bench: &Bench, folder: Option<PathBuf>) {
+pub(crate) fn use_folder(jobs: &Jobs, bench: &Bench, folder: Option<PathBuf>) {
     if folder.is_some() {
         *open(&jobs.made) = folder;
         bench.close();
@@ -132,6 +132,15 @@ pub fn editor_get_drivers(desk: State<Desk>, files: Vec<String>) -> Result<(), F
 #[tauri::command(async)]
 pub fn editor_update_drivers(desk: State<Desk>, file: Option<&str>) -> Result<(), Failure> {
     desk.update_drivers(file)
+}
+
+/// Puts the newest OpenCore into the files, with a copy of the ones from before.
+#[tauri::command(async)]
+pub fn editor_update_opencore(desk: State<Desk>, jobs: State<Jobs>, bench: State<Arc<Bench>>) -> Result<Updated, Failure> {
+    not_now(&jobs)?;
+    let (updated, folder) = desk.renew()?;
+    use_folder(&jobs, &bench, folder);
+    Ok(updated)
 }
 
 #[tauri::command]

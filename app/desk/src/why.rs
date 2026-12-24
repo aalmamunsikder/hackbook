@@ -112,6 +112,15 @@ pub fn made_installer(folders: &Folders, installer: Installer) {
     remember_in(folders, |memory| *memory = Memory { installer: Some(installer), tried: None });
 }
 
+/// The finished files were changed in the same way as those on the drive.
+pub(crate) fn follow(old: &str, new: &str) {
+    remember(|memory| {
+        if let Some(installer) = memory.installer.as_mut().filter(|installer| installer.build == old) {
+            installer.build = new.to_owned();
+        }
+    });
+}
+
 pub fn macos_runs() {
     remember(|memory| {
         if let Some(installer) = &mut memory.installer {
@@ -185,7 +194,7 @@ fn found(mut drives: Vec<Place>) -> Found {
     Found { one, drives }
 }
 
-fn name_of(folder: &Path) -> String {
+pub(crate) fn name_of(folder: &Path) -> String {
     let last = || folder.file_name().map(|name| name.to_string_lossy().into_owned());
     RealHost.drive_name(folder).filter(|_| !made_up()).or_else(last).unwrap_or_else(|| {
         // The top of a drive on Windows: `E:\`
@@ -197,6 +206,22 @@ fn name_of(folder: &Path) -> String {
 /// In a test build the drives are folders.
 fn made_up() -> bool {
     cfg!(debug_assertions) && std::env::var_os("HACKBOOK_DRIVES").is_some()
+}
+
+/// A USB stick or another drive with a cable.
+pub(crate) fn is_outside(folder: &Path) -> bool {
+    #[cfg(debug_assertions)]
+    if let Some(folders) = std::env::var_os("HACKBOOK_DRIVES") {
+        return std::env::split_paths(&folders).any(|drive| !drive.as_os_str().is_empty() && folder.starts_with(hackbook_host::real_place(&drive)));
+    }
+    RealHost.drive_kind(folder) == DriveKind::Removable
+}
+
+/// What to do after an update of OpenCore, and how to start from the drive.
+pub(crate) fn try_update(folder: &Path, stick: bool) -> (Vec<Step>, String) {
+    let (memory, name) = (memory(), name_of(folder));
+    let copies = folder.join(hackbook_build::COPY_FILE).is_file();
+    words::try_update(&words::About { name: &name, key: memory.installer.as_ref().and_then(|installer| installer.key.as_deref()) }, stick, copies)
 }
 
 fn place(folder: &Path) -> Place {
@@ -212,6 +237,13 @@ fn place(folder: &Path) -> Place {
 
 /// The change that the first button makes.
 pub const REPAIR: &str = "repair";
+
+/// Another number for the sound chip: `sound:12`. macOS runs already, so this is no try for the start.
+pub const SOUND: &str = "sound:";
+
+fn sound(change: &str) -> Option<u16> {
+    change.strip_prefix(SOUND)?.parse().ok()
+}
 
 /// What the change needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -517,6 +549,32 @@ impl Visit {
         Ok(why)
     }
 
+    /// Opens this drive for a change that has nothing to do with the last start.
+    pub fn look(&self, id: &str) -> Result<(), Failure> {
+        let chosen = open(&self.chosen).clone().filter(|folder| logs::place_of(folder).is_some());
+        let folder = logs::places().into_iter().chain(chosen).find(|folder| mark(folder) == id).ok_or_else(gone)?;
+        self.look_in(&folder);
+        Ok(())
+    }
+
+    fn look_in(&self, folder: &Path) {
+        *open(&self.here) = Some(Here {
+            folder: folder.to_owned(),
+            place: place(folder),
+            stage: None,
+            seen: names_on(folder),
+            repair: None,
+            tries: Vec::new(),
+            in_vain: None,
+            ask: false,
+            all: Vec::new(),
+            log: Vec::new(),
+            crash: Vec::new(),
+            plan: None,
+            undo: None,
+        });
+    }
+
     fn here<T>(&self, work: impl FnOnce(&mut Here) -> Result<T, Failure>) -> Result<T, Failure> {
         work(open(&self.here).as_mut().ok_or_else(gone)?)
     }
@@ -536,13 +594,13 @@ impl Visit {
         let (folder, body, work, in_vain) = self.here(|here| {
             here.plan = None;
             let work = if change == REPAIR { here.repair.clone() } else { None };
-            if work.is_none() && !here.tries.contains(&change) {
+            if work.is_none() && !here.tries.contains(&change) && sound(change).is_none() {
                 return Err(nothing_to_do());
             }
             still_there(here)?;
             Ok((here.folder.clone(), here.place.promise(), work, here.in_vain.clone().filter(|_| change != REPAIR && !(here.ask && helped))))
         })?;
-        let title = if change == REPAIR { "Repair the installer drive?" } else { "Try this change?" };
+        let title = if change == REPAIR { "Repair the installer drive?" } else if sound(change).is_some() { "Try other sound settings?" } else { "Try this change?" };
         if let Some(Work::Earlier { id, when }) = work {
             self.here(|here| {
                 here.plan = Some(Planned { change: change.to_owned(), mark: String::new(), earlier: Some(id) });
@@ -558,6 +616,7 @@ impl Visit {
             Some(Work::Set(settings)) => set(&self.desk, &settings)?,
             Some(Work::Logs) => self.desk.start_logs(true)?,
             Some(Work::Earlier { .. }) => return Err(nothing_to_do()),
+            None if sound(change).is_some() => self.desk.edit(&Edit::Sound { number: sound(change).unwrap_or_default() })?,
             None => {
                 if let Some(last) = &in_vain {
                     set(&self.desk, &settings_of(&self.desk, last, true))?;
@@ -601,6 +660,9 @@ impl Visit {
                 self.desk.versions()?.into_iter().find(|version| !before.iter().any(|old| old.id == version.id)).map(|version| version.id)
             }
         };
+        if let Some(number) = sound(&change) {
+            return self.here(|here| Ok(words::sound_done(&here.place.name, number)));
+        }
         let old = memory.tried.filter(|tried| tried.place == mark(&folder));
         self.here(|here| {
             let mut all = here.all.clone();

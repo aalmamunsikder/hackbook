@@ -477,6 +477,32 @@ fn unknown_bits_stay() {
     assert_eq!(bits.iter().filter(|bit| bit.on).map(|bit| bit.bit).collect::<Vec<_>>(), [1, 0x200]);
 }
 
+/// The number is at the device, in the start options, or nowhere yet.
+#[test]
+fn the_sound_gets_another_number_where_it_has_one() {
+    const DEVICE: &str = "PciRoot(0x0)/Pci(0x1f,0x3)";
+    let line = |editor: &Editor| editor.get(&edit::boot_args()).and_then(text).unwrap();
+    let layout = |editor: &Editor| editor.get(&[Step::from("DeviceProperties"), Step::from("Add"), Step::from(DEVICE), Step::from("layout-id")]).map(Entry::value);
+    let mut config = good_config();
+    set(&mut config, "DeviceProperties/Add", Base::Dict([(DEVICE.to_owned(), Base::Dict([("layout-id".to_owned(), Base::Data(vec![11, 0, 0, 0].into()))].into()))].into()));
+    set(&mut config, &format!("NVRAM/Add/{APPLE_NVRAM}/boot-args"), Base::Text("-v".into()));
+    let mut editor = World::new(&config).open();
+    let before = line(&editor);
+    change(&mut editor, Edit::Sound { number: 0x1234 });
+    assert_eq!((layout(&editor), line(&editor)), (Some(Value::Data(vec![0x34, 0x12, 0, 0])), before));
+    // An option from before does not win over it.
+    change(&mut editor, Edit::Option { word: "alcid=".into(), value: Some("7".into()) });
+    change(&mut editor, Edit::Sound { number: 12 });
+    assert!(layout(&editor) == Some(Value::Data(vec![12, 0, 0, 0])) && line(&editor).ends_with("alcid=12") && line(&editor).matches("alcid").count() == 1);
+
+    let mut only_option = good().open();
+    change(&mut only_option, Edit::Sound { number: 13 });
+    assert_eq!(line(&only_option), "-v foo=2 alcid=13");
+    // Nothing in these files is about sound.
+    dict(dict(dict(&mut config).get_mut("DeviceProperties").unwrap()).get_mut("Add").unwrap()).clear();
+    assert_eq!(World::new(&config).open().edit(&Edit::Sound { number: 12 }, &random), Err(EditError::NotThere));
+}
+
 #[test]
 fn start_options_keep_the_others() {
     let mut editor = good().open();
@@ -1326,7 +1352,7 @@ fn the_start_logs_go_on_and_off_again() {
     let full = vec![file(OPENCORE_FILE, b"MZ OpenCore"), file("OpenRuntime.efi", b"MZ runtime with logs"), file("OpenCanopy.efi", b"MZ not there before")];
     editor.use_logs(true, full).unwrap();
     assert_eq!((editor.start_logs(), finding(&editor)), (StartLogs::Full, None));
-    assert_eq!(editor.version.as_deref(), Some("1.0.8"));
+    assert_eq!(editor.version(), Some("1.0.8"));
     // Only what was there is exchanged.
     assert!(editor.now.files.keys().all(|file| !file.contains("OpenCanopy")));
     let lines: Vec<String> = editor.changes().into_iter().map(|line| format!("{} {}", line.title, line.after)).collect();
@@ -1358,4 +1384,80 @@ fn a_way_can_be_written_as_text() {
         assert_eq!(editor.way_to(text), way, "{text}");
     }
     assert!(Editor::is_private(&editor.way_to("PlatformInfo/Generic/MLB")) && !Editor::is_private(&editor.way_to("PlatformInfo/Generic/SystemProductName")));
+}
+
+#[test]
+fn an_older_opencore_is_updated() {
+    use crate::opencore::tests::program;
+    let start = |name: &str| [b"MZ".to_vec(), name.encode_utf16().flat_map(u16::to_le_bytes).collect()].concat();
+    let world = good();
+    put(&world.root(), "EFI/OC/OpenCore.efi", &program(b"DBG", [0, 7, 1]));
+    put(&world.root(), "EFI/BOOT/BOOTx64.efi", &start("\\EFI\\OC\\OpenCore.efi"));
+    put(&world.root(), "EFI/OC/Drivers/AudioDxe.efi", b"MZ audio");
+    // The drivers are only names, a setting is missing, one has the wrong form, and one is not known any more.
+    let mut editor = world.open();
+    while !editor.items("UEFI/Drivers").is_empty() {
+        change(&mut editor, Edit::Remove { path: at("UEFI/Drivers/0") });
+    }
+    for name in ["OpenRuntime.efi", "#OpenHfsPlus.efi", "AudioDxe.efi"] {
+        editor.now.doc.apply(&[hackbook_plist::Change::Push { path: way("UEFI/Drivers"), at: editor.items("UEFI/Drivers").len(), value: hackbook_plist::NewValue::Text(name.into()) }]).unwrap();
+    }
+    change(&mut editor, Edit::Remove { path: at("Booter/Quirks/ResizeAppleGpuBars") });
+    change(&mut editor, Edit::AddKey { path: at("UEFI/Quirks"), key: "DeduplicateBootOrder".into(), kind: edit::KeyKind::Switch });
+    to(&mut editor, "NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82/boot-args", "-v keepsyms=1").unwrap();
+    let config = editor.config().to_vec();
+    put(&world.root(), "EFI/OC/config.plist", &config);
+
+    let mut editor = world.open();
+    assert_eq!(editor.version(), None);
+    assert_eq!(editor.newer(), Some(Newer { from: "0.7.1".into(), to: "1.0.8".into(), logs: true, left: vec!["AudioDxe.efi".into()] }));
+    assert!(!ids(&editor).contains(&"version".to_owned()));
+    let files = || [("OpenCore.efi", b"MZ OpenCore".as_slice()), ("OpenRuntime.efi", b"MZ new runtime"), ("OpenCanopy.efi", b"MZ new canopy"), (START_FILE, b"MZ new start")].map(|(path, bytes)| NewFile { path: path.into(), bytes: bytes.to_vec() }).to_vec();
+    assert_eq!(editor.update_opencore(vec![NewFile { path: "OpenCore.efi".into(), bytes: b"MZ another one".to_vec() }]), Err(EditError::WrongFile));
+    assert!(!editor.is_changed());
+    editor.update_opencore(files()).unwrap();
+    assert_eq!((editor.version(), editor.newer()), (Some("1.0.8"), None));
+    assert!(!ids(&editor).iter().any(|id| id.starts_with("keys:")), "{:?}", ids(&editor));
+    let drivers = [0, 1, 2].map(|index| {
+        let on = matches!(editor.get(&steps(&at(&format!("UEFI/Drivers/{index}/Enabled")))).map(Entry::value), Some(Value::Bool(true)));
+        (word(&editor, &format!("UEFI/Drivers/{index}/Path")).unwrap(), on)
+    });
+    assert_eq!(drivers, [("OpenRuntime.efi", true), ("OpenHfsPlus.efi", false), ("AudioDxe.efi", true)].map(|(name, on)| (name.to_owned(), on)));
+    assert_eq!(word(&editor, "NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82/boot-args").as_deref(), Some("-v keepsyms=1"));
+    let puts: Vec<_> = editor.changed_files().puts.into_iter().map(|(name, _)| name).collect();
+    assert!(puts.iter().any(|name| name.ends_with("BOOT/BOOTx64.efi")) && puts.iter().any(|name| name.ends_with("OpenRuntime.efi")) && !puts.iter().any(|name| name.ends_with("OpenCanopy.efi")), "{puts:?}");
+    // One step back, and everything is as before.
+    assert!(editor.undo() && !editor.is_changed() && editor.newer().is_some());
+    assert!(editor.redo() && editor.version() == Some("1.0.8"));
+    Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
+    editor.saved();
+    assert_eq!((editor.version(), world.open().version()), (Some("1.0.8"), Some("1.0.8")));
+
+    // The start program of Windows stays, and nothing is offered for what is not certain.
+    put(&world.root(), "EFI/OC/OpenCore.efi", &program(b"REL", [1, 0, 7]));
+    put(&world.root(), "EFI/BOOT/BOOTx64.efi", &start("bootmgfw.efi"));
+    let mut editor = world.open();
+    editor.update_opencore(files()).unwrap();
+    assert!(!editor.changed_files().puts.iter().any(|(name, _)| name.ends_with("BOOT/BOOTx64.efi")));
+    for version in [[1, 0, 8], [1, 1, 0], [0, 5, 9]] {
+        put(&world.root(), "EFI/OC/OpenCore.efi", &program(b"REL", version));
+        let editor = world.open();
+        assert!(editor.newer().is_none() && ids(&editor).contains(&"version".to_owned()), "{version:?}");
+    }
+}
+
+/// Real files of older versions, unpacked by hand: `HACKBOOK_OLD` is a folder with one folder for each.
+/// Leaves the new settings beside them for the check program of OpenCore.
+#[test]
+#[ignore = "needs downloads of older versions"]
+fn settings_of_real_older_versions_fit_the_new_one() {
+    let known = Known { opencore: vec![KnownOpenCore { hash: place::file_hash(OPENCORE_FILE, b"MZ new"), version: "1.0.8".into(), logs: false }], drivers: Vec::new() };
+    for folder in fs::read_dir(std::env::var("HACKBOOK_OLD").unwrap()).unwrap() {
+        let folder = folder.unwrap().path();
+        let mut editor = Editor::open(&RealHost, find(&RealHost, &folder).unwrap(), known.clone()).unwrap();
+        let newer = editor.newer().unwrap_or_else(|| panic!("no version in {folder:?}"));
+        editor.update_opencore(vec![NewFile { path: OPENCORE_FILE.into(), bytes: b"MZ new".to_vec() }]).unwrap();
+        println!("{} is {} {}: {} changes, left {:?}", folder.display(), newer.from, if newer.logs { "with logs" } else { "" }, editor.changes().len(), newer.left);
+        fs::write(folder.join("new.plist"), editor.config()).unwrap();
+    }
 }

@@ -1,6 +1,6 @@
 // The editor for startup files: its pages, and the sheets that belong to it. It has its own sidebar and toolbar.
 import * as core from "../core.js";
-import { button, caution, esc, heading, icon, note, onPick, radio, words } from "../parts.js";
+import { button, caution, dot, esc, heading, icon, lines, listing, note, onPick, radio, usbStick, tower, kindOf, words } from "../parts.js";
 
 const SECTIONS = [["overview", "Overview", "shield"], ["options", "Start Options", "sliders"], ["drivers", "Drivers", "cpu"], ["tables", "Hardware Tables", "layers"],
   ["devices", "Devices", "gpu"], ["mac", "Mac Model", "about"], ["menu", "Start Menu", "phone"], ["all", "All Settings", "gear"]];
@@ -130,6 +130,7 @@ function entry({ page, trail, words, frame }) {
 
 // ---------------------------------------------------------------- the overview
 function overview({ frame }) {
+  const { newer } = frame;
   const real = frame.findings.filter((f) => f.level !== "advice"), tips = frame.findings.filter((f) => f.level === "advice");
   const row = (f, i) => `<div class="row"><span class="sign">${f.level === "advice" ? icon("about", 20, 1.7) : caution(20)}</span>${words(f.title, f.text)}
     ${f.get.length && !frame.readOnly ? button(f.get.length === 1 ? "Get It" : "Get Them", "low", `data-get="${esc(JSON.stringify(f.get))}"`) : ""}${f.fix && !frame.readOnly ? button(f.fix, "", `data-fix="${esc(f.id)}"`) : ""}${f.open.length ? `<button class="round" aria-label="Show ${esc(f.title)}" data-show="${path(f.open)}">${icon("next", 15, 2)}</button>` : ""}</div>`;
@@ -139,11 +140,12 @@ function overview({ frame }) {
   const many = real.length > NUMBERS.length ? `${real.length} things need` : NUMBERS[real.length - 1];
   return `${heading(real.length ? `${many} a look` : "No mistakes found", `Hackbook has read these startup files. It can say what is wrong with them, but not whether this PC will start.`)}
     ${frame.readOnly ? note("lock", "Only for looking", frame.readOnly) : ""}
+    ${newer ? `<div class="group fresh"><span class="tile big">${icon("download", 20)}</span>${words(`OpenCore ${newer.to} is ready for these files`, `They have ${newer.from}. Your settings stay, and you can go back.`)}${button("Update...", "primary", 'data-act="opencore"')}</div>` : ""}
     ${list(real)}
     ${tips.length ? `<div class="over"><h3>Tips</h3></div>${list(tips)}` : ""}
-    ${frame.updates && !frame.readOnly ? `<div class="group rows">${deed(`${count(frame.updates, "driver")} ${frame.updates === 1 ? "has" : "have"} a newer version`, "Hackbook gets them from GitHub. You can undo it.", frame.updates === 1 ? "Update" : "Update All", "updates")}</div>` : ""}
+    ${frame.updates && !frame.readOnly && !newer ? `<div class="group rows">${deed(`${count(frame.updates, "driver")} ${frame.updates === 1 ? "has" : "have"} a newer version`, "Hackbook gets them from GitHub. You can undo it.", frame.updates === 1 ? "Update" : "Update All", "updates")}</div>` : ""}
     <div class="over"><h3>In these files</h3></div>
-    <div class="group rows">${fact("OpenCore", frame.version ?? "Another version")}${fact("Mac model", frame.model ?? "Not set")}${fact("Drivers", frame.drivers)}</div>
+    <div class="group rows">${fact("OpenCore", frame.version ?? newer?.from ?? "Another version")}${fact("Mac model", frame.model ?? "Not set")}${fact("Drivers", `${frame.drivers}${frame.updates ? `, and ${frame.updates} ${frame.updates === 1 ? "has" : "have"} a newer version` : ""}`)}</div>
     <div class="group rows">${deed("Earlier versions", "Hackbook keeps the files from before each save.", "Show...", "versions")}${deed("The files themselves", "In the file manager of this computer.", "Show Folder", "folder")}</div>`;
 }
 
@@ -155,11 +157,11 @@ const numbers = ({ section, trail, words, frame, reveal, page }) => {
 
 // ---------------------------------------------------------------- sheets
 /** Work that takes a moment and can be stopped. */
-async function getting(app, title, work) {
+async function getting(app, title, work, body = "This takes a few seconds. Hackbook gets drivers from GitHub and checks each file.") {
   let failed = null, ended = false, job = null;
   await app.sheet({
     title,
-    body: "This takes a few seconds. Hackbook gets drivers from GitHub and checks each file.",
+    body,
     html: '<div class="meter wait"><i></i></div>',
     buttons: [{ label: "Stop", value: null }],
     mount(el, close) {
@@ -311,6 +313,91 @@ async function done(app, { title, body, used }) {
   await app.sheet({ title, body, buttons: [{ label: "OK", kind: "primary", value: null }] });
 }
 
+// ---------------------------------------------------------------- a newer OpenCore
+const WHERE = {
+  own: "You get a new set of files. After that you put them on the USB stick, as before.",
+  stick: "These files are on the USB stick. The drive with macOS keeps its old ones for now.",
+  drive: "These files are on a drive of this PC. If macOS starts from them, have your USB stick ready first.",
+};
+
+async function updateOpenCore(app) {
+  await settle(app);
+  const { frame } = app.state.editor, { newer, updates, newer_drivers: names, place } = frame;
+  if (changes(app.state.editor)) return app.sheet({
+    title: "Save your changes first",
+    body: "There are changes in these files that are not saved yet. Save them or undo them, and then update OpenCore.",
+    buttons: [{ label: "OK", kind: "primary", value: null }],
+  });
+  const row = (glyph, title, text) => `<div class="row"><span class="tile">${icon(glyph, 18)}</span>${words(title, text)}</div>`;
+  const some = names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : listing.format(names);
+  if (!await app.sheet({
+    wide: true,
+    title: `Update OpenCore to ${newer.to}?`,
+    body: WHERE[place],
+    html: `<div class="group what">${row("download", `OpenCore ${newer.from} becomes ${newer.to}`, "Straight from its makers on GitHub, and checked.")}
+      ${updates ? row("cpu", `${count(updates, "driver")} ${updates === 1 ? "gets" : "get"} a newer version`, `${some}. ${updates === 1 ? "It fits" : "They fit together"}.`) : ""}
+      ${row("sliders", "Your settings stay as they are", "New settings get their usual values.")}
+      ${newer.left.length ? row("about", "Some start drivers stay old", `Hackbook does not have ${listing.format(newer.left)}. macOS does not need them.`) : ""}</div>
+      <p class="kept">${icon("check", 15, 2.4)}The version from before is kept.</p>`,
+    buttons: [{ label: "Cancel", value: false }, { label: "Update", kind: "primary", value: true }],
+    cancel: false,
+  })) return;
+  let done = null;
+  await getting(app, `Updating OpenCore to ${newer.to}`, async () => { done = await core.editor.updateOpenCore(); }, "This takes about a minute. Hackbook checks every file after the download, and then the settings.");
+  if (!done) return;
+  if (!done.saved) {
+    await app.sheet({
+      title: "Look at the changes first",
+      body: "Something in these files can stop the start, so Hackbook has not saved the update yet. It is in the editor now. You can repair the files first, save them anyway or undo the update.",
+      buttons: [{ label: "OK", kind: "primary", value: null }],
+    });
+    return review(app);
+  }
+  app.filesEdited(done.saved.used);
+  if (done.place === "own") return app.sheet({ title: `OpenCore ${done.to} is in your files`, body: done.saved.body, buttons: [{ label: "OK", kind: "primary", value: null }] });
+  app.state.updated = done;
+  app.go("updated");
+}
+
+const TRY = {
+  stick: ["Try it from the stick first", "If it does not start, your drive still has the files that work.", "The drive with macOS still has the files from before."],
+  drive: ["Restart to try it", "macOS starts with the new OpenCore from now on.", "The version from before is kept on this computer."],
+};
+/** After the update of files on a drive. The editor stays open behind it. */
+export const updated = {
+  id: "updated",
+  step: 5,
+  cls: "came",
+  title: "After Installing",
+  subtitle: ({ state: { updated: { to } } }) => `OpenCore ${to}`,
+  status: ({ state: { updated: { place } } }) => TRY[place][2],
+  tools: [],
+  buttons: (app) => [
+    ...(app.state.updated.before ? [{ label: "Undo the Update...", act: () => undoUpdate(app) }] : []),
+    { label: "How to Restart...", kind: "primary", act: () => app.sheet({ title: "Restart when you are ready", body: app.state.updated.restart, buttons: [{ label: "Done", kind: "primary", value: null }] }) },
+  ],
+  view({ state: { updated: u, pc } }) {
+    const [title, text] = TRY[u.place];
+    return `<div class="split"><div class="stage">${u.place === "stick" ? usbStick("graphite") : tower(0.62, true, kindOf(pc))}<div class="caption">${dot("good", true)}<b>${esc(u.drive)}</b>OpenCore ${esc(u.to)}, checked after writing</div></div>
+      <div class="side">${heading(title, text)}${lines(u.steps, 1)}${note("about", "You don't have to update", "If everything works, the old OpenCore is fine. Update it before you go to a new version of macOS.")}</div></div>`;
+  },
+};
+async function undoUpdate(app) {
+  const { updated: { before, from } } = app.state;
+  if (!await app.sheet({
+    title: `Go back to OpenCore ${from}?`,
+    body: "The files from before the update come back. The new ones are kept too, under Earlier versions.",
+    buttons: [{ label: "Cancel", value: false }, { label: "Go Back", kind: "primary", value: true }],
+    cancel: false,
+  })) return;
+  const { title, body, used } = await app.hold(core.editor.restore(before), "Going back...");
+  app.filesEdited(used);
+  app.state.updated = null;
+  app.replace("editor");
+  await visit(app, {});
+  await app.sheet({ title, body, buttons: [{ label: "OK", kind: "primary", value: null }] });
+}
+
 /** Asks for one of the earlier versions. Null when the person cancels. */
 async function pickVersion(app, list, title, body) {
   let chosen = null;
@@ -403,6 +490,7 @@ const rowAt = (ed, node) => {
 
 const ACTS = {
   versions,
+  opencore: updateOpenCore,
   folder: () => core.editor.show(),
   updates: (app) => getting(app, "Getting newer drivers", () => core.editor.updateDrivers(null)),
   reveal: (app) => visit(app, { reveal: !app.state.editor.reveal }),
@@ -486,7 +574,7 @@ export const editor = {
   step: -1,
   cls: "editor",
   title: ({ state: { editor: ed } }) => (ed.words ? "Search" : ed.page?.title ?? "Overview"),
-  subtitle: ({ state: { editor: { frame } } }) => (frame.version ? `OpenCore ${frame.version}` : "OpenCore, another version"),
+  subtitle: ({ state: { editor: { frame } } }) => (frame.version ?? frame.newer ? `OpenCore ${frame.version ?? frame.newer.from}` : "OpenCore, another version"),
   status: ({ state: { editor: ed } }) => (ed.frame.readOnly ? "These files can only be looked at." : changes(ed) ? `${count(changes(ed), "change is", "changes are")} not saved yet.` : "Nothing is changed until you save."),
   buttons: (app) => [{ label: "Review and Save...", kind: "primary", disabled: !(changes(app.state.editor) || app.state.editor.typing), act: () => review(app) }],
   view({ state: { editor: ed } }) {

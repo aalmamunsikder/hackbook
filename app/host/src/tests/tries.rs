@@ -114,3 +114,16 @@ fn every_pc_with_the_old_files_gets_the_changed_ones() {
     assert_eq!((texts.len(), count("old"), count("new"), count("other")), (4, 0, 2, 1));
     assert!(texts.contains(&"{".to_owned()));
 }
+
+#[test]
+fn what_works_in_macos_is_kept_for_one_pc_and_one_macos() {
+    let folder = TestFolder::new();
+    let open = || IdentityStore::open(&folder.0).unwrap();
+    let after = |release| open().after::<Vec<String>>(&pc("One"), release);
+    assert_eq!(after(MacRelease::Sequoia), None);
+    open().remember_after(&pc("One"), MacRelease::Sequoia, &list(&["sound"])).unwrap();
+    assert_eq!((after(MacRelease::Sequoia), after(MacRelease::Sonoma)), (Some(list(&["sound"])), None));
+    assert_eq!(open().after::<Vec<String>>(&pc("Two"), MacRelease::Sequoia), None);
+    // It is no list of finished files.
+    assert!(open().in_use().is_empty());
+}

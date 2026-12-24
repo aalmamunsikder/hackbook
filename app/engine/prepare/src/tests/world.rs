@@ -511,6 +511,7 @@ impl TestPc {
             papers: Papers {
                 guide: Some(b"<!doctype html><p>Start here".to_vec()),
                 graphics: None,
+                list: Some(b"<!doctype html><p>Try these".to_vec()),
                 copy: Some(b"#!/bin/sh".to_vec()),
                 licences: [(path("OpenCore.txt"), b"made-up licence".to_vec())].into(),
             },

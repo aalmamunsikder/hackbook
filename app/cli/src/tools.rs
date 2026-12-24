@@ -242,8 +242,8 @@ pub fn tool(name: &str) -> Option<&'static Tool> {
     ALL.iter().find(|tool| tool.name == name)
 }
 
-const KINDS: [&str; 16] = [
-    "set", "bit", "remove", "move", "rename", "addKey", "addWord", "addUsual", "addEntry", "option", "fix", "addDrivers", "updateDrivers", "addFile", "startLogs", "newNumbers",
+const KINDS: [&str; 18] = [
+    "set", "bit", "remove", "move", "rename", "addKey", "addWord", "addUsual", "addEntry", "option", "fix", "addDrivers", "updateDrivers", "addFile", "startLogs", "updateOpenCore", "sound", "newNumbers",
 ];
 
 fn changes_schema() -> Value {
@@ -252,13 +252,15 @@ fn changes_schema() -> Value {
         "items": {
             "type": "object",
             "properties": {
-                "do": { "type": "string", "enum": KINDS[..15], "description": "\
+                "do": { "type": "string", "enum": KINDS[..17], "description": "\
 set {path, to}: a value. Data is written as hex digits. \
 fix {id}: a repair that look_at_files gives. \
 option {word, value}: a start option (boot-args), such as word `alcid` value `11`, or word `-v` value ``. Without value it is taken out. \
 addDrivers {files}: downloads drivers of list_drivers and adds them in the right order. \
 updateDrivers {files}: newest version of these, or of all drivers without files. \
 startLogs {on}: full start logs of OpenCore on or off. \
+updateOpenCore: the newest OpenCore in the place of an older one, with newer drivers. The settings keep what they say. look_at_files says in newer_opencore if there is one. \
+sound {number}: other settings for the sound chip (layout-id), if macOS runs without sound. \
 addFile {list, file}: a driver, table or tool from this computer. \
 remove {path}: a setting or an entry of a list, with its files. \
 move {path, to}: an entry of a list to another place, from 0. \
@@ -269,7 +271,7 @@ addKey {path, key, kind}: a new value or group. addWord {path, text}: a word in 
                 "to": { "description": "For set: true, false, a number, text, or bytes as hex digits. For move: the new place.", "type": ["string", "number", "boolean"] },
                 "id": { "type": "string" }, "word": { "type": "string" }, "value": { "type": "string" }, "key": { "type": "string" }, "text": { "type": "string" },
                 "kind": { "type": "string", "enum": ["text", "data", "number", "switch", "group", "list"] },
-                "bit": { "type": "integer" }, "on": { "type": "boolean" },
+                "bit": { "type": "integer" }, "number": { "type": "integer" }, "on": { "type": "boolean" },
                 "list": { "type": "string", "enum": LISTS },
                 "file": { "type": "string", "description": "A full path on this computer." },
                 "files": { "type": "array", "items": { "type": "string" }, "description": "Names such as `Lilu.kext`." }
@@ -699,7 +701,7 @@ fn finding(finding: &Finding) -> Value {
 
 fn overview(frame: &Frame) -> Value {
     json!({
-        "title": frame.title, "about": frame.sub, "opencore": frame.status.version.as_deref().unwrap_or("another version than Hackbook knows"), "start_logs": frame.status.logs, "model": frame.status.model,
+        "title": frame.title, "about": frame.sub, "opencore": frame.status.version.as_deref().or(frame.status.newer.as_ref().map(|newer| newer.from.as_str())).unwrap_or("another version than Hackbook knows"), "newer_opencore": frame.status.newer, "start_logs": frame.status.logs, "model": frame.status.model,
         "drivers": frame.status.drivers, "drivers_with_newer_version": frame.updates, "only_to_look_at": frame.status.read_only,
         "findings": frame.findings.iter().map(finding).collect::<Vec<_>>(),
     })
@@ -837,6 +839,7 @@ fn change(desk: &Arc<Desk>, one: &Value) -> Result<(), Refused> {
         "updateDrivers" if files().is_empty() => return Ok(desk.update_drivers(None)?),
         "updateDrivers" => return files().iter().try_for_each(|file| Ok(desk.update_drivers(Some(file))?)),
         "startLogs" => return Ok(desk.start_logs(one["on"].as_bool().ok_or_else(|| missing("on"))?)?),
+        "updateOpenCore" => return Ok(desk.update_opencore()?),
         "addFile" => {
             let list = serde_json::from_value(one["list"].clone()).map_err(|_| missing("list"))?;
             let file = PathBuf::from(word("file").ok_or_else(|| missing("file"))?);

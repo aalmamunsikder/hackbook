@@ -6,17 +6,18 @@ import { welcome, check, goOn } from "./pages/start.js";
 import { terms, choose, key } from "./pages/choices.js";
 import { ports } from "./pages/ports.js";
 import { build, macos, write, stopping, stopStick } from "./pages/work.js";
-import { files, printFiles } from "./pages/files.js";
+import { askRenew, files, printFiles } from "./pages/files.js";
 import { usb, toStick } from "./pages/stick.js";
 import { settings, install, after, load, printGuide } from "./pages/guide.js";
-import { editor, mayClose } from "./pages/editor.js";
+import { editor, mayClose, updated } from "./pages/editor.js";
+import { finish, fix, graphics, openWorks, patch as graphicsSteps, works } from "./pages/after.js";
 import { again, comeBack, plug, why } from "./pages/return.js";
 
-const PAGES = { welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, editor, return: comeBack, plug, why, again };
+const PAGES = { welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, works, graphics, patch: graphicsSteps, fix, finish, editor, return: comeBack, plug, why, again, updated };
 /** After a start from the installer drive. They need no checked PC, and Back follows the history. */
-const BACK = ["return", "plug", "why", "again"];
+const BACK = ["return", "plug", "why", "again", "updated"];
 const GUIDE = ["settings", "install", "after"];
-const STEPS = [["Check", "search"], ["Choose macOS", "layers"], ["Build", "hammer"], ["USB Stick", "usb"], ["Install", "install"]];
+const STEPS = [["Check", "search"], ["Choose macOS", "layers"], ["Build", "hammer"], ["USB Stick", "usb"], ["Install", "install"], ["After Installing", "done"]];
 const HOME = { id: "welcome", reading: false };
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, pageEl = $("page"), { appWindow } = core;
@@ -40,6 +41,7 @@ const mac = /mac/i.test(navigator.platform);
 // {id: null} for one that was not finished. For a real PC the finished stick of each version and drive: {choices: {result}}.
 // `editor` is the open editor for startup files: see pages/editor.js. It stays when the PC is checked again.
 // `runs`: the person has said that macOS runs.
+// `works` and `fix` belong to pages/after.js.
 // `from`, `why`, `place`, `fixed` and `byHand` belong to pages/return.js. They stay when the PC is checked again.
 // The running job: `task` is its place in the list, `canStop`, `stopping`, and `closing` = the window closes after it.
 const fresh = () => ({
@@ -48,11 +50,11 @@ const fresh = () => ({
   confirmed: null, ports: null,
   apple: null, licence: false, macos: false, gotFor: null, gotMacos: null, whole: null, gotWhole: false,
   page: null, stick: null, look: null, order: null, refused: null, stickLost: null, made: {}, written: false, result: null,
-  key: null, runs: false, reading: false, busy: false, task: 0, canStop: true, stopping: false, closing: false,
+  key: null, runs: false, works: null, fix: null, reading: false, busy: false, task: 0, canStop: true, stopping: false, closing: false,
 });
 // `sample` is the made-up PC of the demo, or null for this PC. `pc` is null until the first check.
 // `system` says what works on this system: {check, build, note, limit}.
-const state = { system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, byHand: false, ...fresh() };
+const state = { system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, updated: null, byHand: false, ...fresh() };
 
 /** Checks this PC, or loads the sample of the demo. */
 const look = () => (state.sample ? core.sample(state.sample) : core.check().then(complete));
@@ -115,7 +117,7 @@ function fits({ id, reading }) {
   if (reading) return usable() && (state.pc.demo || (state.built && !!state.drive));
   if (id === "welcome") return true;
   if (id === "editor") return !!state.editor;
-  if (BACK.includes(id)) return { return: !!state.from, plug: true, why: !!state.why, again: !!state.fixed }[id];
+  if (BACK.includes(id)) return { return: !!state.from, plug: true, why: !!state.why, again: !!state.fixed, updated: !!state.updated && !!state.editor }[id];
   if (id === "check") return state.checked;
   if (id === "terms") return usable();
   if (id === "choose") return usable() && state.agreed;
@@ -126,8 +128,15 @@ function fits({ id, reading }) {
   if (id === "usb") return state.built && (state.pc.demo || state.macos);
   if (id === "write") return state.written && (state.pc.demo || !!state.result);
   if (id === "key") return state.written && key.isAsked(app);
+  if (["works", "graphics", "patch", "fix", "finish"].includes(id)) {
+    if (!canWork() || state.works?.choice !== choices()) return false;
+    const { view } = state.works;
+    return { works: true, graphics: !!view.graphics, patch: !!view.graphics, fix: !!state.fix, finish: view.done }[id];
+  }
   return state.written;
 }
+/** macOS can run on this PC already: the stick is finished, or the files are from an earlier time. */
+const canWork = () => state.built && !!state.drive && (state.written || (!state.pc.demo && !state.builds[choices()].here));
 const before = () => past.findLast(fits);
 const next = () => (ahead.length && fits(ahead.at(-1)) ? ahead.at(-1) : null);
 
@@ -246,6 +255,16 @@ const app = {
     return "ready";
   },
   refresh,
+  onPage: (id) => here.id === id,
+  /** The finished files were changed, so what is said about them is new too. The stick has the same change. */
+  async newAdvice() {
+    const { pc } = state, made = state.builds[choices()];
+    if (pc.demo || !made) return;
+    const last = await core.lastFiles(pc.id).catch(console.error);
+    if (last?.release !== state.release || last.drive !== state.drive) return;
+    Object.assign(made, { advice: last.advice, edited: last.edited });
+    app.sync();
+  },
   /** Makes the page like its view and keeps what is the same, so that a press or a typed text is not lost. */
   update() {
     const next = document.createElement("template"), inner = pageEl.firstElementChild;
@@ -270,7 +289,7 @@ const app = {
   /** Something would be lost if the window closed now. */
   guard: (on) => guardClose(on).catch(console.error),
   leaveEditor() {
-    state.editor = null;
+    Object.assign(state, { editor: null, updated: null });
     app.guard(false);
     while (past.length && !fits(past.at(-1))) past.pop();
     ahead = [];
@@ -419,9 +438,10 @@ const app = {
     app.sync();
   },
   /** The files page again, without a new build. The person has agreed to the terms before these files were made. */
-  openLast() {
+  async openLast() {
     chooseLast();
     app.go("files");
+    await askRenew(app);
   },
   saveReport: once(async () => {
     const name = await core.saveReport(state.pc.id);
@@ -515,18 +535,21 @@ function patch(el, html) {
 
 const NOBODY = { report: { pc: "This PC", summary: "Not checked yet" }, choices: [], drive: null, demo: false };
 const comesBack = ({ pc, name }) => ({ ...NOBODY, report: { pc, summary: `macOS ${name}` } });
+/** A newer Hackbook is told at the bottom, on every page. It never opens anything by itself. */
+const withNews = (html) => (app.newer ? html.replace('<div class="end">', `<div class="end news"><button class="newer" data-do="news" aria-label="Hackbook ${esc(app.newer)} is available. Get it">${icon("download", 18, 1.8)}<span><b>Hackbook ${esc(app.newer)}</b><small>is available</small></span>${icon("next", 13, 2.2)}</button>`) : html);
 function sidebar() {
   if (page.sidebar) return page.sidebar(app);
   const off = locked(), step = state.reading ? -1 : page.step, { report, choices, drive, demo } = state.pc ?? (BACK.includes(page.id) && state.from ? comesBack(state.from) : NOBODY);
   const blank = BACK.includes(page.id) && !state.pc;     // these pages can be open before a check
-  const done = state.written || (blank && state.from) ? 4 : state.built ? 3 : step >= 2 && !BACK.includes(page.id) ? 2 : usable() ? 1 : 0;
+  const tried = state.works?.choice === app.choice() ? state.works.view : null, runs = state.runs || tried?.checks.some((c) => c.answer !== null);
+  const done = tried?.done ? 6 : runs && state.pc ? 5 : state.written || (blank && state.from) ? 4 : state.built ? 3 : step >= 2 && !BACK.includes(page.id) ? 2 : usable() ? 1 : 0;
   // The guide of a real PC comes with the finished files, because they decide on the BIOS settings.
   const canRead = demo ? usable() && (state.release || choices.some((c) => c.recommended)) && (state.drive ?? drive) : state.built && state.drive;
   const row = (act, label, glyph, { on, disabled, past: tick } = {}) =>
     `<button data-do="${act}" ${on ? 'aria-current="page"' : ""} ${disabled ? "disabled" : ""} ${tick ? `aria-label="${label}, finished"` : ""}>${icon(glyph, 18, 1.8)}${label}${tick ? icon("check", 14, 2.4) : ""}</button>`;
   return `<div class="pc"><img src="art/${kindOf(state.pc ?? (blank ? state.from : null))}-small.webp" alt=""><div><b>${esc(report.pc)}</b><small>${esc(report.summary)}</small></div></div>
     <h2>Setup</h2>
-    ${STEPS.map(([label, glyph], i) => row(`step ${i}`, label, glyph, { on: i === step, disabled: i !== step && (off || blank || i > (BACK.includes(page.id) ? done : Math.max(step, done))), past: i < done })).join("")}
+    ${STEPS.map(([label, glyph], i) => row(`step ${i}`, label, glyph, { on: i === step, disabled: i !== step && (off || blank || (i === 5 ? !canWork() : i > (BACK.includes(page.id) ? done : Math.max(step, done)))), past: i < done })).join("")}
     <div class="gap"></div>
     <h2>Reference</h2>
     ${row("guide", "Guide", "book", { on: state.reading, disabled: off || !canRead })}
@@ -550,7 +573,7 @@ const toolbar = ({ left, right } = ends()) => `<div class="capsule">${left}</div
 const foot = () => `<p>${wait?.words ? `<span class="spin"></span>${esc(wait.words)}` : esc(val(page.status) ?? "")}</p>${(val(page.buttons) ?? []).map((b, i) => button(b.label, b.kind, `data-do="${i}" ${b.disabled || wait?.words ? "disabled" : ""}`)).join("")}`;
 
 function refresh() {
-  patch($("sidebar"), sidebar());
+  patch($("sidebar"), withNews(sidebar()));
   patch($("toolbar"), toolbar());
   patch($("foot"), foot());
 }
@@ -564,11 +587,14 @@ const ACTS = {
   paper: () => printFiles(app),
   guide: () => !locked() && !state.reading && visit("settings", true),
   report: () => !locked() && page !== check && visit("check"),
+  news: () => core.showNewerVersion(),
   help: () => openHelp(app),
   prefs: () => openSettings(app),
 };
 function press(name) {
   const [act, step] = name.split(" ");
+  if (name === "step 5") return locked() || !canWork() || (here.id === "works" && !here.reading) || run(() => openWorks(app));
+  if (act === "news") return run(ACTS.news);
   if (wait && !["help", "prefs"].includes(act)) return;
   if (page.press) return run(() => page.press(app, name));
   if (act !== "step") return run(ACTS[act]);
@@ -645,7 +671,7 @@ async function lookForNews() {
     if (ask) localStorage.setItem("asked", String(Date.now()));
     if (app.newer) localStorage.setItem("newest", app.newer);
   } catch { /* same here */ }
-  if (app.newer && page === welcome) app.redraw();
+  if (app.newer) page === welcome ? app.redraw() : app.refresh();
 }
 /** The person wants to see external hard drives and SSDs when they choose the drive for the installer. */
 app.external = false;

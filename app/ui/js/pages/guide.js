@@ -1,5 +1,6 @@
 // The install guide: three pages under one step, and the printed version.
 import * as core from "../core.js";
+import { openWorks } from "./after.js";
 import { button, caution, esc, heading, lines, note } from "../parts.js";
 
 const PAGES = [["settings", "Settings"], ["install", "Install"], ["after", "Afterwards"]];
@@ -117,7 +118,7 @@ export const after = page({
   status: ({ state }) => (state.reading || state.runs ? "You can open this guide again at any time." : state.opened ? "Take the stick and the guide to that PC." : "Save your work before you restart."),
   last: (app) => (app.state.reading
     ? { label: "Done", kind: "primary", act: () => app.doneReading() }
-    : app.state.runs ? { label: "Done", kind: "primary", act: () => app.startOver() }
+    : app.state.runs ? { label: "Continue", kind: "primary", act: () => openWorks(app) }
     : app.state.opened ? { label: "Print the Guide...", kind: "primary", act: () => app.printGuide() }
     : real(app) ? { label: "How to Restart...", kind: "primary", act: () => byHand(app) }
     : { label: "Restart into the BIOS...", kind: "primary", act: () => restart(app) }),

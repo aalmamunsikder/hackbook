@@ -2,6 +2,7 @@
 //! startup files, and from there to the USB stick.
 
 use crate::advice::{Advice, Try};
+use crate::after::Check;
 use crate::guide::{Guide, Line};
 use crate::install::from_the_stick;
 use crate::pc::mac;
@@ -24,6 +25,9 @@ const STYLE: &str = "body{font:16px/1.5 system-ui,sans-serif;max-width:42em;marg
 h1,h2{line-height:1.2}h2{margin-top:2em}li,tr{break-inside:avoid}li{margin:.6em 0}h2,h3{break-after:avoid}\
 .box{border:2px solid #1d1d1f;border-radius:8px;padding:.8em 1em;margin:1.5em 0}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ccc;padding:.5em .8em .5em 0;vertical-align:top}td:last-child{white-space:nowrap}\
 @media print{body{font-size:11pt;margin:0;max-width:none}}";
+
+const LIST_STYLE: &str = ".list{border:1px solid #d9d9de;border-radius:12px;margin:1.6em 0}label{display:flex;flex-direction:row-reverse;gap:1em;justify-content:space-between;align-items:center;padding:.8em 1.1em}\
+label+label{border-top:1px solid #d9d9de}input{width:1.3em;height:1.3em;flex:none}small{color:#6e6e73}";
 
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
@@ -102,6 +106,22 @@ pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -
     page + "</body>\n</html>\n"
 }
 
+/// `CHECK IN MACOS.html`: the list of [`crate::after`] for macOS, where Hackbook does not run. The ticks are only for the
+/// eye, because the page can't save anything.
+pub(crate) fn list_page(pc: &str, release: Release, checks: &[Check]) -> String {
+    let row = |check: &Check| format!("<label><input type=\"checkbox\"><span><b>{}</b><br>{}</span></label>\n", escape(check.title), escape(&check.how));
+    format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Check in macOS</title>\n<style>{STYLE}{LIST_STYLE}</style></head>\n<body>\n\
+         <h1>Does everything work?</h1>\n\
+         <p>Try these in macOS on this PC. Then start your usual system and tell Hackbook what did not work.</p>\n\
+         <div class=\"list\">\n{}</div>\n\
+         <p><small>Made by Hackbook for {} and macOS {}. It holds no serial numbers.</small></p>\n</body>\n</html>\n",
+        checks.iter().map(row).collect::<String>(),
+        escape(pc),
+        release.name(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,6 +137,7 @@ mod tests {
             bios: Bios { must: vec![l()], check: vec![], save: l(), open: text.into() },
             next: vec![l()],
             tries: vec![one(true), one(false)],
+            sounds: vec![],
         }
     }
 
@@ -137,6 +158,14 @@ mod tests {
         // Three and four texts of the two changes. Of the guide: the drive, one to keep, the way
         // back, the key and one line in two lists: 1, 2, 1, 2, 4.
         assert_eq!(html.matches("&lt;script&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/script&gt;").count(), 8 + 7 + 10);
+    }
+
+    #[test]
+    fn the_list_names_the_pc_and_every_check() {
+        let checks = crate::after::sample_checks(&crate::sample::ready(), Release::Sequoia);
+        let html = list_page("<b>PC</b>", Release::Sequoia, &checks);
+        assert_eq!(html.matches("type=\"checkbox\"").count(), 7);
+        assert!(html.contains("&lt;b&gt;PC&lt;/b&gt; and macOS Sequoia") && html.contains("HeliPort") && !html.contains("<script"));
     }
 
     #[test]

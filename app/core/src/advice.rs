@@ -9,7 +9,7 @@ use crate::versions::Release;
 use crate::words::Question;
 use hackbook_config::variants::{Variant, VariantId};
 use hackbook_prepare::{try_words, Summary};
-use hackbook_types::{BootMode, CpuVendor, GpuRole, Message, SecureBoot, Severity, StorageMode, Tri};
+use hackbook_types::{BootMode, CpuVendor, Evidence, GpuRole, Message, MessageKey, RuleId, SecureBoot, Severity, StorageMode, Tri};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +21,9 @@ pub struct Advice {
     pub next: Vec<Line>,
     /// What to use if macOS does not start or a part does not work, in the order to try.
     pub tries: Vec<Try>,
+    /// Every number for the sound chip, the usual one first. Files from before Hackbook 1.3 don't have it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +76,44 @@ pub fn advice(pc: &Pc, release: Release, told: &[Question], summary: &Summary, f
         bios: bios(pc, summary, used),
         next: next(pc, release),
         tries: tries(fitting, used),
+        sounds: summary.kexts.audio.iter().flat_map(|audio| std::iter::once(audio.layout).chain(audio.alternatives.iter().copied())).collect(),
+    }
+}
+
+/// The number in the name of a try.
+fn number_of(id: &str) -> Option<u16> {
+    match id.parse() {
+        Ok(VariantId::SoundLayout(number)) => Some(number),
+        _ => None,
+    }
+}
+
+impl Advice {
+    /// The number of the sound settings in the files, as far as it is known.
+    pub fn sound(&self) -> Option<u16> {
+        self.tries.iter().filter(|one| one.used).find_map(|one| number_of(&one.id)).or(self.sounds.first().copied())
+    }
+
+    /// Every number for the sound chip. Older files know only the first ones, and not the usual one.
+    pub fn all_sounds(&self) -> Vec<u16> {
+        if self.sounds.is_empty() { self.tries.iter().filter_map(|one| number_of(&one.id)).collect() } else { self.sounds.clone() }
+    }
+
+    /// The files have this number now.
+    pub fn use_sound(&mut self, number: u16) {
+        let sound = |number| Variant { id: VariantId::SoundLayout(number), rule: RuleId::from_static("05.V-06"), symptom: MessageKey::from_static("config.symptom.noSound"), evidence: Evidence::Verified };
+        let all = self.all_sounds();
+        let at = self.tries.iter().position(|one| number_of(&one.id).is_some());
+        self.tries.retain(|one| number_of(&one.id).is_none());
+        let in_use = self.tries.iter().filter(|one| one.used).count();
+        // The usual number is no try. Files that don't know it have it as one.
+        if self.sounds.first() != Some(&number) {
+            self.tries.splice(in_use..in_use, one(&sound(number), true));
+        }
+        let after = all.iter().skip_while(|other| **other != number).skip(1);
+        let others: Vec<Try> = after.take(SOUNDS).filter_map(|other| one(&sound(*other), false)).collect();
+        let at = at.unwrap_or(usize::MAX).clamp(self.tries.iter().filter(|one| one.used).count(), self.tries.len());
+        self.tries.splice(at..at, others);
     }
 }
 
@@ -224,6 +265,24 @@ pub(crate) fn same_thing(a: VariantId, b: VariantId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_sound_setting_takes_the_place_of_the_last() {
+        let bios = Bios { must: vec![], check: vec![], save: line("a", "b", None), open: String::new() };
+        let other = |id: &str, used| Try { id: id.into(), title: String::new(), body: String::new(), purpose: String::new(), symptom: String::new(), symptom_text: String::new(), used };
+        let mut advice = Advice { notes: vec![], bios, next: vec![], tries: vec![other("noStartText", true), other("pciAddresses", false), other("freshUsb", false)], sounds: vec![11, 12, 13, 21, 66] };
+        let ids = |advice: &Advice| advice.tries.iter().map(|one| format!("{}{}", one.id, if one.used { "*" } else { "" })).collect::<Vec<_>>();
+        assert_eq!(advice.sound(), Some(11));
+        advice.use_sound(12);
+        assert_eq!((advice.sound(), ids(&advice)), (Some(12), ["noStartText*", "soundLayout:12*", "pciAddresses", "freshUsb", "soundLayout:13", "soundLayout:21", "soundLayout:66"].map(String::from).to_vec()));
+        advice.use_sound(66);
+        assert_eq!((advice.sound(), ids(&advice)), (Some(66), ["noStartText*", "soundLayout:66*", "pciAddresses", "freshUsb"].map(String::from).to_vec()));
+        advice.use_sound(11);
+        assert_eq!((advice.sound(), advice.tries.iter().filter(|one| one.used).count()), (Some(11), 1));
+        // Files from before Hackbook 1.3.
+        let old = Advice { sounds: vec![], tries: vec![other("soundLayout:7", true), other("soundLayout:3", false)], ..advice };
+        assert_eq!((old.sound(), old.all_sounds()), (Some(7), vec![7, 3]));
+    }
 
     /// Only a few notes are visible at first, so what the person has to get must be one of them.
     #[test]

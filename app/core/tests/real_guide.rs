@@ -22,7 +22,7 @@ fn one(title: &str) -> Line {
 
 fn advice(must: &[&str], check: &[&str]) -> Advice {
     let lines = |titles: &[&str]| titles.iter().map(|title| one(title)).collect();
-    Advice { notes: vec![], bios: Bios { must: lines(must), check: lines(check), save: one("Save and exit"), open: "open".into() }, next: vec![], tries: vec![] }
+    Advice { notes: vec![], bios: Bios { must: lines(must), check: lines(check), save: one("Save and exit"), open: "open".into() }, next: vec![], tries: vec![], sounds: vec![] }
 }
 
 fn guide_with(pc: &Pc, release: Release, at: usize, advice: &Advice) -> Guide {

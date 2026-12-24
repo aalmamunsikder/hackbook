@@ -205,7 +205,7 @@ fn a_change_survives_a_fault_at_every_step() {
     let (world, before) = with_earlier_build();
     let source = World::new();
     let built = source.build().unwrap().build;
-    let change = EditedFiles { puts: vec![("EFI/OC/config.plist".parse().unwrap(), b"changed".to_vec())], gone: vec![] };
+    let change = EditedFiles { puts: vec![("EFI/OC/config.plist".parse().unwrap(), b"changed".to_vec())], gone: vec![], opencore: None };
     at_every_step(|host, note| {
         let result = BuildFolder::open(host, &world.folder.0)
             .map_err(BuildStopped::from)

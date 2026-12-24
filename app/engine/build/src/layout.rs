@@ -25,8 +25,10 @@ pub(crate) const GUIDE_FILE: &str = "START HERE.html";
 pub const COPY_FILE: &str = "Start without the stick.command";
 /// A program for macOS. It gets the graphics driver that has to be installed there.
 pub const GRAPHICS_FILE: &str = "Set up the graphics.command";
-/// Everything on the stick that runs in macOS.
-pub const PROGRAMS: [&str; 2] = [COPY_FILE, GRAPHICS_FILE];
+/// A page for macOS: what to try there.
+pub const LIST_FILE: &str = "CHECK IN MACOS.html";
+/// Everything on the stick that is opened in macOS.
+pub const FOR_MACOS: [&str; 3] = [COPY_FILE, GRAPHICS_FILE, LIST_FILE];
 /// FAT32 can't hold a larger file.
 const FAT_FILE_MAX: u64 = u32::MAX as u64;
 /// Far more than any real build. Stops a broken catalogue from filling the drive.
@@ -205,7 +207,7 @@ fn fits_kind(path: &RelPath, kind: FileKind) -> bool {
         FileKind::Driver => inside("EFI/OC/Drivers"),
         FileKind::Tool => inside("EFI/OC/Tools"),
         FileKind::Resource => inside("EFI/OC/Resources"),
-        FileKind::Guide => [ENTRY_NAME_FILE, GUIDE_FILE, COPY_FILE, GRAPHICS_FILE].contains(&path.as_str()) || inside("Licences"),
+        FileKind::Guide => path.as_str() == ENTRY_NAME_FILE || path.as_str() == GUIDE_FILE || FOR_MACOS.contains(&path.as_str()) || inside("Licences"),
     }
 }
 

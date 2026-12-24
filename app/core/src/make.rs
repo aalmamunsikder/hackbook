@@ -418,7 +418,7 @@ pub fn make(
     // the first one is shown. Planning writes nothing and is quick.
     let driver = Driver::of(&selected.resolved.needs, selected.resolved.target.release);
     let program = driver.map(|driver| driver.program(&tools.fetcher.catalogue).ok_or_else(does_not_fit)).transpose()?;
-    let draft = Papers { guide: Some(Vec::new()), ..papers(String::new(), program.clone()) };
+    let draft = Papers { guide: Some(Vec::new()), ..papers(String::new(), String::new(), program.clone()) };
     let usual = plan_with(&[], &draft, &run)?;
     let fitting = &usual.summary().variants;
     let used = chosen(&wanted, fitting)?;
@@ -426,7 +426,7 @@ pub fn make(
     let mut advice = advice(pc, release, &told, &summary, fitting, &used);
     let page = Advice { notes: [vec![untested(release)], advice.notes.clone()].concat(), ..advice.clone() };
     let guide = pc.guide(release, drive, &page, false).map_err(other)?;
-    let prepared = plan_with(&used, &papers(crate::paper::page(&pc.name(), release, &page, &guide), program), &Run::quiet())?;
+    let prepared = plan_with(&used, &papers(crate::paper::page(&pc.name(), release, &page, &guide), crate::paper::list_page(&pc.name(), release, &pc.checks(release, drive)), program), &Run::quiet())?;
 
     picture.planning.store(false, Ordering::SeqCst);
     let bytes = download(&prepared.components(), tools).map_err(|e| Failure::known(&e.user_error()))?;
@@ -527,10 +527,10 @@ fn untested(release: Release) -> Question {
 /// Runs in macOS, where Hackbook does not. Many PCs have no other system left.
 const WITHOUT_STICK: &str = include_str!("without_stick.sh");
 
-/// The page in the folder, and the licences of the data that Hackbook itself brings.
-fn papers(page: String, graphics: Option<Vec<u8>>) -> Papers {
+/// The pages in the folder, and the licences of the data that Hackbook itself brings.
+fn papers(page: String, list: String, graphics: Option<Vec<u8>>) -> Papers {
     let licences = hackbook_data::LICENCES.iter().filter_map(|l| Some((format!("{}.txt", l.0).parse().ok()?, l.1.as_bytes().to_vec())));
-    Papers { guide: Some(page.into_bytes()), copy: Some(WITHOUT_STICK.into()), graphics, licences: licences.collect() }
+    Papers { guide: Some(page.into_bytes()), copy: Some(WITHOUT_STICK.into()), graphics, list: Some(list.into_bytes()), licences: licences.collect() }
 }
 
 #[cfg(test)]

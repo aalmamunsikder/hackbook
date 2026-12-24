@@ -7,6 +7,7 @@ use crate::system::System;
 pub use hackbook_desk::{ago, open, root};
 use hackbook_core::advice::Advice;
 use hackbook_core::pc::{self, Pc, Question, View};
+use hackbook_core::renew::Gain;
 use hackbook_core::{guide, job, make, report, sample, versions, Report};
 use hackbook_detect::Detection;
 use hackbook_types::FormFactor;
@@ -341,6 +342,14 @@ pub struct LastFiles {
     edited: bool,
     /// They are on the installer drive that was made last.
     on_drive: bool,
+    /// Their number, to ask only once about them.
+    id: String,
+    /// The Hackbook that made them: "1.2.0".
+    app: String,
+    /// The number of this one.
+    now: &'static str,
+    /// What new files would have for this PC. Empty if they are from this version, or if nothing would be better.
+    gains: Vec<Gain>,
     advice: Advice,
 }
 
@@ -354,7 +363,7 @@ pub fn last_files(jobs: State<Jobs>, pcs: State<Pcs>, pc: usize, on_drive: bool)
     let Some(last) = (!real.opened).then(|| crate::real::last_files(real, installer.as_deref().filter(|_| on_drive))).flatten() else { return Ok(None) };
     *open(&jobs.made) = Some(last.folder);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs());
-    Ok(Some(LastFiles { release: last.release, name: last.release.name(), made: ago(last.made_at, now), drive: last.drive, edited: last.edited, on_drive: installer.is_some_and(|build| build == last.id), advice: last.advice }))
+    Ok(Some(LastFiles { release: last.release, name: last.release.name(), made: ago(last.made_at, now), drive: last.drive, edited: last.edited, on_drive: installer.is_some_and(|build| build == last.id), id: last.id, app: last.app, now: env!("CARGO_PKG_VERSION"), gains: last.gains, advice: last.advice }))
 }
 
 /// The install guide. For a real PC it needs the finished files, because they decide on the BIOS
@@ -651,6 +660,7 @@ mod tests {
             bios: Bios { must: vec![line.clone()], check: vec![], save: line, open: "d".into() },
             next: vec![],
             tries: vec![Try { id: "e".into(), title: "f".into(), body: "g".into(), purpose: "h".into(), symptom: "i".into(), symptom_text: "j".into(), used: true }],
+            sounds: vec![],
         };
         let line = serde_json::json!({ "title": "a", "detail": "b", "value": "c" });
         assert_eq!(
@@ -670,10 +680,10 @@ mod tests {
             "notes": [], "bios": { "must": [], "check": [], "save": { "title": "a", "detail": "b", "value": null }, "open": "c" }, "next": [], "tries": [],
         }))
         .unwrap();
-        let last = LastFiles { release: versions::Release::BigSur, name: "Big Sur", made: ago(0, 7_200), drive: None, edited: true, on_drive: true, advice: advice.clone() };
+        let last = LastFiles { release: versions::Release::BigSur, name: "Big Sur", made: ago(0, 7_200), drive: None, edited: true, on_drive: true, id: "a".into(), app: "1.2.0".into(), now: "1.3.0", gains: Vec::new(), advice: advice.clone() };
         assert_eq!(
             serde_json::to_value(last).unwrap(),
-            serde_json::json!({ "release": "big-sur", "name": "Big Sur", "made": "2 hours ago", "drive": null, "edited": true, "on_drive": true, "advice": serde_json::to_value(advice).unwrap() })
+            serde_json::json!({ "release": "big-sur", "name": "Big Sur", "made": "2 hours ago", "drive": null, "edited": true, "on_drive": true, "id": "a", "app": "1.2.0", "now": "1.3.0", "gains": [], "advice": serde_json::to_value(advice).unwrap() })
         );
     }
 

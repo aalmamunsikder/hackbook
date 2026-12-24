@@ -85,7 +85,7 @@ impl Pc {
         row
     }
 
-    fn gpu(&self, main: Option<Release>) -> Part {
+    pub(crate) fn gpu(&self, main: Option<Release>) -> Part {
         let Some(gpu) = self.display(main) else {
             return absent(PartKind::Gpu, "Graphics", "Not found", "The scan did not list any graphics. That is a problem with the scan, not with your PC.");
         };
@@ -169,7 +169,7 @@ impl Pc {
         self.profile().audio.iter().find(|a| a.role == AudioRole::AnalogueCodec)
     }
 
-    fn sound(&self, main: Option<Release>) -> Part {
+    pub(crate) fn sound(&self, main: Option<Release>) -> Part {
         let Some(chip) = self.sound_chip() else {
             return absent(PartKind::Sound, "Sound", "Chip not found", "Your system does not show the sound chip of this PC, so Hackbook can't tell whether the speakers will work. A USB headset is a safe backup.");
         };
@@ -183,7 +183,7 @@ impl Pc {
         row
     }
 
-    fn network(&self, kind: NetKind, main: Option<Release>) -> Part {
+    pub(crate) fn network(&self, kind: NetKind, main: Option<Release>) -> Part {
         let (part_kind, title) = if kind == NetKind::Ethernet { (PartKind::Cable, "Network cable") } else { (PartKind::Wifi, "Wi-Fi") };
         let internet = self.problem(main, &NO_INTERNET);
         let mut row = match self.best_network(kind, main) {

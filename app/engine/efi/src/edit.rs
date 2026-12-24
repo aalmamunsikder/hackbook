@@ -47,6 +47,8 @@ pub enum Edit {
     AddEntry { path: Vec<At> },
     /// A start option. `None` takes it away.
     Option { word: String, value: Option<String> },
+    /// Other settings for the sound chip: the number, wherever these files have it.
+    Sound { number: u16 },
     /// New serial numbers for the Mac model that is set.
     NewNumbers,
     Fix { id: String },
@@ -422,10 +424,32 @@ impl Editor {
                     put(&mut next.doc, &boot_args(), NewValue::Text(new))?;
                 }
             }
+            Edit::Sound { number } => self.use_sound(&mut next, *number)?,
             Edit::NewNumbers => self.new_numbers(&mut next, random)?,
             Edit::Fix { id } => self.fix(&mut next, id, random)?,
         }
         self.step(next);
+        Ok(())
+    }
+
+    fn use_sound(&self, next: &mut State, number: u16) -> Result<(), EditError> {
+        let devices = way("DeviceProperties/Add");
+        let names: Vec<String> = self.get(&devices).filter(|all| all.kind() == Kind::Dict).map(|all| all.keys().map(str::to_owned).collect()).unwrap_or_default();
+        let places: Vec<Vec<Step>> = names.into_iter().map(|name| below(&below(&devices, name.as_str()), "layout-id")).filter(|place| self.get(place).is_some()).collect();
+        for place in &places {
+            put(&mut next.doc, place, NewValue::Data(u32::from(number).to_le_bytes().to_vec()))?;
+        }
+        // The start option wins over the value of the device, so it can't keep another number.
+        let old = boot_line(&self.now.doc)?.unwrap_or_default();
+        let has_option = option_value(&old, "alcid=").is_some();
+        if !has_option && places.is_empty() && !self.has_kext("AppleALC.kext") {
+            return Err(EditError::NotThere);
+        }
+        if has_option || places.is_empty() {
+            let mut words: Vec<String> = split_options(&old).into_iter().filter(|word| !word.starts_with("alcid=")).map(str::to_owned).collect();
+            words.push(format!("alcid={number}"));
+            put(&mut next.doc, &boot_args(), NewValue::Text(words.join(" ")))?;
+        }
         Ok(())
     }
 

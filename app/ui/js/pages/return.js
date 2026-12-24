@@ -4,6 +4,7 @@
 import * as core from "../core.js";
 import { badge, button, caution, dot, esc, heading, icon, lines, note, single, usbStick, words } from "../parts.js";
 import { connectAgent } from "../sheets.js";
+import { openWorks } from "./after.js";
 
 const { starts } = core;
 // The drive can be another one than the last that Hackbook has made, so most pages don't name a macOS.
@@ -38,7 +39,7 @@ const WAYS = {
     await starts.macosRuns();
     const closed = await goOn(app, () => {
       app.state.runs = true;
-      app.go("after");
+      return openWorks(app);
     });
     if (closed !== false) app.state.from = null;       // the question is answered
   },
@@ -57,7 +58,7 @@ export const comeBack = page({
   view: ({ state: { from } }) => split(
     `${badge(from.release, from.name)}<div class="caption"><b>macOS ${esc(from.name)}</b>Installer on ${esc(from.drive)}${from.size ? `, ${esc(from.size)}` : ""}</div>`,
     `${heading("Did macOS start?", "Welcome back. Tell Hackbook how it went.")}<div class="group ways">
-      ${way("yes", "ran", "Yes, macOS is running", "See what to do next, such as Wi-Fi and updates.")}
+      ${way("yes", "ran", "Yes, macOS is running", "See what works already, and repair what does not.")}
       ${way("no", "halted", "No, it stopped", "Hackbook reads the installer drive to find out why.")}
       ${way("later", "clock", "I haven't tried yet", "Go on with the guide where you left it.")}</div>`),
   mount(el, app) {

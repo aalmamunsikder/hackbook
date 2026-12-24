@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 
-use hackbook_build::{GRAPHICS_FILE, PROGRAMS};
+use hackbook_build::{COPY_FILE, FOR_MACOS};
 use hackbook_types::{RelPath, Sha256Hash};
 use sha2::{Digest, Sha256};
 
@@ -84,7 +84,7 @@ impl Sticks {
         let mut stick = self.stick(confirmed, &*watch, only_volume(confirmed, marker, self)?);
         let files: Vec<&StickFile> = load.files.iter().filter(|file| file.is_efi()).collect();
         let guide = load.files.iter().find(|file| file.is_guide()).ok_or(Problem::FilesDoNotFit)?;
-        let programs: Vec<&StickFile> = load.files.iter().filter(|file| PROGRAMS.contains(&file.path.as_str())).collect();
+        let programs: Vec<&StickFile> = load.files.iter().filter(|file| FOR_MACOS.contains(&file.path.as_str())).collect();
 
         let begun = begin(&mut stick, marker, load, &files, guide, &programs, state);
         let result = begun.and_then(|updating| {
@@ -132,7 +132,7 @@ fn begin(
     if !has(stick, EFI)? || has(stick, NEW)? || has(stick, OLD)? || has(stick, GUIDE)? || is_there(stick, GUIDE_NEW) {
         return Err(Problem::CannotUpdate);
     }
-    for program in PROGRAMS {
+    for program in FOR_MACOS {
         if has(stick, program)? || is_there(stick, &format!("{program}{PROGRAM_NEW}")) {
             return Err(Problem::CannotUpdate);
         }
@@ -269,17 +269,17 @@ fn settle_guide(stick: &Stick<'_>, wanted: Sha256Hash) -> Result<(), Problem> {
     remove_file(stick, GUIDE_NEW)
 }
 
-/// The new programs take the places of the old ones. The one for the graphics goes away if these files don't need it.
-/// The others work with any startup files, so an old one stays if there is no new one.
+/// The new programs and the new list take the places of the old ones. Without a new one, an old one goes away, because it
+/// is about other files. Only the program that copies works with any startup files, so it stays.
 fn settle_programs(stick: &Stick<'_>, wanted: &BTreeMap<String, Sha256Hash>) -> Result<(), Problem> {
-    for name in PROGRAMS {
+    for name in FOR_MACOS {
         let new = format!("{name}{PROGRAM_NEW}");
         match wanted.get(name) {
             Some(hash) if file_hash(stick, name)? != Some(*hash) && file_hash(stick, &new)? == Some(*hash) => {
                 remove_file(stick, name)?;
                 rename(stick, &new, name)?;
             }
-            None if name == GRAPHICS_FILE => remove_file(stick, name)?,
+            None if name != COPY_FILE => remove_file(stick, name)?,
             _ => {}
         }
         remove_file(stick, &new)?;
@@ -316,7 +316,7 @@ fn repair(stick: &mut Stick<'_>, updating: &Marker, back: bool) -> Result<(MadeW
         remove_file(stick, GUIDE_NEW)?;
     }
     if update.programs.is_some() {
-        PROGRAMS.into_iter().try_for_each(|name| remove_file(stick, &format!("{name}{PROGRAM_NEW}")))?;
+        FOR_MACOS.into_iter().try_for_each(|name| remove_file(stick, &format!("{name}{PROGRAM_NEW}")))?;
     }
     stick.write_marker(&Marker { state: MarkerState::Complete, update: None, ..updating.clone() })?;
     stick.flush()?;

@@ -106,6 +106,8 @@ export const editor = {
   getDrivers: (files) => invoke("editor_get_drivers", { files }),
   /** All drivers with a newer version, or only this one. */
   updateDrivers: (file) => invoke("editor_update_drivers", { file }),
+  /** The newest OpenCore, saved at once: {from, to, place, drive, saved, before, steps, restart, left}. `saved` is null if its check found something. */
+  updateOpenCore: () => invoke("editor_update_opencore"),
   stopGetting: () => invoke("editor_stop_getting"),
   /** {changes: [{title, place, before, after}], check, stops, own, mark}. Can download the check program. */
   review: () => invoke("editor_review"),
@@ -114,6 +116,20 @@ export const editor = {
   versions: () => invoke("editor_versions"),
   restore: (id) => invoke("editor_restore", { id }),
   show: () => invoke("editor_show"),
+};
+
+/** What works in the finished macOS. `list` and `tell` give {name, pc, checks: [{id, icon, title, detail, ask, answer}], works, left, done, ready}. */
+export const after = {
+  list: (pc, release, drive) => invoke("after", { pc, release, drive }),
+  /** `works` is null if something was changed, so that it has to be tried again. */
+  tell: (pc, release, drive, id, works) => invoke("tell_after", { pc, release, drive, id, works }),
+  /** The person has done the steps for the graphics in macOS. */
+  graphicsDone: (pc, release, drive) => invoke("graphics_done", { pc, release, drive }),
+  /** What helps: {id, name, title, text, tried, about, waiting, cards, steps}. */
+  fix: (pc, release, drive, id) => invoke("fix_after", { pc, release, drive, id }),
+  /** What another number for the sound would change on the drive with this id. */
+  planSound: (id, number) => invoke("plan_sound", { id, number }),
+  putSound: (pc, release, drive, number) => invoke("put_sound", { pc, release, drive, number }),
 };
 
 /** After a start from the installer drive: src-tauri/src/why.rs. Everything that reads or changes a drive fails with {title, body}. */

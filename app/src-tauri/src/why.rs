@@ -10,7 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 /// So long one question waits. The page asks again as long as it is open.
 const WAIT: Duration = Duration::from_secs(10);
 
-fn not_now(jobs: &Jobs) -> Result<(), Failure> {
+pub(crate) fn not_now(jobs: &Jobs) -> Result<(), Failure> {
     if jobs.makes_stick() {
         return Err(Failure::new(FailureKind::Other, "Not now", "A USB stick is being made right now. Wait until it is finished, or stop it first."));
     }
@@ -96,7 +96,7 @@ pub fn undo_change(window: WebviewWindow, visit: State<Visit>, jobs: State<Jobs>
 }
 
 /// Closes the window if somebody wanted that during a change.
-fn leave(window: &WebviewWindow, visit: &Visit) {
+pub(crate) fn leave(window: &WebviewWindow, visit: &Visit) {
     if visit.may_leave() {
         let _ = window.close();
     }

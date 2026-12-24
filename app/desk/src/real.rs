@@ -3,6 +3,7 @@
 
 use hackbook_core::advice::Advice;
 use hackbook_core::ports::Kept;
+use hackbook_core::renew::{Gain, Old};
 use hackbook_core::make::{self, Failure, FailureKind, Made, Now, Order, Tools};
 use hackbook_core::{advice, pc, pc::Pc, versions::Release};
 use hackbook_build::{BuildFolder, Host, RealHost};
@@ -152,6 +153,10 @@ pub struct Last {
     /// The id of the drive that they were made for. `None` if it is not in this PC any more.
     pub drive: Option<String>,
     pub advice: Advice,
+    /// The Hackbook that made them.
+    pub app: String,
+    /// What new files would have for this PC.
+    pub gains: Vec<Gain>,
 }
 
 /// The newest finished files for this PC. `None` if the folder was deleted or changed.
@@ -167,13 +172,17 @@ fn find_last(store: &IdentityStore, builds: &Path, pc: &Pc, wanted: Option<&str>
     let of_wanted = |id: &str| Release::PREFERRED.into_iter().filter_map(|release| store.last_files_of::<Advice>(&key, pc::mac(release), &builds)).find(|(build, _)| build.info.id == id);
     let (build, last) = wanted.and_then(of_wanted).or_else(|| store.last_files::<Advice>(&key, &builds))?;
     let release = Release::PREFERRED.into_iter().find(|r| pc::mac(*r) == build.info.release)?;
+    let drive = pc.detection.profile.drives.iter().find(|d| drive_mark(d) == last.drive).map(|d| d.key.as_str().to_owned());
+    let old = Old { app: &build.info.app_version, opencore: &build.info.opencore_version, parts: &build.info.components, tries: last.advice.tries.iter().any(|one| one.used) };
     Some(Last {
+        gains: drive.as_deref().map(|drive| pc.gains(release, drive, &old)).unwrap_or_default(),
+        app: build.info.app_version.clone(),
         release,
         id: build.info.id.clone(),
         folder: build.folder,
         made_at: build.info.made_at,
         edited: build.info.edited_from.is_some(),
-        drive: pc.detection.profile.drives.iter().find(|d| drive_mark(d) == last.drive).map(|d| d.key.as_str().to_owned()),
+        drive,
         // Files from before get the words of today.
         advice: Advice { next: advice::next(pc, release), ..last.advice },
     })

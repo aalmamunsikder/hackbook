@@ -443,7 +443,7 @@ def blocked(a):
     a.expect("the result says no", "text('.head h2').includes(\"can't use this graphics card\")", "blocked")
     a.expect("there is no Continue", "buttons('Continue').length === 0")
     a.expect("the graphics card is explained", "text('.check .note').includes('A different card would fix this')")
-    a.expect("later steps are off", "((b) => b.length === 5 && b.every((x) => x.disabled))($$('#sidebar button').filter((b) => /Choose|Build|USB|Install|Guide/.test(b.textContent)))")
+    a.expect("later steps are off", "((b) => b.length === 6 && b.every((x) => x.disabled))($$('#sidebar button').filter((b) => /Choose|Build|USB|Install|Guide/.test(b.textContent)))")
     a.check("the page fits", not (bad := a.js(LAYOUT)), "; ".join(bad))
     a.key("Return", pause=.5)
     a.check("Return does not lead on", a.page() == "check", a.page())
@@ -457,6 +457,78 @@ def onechange(a):
     walk(a, "settings")
     a.expect("the guide has a SATA mode row", "$$('.steps .row').some((r) => /SATA mode.*AHCI/.test(plain(r.textContent)))", "sata row")
     a.check("the longer settings page fits", not (bad := a.js(LAYOUT)), "; ".join(bad))
+
+
+WORKS = {title: i for i, title in enumerate(("Picture", "Sound", "Wi-Fi and Bluetooth", "USB sockets", "Sleep", "Apple Account", "Start without the stick"), 1)}
+ROWS = "$$('.checks .row').map((r) => plain((r.querySelector('.answer') ?? r.querySelector('.btn')).textContent))"
+INSTALL = "$('#sidebar [data-do=\"step 4\"]')"
+
+
+def works(a, title, yes, then="works"):
+    """Answers one question of the list."""
+    a.click(f".checks .row:nth-child({WORKS[title]})")
+    a.sheet()
+    if yes:
+        a.press("Yes, It Works")
+    else:
+        a.click(".panel .buttons .btn:nth-of-type(2)")
+    a.on(then)
+
+
+def after_installing(a):
+    """The list of what works in macOS, one question after the other."""
+    a.press("Check This PC", "check")
+    result(a)
+    a.expect("the last step is closed before there is a stick", "$('#sidebar [data-do=\"step 5\"]').disabled")
+    walk(a, "settings")
+    a.press("After Installing", "works")
+    a.expect("nothing is tried yet", f"{ROWS}.every((t) => t === 'Not tried') && $$('.turns path').length === 7 && !$('.turns .good') && /0 of 7 work/.test(text('.stage .caption')) && /7 not tried yet/.test(text('.stage .caption'))")
+    a.expect("Install has no tick before macOS runs", f"!{INSTALL}.getAttribute('aria-label')")
+    fits_window(a, "nothing tried")
+    a.click(".checks .row:nth-child(2)")
+    a.sheet("Do you hear sound?")
+    a.expect("the question says how to try it", "$$('.panel .lines .row').length === 3 && /System Settings/.test(text('.panel')) && on('No Sound') && on('Not Now')")
+    fits_window(a, "question", ("usual",))
+    a.press("Not Now")
+    a.expect("no answer changes nothing", f"{ROWS}.every((t) => t === 'Not tried')")
+    works(a, "Picture", True)
+    a.expect("an answer is in the list, in the ring and in the steps", f"{ROWS}[0] === 'Works' && $$('.turns .good').length === 1 && /1 of 7/.test(text('.stage')) && {INSTALL}.getAttribute('aria-label') === 'Install, finished'")
+    works(a, "Sound", False, "fix")
+    a.expect("no sound leads to the next number", "text('.mend b') === 'Sound settings number 12' && $$('.tried li').length === 5 && text('.tried .silent') === 'Sound settings number 11No sound' && /ALC897/.test(text('.tried p'))")
+    fits_window(a, "no sound")
+    a.press("Put on the Stick...", "sheet")
+    a.expect("it asks first", "/Try other sound settings/.test(text('.panel h2')) && /number 12/.test(text('.changes'))")
+    a.shot("sound question")
+    a.press("Put on the Stick")
+    a.wait("!sheet() && /On the stick now/.test(text('.tried .now'))")
+    a.expect("now it waits for the person", "!$('.mend') && on('Still No Sound') && text('#foot .primary') === 'It Works Now'")
+    fits_window(a, "on the stick", ("usual",))
+    a.press("Still No Sound")
+    a.wait("text('.mend b') === 'Sound settings number 13'")
+    a.back("works")
+    a.expect("the list remembers it", f"{ROWS}[1] === 'Fix...' && /does not work/.test(text('.checks .row:nth-child(2)')) && $$('.turns .care').length === 1")
+    fits_window(a, "one needs a look")
+    a.press("Fix...", "fix")
+    a.press("Put on the Stick...", "sheet")
+    a.press("Put on the Stick")
+    a.wait("!sheet() && on('Still No Sound')")
+    a.press("It Works Now", "works")
+    a.expect("it works after the change", f"{ROWS}[1] === 'Works'")
+    for title in ("Wi-Fi and Bluetooth", "USB sockets", "Sleep", "Apple Account", "Start without the stick"):
+        works(a, title, False, "fix")
+        a.expect(f"{title}: something helps", "text('.head h2').length > 10 && $$('.lines .row').length >= 2")
+        fits_window(a, title, ("usual",))
+        a.back("works")
+    a.expect("everything that is left has a button", f"{ROWS}.slice(2).every((t) => t === 'Fix...')")
+    for at in range(5):
+        a.press("Fix...", "fix")
+        a.press("It Works Now", "finish" if at == 4 else "works")
+    a.expect("the PC is ready", "text('.head h2') === 'Your PC is ready' && /all seven checks/.test(text('.head p')) && $$('.turns .good').length === 7 && $$('.things .row').length === 3")
+    a.expect("every step has its tick", "$$('#sidebar [aria-label$=finished]').length === 6")
+    fits_window(a, "ready")
+    a.press("Look...", "choose")
+    a.press("After Installing", "works")
+    a.press("Open the Guide", "after")
 
 
 def windows_drive(a):
@@ -811,7 +883,7 @@ def real_build(a):
 
     a.press("Continue", "files")
     a.expect("the page says what to do next", "text('#toolbar h1') === 'Your Startup Files' && /Make the USB stick next/.test(text('.lines')) && /Keep the folder/.test(text('.lines'))")
-    a.expect("the stick is next, and the guide can be read", "text('#foot .primary') === 'Continue' && on('Show Files') && $$('#sidebar button').filter((b) => /USB|Install|Guide/.test(b.textContent)).map((b) => b.disabled).join() === 'false,true,false'")
+    a.expect("the stick is next, and the guide can be read", "text('#foot .primary') === 'Continue' && on('Show Files') && $$('#sidebar button').filter((b) => /USB|Install|Guide/.test(b.textContent)).map((b) => b.disabled).join() === 'false,true,true,false'")
     fits_window(a, "files next")
     a.expect("three notes are enough at once", "$$('.fold details').length === 3")
     a.click("[data-more]")
@@ -1267,6 +1339,11 @@ def real_settings(a):
     a.expect("the button opens the page of the new version", "window.__shown === true && !$('.panel')")
     a.press("Check This PC", "check")
     result(a)
+    a.expect("the newer Hackbook is told on every page", "/Hackbook 99.0.0/.test(text('#sidebar .newer')) && !$('#sidebar .newer').disabled")
+    fits_window(a, "news in the sidebar")
+    a.js("window.__shown = false")
+    a.click("#sidebar .newer")
+    a.expect("its card opens the page of the new version", "window.__shown === true && !$('.panel')")
     a.press("Settings", "sheet")
     a.expect("without files there is no folder to open", f"{row('Startup files')}.disabled && !{row('Serial number')}.disabled")
     a.expect("external drives are hidden at first", "$('[data-act=external]').getAttribute('aria-checked') === 'false'")
@@ -2306,6 +2383,187 @@ def real_editor_folder(a):
     a.check("no serial number is in a log", c["PlatformInfo"]["Generic"]["SystemSerialNumber"].encode() not in logs)
 
 
+def old_opencore(kind, version):
+    """A program that writes its version into REL-XXX-YYYY-MM-DD, as OpenCore does. It holds nothing else."""
+    file = bytearray(0x400)
+    file[:2], file[0x3c], file[0x46] = b"MZ", 0x40, 1
+    for at, number in ((0x58 + 12, 0x1000), (0x58 + 16, 0x200), (0x58 + 20, 0x200)):
+        file[at:at + 4] = number.to_bytes(4, "little")
+    a, b, c = version.replace(".", "").encode()
+    file[0x300:0x313] = kind + b"-XXX-YYYY-MM-DD\0"
+    file[0x210:0x219] = bytes([0x66, 0xc7, 5, 0x304 - 0x219, 0, 0, 0, a, b])
+    file[0x220:0x222] = bytes([0xb0, c])
+    file[0x230:0x236] = bytes([0x88, 5, 0x306 - 0x236, 0, 0, 0])
+    return bytes(file)
+
+
+def real_editor_update(a):
+    """Files with an older OpenCore on a stick get the newest one, and the old ones come back."""
+    stick = a.home / DRIVES["real-editor-update"][0]
+    made = other_files(a)
+    stick.parent.mkdir(parents=True, exist_ok=True)
+    made.rename(stick)
+    (stick / "EFI/OC/OpenCore.efi").write_bytes(old_opencore(b"DBG", "1.0.7"))
+    (stick / "EFI/BOOT").mkdir(exist_ok=True)
+    (stick / "EFI/BOOT/BOOTx64.efi").write_bytes(b"MZ" + "EFI\\OC\\OpenCore.efi".encode("utf-16le"))
+    settings = config(stick)
+    settings["Kernel"]["Quirks"].pop("DisableIoMapperMapping", None)
+    settings["Misc"]["Boot"]["Timeout"] = 9
+    missing = [driver for driver in settings["Kernel"]["Add"] if driver["BundlePath"] == "WhateverGreen.kext"]
+    settings["Kernel"]["Add"].remove(missing[0])
+    (stick / "EFI/OC/config.plist").write_bytes(plistlib.dumps(settings))
+    before = files_of(stick)
+    (a.home / "pick.txt").write_text(str(stick))
+    a.press("Edit Startup Files...", "sheet")
+    a.press("Choose Folder...", "editor")
+    a.expect("the newer OpenCore is offered", "/OpenCore 1.0.8 is ready/.test(text('.fresh')) && /They have 1.0.7/.test(text('.fresh')) && /OpenCore 1.0.7/.test(text('#toolbar p'))")
+    fits_window(a, "newer")
+    # With another change that is not saved it waits.
+    section(a, "Start Menu")
+    write_in(a, "Wait in the start menu", "4")
+    section(a, "Overview")
+    a.press("Update...", "sheet")
+    a.expect("other changes come first", "/Save your changes first/.test(text('.panel h2'))")
+    a.press("OK")
+    a.click("#toolbar [aria-label=Undo]")
+    a.wait("off('Review and Save...')")
+    a.press("Update...", "sheet")
+    a.expect("the question says what happens", "text('.panel h2') === 'Update OpenCore to 1.0.8?' && /on the USB stick/.test(text('.panel p')) && /OpenCore 1.0.7 becomes 1.0.8/.test(text('.what')) && /version from before is kept/.test(text('.kept'))")
+    fits_window(a, "question", ("usual",))
+    a.press("Cancel")
+    a.check("Cancel changes nothing", files_of(stick) == before)
+    a.press("Update...", "sheet")
+    a.press("Update")
+    ended = "document.documentElement.dataset.page === 'updated' || (!!sheet() && on('OK'))"
+    a.until(lambda: a.js(f"return {ended}"), 60, "the end of the update")
+    a.on("updated")
+    a.expect("files from elsewhere have no program that copies them", "/update the drive too/.test(text('.lines')) && !/Start without the stick/.test(text('.lines'))")
+    a.expect("the stick is tried first", "text('.head h2') === 'Try it from the stick first' && $$('.lines .row').length === 3 && /SanDisk Ultra/.test(text('.stage')) && on('Undo the Update...')")
+    fits_window(a, "updated")
+    now = files_of(stick)
+    a.check("OpenCore and the start program are new", all(len(now[name]) > 10000 for name in ("EFI/OC/OpenCore.efi", "EFI/BOOT/BOOTx64.efi")))
+    a.check("the settings stay, and the missing one is there", config(stick)["Misc"]["Boot"]["Timeout"] == 9 and config(stick)["Kernel"]["Quirks"].get("DisableIoMapperMapping") is False)
+    a.press("How to Restart...", "sheet")
+    a.expect("it says how to start from the stick", "/SanDisk Ultra/.test(text('.panel'))")
+    a.press("Done")
+    a.click("#toolbar [aria-label=Back]")
+    a.on("editor")
+    a.expect("nothing newer is offered now", "!$('.fresh') && /OpenCore 1.0.8/.test(text('#toolbar p'))")
+    a.press("Show...", "sheet")
+    a.pick("before the first change")
+    a.press("Go Back")
+    a.sheet("The earlier files are back")
+    a.press("OK")
+    a.check("the files from before are back", files_of(stick) == before)
+    a.wait("!!$('.fresh')")
+    a.press("Update...", "sheet")
+    a.press("Update")
+    a.until(lambda: a.page() == "updated", 60, "the end of the update")
+    a.on("updated")
+    a.press("Undo the Update...", "sheet")
+    a.press("Go Back")
+    a.sheet("The earlier files are back")
+    a.press("OK")
+    a.check("undo brings the files back", files_of(stick) == before and a.page() == "editor", a.page())
+    a.press("Close the Editor", "welcome")
+
+    # A driver is missing, so macOS would not start: nothing is saved before the person has seen that.
+    settings["Kernel"]["Add"] += missing
+    (stick / "EFI/OC/config.plist").write_bytes(plistlib.dumps(settings))
+    before = files_of(stick)
+    a.press("Edit Startup Files...", "sheet")
+    a.press("Choose Folder...", "editor")
+    a.press("Update...", "sheet")
+    a.press("Update")
+    a.until(lambda: a.js("return !!sheet() && on('OK')"), 60, "the end of the update")
+    a.sheet("Look at the changes first")
+    a.check("nothing is saved with a mistake in the files", files_of(stick) == before)
+    a.press("OK")
+    a.wait("!!sheet() && on('Keep Editing')", 40)
+    a.sheet("Save ")
+    a.press("Keep Editing")
+    a.expect("the update waits in the editor", "/OpenCore 1.0.8/.test(text('#toolbar p')) && on('Review and Save...')")
+    a.press("Close the Editor", "sheet")
+    a.press("Don't Save", "welcome")
+    a.check("closing without saving leaves the files", files_of(stick) == before)
+
+
+def real_graphics(a):
+    """A card that needs one more step in macOS: what it means, the steps, and the way around it. Before that, files
+    from an earlier Hackbook are offered again, because this PC gains something."""
+    a.press("Check This PC", "check")
+    result(a)
+    a.press("Continue", "terms")
+    a.pick("I understand")
+    a.press("Continue", "choose")
+    a.pick("macOS 15")
+    a.pick("EXAMPLE DATA 1TB")
+    a.press("Continue", "sheet")
+    for _ in range(6):  # this card asks for more than one yes
+        if a.js("return /Build the startup files/.test(text('.panel h2'))"):
+            break
+        a.press(next(b for b in ("Use This Drive", "Continue Anyway", "Yes, It Did") if a.js("return !!buttons(arguments[0]).length", b)))
+        time.sleep(.6)
+        a.wait("!!sheet()", 10)
+        a.settle()
+    a.sheet("Build the startup files")
+    a.press("Build", "build")
+    built(a, "a build for a card that Apple has dropped")
+    made = next((a.home / "DATA_HOME/hackbook/builds").glob("*/build-manifest.json"))
+    a.check("the stick gets the file for the graphics", bool(list(made.parent.glob("Set up the graphics*"))))
+
+    # As if an earlier Hackbook had made them.
+    said = json.loads(made.read_text())
+    said["appVersion"], said["components"]["lilu"] = "1.0.0", "1.6.0"
+    said["components"].pop("intelmausi")
+    made.write_text(json.dumps(said))
+    a.again()
+    a.press("Check This PC", "check")
+    result(a)
+    a.wait("on('Open Last Files')")
+    a.press("Open Last Files", "files")
+    a.sheet("Build new startup files?")
+    a.expect("only what this PC gains is told", "/with Hackbook 1.0.0/.test(text('.panel p')) && /two things/.test(text('.panel p')) && /A new driver, IntelMausi/.test(text('.what')) && /A newer version of Lilu/.test(text('.what')) && $$('.what .row').length === 2")
+    fits_window(a, "build again")
+    a.press("Keep Mine")
+    a.press("After Installing", "works")
+    time.sleep(.6)
+    a.expect("the question comes only once", "!sheet()")
+
+    a.expect("the picture needs one more step", "/One more step/.test(text('.checks .row:nth-child(1)'))")
+    fits_window(a, "list", ("usual",))
+    a.click(".checks .row:nth-child(1)")
+    a.on("graphics")
+    a.expect("it says why, and what it means", "text('.head h2') === 'Your graphics need one more step' && /GeForce GTX 770/.test(text('.head p')) && /OpenCore Legacy Patcher/.test(text('.head p')) && $$('.things .row').length === 3 && /is [0-9]{2,4} MB/.test(text('.things'))")
+    a.expect("there is a macOS that needs none of it", "/still has the driver for this card/.test(text('.note')) && !!buttons('Use Big Sur Instead...').length")
+    fits_window(a, "one more step")
+    a.press("Show the Steps", "patch")
+    a.expect("the steps name the file and the buttons", "['Set up the graphics', 'Post-Install Root Patch', 'Start Root Patching', 'Ignore', 'yes'].every((name) => $$('.lines .click').some((n) => n.textContent === name)) && /Build and Install OpenCore/.test(text('.never'))")
+    fits_window(a, "steps")
+    a.press("Done")
+    a.on("works")
+    a.sheet("Is the picture sharp and smooth?")
+    a.press("No, It Isn't", "fix")
+    a.expect("then other things help, and the steps stay near", "/graphics driver away/.test(text('.head p')) && on('Show the Steps')")
+    fits_window(a, "after the steps", ("usual",))
+    a.press("It Works Now", "works")
+    a.again()
+    a.press("Check This PC", "check")
+    result(a)
+    a.wait("on('Open Last Files')")
+    a.press("Open Last Files", "files")
+    time.sleep(.6)
+    a.expect("after a restart it is not asked again", "!sheet()")
+    a.press("After Installing", "works")
+    a.expect("the answer is kept", f"{ROWS}[0] === 'Works'")
+    a.click(".checks .row:nth-child(1)")
+    a.sheet("Is the picture sharp and smooth?")
+    a.press("No, It Isn't", "fix")
+    a.press("Show the Steps", "patch")
+    a.press("Back", "fix")
+    a.back("works")
+
+
 def real_ports(a):
     """Somebody tries one USB socket after the other. The sockets are files in the made-up system."""
     pc = a.home / "system"
@@ -2612,14 +2870,15 @@ def real_two_sticks(a):
 
 
 STICKS = ("real-return", "real-stick", "real-offline", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone")
-DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"]}
-EDITS = ("real-why", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
+DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"], "real-editor-update": ["drives/SanDisk Ultra"]}
+EDITS = ("real-why", "real-editor-update", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
 OFFLINE = (*STICKS, *EDITS, "real-ports", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
 REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723") for name in STICKS}, "real-desktop": made_up_pc.desktop, "real-build": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), "real-raid": lambda root: made_up_pc.desktop(root, raid=True), "this-pc": "/",
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
         "real-cores": lambda root: made_up_pc.desktop(root, amd=True, count=False),
         "real-blocked": lambda root: made_up_pc.desktop(root, "1002:743f", "Navi 24 [Radeon RX 6500 XT]"),
         "real-later": lambda root: made_up_pc.desktop(root, "1002:73df", "Navi 22 [Radeon RX 6700 XT]"),
+        "real-graphics": lambda root: made_up_pc.desktop(root, "10de:1184", "GK104 [GeForce GTX 770]", skylake=True),
         "real-not-yet": lambda root: made_up_pc.desktop(root, "10de:11c0", "GK106 [GeForce GTX 660]"),
         "real-other-chip": lambda root: made_up_pc.desktop(root, "1002:6fdf", "Polaris 20 XL [Radeon RX 580 2048SP]"),
         "real-navi-24": lambda root: made_up_pc.desktop(root, "1002:743f", "Navi 24 [Radeon RX 6400/6500 XT/6500M]"),
@@ -2637,7 +2896,7 @@ REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:
         "real-laptop-new": lambda root: made_up_pc.desktop(root, "8086:a7a8", "Raptor Lake-P [UHD Graphics]", laptop=True, new=True, wifi="8086:51f1"),
         "real-two-chips": lambda root: made_up_pc.desktop(root, "10de:2503", "GA106 [GeForce RTX 3060]", inside=("8086:3e92", "CoffeeLake-S GT2 [UHD Graphics 630]")),
         "real-laptop-screen": lambda root: made_up_pc.desktop(root, chassis=10, skylake=True, wifi="8086:2723"),
-        "real-editor-folder": made_up_pc.desktop,
+        "real-editor-folder": made_up_pc.desktop, "real-editor-update": made_up_pc.desktop,
         "real-report": made_up_pc.desktop,
         "real-editor-care": made_up_pc.desktop,
         "real-editor-damaged": made_up_pc.desktop,
@@ -2876,6 +3135,12 @@ def real_why(a):
     a.check("the checked PC is open", a.page() == "check" and a.js("return on('Open Last Files')"), a.page())
 
 
+def sound_numbers(folder):
+    """The numbers of the sound settings in the startup files of a folder."""
+    config = plistlib.loads((folder / "EFI/OC/config.plist").read_bytes())
+    return {int.from_bytes(d["layout-id"], "little") for d in config["DeviceProperties"]["Add"].values() if "layout-id" in d}
+
+
 def real_return(a):
     """The stick is made, the PC restarts, and the person comes back."""
     to_build(a)
@@ -2927,10 +3192,46 @@ def real_return(a):
     a.press("Start Over...", "sheet")
     a.press("Cancel")
     a.click("[data-way=yes]")
-    a.on("after")
-    a.expect("the guide goes on after the installation", "text('#toolbar p') === 'macOS is running' && on('Done')")
+    a.on("works")
+    a.expect("the list of what works comes after the installation", f"{ROWS}.every((t) => t === 'Not tried') && $('#sidebar [aria-current]').dataset.do === 'step 5'")
     fits_window(a, "macOS runs", ("usual",))
-    a.press("Done", "welcome")
+    # The sound does not work. The number changes on the stick and in the finished files on this PC, and nothing else does.
+    made = next((a.home / "DATA_HOME/hackbook/builds").glob("*/EFI")).parent
+    before, first = files_of(stick), sound_numbers(stick)
+    works(a, "Sound", False, "fix")
+    a.expect("the sound chip is named", "/ALC1220/.test(text('.tried p')) && $$('.tried li.silent').length === 1 && !!$('.mend')")
+    fits_window(a, "real sound", ("usual",))
+    number = a.js("return +text('.mend b').match(/[0-9]+/)[0]")
+    a.press("Put on the Stick...")
+    a.until(lambda: a.js("return !!sheet() && /sound settings/.test(text('.panel h2'))"), 20, "the question")
+    a.sheet("sound settings")
+    a.press("Cancel")
+    a.check("Cancel leaves the stick alone", files_of(stick) == before)
+    a.press("Put on the Stick...")
+    a.until(lambda: a.js("return !!sheet() && /sound settings/.test(text('.panel h2'))"), 20, "the question")
+    a.sheet("sound settings")
+    a.press("Put on the Stick")
+    a.until(lambda: a.js("return !sheet() && on('Still No Sound')"), 30, "the new files")
+    a.check("the stick has the new number", first != {number} and sound_numbers(stick) == {number}, (first, number, sound_numbers(stick)))
+    sets = [sound_numbers(place.parent) for place in made.parent.glob("*/EFI")]
+    a.check("a new set of finished files on this PC has it too, and the one from before is kept", {number} in sets and first in sets, sets)
+    now = files_of(stick)
+    changed = {name for name in before.keys() | now.keys() if before.get(name) != now.get(name)}
+    a.check("the installer and the drivers on the stick are the same as before", all(name.endswith("config.plist") or "hackbook" in name.lower() for name in changed), sorted(changed)[:6])
+    a.again()
+    a.on("welcome")
+    a.press("Check This PC", "check")
+    result(a)
+    a.press("Open Last Files", "files")
+    a.press("After Installing", "works")
+    a.expect("the answers are kept for the next time", f"{ROWS}.filter((t) => t === 'Not tried').length === 7")
+    a.click(".checks .row:nth-child(2)")
+    a.sheet()
+    a.click(".panel .buttons .btn:nth-of-type(2)")
+    a.on("fix")
+    a.expect("both numbers are known as silent", f"text('.tried li.silent').includes('number {number}') && !text('.mend b').includes('number {number}')")
+    a.back("works")
+    a.press("Open the Guide", "after")
     a.again()
     a.check("nobody is asked again", a.page() == "welcome", a.page())
 
@@ -3179,7 +3480,7 @@ def setup_window(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

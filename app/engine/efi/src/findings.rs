@@ -81,7 +81,7 @@ impl Editor {
         let mut add = |id: &str, level, title: String, text: String, fix, open: Vec<Step>| {
             found.push(Finding { id: id.to_owned(), level, title, text, fix, get: Vec::new(), open: ats(&open) });
         };
-        if self.version.is_none() {
+        if self.version().is_none() && self.newer().is_none() {
             add("version", Level::Advice, "Another version of OpenCore".into(), "Hackbook knows the settings of OpenCore 1.0.8. These files have another version, or a special one, so the names of the settings are not checked.".into(), None, Vec::new());
         }
 
@@ -146,7 +146,7 @@ impl Editor {
         let wants = self.text("Misc/Boot/PickerMode").as_deref() == Some("External");
         if wants && !efi_on("opencanopy") {
             add("menu", Level::Advice, "The start menu has no pictures".into(), "The settings ask for a menu with pictures, but the driver OpenCanopy.efi is not in use. OpenCore shows a list of words.".into(), Some("Use the List of Words"), way("Misc/Boot"));
-        } else if wants && self.version.is_some() && !self.has_pictures() {
+        } else if wants && self.version().is_some() && !self.has_pictures() {
             add("menu", Level::Advice, "The start menu has no pictures".into(), "Files for the chosen look are missing, so OpenCore shows a list of words.".into(), Some("Use the List of Words"), way("Misc/Boot"));
         } else if !wants && efi_on("opencanopy") && self.has_pictures() {
             add("menu:show", Level::Advice, "The pictures of the start menu are off".into(), "The driver OpenCanopy.efi and its pictures are there, but the settings ask for a list of words.".into(), Some("Show Pictures"), way("Misc/Boot"));
@@ -161,7 +161,7 @@ impl Editor {
         }
 
         // Names and kinds of the settings.
-        if self.version.is_some() {
+        if self.version().is_some() {
             let misfits = self.misfits();
             for (what, id, level, one, many, body, fix) in [
                 (What::Missing, "keys:missing", Level::Problem, "A setting is missing", "settings are missing", "OpenCore 1.0.8 expects them. Hackbook can add them with their usual values:", Some("Add Them")),

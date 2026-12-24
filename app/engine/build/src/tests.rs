@@ -721,6 +721,7 @@ fn dates_are_right() {
 
 fn edits(puts: &[(&str, &str)], gone: &[&str]) -> EditedFiles {
     EditedFiles {
+        opencore: None,
         puts: puts.iter().map(|(path, text)| (path.parse().unwrap(), text.as_bytes().to_vec())).collect(),
         gone: gone.iter().map(|path| path.parse().unwrap()).collect(),
     }

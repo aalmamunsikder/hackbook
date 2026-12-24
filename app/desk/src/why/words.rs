@@ -478,6 +478,36 @@ pub(super) fn change(line: ChangeLine) -> Change {
     Change { title, detail }
 }
 
+/// After an update of OpenCore on a stick, or on the drive that macOS starts from.
+/// `copies`: the program that copies the files to the drive is on the stick. Only Hackbook puts it there.
+pub(super) fn try_update(about: &About<'_>, stick: bool, copies: bool) -> (Vec<Step>, String) {
+    if stick {
+        let key = match about.key {
+            Some(key) => format!("Tap {key} when the screen goes dark, and choose {}.", about.name),
+            None => format!("Tap F8, F9, F11, F12 or Esc when the screen goes dark, and choose {}.", about.name),
+        };
+        return (vec![
+            step("Start macOS from the stick", key),
+            if copies {
+                step("If all is well, copy the files to the drive", "Open the stick in macOS and double-click Start without the stick.")
+            } else {
+                step("If all is well, update the drive too", "Open the startup files on the drive with Hackbook, and update them in the same way.")
+            },
+            step("If it stops, start without the stick", "Everything is as before. Then come back, and Hackbook finds out why."),
+        ], restart(about));
+    }
+    (vec![
+        step("Have your USB stick ready", "It still has the old files, so macOS starts from it whatever happens."),
+        step("Restart this PC", "If macOS starts as always, you are done."),
+        step("If it stops, start from the stick", "Then open these files here again and go back to the version from before."),
+    ], "Save your work and restart this PC. If macOS does not start, plug in your USB stick and start from it.".into())
+}
+
+pub(super) fn sound_done(name: &str, number: u16) -> Done {
+    let body = format!("Sound settings number {number} are on {name} now. Start macOS from it and play a song.");
+    Done { drive: name.to_owned(), title: "The new settings are on the stick".into(), body, steps: Vec::new(), restart: String::new(), undo: false }
+}
+
 pub(super) fn done(about: &About<'_>, change: &str, repair: Option<&Work>, undo: bool) -> Done {
     let name = about.name;
     let work = repair.filter(|_| change == REPAIR);

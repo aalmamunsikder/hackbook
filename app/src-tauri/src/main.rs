@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod after;
 mod commands;
 mod editor;
 mod frame;
@@ -40,6 +41,7 @@ fn main() {
         .manage(std::sync::Arc::<ports::Checking>::default())
         .manage(editor::Desk::default())
         .manage(hackbook_desk::why::Visit::default())
+        .manage(after::Samples::default())
         .manage(redraw::Redrawn::default())
         .setup(|app| {
             frame::prepare(app, frame::HACKBOOK)?;
@@ -112,12 +114,19 @@ fn main() {
             editor::editor_drivers,
             editor::editor_get_drivers,
             editor::editor_update_drivers,
+            editor::editor_update_opencore,
             editor::editor_stop_getting,
             editor::editor_review,
             editor::editor_save,
             editor::editor_versions,
             editor::editor_restore,
             editor::editor_show,
+            after::after,
+            after::tell_after,
+            after::fix_after,
+            after::graphics_done,
+            after::plan_sound,
+            after::put_sound,
             why::returning,
             why::macos_runs,
             why::start_over,

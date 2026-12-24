@@ -96,6 +96,8 @@ pub struct Papers {
     pub copy: Option<Vec<u8>>,
     /// `Set up the graphics.command`, another one. Only for graphics that need a driver from others.
     pub graphics: Option<Vec<u8>>,
+    /// `CHECK IN MACOS.html`: what to try when macOS runs.
+    pub list: Option<Vec<u8>>,
     /// Name and text of each licence, for the folder `Licences`.
     pub licences: BTreeMap<RelPath, Vec<u8>>,
 }
@@ -436,7 +438,7 @@ fn papers(input: &PlanInput<'_>, resolved: &ResolvedPlan) -> Result<Vec<FilePlac
         }
         BuildProfile::Daily => {}
     }
-    let programs = [(hackbook_build::COPY_FILE, &input.papers.copy), (hackbook_build::GRAPHICS_FILE, &input.papers.graphics)];
+    let programs = [(hackbook_build::COPY_FILE, &input.papers.copy), (hackbook_build::GRAPHICS_FILE, &input.papers.graphics), (hackbook_build::LIST_FILE, &input.papers.list)];
     for (name, program) in programs {
         if let Some(program) = program {
             files.push(made(path(name)?, program.clone()));

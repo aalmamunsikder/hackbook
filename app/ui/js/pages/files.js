@@ -1,11 +1,12 @@
 // What to do with the finished startup files of a real PC, and the printed version.
 import * as core from "../core.js";
-import { button, esc, folds, heading, lines, listing, note } from "../parts.js";
+import { button, esc, folds, heading, icon, lines, listing, note, words } from "../parts.js";
 import { askStart, needDrive, readNotes } from "../sheets.js";
 import { checkPorts } from "./ports.js";
 import { toStick } from "./stick.js";
 import { editMade } from "./editor.js";
 import { findOut } from "./return.js";
+import { startBuild } from "./choices.js";
 
 const TABS = [["next", "What to do next"], ["bios", "PC settings"], ["tries", "If it does not start"]];
 const nameOf = ({ pc, release }) => pc.choices.find((c) => c.id === release)?.name ?? "";
@@ -55,7 +56,7 @@ function tries({ tries: all }) {
 const edited = ({ builds, release, drive }) => !!builds[`${release} ${drive}`]?.edited;
 
 /** Makes the files again with these changes and no others. The finished ones stay until the new ones are ready. */
-async function makeAgain(app, title, text, tries) {
+async function makeAgain(app, title, text, tries, then) {
   const { state } = app;
   if (!state.drive) return needDrive(app);
   if (!await app.sheet({
@@ -64,6 +65,7 @@ async function makeAgain(app, title, text, tries) {
     buttons: [{ label: "Cancel", value: false }, { label: "Make New Files", kind: "primary", value: true }],
     cancel: false,
   }) || !await askStart(app)) return;
+  await then?.();
   Object.assign(state, { tries, making: true, wanted: { choice: app.choice(), tries } });
   app.sync();                           // not built any more, so the build page starts the job
   app.go("build");
@@ -73,7 +75,8 @@ const ids = (list) => list.map((t) => t.id);
 const names = (list) => listing.format(list.map((t) => t.title));
 const stay = (list) => (list.length ? ` ${names(list)} ${list.length === 1 ? "stays" : "stay"} in the files.` : "");
 
-async function tryThis(app, id) {
+/** New files with this change. `then` runs right before the build begins. */
+export async function makeFiles(app, id, then) {
   const { tries: all } = app.state.advice, change = all.find((t) => t.id === id), last = usedOf(app.state).at(-1);
   let keep = usedOf(app.state);
   // Changes that did not help must not pile up. The ones before the last were kept because they helped.
@@ -87,7 +90,7 @@ async function tryThis(app, id) {
     if (!helped) keep = keep.slice(0, -1);
   }
   const kept = keep.length ? `${stay(keep)} If the new change is for the same thing, it takes its place.` : "";
-  await makeAgain(app, "Make new files with this change?", `${change.title}. ${change.body}${kept}`, [...ids(keep), id]);
+  await makeAgain(app, "Make new files with this change?", `${change.title}. ${change.body}${kept}`, [...ids(keep), id], then);
 }
 
 function remove(app, id) {
@@ -152,7 +155,7 @@ export const files = {
       if (b.dataset.ports !== undefined) return void checkPorts(app).catch(app.fail);
       if (b.dataset.find !== undefined) return void findOut(app).catch(app.fail);
       const { more, try: wanted, remove: gone } = b.dataset;
-      (more !== undefined ? readNotes(app, "Good to know about your files", app.state.advice.notes) : wanted ? tryThis(app, wanted) : remove(app, gone)).catch(app.fail);
+      (more !== undefined ? readNotes(app, "Good to know about your files", app.state.advice.notes) : wanted ? makeFiles(app, wanted) : remove(app, gone)).catch(app.fail);
     });
   },
 };
@@ -171,4 +174,24 @@ export function printFiles({ state }) {
     ${part("<h2>If macOS does not start, or a part does not work</h2><p>Hackbook can make the files again with one of these changes. Try one at a time, from top to bottom. To get back to them, open Hackbook on this PC and choose Check This PC, then Open Last Files, then the tab If it does not start.</p>",
       tries.map((t) => (t.used ? { title: `${t.title} (in your files now)`, body: `${t.purpose} ${t.body}` } : { title: t.symptom, body: `${t.symptom_text} ${t.title}: ${t.body}` })))}`;
   window.print();
+}
+
+/** After an update of Hackbook: new files are offered once, and only if this PC gains something. */
+export async function askRenew(app) {
+  const { last, pc, release, drive } = app.state;
+  if (pc.demo || !last?.gains.length || last.release !== release || last.drive !== drive) return;
+  const asked = `${last.id} ${last.now}`;
+  try { if (localStorage.getItem("renew") === asked) return; } catch { /* then it is asked every time */ }
+  const many = ["", "one thing", "two things", "three things", "four things"][last.gains.length];
+  const again = await app.sheet({
+    wide: true,
+    title: "Build new startup files?",
+    body: `You made yours ${last.made} with Hackbook ${last.app}. Version ${last.now} would do ${many} differently for this PC.`,
+    html: `<div class="group what">${last.gains.map((g) => `<div class="row"><span class="tile">${icon(g.icon, 18)}</span>${words(g.title, g.text)}</div>`).join("")}</div><p class="kept">If everything works, you can keep what you have.</p>`,
+    buttons: [{ label: "Keep Mine", value: false }, { label: "Build Again...", kind: "primary", value: true }],
+    cancel: null,
+  });
+  if (again === null) return;
+  try { localStorage.setItem("renew", asked); } catch { /* same here */ }
+  if (again) await startBuild(app);
 }
