@@ -41,6 +41,8 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
   <img alt="The window of Hackbook after it has checked a PC: five parts work, and Wi-Fi works after installing" src="docs/images/app-light.webp" width="100%">
 </picture>
 
+<a href="https://github.com/aalmamunsikder/hackbook/releases/tag/v1.2.0"><img alt="What's new in Hackbook 1.2: touchpads are now found on newer laptops with Windows, you choose the graphics if two chips can work, macOS Tahoe on AMD as an experiment, a new fix to try if the PC wakes up right after sleep, and 9 more drivers for the editor" src="docs/images/whats-new.webp" width="100%"></a>
+
 ## What it does
 
 <table>
