@@ -821,8 +821,8 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "acpi.touchpadNotSure",
-        "The touchpad may not work at first",
-        "The files switch it on in the way that Windows does. We can't tell in advance whether macOS then finds it.",
+        "Touch may not work at first",
+        "The files switch the touchpad or the touch screen on in the way that Windows does. We can't tell in advance whether macOS then finds it.",
         "Keep a USB mouse ready, also while you install macOS.",
     ),
     t(

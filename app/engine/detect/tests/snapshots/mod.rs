@@ -167,7 +167,8 @@ impl Pc {
         self.add(Some(parent), Device {
             bus: "ACPI".into(),
             hardware_ids: ids.iter().take(1).flat_map(|id| [format!(r"ACPI\{id}"), format!("*{id}")]).collect(),
-            compatible_ids: ids.iter().skip(1).map(|id| format!("*{id}")).collect(),
+            // The firmware gives this one as a text, and then Windows writes it in another way. Seen on a real laptop.
+            compatible_ids: ids.iter().skip(1).flat_map(|id| if id.ends_with("0C50") { vec![format!(r"ACPI\{id}"), id.to_string()] } else { vec![format!("*{id}")] }).collect(),
             class: class.map(str::to_owned),
             name: text(name),
             location_paths: vec![path.split('.').map(|step| format!("ACPI({step})")).collect::<Vec<_>>().join("#")],

@@ -20,10 +20,11 @@ const NET: &str = "4d36e972-e325-11ce-bfc1-08002be10318";
 const BLUETOOTH: &str = "e0cbf06c-cd8b-4647-bb8a-263b43f0f974";
 const BIOMETRIC: &str = "53d29ef7-377c-4d14-864b-eb3a85769359";
 
-/// `*PNP0C0A` and its relatives, the device's own name first.
+/// `PNP0C0A` and its relatives, the device's own name first. Windows writes a name that the firmware gives as a number
+/// as `*PNP0303`, and one that it gives as a text as `ACPI\PNP0C50`. The latter is how every I2C touchpad has it.
 pub(super) fn acpi_ids(device: &Device) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    for id in device.ids().filter_map(|id| id.strip_prefix('*').map(str::to_owned)) {
+    for id in device.ids().filter_map(|id| id.strip_prefix('*').or_else(|| id.strip_prefix(r"ACPI\")).map(str::to_owned)) {
         if is_hid(&id) && !found.contains(&id) {
             found.push(id);
         }
