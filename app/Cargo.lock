@@ -1688,9 +1688,11 @@ dependencies = [
 name = "hackbook-desk"
 version = "1.2.0"
 dependencies = [
+ "hackbook-acpi",
  "hackbook-build",
  "hackbook-config",
  "hackbook-core",
+ "hackbook-data",
  "hackbook-efi",
  "hackbook-fetch",
  "hackbook-host",

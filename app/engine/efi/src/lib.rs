@@ -462,8 +462,29 @@ impl Editor {
         self.get(&way(place))
     }
 
+    /// Whether the start menu with pictures can be used: its driver is there and on, with its pictures.
+    pub fn can_show_pictures(&self) -> bool {
+        let place = way(List::Drivers.place());
+        let on = edit::entries(&self.now.doc, List::Drivers).iter().enumerate().any(|(index, file)| file.eq_ignore_ascii_case(PICTURE_MENU) && self.is_on(&below(&place, index)));
+        on && self.has_pictures()
+    }
+
+    /// The version of OpenCore that the files had before the changes, if it is another one now.
+    pub fn other_opencore(&self) -> Option<String> {
+        let now = self.version()?;
+        (self.first.main.as_ref().map(|known| known.version.as_str()) != Some(now)).then(|| now.to_owned())
+    }
+
     pub fn text(&self, place: &str) -> Option<String> {
         text(self.at(place)?)
+    }
+
+    /// The number at `Misc/Boot/Timeout`.
+    pub fn number(&self, place: &str) -> Option<i64> {
+        match self.at(place)?.value() {
+            Value::Integer(number) => i64::try_from(number).ok(),
+            _ => None,
+        }
     }
 
     pub(crate) fn text_in(&self, path: &[Step], key: &str) -> String {

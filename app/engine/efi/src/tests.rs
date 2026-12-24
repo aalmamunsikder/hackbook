@@ -1461,3 +1461,70 @@ fn settings_of_real_older_versions_fit_the_new_one() {
         fs::write(folder.join("new.plist"), editor.config()).unwrap();
     }
 }
+
+#[test]
+fn copies_say_what_came_after_them() {
+    let world = good();
+    let folder = world.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    let mut editor = edited(&world);
+    copies.first(&editor.spot, "The first files").unwrap();
+    copies.first(&editor.spot, "The first files").unwrap();
+    copies.save_as(&editor, Some("Before the change for sleep")).unwrap();
+    editor.saved();
+    on(&mut editor, "Misc/Boot/ShowPicker", true);
+    copies.save(&editor).unwrap();
+    let reasons: Vec<_> = copies.list(&editor.spot).into_iter().map(|copy| copy.reason).collect();
+    assert_eq!(reasons, [None, Some("Before the change for sleep".into()), Some("The first files".into())]);
+}
+
+/// The stick gets the files of the drive. What belongs to other systems stays on it.
+#[test]
+fn the_files_of_one_place_go_to_another() {
+    let (drive, stick) = (good(), good());
+    let folder = stick.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    let before = stick.files();
+    let editor = edited(&drive);
+    copies.save(&editor).unwrap();
+    let (from, to) = (&editor.spot, stick.open().spot);
+    assert!(!copies.same(from, &to));
+    copies.over(from, &to, "Before the files of the drive").unwrap();
+    assert!(copies.same(from, &to));
+    let after = stick.files();
+    assert_eq!(after["EFI/OC/config.plist"], drive.files()["EFI/OC/config.plist"]);
+    assert!(before.iter().filter(|(file, _)| file.contains("Microsoft") || file.contains("other")).all(|(file, bytes)| after.get(file) == Some(bytes)));
+    assert!(!after.contains_key("EFI/OC/ACPI/SSDT-EC.aml"));
+    let back = &copies.list(&to)[0];
+    assert_eq!(back.reason.as_deref(), Some("Before the files of the drive"));
+    copies.restore(&to, &back.id).unwrap();
+    assert_eq!(stick.files()["EFI/OC/config.plist"], before["EFI/OC/config.plist"]);
+
+    // And all of them into a new folder.
+    let out = stick.root().join("out");
+    fs::create_dir(&out).unwrap();
+    copies.export(from, &out).unwrap();
+    assert!(copies.same(from, &find(&RealHost, &out).unwrap()));
+    assert!(copies.export(from, &out).is_err(), "nothing is replaced");
+}
+
+/// Without its rename the table would do harm, and the same rename twice stops nothing but looks like a mistake.
+#[test]
+fn a_table_comes_with_its_renames_and_only_once() {
+    use hackbook_types::{AcpiPatch, Bytes, GeneratedTable};
+    let world = good();
+    let mut editor = world.open();
+    let mut bytes = b"SSDT".to_vec();
+    bytes.extend(40u32.to_le_bytes());
+    bytes.resize(40, 0);
+    let table = GeneratedTable { file_name: "SSDT-PRW.aml".parse().unwrap(), comment: "Sleep".into(), bytes: Bytes(bytes) };
+    let patch = |find: &[u8], replace: &[u8]| AcpiPatch { comment: "Sleep".into(), find: Bytes(find.to_vec()), replace: Bytes(replace.to_vec()), ..AcpiPatch::default() };
+    let patches = [patch(b"GPRW", b"XPRW"), patch(b"UPRW", b"YPRW")];
+    editor.add_table(&table, &patches).unwrap();
+    editor.add_table(&table, &patches).unwrap();
+    assert_eq!((editor.items("ACPI/Patch").len(), editor.items("ACPI/Add").len()), (2, 2));
+    assert!(editor.items("ACPI/Patch").iter().all(|(entry, _)| editor.is_on(entry)));
+    assert!(editor.findings().iter().all(|finding| finding.level != Level::Stop));
+    Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
+    assert!(world.files().contains_key("EFI/OC/ACPI/SSDT-PRW.aml"));
+}

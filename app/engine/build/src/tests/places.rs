@@ -291,3 +291,23 @@ fn a_lock_that_is_held_for_a_moment_is_no_running_job() {
     });
     assert_eq!(world.folder.names().len(), 0);
 }
+
+/// The answers are from a real macOS 15, except for the stick.
+#[test]
+fn what_macos_says_about_its_drives() {
+    use crate::place::mac::{disk, Info};
+    let xml = |inside: &str| format!(r#"<plist version="1.0"><dict>{inside}</dict></plist>"#).into_bytes();
+    let word = |key: &str, value: &str| format!("<key>{key}</key><string>{value}</string>");
+    // APFS: the drive below it counts.
+    let root = xml(&format!("<key>APFSPhysicalStores</key><array><dict>{}</dict></array>{}{}{}", word("APFSPhysicalStore", "disk0s2"), word("BusProtocol", "SATA"), word("MediaName", ""), word("ParentWholeDisk", "disk1")));
+    assert_eq!(disk(&root).as_deref(), Some("disk0"));
+    let whole = xml(&format!("{}{}<key>Internal</key><true/>", word("BusProtocol", "SATA"), word("MediaName", "WD Blue  SN570 Media")));
+    let efi = xml(&format!("{}{}{}", word("ParentWholeDisk", "disk0"), word("DiskUUID", "69A8AF57"), word("VolumeUUID", "0E239BC6")));
+    assert_eq!(Info::read(&efi, Some(&whole)), Some(Info { kind: DriveKind::Internal, name: Some("WD Blue SN570".into()), volume: Some("69A8AF57".into()) }));
+    let stick = xml(&format!("{}{}<key>Internal</key><false/>", word("BusProtocol", "USB"), word("MediaName", "Ultra")));
+    // A stick with the old scheme has no name for its partition, only for the volume.
+    let part = xml(&format!("{}{}", word("ParentWholeDisk", "disk2"), word("VolumeUUID", "0E239BC6")));
+    assert_eq!(Info::read(&part, Some(&stick)), Some(Info { kind: DriveKind::Removable, name: Some("Ultra".into()), volume: Some("0E239BC6".into()) }));
+    assert_eq!(Info::read(&xml(""), None).map(|info| info.kind), Some(DriveKind::Unknown));
+    assert_eq!((disk(b"?"), disk(&xml(&word("ParentWholeDisk", "disk; rm"))), Info::read(b"?", None)), (None, None, None));
+}

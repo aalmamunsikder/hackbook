@@ -25,7 +25,7 @@ export const folds = (notes, name = "notes") => notes.map((n, i) => `<details na
 export const small = (text, tone = "") => `<small class="${tone}">${esc(text)}</small>`;
 export const words = (title, detail, tone) => `<div><b>${esc(title)}</b>${small(detail, tone)}</div>`;
 /** [{title, detail, value}] as rows that grow with their text. `from` is the first number, or nothing for no numbers. */
-export const lines = (list, from) => `<div class="group lines" role="list">${list.map((l, i) => `<div class="row" role="listitem">${from ? `<span class="num">${from + i}</span>` : ""}${words(l.title, l.detail)}${l.value ? `<span class="value">${esc(l.value)}</span>` : ""}</div>`).join("")}</div>`;
+export const lines = (list, from) => `<div class="group lines" role="list">${list.map((l, i) => `<div class="row" role="listitem">${from ? `<span class="num">${from + i}</span>` : ""}${l.value?.length > 40 ? `<div><b>${esc(l.title)}</b>${small(l.detail)}<code>${esc(l.value)}</code></div>` : `${words(l.title, l.detail)}${l.value ? `<span class="value">${esc(l.value)}</span>` : ""}`}</div>`).join("")}</div>`;
 export const infoRow = (name, size, title, detail, more = "") => `<div class="row"><span class="accent">${icon(name, size, 1.6)}</span>${words(title, detail)}${more}</div>`;
 export const listing = new Intl.ListFormat("en-GB");
 

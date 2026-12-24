@@ -175,3 +175,71 @@ fn all_of_it_together_and_nothing_at_all() {
     assert_eq!(seen.home.unwrap().name, "WD Blue SN570");
     assert_eq!(seen.rest.unwrap().moments.len(), 4);
 }
+
+/// Two drives with a start area, and a stick with the old scheme whose first partition has startup files.
+fn drives(folder: &std::path::Path, open: bool) -> Made {
+    let text = |bytes: &str| bytes.as_bytes().to_vec();
+    let plist = |inside: String| text(&format!("<plist version=\"1.0\">{inside}</plist>"));
+    let part = |id: &str, content: &str, uuid: &str, place: Option<&str>| format!("<dict><key>DeviceIdentifier</key><string>{id}</string><key>Content</key><string>{content}</string>{uuid}{}</dict>",
+        place.map(|place| format!("<key>MountPoint</key><string>{place}</string>")).unwrap_or_default());
+    let uuid = |digit: &str| format!("<key>DiskUUID</key><string>{}-0000-0000-0000-000000000000</string>", digit.repeat(8));
+    let disk = |parts: &[String]| format!("<dict><key>Partitions</key><array>{}</array></dict>", parts.concat());
+    let stick = folder.join("stick");
+    let list = [
+        disk(&[part("disk0s1", "EFI", &uuid("a"), None), part("disk0s2", "Microsoft Basic Data", &uuid("b"), Some("/Volumes/Windows"))]),
+        disk(&[part("disk1s1", "EFI", &uuid("c"), None), part("disk1s2", "Apple_APFS", &uuid("d"), None)]),
+        disk(&[part("disk3s1", "DOS_FAT_32", "", Some(stick.to_str().unwrap()))]),
+    ];
+    let drive = |name: &str, bus: &str| plist(format!("<dict><key>MediaName</key><string>{name}</string><key>BusProtocol</key><string>{bus}</string></dict>"));
+    let place = if open { format!("<key>MountPoint</key><string>{}</string>", folder.join("efi").display()) } else { "<key>MountPoint</key><string></string>".into() };
+    Made(BTreeMap::from([
+        ("diskutil list -plist".into(), plist(format!("<dict><key>AllDisksAndPartitions</key><array>{}</array></dict>", list.concat()))),
+        ("diskutil info -plist /".into(), plist("<dict><key>APFSPhysicalStores</key><array><dict><key>APFSPhysicalStore</key><string>disk1s2</string></dict></array></dict>".into())),
+        ("diskutil info -plist disk0".into(), drive("Crucial MX500", "SATA")),
+        ("diskutil info -plist disk1".into(), drive("WD Blue SN570", "PCI-Express")),
+        ("diskutil info -plist disk1s1".into(), plist(format!("<dict>{place}</dict>"))),
+        ("diskutil info -plist disk3".into(), drive("SanDisk Ultra", "USB")),
+        ("osascript -e do shell script \"/usr/sbin/diskutil mount disk1s1\" with prompt \"Hackbook wants to open the startup files of this PC.\" with administrator privileges".into(), text("Volume EFI on disk1s1 mounted")),
+    ]))
+}
+
+#[test]
+fn where_the_startup_files_can_be() {
+    let folder = std::env::temp_dir().join(format!("hackbook-areas-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("stick/EFI/OC")).unwrap();
+    let mut made = drives(&folder, true);
+    let names = |made: &Made| disks::areas(made).into_iter().map(|area| (area.partition, area.home, area.started, area.drive.usb)).collect::<Vec<_>>();
+    // The drive of macOS comes first, and the stick last. The part with Windows is none.
+    assert_eq!(names(&made), [("disk1s1".into(), true, false, false), ("disk0s1".into(), false, false, false), ("disk3s1".into(), false, false, true)]);
+    made.0.insert(format!("nvram {OPENCORE}:boot-path"), b"x\tHD(1,GPT,AAAAAAAA-0000-0000-0000-000000000000,0x28,0x64000)/x".to_vec());
+    assert_eq!(names(&made)[0], ("disk0s1".into(), false, true, false));
+    assert_eq!(disks::open(&made, "disk1s1"), Some(folder.join("efi")));
+    // The person said no, and a name that is none never becomes a command.
+    assert_eq!(disks::open(&made, "disk0s1"), None);
+    made.0.insert("osascript".into(), Vec::new());
+    for name in ["disk1s1; ls", "disk1", "disk1s", "sdb1", "disk1s1s2", ""] {
+        assert_eq!(disks::open(&made, name), None);
+    }
+    assert_eq!(disks::folder(&drives(&folder, false), "disk1s1"), None);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn what_apple_offers() {
+    let list = "Software Update Tool\n\nFinding available software\nSoftware Update found the following new or updated software:\n* Label: macOS Sequoia 15.8.5-24H510\n\tTitle: macOS Sequoia 15.8.5, Version: 15.8.5, Size: 1573241KiB, Recommended: YES, Action: restart, \n* Label: Safari18-18.6\n\tTitle: Safari, Version: 18.6, Size: 150000KiB, Recommended: YES, \n* Label: macOS Tahoe 26.7.5-25G500\n\tTitle: macOS Tahoe 26.7.5, Version: 26.7.5, Size: 8573241KiB, Recommended: YES, Action: restart, \n";
+    assert_eq!(read::offers(list).into_iter().map(|offer| (offer.title, offer.version)).collect::<Vec<_>>(), [("macOS Sequoia 15.8.5".into(), "15.8.5".into()), ("macOS Tahoe 26.7.5".into(), "26.7.5".into())]);
+    assert!(read::offers("No new software available.").is_empty());
+}
+
+#[test]
+fn the_sound_chip_the_tables_and_the_start() {
+    let chips = |ids: &[u32]| format!("<plist version=\"1.0\"><array>{}</array></plist>", ids.iter().map(|id| format!("<dict><key>IOHDACodecVendorID</key><integer>{id}</integer></dict>")).collect::<String>());
+    // The graphics card is asked first, and has no sockets.
+    assert_eq!(read::sound_chip(chips(&[0x8086_280B, 0x10EC_0897]).as_bytes()), Some((0x10EC, 0x0897)));
+    assert_eq!(read::sound_chip(chips(&[0x1002_AA01]).as_bytes()), None);
+    let all = r#"<plist version="1.0"><array><dict><key>ACPI Tables</key><dict><key>SSDT-10</key><data>Mw==</data><key>SSDT</key><data>MQ==</data><key>DSDT</key><data>MA==</data><key>SSDT-2</key><data>Mg==</data></dict></dict></array></plist>"#;
+    assert_eq!(read::tables(all.as_bytes()), [b"0", b"1", b"2", b"3"]);
+    assert!(read::tables(b"").is_empty());
+    assert_eq!(boot_time("{ sec = 1766570000, usec = 551233 } Thu Dec 24 09:53:20 2026"), Some(1_766_570_000));
+    assert_eq!(boot_time("?"), None);
+}

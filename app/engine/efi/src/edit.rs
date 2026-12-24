@@ -6,6 +6,7 @@ use hackbook_build::LABELS_FROM_FILES;
 use hackbook_config::plist::Value as Base;
 use hackbook_config::{LOG_TO_FILE, LOG_TO_SCREEN, MENU_LOOK, MENU_THEME};
 use hackbook_plist::{Change, ChangeError, Document, Kind, NewValue, Step, Value};
+use hackbook_types::{AcpiPatch, GeneratedTable};
 use hackbook_smbios::identity::{MacIdentity, RANDOM_LEN};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -550,6 +551,48 @@ impl Editor {
             push_file(&mut next.doc, list, &top)?;
         }
         Ok(next)
+    }
+
+    /// A table that Hackbook made for this PC, with the renames that belong to it. Without them it would do harm.
+    pub fn add_table(&mut self, table: &GeneratedTable, patches: &[AcpiPatch]) -> Result<(), EditError> {
+        let mut next = self.with_files(List::Tables, vec![NewFile { path: table.file_name.to_string(), bytes: table.bytes.0.clone() }], None)?;
+        let list = way("ACPI/Patch");
+        let Some(NewValue::Dict(usual)) = base(&below(&list, 0)).map(new_value) else { return Err(EditError::Other) };
+        // The same rename twice would find nothing the second time, and OpenCore would complain at every start.
+        let there: Vec<_> = self.items("ACPI/Patch").into_iter().map(|(path, _)| [below(&path, "Find"), below(&path, "Replace")].map(|path| match self.get(&path).map(|entry| entry.value()) {
+            Some(Value::Data(bytes)) => bytes.to_vec(),
+            _ => Vec::new(),
+        })).collect();
+        for patch in patches {
+            if there.iter().any(|[find, replace]| *find == patch.find.0 && *replace == patch.replace.0) {
+                continue;
+            }
+            let number = |number: u32| NewValue::Integer(number.into());
+            let bytes = |bytes: &[u8]| NewValue::Data(bytes.to_vec());
+            let mut entry = usual.clone();
+            for (key, value) in &mut entry {
+                *value = match key.as_str() {
+                    "Base" => NewValue::Text(patch.base.as_ref().map(ToString::to_string).unwrap_or_default()),
+                    "BaseSkip" => number(patch.base_skip),
+                    "Comment" => NewValue::Text(patch.comment.clone()),
+                    "Count" => number(patch.count),
+                    "Enabled" => NewValue::Bool(true),
+                    "Find" => bytes(&patch.find.0),
+                    "Limit" => number(patch.limit),
+                    "Mask" => bytes(&patch.mask.0),
+                    "OemTableId" => bytes(&patch.table.oem_table_id),
+                    "Replace" => bytes(&patch.replace.0),
+                    "ReplaceMask" => bytes(&patch.replace_mask.0),
+                    "Skip" => number(patch.skip),
+                    "TableLength" => number(patch.table.length),
+                    "TableSignature" => bytes(&patch.table.signature),
+                    _ => continue,
+                };
+            }
+            push(&mut next.doc, &list, NewValue::Dict(entry))?;
+        }
+        self.step(next);
+        Ok(())
     }
 
     /// A driver of our list, with its files. The menu with pictures also brings what is in the

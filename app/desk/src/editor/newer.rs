@@ -17,6 +17,8 @@ pub enum Where {
 
 pub(super) fn place_of(open: &Open) -> Where {
     match &open.own {
+        _ if open.used.as_ref().is_some_and(|(_, stick)| *stick) => Where::Stick,
+        _ if open.used.is_some() => Where::Drive,
         Some(_) => Where::Own,
         None if why::is_outside(&open.editor.spot.efi) => Where::Stick,
         None => Where::Drive,
@@ -85,19 +87,22 @@ impl Desk {
 
     /// The same, and then saved, if OpenCore's own check has nothing against it.
     pub fn renew(&self) -> Result<(Updated, Option<PathBuf>), Failure> {
-        let (newer, place, efi) = self.with(|open| {
+        let (newer, place, efi, used) = self.with(|open| {
             if open.editor.is_changed() {
                 return Err(failure("Save your changes first", "There are changes in these files that are not saved yet. Save them or undo them, and then update OpenCore."));
             }
-            Ok((open.editor.newer(), place_of(open), open.editor.spot.efi.clone()))
+            Ok((open.editor.newer(), place_of(open), open.editor.spot.efi.clone(), open.used.clone()))
         })?;
         let old = self.id();
         self.update_opencore()?;
         let newer = newer.ok_or_else(not_open)?;
         let review = self.review()?;
         let folder = efi.parent().unwrap_or(&efi);
-        let drive = why::name_of(folder);
-        let (steps, restart) = why::try_update(folder, place == Where::Stick);
+        let drive = used.as_ref().map(|(name, _)| name.clone()).unwrap_or_else(|| why::name_of(folder));
+        let (mut steps, restart) = why::try_update(folder, &drive, place == Where::Stick);
+        if let (Some(_), Where::Drive, Some(last)) = (&used, place, steps.last_mut()) {
+            last.detail = "Then open Hackbook and choose Backups. It goes back to the version from before.".into();
+        }
         let mut updated = Updated { from: newer.from, to: newer.to, place, drive, saved: None, before: None, steps, restart, left: newer.left };
         if !review.stops.is_empty() || matches!(review.check, Check::Problems { .. }) {
             return Ok((updated, None));

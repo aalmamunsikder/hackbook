@@ -3,10 +3,11 @@
 import * as core from "../core.js";
 import { button, dot, esc, heading, icon, kindOf, note, single, tower, words } from "../parts.js";
 import { ring } from "./after.js";
+import { mayLook, openFiles, openRepair, withoutStick } from "./area.js";
 
 const { home } = core;
 /** The rows of the sidebar: page, name, sign. */
-export const AREA = [["overview", "Overview", "done"]];
+export const AREA = [["overview", "Overview", "done"], ["updates", "Updates", "download"], ["startup", "Startup", "power"], ["repairs", "Repairs", "hammer"], ["backups", "Backups", "undo"]];
 const page = (more) => ({ step: -1, tools: [], subtitle: ({ state }) => state.home?.macos ?? "macOS", ...more });
 const split = (left, right) => `<div class="split"><div class="stage">${left}</div><div class="side">${right}</div></div>`;
 const ANSWER = { good: true, bad: false, open: null };
@@ -27,11 +28,25 @@ function line(row, can) {
   return `<div class="row">${text}${said(row)}</div>`;
 }
 /** A button is only there if its page is. */
-const can = (app) => (act) => act === "play" || app.has("repairs");
+const can = () => () => true;
+
+/** What the button of a row opens. */
+const openRow = (app, { id }) => (id === "start" ? withoutStick(app) : openRepair(app, id));
+
+/** The first page in macOS. */
+const hello = (view) => split(`${tower(0.62, true, kindOf(view))}<div class="caption"><b>This PC</b>It runs ${esc(view.macos)}</div>`,
+  `${heading("Your hackintosh is running", "From now on, Hackbook helps you to keep it that way.")}
+  <div class="group lines mine">${[["macOS", view.macos.replace("macOS ", "")], ...view.facts].map(([name, value]) => `<div class="row"><b>${esc(name)}</b><span class="value">${esc(value)}</span></div>`).join("")}</div>${mayLook()}`);
+async function greet(app) {
+  await home.greeted();
+  app.state.home.first = false;
+  app.redraw(true);
+}
 
 /** Looks at macOS once more. Takes a few seconds. */
 export async function lookAgain(app) {
   app.state.home = await app.hold(home.look(), "Looking at your hackintosh...");
+  app.state.area.tiles = null;
   if (app.onPage("overview")) app.redraw();
 }
 
@@ -40,11 +55,12 @@ export const overview = page({
   area: "overview",
   title: "Overview",
   cls: "works",
-  status: ({ state }) => state.home?.news ?? "Hackbook only looks. It changes nothing, and it needs no password.",
-  buttons: (app) => (app.state.home ? [{ label: "Check Again", act: () => lookAgain(app) }] : []),
+  status: ({ state }) => (state.home?.first ? "Hackbook sends nothing about this PC to anybody." : state.home?.news) ?? "Hackbook only looks. It changes nothing, and it needs no password.",
+  buttons: (app) => (app.state.home?.first ? [{ label: "Continue", act: () => greet(app) }] : app.state.home ? [{ label: "Check Again", act: () => lookAgain(app) }] : []),
   view(app) {
     const { home: view } = app.state;
     if (!view) return split(tower(0.62, true, "pc"), `${heading("Your hackintosh is running", "Hackbook looks at it now. That takes a few seconds.")}${note("shield", "Nothing leaves this PC", "Hackbook sends nothing about it to anybody.")}`);
+    if (view.first) return hello(view);
     const checks = view.rows.map((row) => ({ answer: ANSWER[row.state] }));
     const picture = view.release ? ring({ release: view.release, name: view.name, checks }) : tower(0.62, true, kindOf(view));
     return split(`${picture}<div class="caption"><b>${esc(view.works)}</b>Checked just now</div>`,
@@ -54,8 +70,10 @@ export const overview = page({
     const go = single(async ({ ask: id, act, row }) => {
       if (id) return ask(app, id);
       if (act === "play") return listen(app);
-      return app.repair(row);
+      return openRow(app, app.state.home.rows.find((one) => one.id === row));
     });
+    el.querySelector("[data-open-files]")?.addEventListener("click", () => look().catch(app.fail));
+    const look = single(async () => { if (await openFiles(app, true)) await greet(app); });
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ask], [data-act]");
       if (b) go(b.dataset).catch(app.fail);
@@ -65,6 +83,7 @@ export const overview = page({
 
 async function tell(app, id, works) {
   app.state.home = await app.hold(home.tell(id, works));
+  app.state.area.tiles = null;
   app.redraw();
 }
 

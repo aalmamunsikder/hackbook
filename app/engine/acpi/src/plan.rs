@@ -1,8 +1,8 @@
 //! From tables to the finished plan.
 
 use hackbook_types::{
-    AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, CpuGeneration, CpuVendor, Evidence, HardwareProfile, MacModelId,
-    ResolvedPlan, Tri,
+    AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, CpuGeneration, CpuVendor, DarwinVersion, DeviceKey, Evidence,
+    GpuPlan, HardwareProfile, InternetPlan, MacModelId, MacRelease, MacTarget, Offer, ResolvedPlan, Tri,
 };
 
 use crate::aml::reader::{read, Namespace};
@@ -50,6 +50,31 @@ const MARK: &[u8; 4] = b"HKBK";
 /// results, and a blocked plan contains no tables, patches or deletes.
 pub fn plan(input: &AcpiInput) -> AcpiPlan {
     plan_with(input, Maker::OURS, &Stop::never())
+}
+
+/// Only the change that keeps a PC asleep, for startup files that are finished already. `None` if these tables have no
+/// events that could wake it, or if they are changed for that already. The rest of the PC does not matter for it.
+pub fn stay_asleep(tables: &[RawTable]) -> Option<AcpiPlan> {
+    let Loaded { tables, .. } = load(tables, TableSource::LivePc).ok()?;
+    let stop = Stop::never();
+    let ns = read(&tables, &stop).ok()?;
+    let profile = HardwareProfile::default();
+    let nobody = DeviceKey::cpu();
+    let resolved = ResolvedPlan {
+        target: MacTarget::whole(MacRelease::Sequoia, DarwinVersion::new(24, 0, 0)),
+        offer: Offer::Offered,
+        gpu: GpuPlan { display: nobody.clone(), roles: Default::default(), cable_move: None },
+        install_drive: nobody,
+        disable: Vec::new(),
+        internet: InternetPlan::NotSolved,
+        pending_drive_mode_change: false,
+        needs: Default::default(),
+        not_working: Vec::new(),
+        decisions: Vec::new(),
+    };
+    let mut parts = vec![rules::wake::rule(&Pc::new(&profile, &resolved, None, &ns, Maker::OURS))];
+    keep_only_good(&ns, &mut parts);
+    Some(finish(parts, AcpiHints::default())).filter(|plan| !plan.tables.is_empty())
 }
 
 /// Like [`plan`], but it asks `stopped` again and again and gives up soon after the

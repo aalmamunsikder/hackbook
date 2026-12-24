@@ -371,13 +371,13 @@ fn device_of(file: &File) -> Option<u64> {
 pub(crate) use crate::windows::system::{device_at, device_of, free_bytes, used_bytes};
 
 /// Bytes that can still be written.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn free_bytes(folder: &Path) -> Option<u64> {
     let stat = rustix::fs::statvfs(folder).ok()?;
     stat.f_bavail.checked_mul(stat.f_frsize)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn used_bytes(folder: &Path) -> Option<u64> {
     let stat = rustix::fs::statvfs(folder).ok()?;
     stat.f_blocks.checked_sub(stat.f_bfree)?.checked_mul(stat.f_frsize)
@@ -389,18 +389,25 @@ fn flush_volume(folder: &Path) -> io::Result<()> {
 }
 
 /// Nothing is written there yet.
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub(crate) fn free_bytes(_: &Path) -> Option<u64> {
     None
 }
 
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub(crate) fn used_bytes(_: &Path) -> Option<u64> {
     None
 }
 
+/// macOS has no such step for a single drive, so all of them get their bytes.
+#[cfg(target_os = "macos")]
+fn flush_volume(_: &Path) -> io::Result<()> {
+    rustix::fs::sync();
+    Ok(())
+}
+
 /// Every file was flushed by itself. The rest needs the rights of an administrator on Windows: see `windows::client`.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn flush_volume(_: &Path) -> io::Result<()> {
     Ok(())
 }

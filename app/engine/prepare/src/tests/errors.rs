@@ -252,7 +252,8 @@ fn tables_come_in_the_order_of_their_numbers() {
     }
 }
 
-#[cfg(unix)]
+/// The drive of a Mac takes no names that are not UTF-8.
+#[cfg(target_os = "linux")]
 #[test]
 fn unreadable_files_and_strange_names_in_a_copy() {
     use std::os::unix::ffi::OsStringExt;

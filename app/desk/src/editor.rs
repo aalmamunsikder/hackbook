@@ -53,6 +53,8 @@ struct Open {
     own: Option<FinishedBuild>,
     title: String,
     sub: String,
+    /// In macOS: the name of the drive, and whether it is a stick.
+    used: Option<(String, bool)>,
 }
 
 fn number() -> u64 {
@@ -83,6 +85,11 @@ fn random() -> Option<[u8; hackbook_smbios::identity::RANDOM_LEN]> {
 fn builds(folders: &Folders) -> Result<BuildFolder<'static>, Failure> {
     static HOST: RealHost = RealHost;
     BuildFolder::open(&HOST, &folders.builds).map_err(|error| Failure::from(&hackbook_prepare::PrepareError::from(error)))
+}
+
+/// The newest OpenCore that Hackbook knows.
+pub(crate) fn newest_opencore() -> String {
+    known().opencore.into_iter().next().map(|opencore| opencore.version).unwrap_or_default()
 }
 
 /// What the list of downloads says about OpenCore and its drivers.
@@ -187,7 +194,7 @@ fn open_own(folders: &Folders, known: Known, id: &str) -> Result<Open, Failure> 
     let build = own_files(folders)?.into_iter().find(|build| build.info.id == id).ok_or_else(gone)?;
     builds(folders)?.verify(&build).map_err(|_| gone())?;
     let editor = open_at(&build.folder, known)?;
-    Ok(Open { number: number(), editor, title: title_of(&build), sub: made(&build), own: Some(build) })
+    Ok(Open { number: number(), editor, title: title_of(&build), sub: made(&build), own: Some(build), used: None })
 }
 
 fn open_at(folder: &Path, known: Known) -> Result<Editor, Failure> {
@@ -219,7 +226,7 @@ fn open_any(folders: &Folders, known: Known, folder: &Path) -> Result<Open, Open
     let name = |path: &Path| path.file_name().map(|name| name.to_string_lossy().into_owned());
     let title = efi.parent().and_then(name).or_else(|| name(efi)).unwrap_or_else(|| "Startup files".into());
     let sub = if RealHost.drive_kind(efi) == DriveKind::Removable { "On a USB drive" } else { "In a folder" };
-    Ok(Open { number: number(), title, sub: sub.into(), own: None, editor })
+    Ok(Open { number: number(), title, sub: sub.into(), own: None, editor, used: None })
 }
 
 /// The frame around every page.
@@ -284,6 +291,42 @@ impl Desk {
     /// Puts an earlier version in the place of files with damaged settings, and opens it.
     pub fn repair(&self, id: &str) -> Result<Frame, Failure> {
         repair(&folders()?, self, id)
+    }
+
+    /// The files that this PC starts with, or those on its stick, with a name for them.
+    pub(crate) fn open_used(&self, folder: &Path, title: &str, sub: &str, stick: bool) -> Result<Frame, Failure> {
+        let mut new = open_any(&folders()?, known(), folder).map_err(wrong)?;
+        (new.title, new.sub, new.used) = (title.to_owned(), sub.to_owned(), Some((title.to_owned(), stick)));
+        Ok(self.put(new))
+    }
+
+    pub(crate) fn see<T>(&self, look: impl FnOnce(&Editor) -> T) -> Result<T, Failure> {
+        self.with(|open| Ok(look(&open.editor)))
+    }
+
+    /// How many drivers have a newer version. Nothing if no files are open.
+    pub(crate) fn newer_drivers(&self) -> Option<usize> {
+        self.see(|editor| editor.updates().len()).ok()
+    }
+
+    pub(crate) fn add_tables(&self, plan: &hackbook_types::AcpiPlan) -> Result<(), Failure> {
+        self.with(|open| plan.tables.iter().enumerate().try_for_each(|(index, table)| {
+            // The renames belong to all of them together.
+            open.editor.add_table(table, if index == 0 { &plan.patches } else { &[] }).map_err(refused)
+        }))
+    }
+
+    /// Saves files from elsewhere at once, for a repair that the person has seen. `false` if they had all of it already.
+    pub(crate) fn save_plain(&self, reason: &str) -> Result<bool, Failure> {
+        let folders = folders()?;
+        self.with(|open| {
+            if !open.editor.is_changed() {
+                return Ok(false);
+            }
+            Copies::new(&RealHost, &folders.backups).save_as(&open.editor, Some(reason)).map_err(|e| failure(e.words().0, e.words().1))?;
+            open.editor.saved();
+            Ok(true)
+        })
     }
 
     pub fn close(&self) {
@@ -872,7 +915,8 @@ fn save(folders: &Folders, desk: &Desk, mark: &str) -> Result<(Saved, Option<Pat
                 ("Your changes are in a new set of files, and the one from before is still there. For the USB stick, Hackbook goes on using another set: the one that says “in use” when you open startup files.", None, None)
             }
         } else {
-            Copies::new(&RealHost, &folders.backups).save(&open.editor).map_err(|e| failure(e.words().0, e.words().1))?;
+            let reason = open.editor.other_opencore().map(|version| format!("Before OpenCore {version}"));
+            Copies::new(&RealHost, &folders.backups).save_as(&open.editor, reason.as_deref()).map_err(|e| failure(e.words().0, e.words().1))?;
             open.editor.saved();
             ("The files are changed where they are. A copy of the ones from before is on this computer, under Earlier versions.", None, None)
         };
@@ -889,6 +933,8 @@ pub struct Version {
     pub first: bool,
     /// iMac20,1. Only for files from elsewhere.
     pub model: Option<String>,
+    /// "Before OpenCore 1.0.8"
+    pub reason: Option<String>,
     /// It can be from another stick.
     pub unsure: bool,
 }
@@ -905,7 +951,7 @@ fn exact(time: u64) -> String {
 
 fn copies_of(folders: &Folders, spot: &Spot) -> Vec<Version> {
     let list = Copies::new(&RealHost, &folders.backups).list(spot);
-    list.into_iter().map(|Earlier { id, made_at, first, model, unsure }| Version { id, when: exact(made_at), first, model, unsure }).collect()
+    list.into_iter().map(|Earlier { id, made_at, first, model, reason, unsure }| Version { id, when: exact(made_at), first, model, reason, unsure }).collect()
 }
 
 fn versions(folders: &Folders, open: &Open) -> Result<Vec<Version>, Failure> {
@@ -913,7 +959,7 @@ fn versions(folders: &Folders, open: &Open) -> Result<Vec<Version>, Failure> {
     let all = own_files(folders)?;
     let root = root_of(&all, build);
     let same = all.iter().filter(|other| other.info.id != build.info.id && root_of(&all, other) == root);
-    Ok(same.map(|other| Version { id: other.info.id.clone(), when: exact(other.info.made_at), first: other.info.edited_from.is_none(), model: None, unsure: false }).collect())
+    Ok(same.map(|other| Version { id: other.info.id.clone(), when: exact(other.info.made_at), first: other.info.edited_from.is_none(), model: None, reason: None, unsure: false }).collect())
 }
 
 fn restore(folders: &Folders, desk: &Desk, id: &str) -> Result<(Saved, Option<PathBuf>), Failure> {

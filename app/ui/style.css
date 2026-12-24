@@ -36,6 +36,7 @@ svg.i { display: block; flex: none; fill: none; stroke: none; pointer-events: no
 /* ---------------------------------------------------------------- the window */
 #window { position: absolute; inset: 0; background: var(--content); overflow: hidden; isolation: isolate; }
 .floating #window { inset: 32px; border-radius: 16px; box-shadow: 0 0 0 1px var(--outline), var(--shadow); }
+.mac #window { border-radius: 16px; box-shadow: inset 0 0 0 .5px var(--outline); }
 #app { display: flex; height: 100%; }
 #grips { display: none; }
 .floating #grips { display: block; }
@@ -449,3 +450,32 @@ details p { color: var(--soft); line-height: 18px; margin: 7px 0 0 17px; }
 #sidebar .needs { width: 8px; height: 8px; border-radius: 50%; background: #f08a00; margin-left: auto; margin-right: 4px; }
 .group.music { margin-top: 16px; } .music .row.playing { height: 78px; gap: 14px; } .playing > div { flex: 1; min-width: 0; } .playing .meter { margin-top: 12px; }
 .playing .meter i { width: 100%; transform-origin: left; animation: play 9s linear both; } @keyframes play { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---------------------------------------------------------------- Your Hackintosh */
+.stage > h3 { position: absolute; left: 24px; top: 20px; font-size: 13px; font-weight: 600; }
+.mend.look { margin-top: 18px; background: var(--accent-wash, var(--fill)); }
+.mine { margin-top: 18px; } .mine .row { justify-content: space-between; min-height: 42px; } .mine b { font-weight: 500; } .mine .value { color: var(--soft); }
+.updates h3 { font-size: 13px; font-weight: 600; margin: 22px 0 8px; }
+.renew .row { width: 100%; min-height: 74px; gap: 16px; text-align: left; } .renew .row > div:not(.badge) { flex: 1; min-width: 0; } .renew b { font-size: 14px; } .renew small { font-size: 13px; line-height: 18px; }
+.renew .badge { width: 38px; height: 38px; flex: none; } .renew button.row > .i, .tile-card > .i { flex: none; color: var(--faint, var(--soft)); }
+.renew button.row:hover, .tile-card:hover { background: var(--fill); } .renew button.row:active, .tile-card:active { background: var(--fill-down); } .renew button.row:focus-visible { outline-offset: -3px; border-radius: 12px; }
+.answer.care { color: var(--care); } .answer.soft { color: var(--soft); }
+.group.wait { display: flex; align-items: center; gap: 12px; padding: 24px 20px; margin-top: 18px; color: var(--soft); }
+.group.ready { margin-top: 16px; } .ready + .kept { margin-top: 12px; } .ready .row { min-height: 58px; gap: 16px; } .ready .dot { flex: none; } .ready .tick { flex: none; width: 18px; height: 18px; margin: 0 2px; accent-color: var(--accent); }
+.startup fieldset { border: 0; padding: 0; margin: 0; min-width: 0; } .startup fieldset:disabled { opacity: .55; }
+.starts { margin-top: 16px; } .starts .row { min-height: 55px; gap: 16px; } .starts .row > div { flex: 1; min-width: 0; } .starts .row > :last-child:not(div) { flex: none; }
+.menu { width: calc(100% - 48px); height: 190px; border-radius: 10px; background: #0b0c0f; border: 1px solid #000; box-shadow: 0 14px 30px #00000059; color: #f5f5f7; display: grid; align-content: center; justify-items: center; gap: 18px; transform: translateY(-10px); }
+.menu ul { display: flex; gap: 14px; list-style: none; margin: 0; padding: 0; } .menu li { width: 84px; padding: 12px 0 8px; border-radius: 10px; display: grid; justify-items: center; gap: 9px; font-size: 11px; } .menu li.on { background: #ffffff1f; font-weight: 600; }
+.menu li i { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(#5a5d64, #2f3136); box-shadow: inset 0 1px 1px #ffffff40; } .menu .badge { width: 52px; height: 52px; }
+.menu p { font-size: 11px; color: #a1a1a6; } .menu.text { justify-items: start; padding: 0 22px; } .menu pre { font: 11px/17px ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; margin: 0; }
+.problems { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0 12px; }
+.tile-card { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 10px 16px; text-align: left; margin: 0; } .tile-card > div { flex: 1; min-width: 0; } .tile-card b { display: block; font-size: 14px; font-weight: 600; } .tile-card small { display: block; font-size: 12.5px; line-height: 17px; margin-top: 2px; color: var(--soft); } .tile-card small.care { color: var(--care); font-weight: 500; }
+.tile-card .needs { width: 8px; height: 8px; border-radius: 50%; background: #f08a00; flex: none; }
+.nostart { min-height: 60px; gap: 16px; } .nostart > div { flex: 1; min-width: 0; } .nostart .accent { flex: none; width: 36px; display: grid; place-items: center; }
+.night { list-style: none; margin: 0; padding: 0; position: absolute; left: 24px; right: 20px; top: 60px; bottom: 62px; overflow: auto; }
+.night li { display: grid; grid-template-columns: 42px 22px 1fr; gap: 13px; min-height: 62px; position: relative; font-size: 13px; } .night time { color: var(--soft); font-weight: 500; padding-top: 3px; } .night li > div { padding-top: 3px; } .night b { font-weight: 600; display: block; } .night small { font-size: 12px; }
+.night span { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; z-index: 1; } .night .care span { background: #f08a00; } .night .good span { background: var(--good); } .night .care small { color: var(--care); font-weight: 500; }
+.night li:not(:last-child)::after { content: ""; position: absolute; left: 65px; top: 27px; bottom: 5px; width: 2px; background: var(--fill-down); }
+.slept { position: absolute; left: 24px; right: 24px; bottom: 0; height: 62px; border-top: 1px solid var(--line); display: flex; align-items: center; font-size: 12px; color: var(--soft); }
+.lines code { display: block; font: 12px/18px ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 0; background: var(--fill); border-radius: 7px; padding: 7px 10px; margin: 7px 0 3px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.copies { margin-top: 16px; } .copies .row { min-height: 62px; gap: 14px; } .copies .row > div { flex: 1; min-width: 0; } .copies .dot { flex: none; } .dot.quiet { background: var(--fill-down); color: var(--soft); } .away { opacity: .45; }

@@ -218,10 +218,10 @@ pub(crate) fn is_outside(folder: &Path) -> bool {
 }
 
 /// What to do after an update of OpenCore, and how to start from the drive.
-pub(crate) fn try_update(folder: &Path, stick: bool) -> (Vec<Step>, String) {
-    let (memory, name) = (memory(), name_of(folder));
+pub(crate) fn try_update(folder: &Path, name: &str, stick: bool) -> (Vec<Step>, String) {
+    let memory = memory();
     let copies = folder.join(hackbook_build::COPY_FILE).is_file();
-    words::try_update(&words::About { name: &name, key: memory.installer.as_ref().and_then(|installer| installer.key.as_deref()) }, stick, copies)
+    words::try_update(&words::About { name, key: memory.installer.as_ref().and_then(|installer| installer.key.as_deref()) }, stick, copies)
 }
 
 fn place(folder: &Path) -> Place {

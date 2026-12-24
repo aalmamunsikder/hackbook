@@ -169,7 +169,9 @@ fn the_page_in_the_folder_says_what_the_last_page_says() {
         let plain = page.replace("&#39;", "'").replace("&quot;", "\"").replace("&amp;", "&");
         // The page is also on the stick, so it has the whole guide and nothing about the folder.
         let guide = job.pc.guide(Release::Sonoma, job.made_up.profile.drives[0].key.as_str(), advice, false).unwrap();
-        assert!(advice.next[0].title.contains("Make the USB stick") && !plain.contains(&advice.next[0].title) && !plain.contains("Keep the folder"));
+        // Nobody makes a stick in macOS.
+        assert!(cfg!(target_os = "macos") || advice.next[0].title.contains("Make the USB stick"));
+        assert!(!plain.contains(&advice.next[0].title) && !plain.contains("Keep the folder"));
         assert!(plain.contains(&guide.target) && plain.contains(&guide.undo));
         let lines = guide.install.iter().chain(&guide.after).chain(&guide.keep).chain(&guide.key).chain(&advice.bios.must).chain(&advice.bios.check).chain([&advice.bios.save]);
         let texts = lines.flat_map(|l| [&l.title, &l.detail]).chain(advice.notes.iter().flat_map(|n| [&n.title, &n.body]));

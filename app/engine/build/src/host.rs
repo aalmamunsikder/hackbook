@@ -234,7 +234,7 @@ impl Host for RealHost {
 
     #[cfg(unix)]
     fn drive_name(&self, folder: &Path) -> Option<String> {
-        crate::place::linux::drive_name(Path::new("/"), folder)
+        system::drive_name(folder)
     }
 
     fn is_drive_root(&self, folder: &Path) -> Tri {
@@ -271,7 +271,64 @@ impl Host for RealHost {
     }
 }
 
-#[cfg(unix)]
+/// `diskutil` of macOS, asked about the partition that has the folder.
+#[cfg(target_os = "macos")]
+mod system {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+
+    use hackbook_types::Tri;
+
+    use super::DriveKind;
+    use crate::place::mac;
+
+    pub fn free_bytes(folder: &Path) -> Option<u64> {
+        let stat = rustix::fs::statvfs(folder).ok()?;
+        stat.f_bavail.checked_mul(stat.f_frsize)
+    }
+
+    /// The top of the partition: the last folder on the way up that is on the same one.
+    fn top(folder: &Path) -> Option<PathBuf> {
+        use std::os::unix::fs::MetadataExt;
+        let folder = std::fs::canonicalize(folder).ok()?;
+        let device = std::fs::metadata(&folder).ok()?.dev();
+        folder.ancestors().take_while(|path| std::fs::metadata(path).is_ok_and(|data| data.dev() == device)).last().map(Path::to_owned)
+    }
+
+    fn info(folder: &Path) -> Option<mac::Info> {
+        let ask = |what: &std::ffi::OsStr| {
+            let output = Command::new("/usr/sbin/diskutil").args(["info", "-plist"]).arg(what).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+            output.status.success().then_some(output.stdout)
+        };
+        let part = ask(top(folder)?.as_os_str())?;
+        // The name of the maker is only with the whole drive.
+        let disk = mac::disk(&part).and_then(|disk| ask(disk.as_ref()));
+        mac::Info::read(&part, disk.as_deref())
+    }
+
+    pub fn drive_kind(folder: &Path) -> DriveKind {
+        info(folder).map_or(DriveKind::Unknown, |info| info.kind)
+    }
+
+    pub fn drive_name(folder: &Path) -> Option<String> {
+        info(folder)?.name
+    }
+
+    pub fn volume(folder: &Path) -> Option<String> {
+        info(folder)?.volume
+    }
+
+    pub fn on_volume(folder: &Path) -> Option<String> {
+        let real = std::fs::canonicalize(folder).ok()?;
+        Some(format!("/{}", real.strip_prefix(top(folder)?).ok()?.to_str()?))
+    }
+
+    pub fn is_drive_root(folder: &Path) -> Tri {
+        top(folder).map_or(Tri::Unknown, |top| Tri::from(std::fs::canonicalize(folder).is_ok_and(|real| real == top)))
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 mod system {
     use std::path::Path;
 
@@ -287,6 +344,10 @@ mod system {
 
     pub fn drive_kind(folder: &Path) -> DriveKind {
         linux::drive_kind(Path::new("/"), folder)
+    }
+
+    pub fn drive_name(folder: &Path) -> Option<String> {
+        linux::drive_name(Path::new("/"), folder)
     }
 
     pub fn volume(folder: &Path) -> Option<String> {

@@ -241,3 +241,18 @@ fn any_usb_hub_can_be_hidden_on_request() {
     let plan = pc.plan();
     assert_eq!((outcome(&plan, HUB), plan.hints.can_hide_hub, plan.hints.rhub_disabled), (Generated, true, true));
 }
+
+/// Startup files that are finished: only this one change, from the tables of the running macOS.
+#[test]
+fn a_finished_pc_can_stay_asleep_too() {
+    let pc = TestPc::desktop(CpuCodename::CoffeeLakeS, join([wakes(*b"GPRW"), pci0([lpcb([clock()])])]));
+    let plan = crate::stay_asleep(&pc.tables).unwrap();
+    assert_eq!((plan.tables.len(), plan.patches.len()), (1, 1));
+    // OpenCore has renamed it already, so there is nothing left to do.
+    let mut changed = loaded(&pc.tables);
+    plan.patches.iter().for_each(|patch| apply(patch, &mut changed));
+    let changed: Vec<_> = changed.iter().map(|table| crate::RawTable(table.bytes.clone())).collect();
+    assert!(crate::stay_asleep(&changed).is_none());
+    assert!(crate::stay_asleep(&TestPc::desktop(CpuCodename::CoffeeLakeS, pci0([lpcb([clock()])])).tables).is_none());
+    assert!(crate::stay_asleep(&[]).is_none());
+}

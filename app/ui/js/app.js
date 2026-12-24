@@ -12,9 +12,10 @@ import { settings, install, after, load, printGuide } from "./pages/guide.js";
 import { editor, mayClose, updated } from "./pages/editor.js";
 import { finish, fix, graphics, openWorks, patch as graphicsSteps, works } from "./pages/after.js";
 import { again, comeBack, plug, why } from "./pages/return.js";
+import { backups, repair, repairs, startup, updates } from "./pages/area.js";
 import { AREA, lookAgain, overview } from "./pages/home.js";
 
-const PAGES = { overview, welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, works, graphics, patch: graphicsSteps, fix, finish, editor, return: comeBack, plug, why, again, updated };
+const PAGES = { overview, updates, startup, repairs, repair, backups, welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, works, graphics, patch: graphicsSteps, fix, finish, editor, return: comeBack, plug, why, again, updated };
 /** After a start from the installer drive. They need no checked PC, and Back follows the history. */
 const BACK = ["return", "plug", "why", "again", "updated"];
 const GUIDE = ["settings", "install", "after"];
@@ -56,7 +57,8 @@ const fresh = () => ({
 });
 // `sample` is the made-up PC of the demo, or null for this PC. `pc` is null until the first check.
 // `system` says what works on this system: {check, build, note, limit}.
-const state = { mac: false, home: null, system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, updated: null, byHand: false, ...fresh() };
+// `area`: what the pages of "Your Hackintosh" show: {updates, startup, tiles, repair, backups}.
+const state = { mac: false, home: null, area: {}, system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, updated: null, byHand: false, ...fresh() };
 
 /** Checks this PC, or loads the sample of the demo. */
 const look = () => (state.sample ? core.sample(state.sample) : core.check().then(complete));
@@ -117,6 +119,7 @@ async function hold(work, words = "") {
 function fits({ id, reading }) {
   // A real PC has a guide only with its finished files.
   if (reading) return usable() && (state.pc.demo || (state.built && !!state.drive));
+  if (id === "repair") return state.mac && !!state.area.repair;
   if (AREA.some(([one]) => one === id)) return state.mac;
   if (id === "welcome") return true;
   if (id === "editor") return !!state.editor;
@@ -612,7 +615,7 @@ function press(name) {
   const [act, step] = name.split(" ");
   if (name === "step 5") return locked() || !canWork() || (here.id === "works" && !here.reading) || run(() => openWorks(app));
   if (act === "news") return run(ACTS.news);
-  if (act === "area") return wait || locked() || page.area === step || visit(step);
+  if (act === "area") return wait || locked() || here.id === step || visit(step);
   if (wait && !["help", "prefs"].includes(act)) return;
   if (page.press) return run(() => page.press(app, name));
   if (act !== "step") return run(ACTS[act]);
@@ -780,6 +783,8 @@ for (const [side, way, place] of GRIPS) {
   });
 }
 const float = (on) => root.classList.toggle("floating", on);
+
+root.classList.toggle("mac", mac);        // macOS draws only the shadow
 
 for (const bar of ["sidebar", "toolbar"]) $(bar).setAttribute("data-tauri-drag-region", "deep");
 $("sidebar").setAttribute("aria-label", "Steps and reference");

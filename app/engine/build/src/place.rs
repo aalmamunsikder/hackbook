@@ -94,6 +94,58 @@ pub(crate) fn refused_on_windows(path: &str) -> Option<FolderProblem> {
     }
 }
 
+/// What macOS says about the drive of a folder: the answers of `diskutil info -plist`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) mod mac {
+    use plist::{Dictionary, Value};
+
+    use crate::host::DriveKind;
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Info {
+        pub kind: DriveKind,
+        pub name: Option<String>,
+        pub volume: Option<String>,
+    }
+
+    fn dictionary(bytes: &[u8]) -> Option<Dictionary> {
+        Value::from_reader_xml(bytes).ok()?.into_dictionary()
+    }
+
+    fn word<'a>(from: &'a Dictionary, key: &str) -> Option<&'a str> {
+        from.get(key).and_then(Value::as_string).filter(|text| !text.is_empty())
+    }
+
+    /// The whole drive of a partition: `disk2`.
+    pub fn disk(part: &[u8]) -> Option<String> {
+        let part = dictionary(part)?;
+        // APFS stands on another partition.
+        let store = part.get("APFSPhysicalStores").and_then(Value::as_array).and_then(|all| all.first()?.as_dictionary()).and_then(|one| word(one, "APFSPhysicalStore"));
+        let id = store.or_else(|| word(&part, "ParentWholeDisk"))?;
+        let digits = id.strip_prefix("disk")?.split('s').next()?;
+        (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then(|| format!("disk{digits}"))
+    }
+
+    impl Info {
+        pub fn read(part: &[u8], disk: Option<&[u8]>) -> Option<Info> {
+            let part = dictionary(part)?;
+            let disk = disk.and_then(dictionary);
+            let either = |key: &str| disk.as_ref().and_then(|disk| word(disk, key)).or_else(|| word(&part, key));
+            let is = |key: &str| disk.as_ref().and_then(|disk| disk.get(key)).or_else(|| part.get(key)).and_then(Value::as_boolean);
+            let kind = match (either("BusProtocol"), is("Internal"), is("RemovableMediaOrExternalDevice").or_else(|| is("RemovableMedia"))) {
+                (Some("USB" | "Secure Digital" | "Thunderbolt" | "FireWire"), ..) | (_, _, Some(true)) => DriveKind::Removable,
+                (_, Some(true), _) => DriveKind::Internal,
+                (_, Some(false), _) => DriveKind::Removable,
+                _ => DriveKind::Unknown,
+            };
+            let name = either("MediaName").map(|name| name.split_whitespace().filter(|word| *word != "Media").collect::<Vec<_>>().join(" "));
+            let name = name.filter(|name| !name.is_empty() && name.len() <= 60 && !name.chars().any(char::is_control));
+            let volume = ["DiskUUID", "VolumeUUID"].iter().find_map(|key| word(&part, key)).map(str::to_owned);
+            Some(Info { kind, name, volume })
+        }
+    }
+}
+
 /// What Linux says about the drive of a folder. `root` is `/`, or a made-up system
 /// in the tests.
 #[cfg(unix)]

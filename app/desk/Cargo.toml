@@ -8,6 +8,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+hackbook-acpi = { path = "../engine/acpi" }
+hackbook-data = { path = "../engine/data" }
 hackbook-config = { path = "../engine/config" }
 hackbook-core = { path = "../core" }
 hackbook-build = { path = "../engine/build" }

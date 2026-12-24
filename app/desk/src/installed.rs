@@ -3,6 +3,16 @@
 //!
 //! What macOS does not say is never called broken. It is a question then.
 
+mod files;
+mod repairs;
+mod startup;
+mod updates;
+
+pub use files::{Backups, Change, Kept, Opened, Stick, Try};
+pub use repairs::{Card, Do, Problem, Repair, Tile};
+pub use startup::{set, startup, Look, Set, Startup};
+pub use updates::{Item, Ready, Updates};
+
 use hackbook_core::after::Id;
 use hackbook_core::versions::Release;
 use hackbook_build::{Host, RealHost};
@@ -19,9 +29,13 @@ use std::sync::{Mutex, PoisonError};
 pub struct Home {
     file: PathBuf,
     temporary: PathBuf,
+    /// Copies of the startup files.
+    backups: PathBuf,
     programs: Box<dyn Programs + Send + Sync>,
     /// The last look, so that an answer of the person needs no new one.
     seen: Mutex<Option<Seen>>,
+    /// Partitions that were opened with the password and have no startup files. Nobody has to type it twice for them.
+    empty: Mutex<Vec<String>>,
     /// The music that plays now.
     #[cfg(unix)]
     playing: Mutex<Option<std::process::Child>>,
@@ -35,7 +49,13 @@ impl Programs for Written {
     fn ask(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
         let name = format!("{} {}", program.rsplit('/').next()?, arguments.join(" "));
         let answers: BTreeMap<String, String> = serde_json::from_slice(&fs::read(&self.0).ok()?).ok()?;
-        answers.get(&name).map(|text| text.clone().into_bytes())
+        // After the password a partition is open, and other answers count: "open diskutil list -plist".
+        let open = self.0.with_extension("open");
+        let answer = Some(()).filter(|()| open.exists()).and_then(|()| answers.get(&format!("open {name}"))).or_else(|| answers.get(&name))?;
+        if name.starts_with("osascript ") {
+            fs::write(open, "").ok()?;
+        }
+        Some(answer.clone().into_bytes())
     }
 }
 
@@ -63,8 +83,10 @@ impl Home {
         Some(Home {
             file: folders.builds.parent()?.join("installed.json"),
             temporary: folders.temporary,
+            backups: folders.backups,
             programs,
             seen: Mutex::default(),
+            empty: Mutex::default(),
             #[cfg(unix)]
             playing: Mutex::default(),
         })
@@ -81,11 +103,22 @@ impl Home {
         fs::rename(new, &self.file)
     }
 
+    /// What macOS said the last time.
+    fn last(&self) -> Seen {
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        seen.unwrap_or_else(|| {
+            self.look();
+            self.seen.lock().unwrap_or_else(PoisonError::into_inner).clone().unwrap_or_default()
+        })
+    }
+
     /// Takes a few seconds.
     pub fn look(&self) -> Overview {
+        self.empty.lock().unwrap_or_else(PoisonError::into_inner).clear();
         let seen = mac::look(self.programs.as_ref());
         let mut known = self.known();
         known.saw(&seen);
+        known.woke_up(&seen);
         // Without the file the page is right all the same. Only the next one knows less.
         let _ = self.keep(&known);
         let view = overview(&seen, &known, RealHost.now());
@@ -100,6 +133,11 @@ impl Home {
         self.keep(&known).map_err(|_| failed("This could not be saved", "Check that your drive has free space, and try again."))?;
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner).clone().unwrap_or_default();
         Ok(overview(&seen, &known, RealHost.now()))
+    }
+
+    /// The person has seen the first page.
+    pub fn greeted(&self) {
+        self.change_known(|known| known.greeted = true);
     }
 
     /// Where the sound goes: `Headphones`. The music starts from the beginning if it plays already.
@@ -139,7 +177,34 @@ pub struct Known {
     /// The version before the last update, and whether the graphics had a driver there.
     pub before: Option<Before>,
     pub driver: bool,
+    /// The first page was closed.
+    pub greeted: bool,
+    /// The files that Hackbook opened last, and when their newest copy was made.
+    pub opened: Option<Opened>,
+    pub copied: Option<u64>,
+    /// The last starts of macOS, oldest first.
+    pub boots: Vec<Boot>,
+    /// The last start from a USB stick.
+    pub rescue: Option<Rescue>,
+    /// Changes of a repair that nobody has judged yet, oldest first.
+    pub tries: BTreeMap<Problem, Vec<Try>>,
 }
+
+/// One start of macOS.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Boot {
+    pub at: u64,
+    /// The name of the partition with the startup files.
+    pub place: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rescue {
+    pub drive: String,
+    pub at: u64,
+}
+
+const BOOTS: usize = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Told {
@@ -156,6 +221,21 @@ pub struct Before {
 impl Known {
     pub fn tell(&mut self, id: Id, works: bool, now: u64) {
         self.told.insert(id, Told { works, at: now });
+    }
+
+    /// Remembers this start of macOS, once.
+    pub fn woke_up(&mut self, seen: &Seen) {
+        let Some(at) = seen.booted else { return };
+        if let Some(drive) = seen.started.as_ref().filter(|drive| drive.usb) {
+            self.rescue = Some(Rescue { drive: drive.name.clone(), at });
+        }
+        // A clock that is set right moves the start by a few seconds.
+        if self.boots.iter().any(|boot| boot.at.abs_diff(at) < 90) {
+            return;
+        }
+        self.boots.push(Boot { at, place: seen.place.clone() });
+        let extra = self.boots.len().saturating_sub(BOOTS);
+        self.boots.drain(..extra);
     }
 
     /// Remembers this look. After an update of macOS the sound has to be heard again only if something else changed too, but
@@ -229,6 +309,8 @@ pub struct Overview {
     pub works: String,
     /// The bottom bar after an update of macOS.
     pub news: Option<String>,
+    /// Hackbook is new here, so it says first what it wants to do.
+    pub first: bool,
 }
 
 fn has_driver(seen: &Seen) -> bool {
@@ -443,7 +525,7 @@ pub fn overview(seen: &Seen, known: &Known, now: u64) -> Overview {
         macos,
         release,
         name: release.map(Release::name),
-        laptop: seen.model.as_deref().is_some_and(|model| model.starts_with("MacBook")),
+        laptop: seen.is_laptop(),
         specs: specs.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", "),
         facts: facts.into_iter().filter_map(|(name, value)| Some((name, value?))).collect(),
         title,
@@ -451,6 +533,7 @@ pub fn overview(seen: &Seen, known: &Known, now: u64) -> Overview {
         works: format!("{good} of {} work", rows.len()),
         rows,
         news: known.before.as_ref().filter(|_| gone).map(|before| format!("macOS was updated from {}.", before.macos)),
+        first: !known.greeted && known.copied.is_none(),
     }
 }
 
@@ -459,9 +542,9 @@ mod tests {
     use super::*;
     use hackbook_host::mac::{Cause, Drive, Graphics, Moment, Sound, Usb};
 
-    const NOW: u64 = 1_798_113_600; // 2026-12-24 12:00
+    pub(super) const NOW: u64 = 1_798_113_600; // 2026-12-24 12:00
 
-    fn healthy() -> Seen {
+    pub(super) fn healthy() -> Seen {
         let woke = |at: &str, cause, alone| Moment { at: at.into(), woke: Some(cause), alone };
         Seen {
             macos: Some("15.8.4".into()),
@@ -481,6 +564,9 @@ mod tests {
             }),
             home: Some(Drive { name: "WD Blue SN570".into(), usb: false }),
             started: Some(Drive { name: "WD Blue SN570".into(), usb: false }),
+            place: Some("69A8AF57".into()),
+            booted: Some(NOW - 3600),
+            patched: false,
         }
     }
 
@@ -575,6 +661,24 @@ mod tests {
         assert_eq!(release_of("26.7.5"), Some(Release::Tahoe));
         assert_eq!((release_of("27.3.1"), release_of("10.12")), (None, None));
         assert_eq!((date(0), date(NOW / DAY), date(11_016)), ((1970, 1, 1), (2026, 12, 24), (2000, 2, 29)));
+    }
+
+    #[test]
+    fn every_start_counts_once() {
+        let mut known = Known::default();
+        let mut seen = healthy();
+        known.woke_up(&seen);
+        // The clock was set right in between.
+        seen.booted = seen.booted.map(|at| at + 20);
+        known.woke_up(&seen);
+        assert_eq!((known.boots.len(), &known.rescue), (1, &None));
+        seen.started = Some(Drive { name: "SanDisk Ultra".into(), usb: true });
+        for start in 1..100 {
+            seen.booted = Some(NOW + start * 3600);
+            known.woke_up(&seen);
+        }
+        assert_eq!((known.boots.len(), known.boots[BOOTS - 1].at), (BOOTS, NOW + 99 * 3600));
+        assert_eq!(known.rescue.unwrap().drive, "SanDisk Ultra");
     }
 
     /// An older Hackbook has saved less.

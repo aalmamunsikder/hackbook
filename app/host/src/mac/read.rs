@@ -4,6 +4,7 @@ use super::{Drive, Graphics, Sound, Usb};
 use plist::Value as Plist;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 /// Names come from hardware. They are shown, so they get an end and no signs that nobody can see.
 pub fn clean(name: &str) -> Option<String> {
@@ -135,6 +136,71 @@ pub fn partition_uuid(path: &str) -> Option<String> {
     right.then(|| uuid.to_ascii_uppercase())
 }
 
+/// One line of `diskutil list`.
+pub struct Partition {
+    pub id: String,
+    pub uuid: String,
+    /// The small start area of a drive.
+    pub efi: bool,
+    pub folder: Option<PathBuf>,
+}
+
+pub fn partitions(list: &[u8]) -> Vec<Partition> {
+    let list = dictionary(list);
+    let disks = list.as_ref().and_then(|list| list.get("AllDisksAndPartitions")?.as_array()).into_iter().flatten().filter_map(Plist::as_dictionary);
+    disks.flat_map(|disk| disk.get("Partitions").and_then(Plist::as_array).into_iter().flatten()).filter_map(|part| {
+        let part = part.as_dictionary()?;
+        let word = |key: &str| part.get(key).and_then(Plist::as_string);
+        let folder = word("MountPoint").filter(|place| place.starts_with('/') && place.len() > 1).map(PathBuf::from);
+        // A stick with the old scheme gives its partitions no name of their own.
+        let uuid = word("DiskUUID").or_else(|| word("VolumeUUID")).unwrap_or_default().to_ascii_uppercase();
+        Some(Partition { id: word("DeviceIdentifier")?.to_owned(), uuid, efi: word("Content") == Some("EFI"), folder })
+    }).collect()
+}
+
+/// `{ sec = 1766570000, usec = 0 } Thu Dec 24 ...`
+pub fn boot_time(line: &str) -> Option<u64> {
+    line.split_once("sec = ")?.1.split(',').next()?.trim().parse().ok()
+}
+
+/// The first sound chip that macOS sees: vendor and device.
+pub fn sound_chip(chips: &[u8]) -> Option<(u16, u16)> {
+    let list = Plist::from_reader_xml(chips).ok()?.into_array()?;
+    // The one of a graphics card or a screen has no sockets.
+    const SCREENS: [u16; 3] = [0x8086, 0x1002, 0x10DE];
+    list.iter().filter_map(|chip| u32::try_from(chip.as_dictionary()?.get("IOHDACodecVendorID")?.as_unsigned_integer()?).ok())
+        .map(|id| ((id >> 16) as u16, (id & 0xFFFF) as u16)).find(|(vendor, _)| !SCREENS.contains(vendor))
+}
+
+/// The tables of the firmware as this macOS got them, by name.
+pub fn tables(answer: &[u8]) -> Vec<Vec<u8>> {
+    let list = Plist::from_reader_xml(answer).ok().and_then(Plist::into_array).unwrap_or_default();
+    let all = list.iter().find_map(|one| one.as_dictionary()?.get("ACPI Tables")?.as_dictionary());
+    let mut named: Vec<(&String, &[u8])> = all.into_iter().flatten().filter_map(|(name, table)| Some((name, table.as_data()?))).collect();
+    // `SSDT-10` comes after `SSDT-9`.
+    named.sort_by_key(|(name, _)| (name.as_str() != "DSDT", name.len(), (*name).clone()));
+    named.into_iter().map(|(_, bytes)| bytes.to_vec()).collect()
+}
+
+/// One update that macOS offers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Offer {
+    /// `macOS Sequoia 15.8.5`
+    pub title: String,
+    /// `15.8.5`
+    pub version: String,
+}
+
+/// From `softwareupdate --list`: `Title: macOS Sequoia 15.8.5, Version: 15.8.5, Size: 1234KiB, Recommended: YES, `. Only macOS itself.
+pub fn offers(text: &str) -> Vec<Offer> {
+    text.lines().filter_map(|line| {
+        let (title, rest) = line.trim().strip_prefix("Title: ")?.split_once(", Version: ")?;
+        let version = macos_version(rest.split(',').next()?)?;
+        title.starts_with("macOS ").then_some(())?;
+        Some(Offer { title: clean(title)?, version })
+    }).collect()
+}
+
 /// The disk that has this partition.
 pub fn disk_with(list: &[u8], uuid: &str) -> Option<String> {
     let list = dictionary(list)?;
@@ -151,4 +217,12 @@ pub fn drive(info: &[u8]) -> Option<Drive> {
     let word = |key: &str| info.get(key).and_then(Plist::as_string);
     let name = word("MediaName").and_then(clean).or_else(|| word("IORegistryEntryName").and_then(clean))?;
     Some(Drive { name: name.trim_end_matches(" Media").to_owned(), usb: word("BusProtocol") == Some("USB") })
+}
+
+/// AppleALC writes the number that was asked for beside the one that it uses inside.
+pub fn sound_number(answer: &[u8]) -> Option<u16> {
+    let found = Plist::from_reader_xml(answer).ok()?;
+    let found = found.as_array()?.first()?.as_dictionary()?;
+    let bytes = ["alc-layout-id", "layout-id"].iter().find_map(|key| found.get(key)?.as_data())?;
+    u16::try_from(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?)).ok()
 }

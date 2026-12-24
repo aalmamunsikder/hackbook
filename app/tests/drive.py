@@ -2874,10 +2874,10 @@ def real_two_sticks(a):
 
 
 STICKS = ("real-return", "real-stick", "real-offline", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone")
-DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"], "real-editor-update": ["drives/SanDisk Ultra"]}
-EDITS = ("real-why", "real-editor-update", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
-MACS = {"mac": {}}   # macOS runs already: what is different there
-OFFLINE = (*STICKS, *EDITS, "real-ports", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
+DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"], "real-editor-update": ["drives/SanDisk Ultra"], "mac-files": ["drives/SanDisk Ultra"]}
+EDITS = ("mac-files", "real-why", "real-editor-update", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
+MACS = {"mac": {}, "mac-files": {}}   # macOS runs already: what is different there
+OFFLINE = (*STICKS, *EDITS, "mac-files", "real-ports", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
 REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723") for name in STICKS}, "real-desktop": made_up_pc.desktop, "real-build": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), "real-raid": lambda root: made_up_pc.desktop(root, raid=True), "this-pc": "/",
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
         "real-cores": lambda root: made_up_pc.desktop(root, amd=True, count=False),
@@ -3488,6 +3488,10 @@ def setup_window(a):
 def mac(a):
     """Hackbook in macOS: it looks by itself, and the person answers the rest."""
     a.on("overview")
+    a.wait("on('Continue')", 20)
+    a.expect("the first page asks before it looks", "text('.head h2') === 'Your hackintosh is running' && on('Look and Copy...') && /RX 6600/.test(text('.mine')) && !$('.turns')")
+    fits_window(a, "first page")
+    a.press("Continue")
     a.wait("$('.turns') && on('Check Again')", 20)
     rows = lambda: a.js("return $$('.checks .row').map((r) => plain(r.querySelector('b').textContent) + ': ' + plain(r.querySelector('small').textContent))")
     a.check("every part has its words", rows() == [
@@ -3526,7 +3530,184 @@ def mac(a):
     a.expect("everything works", "text('.head h2') === 'Everything works' && $$('.turns path.good').length === 7", "everything works")
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
+def mac_files(a):
+    """Updates, Startup, Repairs and Backups, with startup files that macOS opens after its password."""
+    efi, stick = a.home / "efi", a.home / "drives/SanDisk Ultra"
+    other_files(a).rename(efi)
+    (efi / "EFI/OC/OpenCore.efi").write_bytes(old_opencore(b"DBG", "1.0.7"))
+    (efi / "EFI/BOOT/BOOTx64.efi").write_bytes(b"MZ" + "EFI\\OC\\OpenCore.efi".encode("utf-16le"))
+    settings = config(efi)
+    settings["Kernel"]["Add"] = [driver for driver in settings["Kernel"]["Add"] if driver["BundlePath"] != "WhateverGreen.kext"]
+    settings["Misc"]["Boot"]["Timeout"] = 5
+    (efi / "EFI/OC/config.plist").write_bytes(plistlib.dumps(settings))
+    stick.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(efi, stick)
+    before, began = files_of(efi), int(time.time())
+    started = lambda booted, there=True, from_stick=False: made_up_mac.write(a.home / "mac.json", files={"efi": str(efi), "stick": str(stick) if there else None, "booted": booted, "from_stick": from_stick})
+    started(began - 9000)
+    a.again()
+    a.on("overview")
+    a.wait("on('Look and Copy...')", 20)
+
+    # The password is needed only once, and nothing is changed by looking.
+    a.click("#sidebar [data-do='area backups']")
+    a.on("backups")
+    a.expect("a page asks before the password", "/May Hackbook look/.test(text('.look')) && !$('.copies')")
+    a.press("Look and Copy...")
+    a.wait("$('.copies')", 20)
+    a.expect("there is a copy of the first files", "$$('.copies .row').length === 2 && /The first files/.test(text('.copies')) && $$('.copies .dot.good').length === 2 && /same files as the drive/.test(text('.caption')) && off('Update the Stick...')", "backups at first")
+    a.check("looking changes nothing", files_of(efi) == before)
+
+    a.click("#sidebar [data-do='area updates']")
+    a.on("updates")
+    a.wait("$('.renew')", 20)
+    a.expect("OpenCore comes first", "text('.head h2') === 'Two updates fit this PC' && /^OpenCore 1.0.8/.test(text('.renew .row b')) && $$('.renew .btn').length === 2 && on('Get Ready...')")
+    fits_window(a, "updates")
+    a.press("Get Ready...", "sheet")
+    a.expect("it says what is still missing", "$$('.ready .dot.care').length === 2 && $$('.ready .dot.good').length === 1 && off('Open System Settings')", "before an update of macOS")
+    a.click(".ready .tick")
+    a.wait("on('Open System Settings')")
+    a.press("Not Now")
+    a.settle()
+    a.js("$$('.renew button.row')[0].click()")
+    a.sheet("macOS Tahoe 26")
+    a.press("OK")
+    a.settle()
+    a.press("Update...", "sheet")
+    a.expect("the question is about the drive", "text('.panel h2') === 'Update OpenCore to 1.0.8?' && /on a drive of this PC/.test(text('.panel p'))")
+    a.press("Update")
+    a.until(lambda: a.js("return document.documentElement.dataset.page === 'updated' || (!!sheet() && on('OK'))"), 60, "the end of the update")
+    a.on("updated")
+    a.expect("the page belongs to this area", "text('#toolbar h1') === 'Updates' && /WD Blue SN570/.test(text('.stage')) && /choose Backups/.test(text('.lines')) && !!$('#sidebar [aria-current=page]')", "after the update")
+    a.check("OpenCore is new and the settings stay", len(files_of(efi)["EFI/OC/OpenCore.efi"]) > 10000 and config(efi)["Misc"]["Boot"]["Timeout"] == 5)
+    a.check("the stick keeps the old one", files_of(stick) == before)
+
+    a.click("#sidebar [data-do='area startup']")
+    a.on("startup")
+    a.wait("$('.starts select')", 20)
+    fits_window(a, "startup")
+    a.expect("the page shows the settings", "$('[data-choose=wait]').value === '5' && $('[data-choose=look]').value === 'words' && $('.menu.text') && off('Review and Save...')")
+    a.js("const s = $('[data-choose=wait]'); s.value = '10'; s.dispatchEvent(new Event('change', { bubbles: true }))")
+    a.wait("on('Review and Save...')")
+    a.click("[data-toggle=text]")
+    a.wait("/2 changes are not saved/.test(text('#foot p'))")
+    a.js("const s = $('[data-choose=look]'); s.value = 'pictures'; s.dispatchEvent(new Event('change', { bubbles: true }))")
+    a.wait("$('.menu ul')", 40)
+    a.expect("the picture follows", "/Starts in 10 seconds/.test(text('.menu')) && /BsxM1/.test(text('.caption'))", "startup with pictures")
+    a.press("Review and Save...", "sheet")
+    a.shot("review")
+    a.click(".panel .btn.primary") if a.js("return on('Save')") else a.press("Save Anyway")
+    a.sheet("Saved")
+    a.press("OK")
+    a.wait("off('Review and Save...')")
+    boot = config(efi)["Misc"]["Boot"]
+    a.check("the settings are on the drive", boot["Timeout"] == 10 and boot["PickerMode"] == "External" and "-v" not in config(efi)["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"].split(), str(boot))
+    a.press("More in the Editor...", "editor")
+    a.press("Close the Editor", "startup")
+    a.wait("$('.starts select')", 20)
+
+    # One repair, first on the stick, and after a start from it on the drive.
+    now = files_of(efi)
+    a.click("#sidebar [data-do='area repairs']")
+    a.on("repairs")
+    a.wait("$$('.tile-card').length === 8", 20)
+    a.expect("it knows about the night", "$$('.tile-card.found').length === 1 && /woke up by itself last night/.test(text('.tile-card.found'))")
+    fits_window(a, "repairs")
+    a.click("[data-problem=sleep]")
+    a.on("repair")
+    a.expect("the reason is there", "text('.head h2') === 'Something on USB wakes this PC' && $$('.night li').length === 8 && $$('.night li.care').length === 3 && on('Put on the Stick...') && !on('It Works Now')")
+    fits_window(a, "sleep")
+    a.press("Put on the Stick...", "sheet")
+    a.shot("the question before the repair")
+    a.press("Put on the Stick")
+    a.wait("text('.head h2') === 'The change is ready. Start with it'", 20)
+    patches = lambda place: [p["Find"] for p in config(place)["ACPI"]["Patch"]]
+    a.check("only the stick has the change", patches(stick) and any(name.startswith("EFI/OC/ACPI/SSDT") for name in files_of(stick)) and files_of(efi) == now, str(patches(stick)))
+    time.sleep(1.1)
+    started(int(time.time()), from_stick=True)
+    time.sleep(1.1)
+    a.again()
+    a.on("overview")
+    a.wait("on('Check Again') || on('Continue')", 20)
+    a.click("#sidebar [data-do='area repairs']")
+    a.wait("$$('.tile-card').length === 8", 20)
+    a.click("[data-problem=sleep]")
+    a.on("repair")
+    a.expect("now it asks", "text('.head h2') === 'Did it help?' && on('It Works Now') && on('It Did Not Help') && on('Change the Drive...')", "did it help")
+    a.press("It Works Now", "sheet")
+    a.press("Change the Drive")
+    a.sheet("The drive has the change too")
+    a.press("OK")
+    a.on("repairs")
+    a.check("the drive has it too, once", len(patches(efi)) == len(patches(stick)) == 1)
+
+    # A change that did not help goes back.
+    before_first = files_of(stick)
+    started(int(time.time()) - 1, from_stick=True)
+    time.sleep(1.1)
+    a.wait("$$('.tile-card').length === 8", 20)
+    a.click("[data-problem=windows]")
+    a.on("repair")
+    a.press("Put on the Stick...", "sheet")
+    a.press("Put on the Stick")
+    a.wait("text('.head h2') === 'The change is ready. Start with it'", 20)
+    a.check("OpenCore puts itself in front", config(stick)["Misc"]["Boot"]["LauncherOption"] == "Full")
+    a.press("It Did Not Help")
+    a.wait("text('.head h2') === 'Windows has put itself in front'", 20)
+    a.check("the change is gone again", files_of(stick) == before_first)
+    a.press("Back", "repairs")
+
+    # Every problem has a page that fits.
+    for problem in ("sound", "internet", "picture", "usb", "account", "clock"):
+        a.wait("$$('.tile-card').length === 8", 20)
+        a.click(f"[data-problem={problem}]")
+        a.on("repair")
+        fits_window(a, problem, ("smallest", "usual"))
+        a.press("Back", "repairs")
+
+    # Back to the first files, and the stick gets what works.
+    a.click("#sidebar [data-do='area backups']")
+    a.on("backups")
+    a.wait("$('.copies') || on('Look and Copy...')", 20)
+    if a.js("return on('Look and Copy...')"):
+        a.press("Look and Copy...")
+    a.wait("$$('.copies .row').length >= 5", 20)
+    a.expect("each copy says what came after it", "/Before OpenCore 1.0.8/.test(text('.copies')) && /Before the change for sleep/.test(text('.copies')) && on('Update the Stick...')")
+    fits_window(a, "backups")
+    a.press("Update the Stick...")
+    a.sheet("Restart first")
+    a.press("Update Anyway...")
+    a.sheet("Put the files of WD Blue SN570 on SanDisk Ultra?")
+    a.press("Update the Stick")
+    a.wait("/same files as the drive/.test(text('.caption'))", 30)
+    oc = lambda place: {name: data for name, data in files_of(place).items() if name.startswith("EFI/")}
+    a.check("both have the same files now", oc(stick) == oc(efi))
+    a.js("$$('[data-back]').at(-1).click()")
+    a.wait("sheet() && on('Go Back')")
+    a.shot("go back")
+    a.press("Go Back")
+    a.sheet("The files are back")
+    a.press("OK")
+    a.check("the first files are back", files_of(efi) == before)
+    out = a.home / "copy"
+    out.mkdir()
+    (a.home / "pick.txt").write_text(str(out))
+    a.press("Save a Copy Elsewhere...", "sheet")
+    a.press("Choose a Folder...")
+    a.sheet("The copy is saved")
+    a.press("OK")
+    a.check("the copy is complete", oc(out) == oc(efi))
+    # Without the stick.
+    started(int(time.time()), there=False)
+    a.click("#sidebar [data-do='area overview']")
+    a.on("overview")
+    a.click("#sidebar [data-do='area backups']")
+    a.wait("/Plug it in/.test(text('.caption')) && off('Update the Stick...')", 20)
+    a.shot("without the stick")
+    a.check("the page has no errors", not a.errors(), a.errors())
+
+
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, mac_files, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

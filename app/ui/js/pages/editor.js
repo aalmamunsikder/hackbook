@@ -13,7 +13,7 @@ const changes = ({ frame }) => frame.changes;
 // the places that were opened inside a section, and `words` is the search. `typing`: a field has something that is not
 // sent yet.
 // `moving`: how many answers are on the way after which a row can be in another place. `movedAt`: when the last one came.
-const begin = (frame) => ({ frame, section: "overview", trail: [], words: "", page: null, reveal: false, typing: false, moving: 0, movedAt: 0 });
+export const begin = (frame) => ({ frame, section: "overview", trail: [], words: "", page: null, reveal: false, typing: false, moving: 0, movedAt: 0 });
 
 /** One after the other, so that a value typed last counts before the page changes. */
 let line = Promise.resolve();
@@ -286,7 +286,7 @@ const CHECKS = {
   unknown: ({ why }) => note("about", "OpenCore's own check was not possible", why),
 };
 
-async function review(app) {
+export async function review(app) {
   await settle(app);
   const found = await queue(() => app.hold(core.editor.review(), "Checking the settings..."));
   if (!found.changes.length) return load(app, false);
@@ -320,7 +320,14 @@ const WHERE = {
   drive: "These files are on a drive of this PC. If macOS starts from them, have your USB stick ready first.",
 };
 
-async function updateOpenCore(app) {
+/** Only the drivers, and then the person looks at the changes. */
+export async function updateDrivers(app) {
+  await getting(app, "Getting the drivers", () => core.editor.updateDrivers(null));
+  await load(app, false);
+  if (changes(app.state.editor)) await review(app);
+}
+
+export async function updateOpenCore(app) {
   await settle(app);
   const { frame } = app.state.editor, { newer, updates, newer_drivers: names, place } = frame;
   if (changes(app.state.editor)) return app.sheet({
@@ -368,7 +375,8 @@ export const updated = {
   id: "updated",
   step: 5,
   cls: "came",
-  title: "After Installing",
+  area: "updates",
+  title: ({ state }) => (state.mac ? "Updates" : "After Installing"),
   subtitle: ({ state: { updated: { to } } }) => `OpenCore ${to}`,
   status: ({ state: { updated: { place } } }) => TRY[place][2],
   tools: [],
@@ -376,9 +384,9 @@ export const updated = {
     ...(app.state.updated.before ? [{ label: "Undo the Update...", act: () => undoUpdate(app) }] : []),
     { label: "How to Restart...", kind: "primary", act: () => app.sheet({ title: "Restart when you are ready", body: app.state.updated.restart, buttons: [{ label: "Done", kind: "primary", value: null }] }) },
   ],
-  view({ state: { updated: u, pc } }) {
+  view({ state: { updated: u, pc, home } }) {
     const [title, text] = TRY[u.place];
-    return `<div class="split"><div class="stage">${u.place === "stick" ? usbStick("graphite") : tower(0.62, true, kindOf(pc))}<div class="caption">${dot("good", true)}<b>${esc(u.drive)}</b>OpenCore ${esc(u.to)}, checked after writing</div></div>
+    return `<div class="split"><div class="stage">${u.place === "stick" ? usbStick("graphite") : tower(0.62, true, kindOf(pc ?? home))}<div class="caption">${dot("good", true)}<b>${esc(u.drive)}</b>OpenCore ${esc(u.to)}, checked after writing</div></div>
       <div class="side">${heading(title, text)}${lines(u.steps, 1)}${note("about", "You don't have to update", "If everything works, the old OpenCore is fine. Update it before you go to a new version of macOS.")}</div></div>`;
   },
 };
@@ -393,7 +401,7 @@ async function undoUpdate(app) {
   const { title, body, used } = await app.hold(core.editor.restore(before), "Going back...");
   app.filesEdited(used);
   app.state.updated = null;
-  app.replace("editor");
+  app.replace(app.state.mac ? "updates" : "editor");
   await visit(app, {});
   await app.sheet({ title, body, buttons: [{ label: "OK", kind: "primary", value: null }] });
 }

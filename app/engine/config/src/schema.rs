@@ -462,7 +462,8 @@ settings! {
         BlacklistAppleUpdate: bool = true,
         DmgLoading: DmgLoading = DmgLoading::Signed,
         EnablePassword: bool = false,
-        ExposeSensitiveData: i64 = 6,
+        /// Its version, and where it was started from: Hackbook needs both in macOS.
+        ExposeSensitiveData: i64 = 7,
         HaltLevel: i64 = 0x8000_0000,
         PasswordHash: Bytes = zeros(0),
         PasswordSalt: Bytes = zeros(0),

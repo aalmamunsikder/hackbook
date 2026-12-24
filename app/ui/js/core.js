@@ -25,6 +25,35 @@ export const home = {
   tell: (id, works) => invoke("tell_home", { id, works }),
   play: () => invoke("play_music"),
   quiet: () => invoke("stop_music"),
+  /** The first page was closed. */
+  greeted: () => invoke("home_greeted"),
+  /** The startup files of this PC for the editor and the pages. Gives the frame. macOS can ask for the password first, unless
+   * `canOpen` is true. */
+  canOpen: () => invoke("home_can_open"),
+  openFiles: () => invoke("home_open_files"),
+  /** {title, text, ready, newer}, lists of {release, icon, title, text, state: [words, tone] or null, act: openCore|drivers|ready|more|null,
+   * more}. Asks Apple, so it can take a minute. */
+  updates: () => invoke("home_updates"),
+  /** Before an update of macOS: [{title, text, done: true|false|null, at}]. Null: only the person knows. */
+  ready: () => invoke("home_ready"),
+  /** {wait, look: pictures|words, theme, text, logs, changes, readOnly}. `set` takes one of {wait}, {look}, {text}, {logs}. */
+  startup: () => invoke("home_startup"),
+  setStartup: (what) => invoke("home_set_startup", { what }),
+  /** [{id, icon, title, detail, found}] */
+  tiles: () => invoke("home_tiles"),
+  /** {id, name, icon, title, text, night: [{at, title, detail, icon, alone}], slept, cards: [{icon, title, text, button, act}], steps, asks} */
+  repair: (id) => invoke("home_repair", { id }),
+  change: (id, change) => invoke("home_change", { id, change }),
+  changeDrive: (id) => invoke("home_change_drive", { id }),
+  solved: (id, works) => invoke("home_solved", { id, works }),
+  /** {drive, list: [{id, title, at, started}], stick: {name, same} or null, on_stick}. The first one is in use and has no id. */
+  backups: () => invoke("home_backups"),
+  updateStick: () => invoke("home_update_stick"),
+  /** The name of the folder, or null if the person closes the dialog. */
+  exportFiles: () => invoke("home_export"),
+  /** A page of System Settings: updates, energy, sound, network or displays. */
+  settings: (page) => invoke("home_settings", { page }),
+  patcher: () => invoke("home_patcher"),
 };
 /** Looks at this PC. */
 export const check = () => invoke("check");

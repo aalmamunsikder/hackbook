@@ -74,6 +74,9 @@ struct Note {
     format: u32,
     id: String,
     made_at: u64,
+    /// What was changed afterwards: "Before OpenCore 1.0.8".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
     files: Vec<Entry>,
 }
 
@@ -94,6 +97,7 @@ pub struct Earlier {
     pub first: bool,
     /// iMac20,1
     pub model: Option<String>,
+    pub reason: Option<String>,
     /// The system does not say which stick this is, so the copy can be from another one.
     pub unsure: bool,
 }
@@ -172,7 +176,7 @@ impl<'h> Copies<'h> {
     }
 
     /// Copies the files as they are on the drive now.
-    fn make(&self, spot: &Spot) -> io::Result<Note> {
+    fn make(&self, spot: &Spot, reason: Option<&str>) -> io::Result<Note> {
         self.folder_there(&self.folder.join(OBJECTS))?;
         let notes = self.notes(&spot.efi);
         self.folder_there(&notes)?;
@@ -189,7 +193,7 @@ impl<'h> Copies<'h> {
         // The number of the copy keeps the order when two are made in one second.
         let made_at = self.host.now();
         let number = self.all(&spot.efi).len();
-        let note = Note { format: FORMAT, id: format!("{made_at:012}-{number:05}-{:08x}", self.host.random() & 0xffff_ffff), made_at, files };
+        let note = Note { format: FORMAT, id: format!("{made_at:012}-{number:05}-{:08x}", self.host.random() & 0xffff_ffff), made_at, reason: reason.map(str::to_owned), files };
         let text = serde_json::to_vec(&note).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
         let new = notes.join(format!("{NEW}{}", note.id));
         self.host.write_new(&new, &text)?;
@@ -215,7 +219,7 @@ impl<'h> Copies<'h> {
         let all = self.all(&spot.efi);
         let unsure = self.host.volume(&spot.efi).is_none() && self.host.drive_kind(&spot.efi) != DriveKind::Internal;
         // One without settings was made while a broken folder was repaired. It can't be opened, so nobody can go back to it.
-        all.iter().enumerate().rev().filter(|(_, note)| note.config().is_some()).map(|(index, note)| Earlier { id: note.id.clone(), made_at: note.made_at, first: index == 0, model: self.model(note), unsure }).collect()
+        all.iter().enumerate().rev().filter(|(_, note)| note.config().is_some()).map(|(index, note)| Earlier { id: note.id.clone(), made_at: note.made_at, first: index == 0, model: self.model(note), reason: note.reason.clone(), unsure }).collect()
     }
 
     /// The Mac model in a copy. It helps to tell the copies apart.
@@ -233,8 +237,78 @@ impl<'h> Copies<'h> {
         }
     }
 
+    /// A copy of the files as they are, before anybody changes them. Nothing if there is one of exactly these already.
+    pub fn first(&self, spot: &Spot, reason: &str) -> Result<(), SaveError> {
+        let now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
+        if !self.all(&spot.efi).is_empty() {
+            return Ok(());
+        }
+        self.make(&now, Some(reason)).map(drop).map_err(no_copy)
+    }
+
+    /// Makes the files at `to` the same as those at `from`. Those at `to` become a copy first.
+    pub fn over(&self, from: &Spot, to: &Spot, reason: &str) -> Result<(), SaveError> {
+        let from = place::look(self.host, from.efi.clone(), from.oc.clone()).map_err(gone)?;
+        let to = place::look_at_rest(self.host, to.efi.clone(), to.oc.clone()).map_err(gone)?;
+        if from.strange || to.strange {
+            return Err(SaveError::Changed);
+        }
+        // `OC` can be written in another way there.
+        let named = |path: &str| to.files.iter().find(|there| there.eq_ignore_ascii_case(path)).cloned().unwrap_or_else(|| path.to_owned());
+        let mut puts = Vec::new();
+        let mut kept = BTreeSet::new();
+        for path in &from.files {
+            let bytes = self.host.read(&from.efi.join(path), FILE_MOST).map_err(|_| SaveError::Gone)?;
+            let name = named(path);
+            if self.host.read(&to.efi.join(&name), FILE_MOST).ok().as_deref() != Some(&bytes[..]) {
+                puts.push((name.clone(), bytes));
+            }
+            kept.insert(name);
+        }
+        puts.sort_by_key(|(path, _)| path.eq_ignore_ascii_case(&to.config));
+        // The start program of another menu stays where it is.
+        let gone = to.files.iter().filter(|path| !kept.contains(*path) && crate::starts_in(path, &to.oc)).cloned().collect();
+        self.write(&to, puts, gone, Some(reason))
+    }
+
+    /// Whether both have the same files.
+    pub fn same(&self, one: &Spot, other: &Spot) -> bool {
+        let look = |spot: &Spot| place::look(self.host, spot.efi.clone(), spot.oc.clone()).ok();
+        let (Some(one), Some(other)) = (look(one), look(other)) else { return false };
+        let read = |spot: &Spot, path: &str| self.host.read(&spot.efi.join(path), FILE_MOST).ok();
+        one.files.len() == other.files.len() && one.files.iter().all(|path| {
+            let there = other.files.iter().find(|there| there.eq_ignore_ascii_case(path));
+            there.is_some_and(|there| read(&one, path).is_some_and(|bytes| read(&other, there) == Some(bytes)))
+        })
+    }
+
+    /// Writes all files into a new folder `EFI` below `folder`.
+    pub fn export(&self, spot: &Spot, folder: &Path) -> Result<(), SaveError> {
+        let now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
+        let top = folder.join("EFI");
+        let write = || -> io::Result<()> {
+            self.host.create_folder(&top)?;
+            let mut made = BTreeSet::new();
+            for path in &now.files {
+                for (end, _) in path.match_indices('/') {
+                    if made.insert(&path[..end]) {
+                        self.host.create_folder(&top.join(&path[..end]))?;
+                    }
+                }
+                self.host.write_new(&top.join(path), &self.host.read(&now.efi.join(path), FILE_MOST)?)?;
+            }
+            Ok(())
+        };
+        write().map_err(no_copy)
+    }
+
     /// Writes what the editor has changed. Call [`Editor::saved`] afterwards.
     pub fn save(&self, editor: &Editor) -> Result<(), SaveError> {
+        self.save_as(editor, None)
+    }
+
+    /// The same. `reason` belongs to the copy from before: "Before OpenCore 1.0.8".
+    pub fn save_as(&self, editor: &Editor, reason: Option<&str>) -> Result<(), SaveError> {
         let spot = &editor.spot;
         let now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
         let config = self.host.read(&spot.efi.join(&spot.config), hackbook_plist::MOST_BYTES as u64 + 1).map_err(|_| SaveError::Gone)?;
@@ -248,7 +322,7 @@ impl<'h> Copies<'h> {
             puts.push((spot.config.clone(), editor.config().to_vec()));
         }
         let gone: Vec<String> = editor.first.files.keys().filter(|file| !editor.now.files.contains_key(*file)).cloned().collect();
-        self.write(&now, puts, gone)
+        self.write(&now, puts, gone, reason)
     }
 
     /// Puts an earlier version back. The files as they are now become a copy too.
@@ -269,11 +343,11 @@ impl<'h> Copies<'h> {
         }
         puts.sort_by_key(|(path, _)| *path == spot.config);
         let gone = now.files.iter().filter(|path| !note.files.iter().any(|file| file.path == **path)).cloned().collect();
-        self.write(&now, puts, gone)
+        self.write(&now, puts, gone, Some("Before you went back"))
     }
 
     /// `puts` in this order, then `gone`.
-    fn write(&self, now: &Spot, puts: Vec<(String, Vec<u8>)>, gone: Vec<String>) -> Result<(), SaveError> {
+    fn write(&self, now: &Spot, puts: Vec<(String, Vec<u8>)>, gone: Vec<String>, reason: Option<&str>) -> Result<(), SaveError> {
         if puts.is_empty() && gone.is_empty() {
             return Ok(());
         }
@@ -286,10 +360,7 @@ impl<'h> Copies<'h> {
         let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
         let gone: Vec<String> = gone.into_iter().filter(|path| now.files.contains(path) && !puts.iter().any(|(put, _)| same(put, path))).collect();
 
-        let copy = self.make(now).map_err(|error| match error.kind() {
-            io::ErrorKind::StorageFull => SaveError::NoSpace { needed: RESERVE },
-            kind => SaveError::Copy(kind),
-        })?;
+        let copy = self.make(now, reason).map_err(no_copy)?;
         let mut made = BTreeSet::new();
         let result = self.change(now, &puts, &gone, &mut made);
         let Err(error) = result else { return Ok(()) };
@@ -396,6 +467,13 @@ impl<'h> Copies<'h> {
             }
         }
         Ok(())
+    }
+}
+
+fn no_copy(error: io::Error) -> SaveError {
+    match error.kind() {
+        io::ErrorKind::StorageFull => SaveError::NoSpace { needed: RESERVE },
+        kind => SaveError::Copy(kind),
     }
 }
 

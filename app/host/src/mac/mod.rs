@@ -7,9 +7,12 @@
 //! [`look`] takes the programs as a trait, so all of it is tested on every system with the real output of
 //! macOS 15 and 26 from the virtual machines of GitHub. Those have no real graphics card, sound chip or sleep.
 
+pub mod disks;
 mod read;
 mod sleep;
 
+pub use disks::Area;
+pub use read::Offer;
 pub use sleep::{Cause, Moment, Rest};
 
 /// One picture of this computer. No serial number, no name of a person or a network.
@@ -35,6 +38,18 @@ pub struct Seen {
     pub home: Option<Drive>,
     /// Where OpenCore was started from.
     pub started: Option<Drive>,
+    /// The same as the name of the partition, which stays.
+    pub place: Option<String>,
+    /// When this PC was started, in seconds since 1970.
+    pub booted: Option<u64>,
+    /// OpenCore Legacy Patcher has put a driver for the graphics into this macOS.
+    pub patched: bool,
+}
+
+impl Seen {
+    pub fn is_laptop(&self) -> bool {
+        self.model.as_deref().is_some_and(|model| model.starts_with("MacBook"))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,9 +86,46 @@ pub struct Drive {
 pub trait Programs {
     /// Everything that it writes. `None` if it is missing, slow or fails.
     fn ask(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>>;
+
+    /// The same for a program that waits for the person or for Apple.
+    fn ask_person(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
+        self.ask(program, arguments)
+    }
 }
 
 const OPENCORE: &str = "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102";
+
+/// The partition that OpenCore was started from, if it tells.
+fn started_from(programs: &dyn Programs) -> Option<String> {
+    let path = programs.ask("/usr/sbin/nvram", &[&format!("{OPENCORE}:boot-path")])?;
+    read::partition_uuid(&String::from_utf8_lossy(&path))
+}
+
+/// What Apple offers for this Mac. It can take a minute. `None` without the internet.
+pub fn offers(programs: &dyn Programs) -> Option<Vec<Offer>> {
+    let text = programs.ask_person("/usr/sbin/softwareupdate", &["--list"])?;
+    Some(read::offers(&String::from_utf8_lossy(&text)))
+}
+
+/// The sound chip of the PC: vendor and device.
+pub fn sound_chip(programs: &dyn Programs) -> Option<(u16, u16)> {
+    read::sound_chip(&programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-n", "IOHDACodecDevice", "-d", "1"])?)
+}
+
+/// The number of the settings that the sound driver uses now.
+pub fn sound_number(programs: &dyn Programs) -> Option<u16> {
+    read::sound_number(&programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-n", "HDEF", "-d", "1"])?)
+}
+
+/// Whether a file or an app is there.
+pub fn is_there(programs: &dyn Programs, path: &str) -> bool {
+    programs.ask("/bin/ls", &["-d", path]).is_some_and(|answer| !answer.is_empty())
+}
+
+/// The tables of the firmware, with the changes that OpenCore has made to them.
+pub fn tables(programs: &dyn Programs) -> Vec<Vec<u8>> {
+    programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleACPIPlatformExpert", "-d", "1"]).map(|answer| read::tables(&answer)).unwrap_or_default()
+}
 
 /// Takes a few seconds, so never on the thread that draws the window.
 pub fn look(programs: &dyn Programs) -> Seen {
@@ -85,7 +137,7 @@ pub fn look(programs: &dyn Programs) -> Seen {
     let drive_of = |id: &str| programs.ask("/usr/sbin/diskutil", &["info", "-plist", id]).and_then(|bytes| read::drive(&bytes));
     let disks = programs.ask("/usr/sbin/diskutil", &["list", "-plist"]);
     let home = programs.ask("/usr/sbin/diskutil", &["info", "-plist", "/"]).and_then(|bytes| read::home_partition(&bytes));
-    let started = nvram("boot-path").and_then(|path| read::partition_uuid(&path));
+    let place = started_from(programs);
     Seen {
         macos: text("/usr/bin/sw_vers", &["-productVersion"]).and_then(|version| read::macos_version(&version)),
         opencore: nvram("opencore-version").and_then(|line| read::opencore_version(&line)),
@@ -98,7 +150,10 @@ pub fn look(programs: &dyn Programs) -> Seen {
         usb: programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleUSBHostPort", "-d", "1"]).and_then(|bytes| read::usb(&bytes)),
         rest: text("/usr/bin/pmset", &["-g", "log"]).and_then(|log| sleep::last_rest(&log)),
         home: home.and_then(|partition| drive_of(&read::whole_disk(&partition)?)),
-        started: started.and_then(|uuid| read::disk_with(&disks?, &uuid)).and_then(|disk| drive_of(&disk)),
+        started: place.as_ref().and_then(|uuid| read::disk_with(&disks?, uuid)).and_then(|disk| drive_of(&disk)),
+        place,
+        booted: text("/usr/sbin/sysctl", &["-n", "kern.boottime"]).and_then(|line| read::boot_time(&line)),
+        patched: is_there(programs, "/System/Library/CoreServices/OpenCore-Legacy-Patcher.plist"),
     }
 }
 
@@ -110,22 +165,31 @@ pub struct ThisMac;
 #[cfg(unix)]
 impl Programs for ThisMac {
     fn ask(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
-        use crate::program::{read_all, Running};
-        use std::process::{Command, Stdio};
-        use std::time::{Duration, Instant};
-        /// The log about sleep grows for a week.
-        const MOST: u64 = 64 << 20;
-        let until = Instant::now().checked_add(Duration::from_secs(40))?;
-        let (output, write) = std::io::pipe().ok()?;
-        // Without the language of the person, so that the words are always English.
-        let mut command = Command::new(program);
-        command.args(arguments).env_clear().env("LANG", "C").stdin(Stdio::null()).stdout(write).stderr(Stdio::null());
-        let mut running = Running::new(command.spawn().ok()?);
-        // It holds the other end of the pipe, and reading would never come to an end.
-        drop(command);
-        let bytes = read_all(output, MOST, until)?;
-        running.end(until.saturating_duration_since(Instant::now()))?.success().then_some(bytes)
+        run(program, arguments, 40)
     }
+
+    fn ask_person(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
+        run(program, arguments, 600)
+    }
+}
+
+#[cfg(unix)]
+fn run(program: &str, arguments: &[&str], patience: u64) -> Option<Vec<u8>> {
+    use crate::program::{read_all, Running};
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    /// The log about sleep grows for a week.
+    const MOST: u64 = 64 << 20;
+    let until = Instant::now().checked_add(Duration::from_secs(patience))?;
+    let (output, write) = std::io::pipe().ok()?;
+    // Without the language of the person, so that the words are always English.
+    let mut command = Command::new(program);
+    command.args(arguments).env_clear().env("LANG", "C").stdin(Stdio::null()).stdout(write).stderr(Stdio::null());
+    let mut running = Running::new(command.spawn().ok()?);
+    // It holds the other end of the pipe, and reading would never come to an end.
+    drop(command);
+    let bytes = read_all(output, MOST, until)?;
+    running.end(until.saturating_duration_since(Instant::now()))?.success().then_some(bytes)
 }
 
 #[cfg(test)]

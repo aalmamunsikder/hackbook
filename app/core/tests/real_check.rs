@@ -342,6 +342,8 @@ fn what_will_not_work_is_told_once_and_only_if_known() {
     assert_eq!(pc(|_| ()).view().missing, None);
 }
 
+/// In macOS there is nothing to set up: see `no_check`.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn the_first_page_knows_what_works_on_this_system() {
     let here = hackbook_core::pc::here(true);
@@ -732,10 +734,11 @@ fn the_shape_and_the_cores_can_be_told_in_any_order() {
 }
 
 /// It is told only where Hackbook can't make one: see the test beside `no_stick`.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn nobody_is_told_that_the_stick_is_missing_where_hackbook_makes_it() {
     let here = hackbook_core::pc::here(true).limit;
-    assert_eq!(here.is_none(), cfg!(any(target_os = "linux", windows)));
+    assert_eq!(here, None);
     assert_eq!(pc(|_| ()).view().limit, here);
     assert_eq!(hackbook_core::pc::here(false).limit, None);
     // The sample PCs show the step with the stick everywhere.
