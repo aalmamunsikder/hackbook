@@ -130,6 +130,17 @@ def session(binary, home):
     tools = {tool["name"]: tool for tool in agent.ask("tools/list")["result"]["tools"]}
     check("looking and changing are told apart", tools["look_at_files"]["annotations"]["readOnlyHint"] and tools["change_files"]["annotations"]["destructiveHint"])
 
+    # A new installation begins in Windows or Linux. In macOS the agent has to hear that, and nothing may break.
+    if sys.platform == "darwin":
+        for name, given in (("check_pc", {}), ("build_files", {"release": "sequoia", "drive": "x"})):
+            text = agent.call(name, **given)
+            check(f"in macOS, {name} says where it works", isinstance(text, str) and "Linux and Windows" in text, text)
+        text = agent.call("look_at_files")
+        check("without files it says so", isinstance(text, str), text)
+        code, errors = agent.end()
+        check("the server ends with the agent", code == 0 and not errors, (code, errors))
+        return
+
     # The PC, and a build.
     pc = agent.call("check_pc")
     check("the PC is checked", pc["verdict"] == "ready" and pc["drives"] and any(v["release"] == "sequoia" and v["possible"] for v in pc["versions"]), pc)
