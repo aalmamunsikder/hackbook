@@ -41,6 +41,8 @@ mod make;
 mod marker;
 mod progress;
 mod rules;
+// macOS can't change the start list, but the answers have the same form there.
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub mod start_list;
 mod sticks;
 pub mod texts;

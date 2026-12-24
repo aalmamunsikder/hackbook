@@ -2612,7 +2612,7 @@ def real_graphics(a):
 
     # The start list of a real PC. The app knows that this one is made up, and asks nobody for a password.
     works(a, "Start without the stick", False, "fix")
-    start_list(a)
+    start_list(a, stays=True)
     a.again()
     a.press("Check This PC", "check")
     result(a)
@@ -2621,7 +2621,7 @@ def real_graphics(a):
     a.press("After Installing", "works")
     a.expect("it has to be tried again after a change", f"{ROWS}[6] === 'Not tried'")
     works(a, "Start without the stick", False, "fix")
-    a.expect("what was done is remembered", "on('Every Time...') && on('Take Out...')")
+    a.expect("what was done is remembered", "on('Put First...') && on('Take Out...')")
 
 
 def real_ports(a):

@@ -295,7 +295,6 @@ fn leave(changes: &mut Changes<'_>) -> Result<(), Fault> {
 }
 
 /// What the copy with administrator rights was asked to do.
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 fn asked(words: &[&str]) -> Option<(Step, Option<String>)> {
     let is_id = |id: &str| id.len() == 36 && id.bytes().all(|byte| byte == b'-' || byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase());
     match words {
