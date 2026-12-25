@@ -169,7 +169,9 @@ pub fn usb_map_plist(map: &UsbMap) -> Result<Vec<u8>, KextError> {
             *count += 1;
             // `PRT1`, but `HS01`.
             let name = if controller.xhci { format!("{kind}{count:02}") } else { format!("{kind}{count}") };
-            (name, dict([("UsbConnector", Plist::Integer(port.plug.number())), ("port", index(port.index))]))
+            let plug = || Plist::Integer(port.plug.number());
+            // macOS Tahoe reads the two names with `usb-port`, and everything before it the other two.
+            (name, dict([("UsbConnector", plug()), ("port", index(port.index)), ("usb-port-number", index(port.index)), ("usb-port-type", plug())]))
         });
         let named = Plist::Dict(named.collect());
         entries.push(("IOProviderMergeProperties".to_owned(), dict([("port-count", index(highest)), ("ports", named)])));

@@ -234,6 +234,8 @@ fn usb_maps() {
     let fast = merged.get("ports").unwrap().get("SS01").unwrap();
     assert_eq!(fast.get("port"), Some(&Plist::Data(vec![0x11, 0, 0, 0])));
     assert_eq!(fast.get("UsbConnector"), Some(&Plist::Integer(3)));
+    // The same under the names of macOS Tahoe.
+    assert_eq!((fast.get("usb-port-number"), fast.get("usb-port-type")), (fast.get("port"), fast.get("UsbConnector")));
     assert_eq!(merged.get("ports").unwrap().get("HS01").unwrap().get("UsbConnector"), Some(&Plist::Integer(255)));
     // The metadata in the plan is what the reader finds in the file.
     let read = BundleMeta::read("hackbook".parse().unwrap(), path("UTBMap.kext"), path("Contents/Info.plist"), bytes, |_| false);
