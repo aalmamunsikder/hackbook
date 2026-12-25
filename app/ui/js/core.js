@@ -36,7 +36,7 @@ export const home = {
   updates: () => invoke("home_updates"),
   /** Before an update of macOS: [{title, text, done: true|false|null, at}]. Null: only the person knows. */
   ready: () => invoke("home_ready"),
-  /** {wait, look: pictures|words, theme, text, logs, changes, readOnly}. `set` takes one of {wait}, {look}, {text}, {logs}. */
+  /** {wait, look: id or null for the list of words, looks: [{id, name}], text, logs, changes, readOnly}. `set` takes one of {wait}, {look}, {text}, {logs}. */
   startup: () => invoke("home_startup"),
   setStartup: (what) => invoke("home_set_startup", { what }),
   /** [{id, icon, title, detail, found}] */

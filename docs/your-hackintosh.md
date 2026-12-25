@@ -18,7 +18,7 @@ You can also get `Hackbook-…-macos-x64.zip` from the [releases](https://github
 |---|---|
 | Overview | Seven parts: picture, sound, Wi-Fi and Bluetooth, USB sockets, sleep, Apple Account and the start without the stick. Hackbook checks what it can by itself and asks you about the rest. |
 | Updates | OpenCore, drivers and macOS, compared with the parts of your PC. Hackbook says when it is better to wait. It never starts an update of macOS. |
-| Startup | How long the start menu waits, how it looks, and whether it keeps a log. |
+| Startup | How long the start menu waits, how it looks, and whether it keeps a log. If your files have another look, you can switch to Hackbook's own one there, and back. |
 | Repairs | You choose what is wrong. Hackbook looks for the reason and offers one thing at a time. |
 | Backups | Copies of the startup files from before every change, and which of them have started macOS. |
 

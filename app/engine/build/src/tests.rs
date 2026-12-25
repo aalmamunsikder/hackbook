@@ -285,6 +285,7 @@ fn a_path_can_be_too_long_for_opencore() {
 
 #[test]
 fn a_menu_with_pictures_needs_all_of_them() {
+    // A look in two folders, as Hackbook used it up to 1.3.1.
     let icons = ["Cursor", "Selected", "Selector", "SetDefault", "Left", "Right", "ShutDown", "Restart", "BtnFocus", "Password", "Dot", "Enter", "Lock", "HardDrive", "ExtHardDrive"];
     let mut pictures = icons.map(|name| format!("Image/Blackosx/BsxM1/{name}.icns")).to_vec();
     pictures.extend(["1x.bin", "1x.png", "2x.bin", "2x.png"].map(|name| format!("Font/Font_{name}")));

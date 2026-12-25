@@ -255,12 +255,32 @@ fn a_change_after_unpacking_does_not_get_on_the_stick() {
 }
 
 #[test]
-fn a_menu_with_pictures_needs_the_pictures() {
+fn the_menu_with_pictures_has_our_look_and_no_download() {
     let (mut pc, net) = (TestPc::intel_desktop(), Net::new());
     pc.extras.settings.menu = hackbook_config::StartMenu::Pictures;
-    let error = pc.plan(&net).unwrap_err();
-    let cause = MissingCause::NotInCatalogue;
-    assert_eq!(error, PrepareError::MissingFile { path: path("EFI/OC/Resources"), cause });
+    let prepared = pc.plan(&net).unwrap();
+    let resources: Vec<_> = prepared.plan().files.iter().filter(|file| file.kind == FileKind::Resource).collect();
+    assert_eq!(resources.len(), hackbook_menu::files().count());
+    assert!(resources.iter().all(|file| matches!(file.source, FileSource::Generated(_))));
+    let folder = net.build(&prepared, &Run::quiet()).unwrap().build.folder;
+    for (name, bytes) in hackbook_menu::files() {
+        assert!(fs::read(folder.join("EFI/OC").join(&name)).unwrap() == bytes, "{name}");
+    }
+    let config = fs::read_to_string(folder.join("EFI/OC/config.plist")).unwrap();
+    assert!(config.contains("<key>PickerVariant</key>\n\t\t\t<string>Hackbook</string>"), "{config}");
+    // The installer has the number of its macOS in the menu. Another look takes the picture without a number.
+    assert_eq!(fs::read(folder.join("com.apple.recovery.boot/.contentFlavour")).unwrap(), b"AppleRecv14:AppleRecv");
+}
+
+/// The name that the menu looks for is the name of a picture that is there.
+#[test]
+fn the_installer_of_every_macos_has_a_picture() {
+    let there: Vec<String> = hackbook_menu::files().map(|(name, _)| name).collect();
+    for release in MacRelease::ALL {
+        for name in crate::plan::installer_pictures(release).split(':') {
+            assert!(there.contains(&format!("Resources/Image/Hackbook/Ext{name}.icns")), "{release}: {name}");
+        }
+    }
 }
 
 /// Every part of OpenCore comes from the variant that writes logs, or from the other one.

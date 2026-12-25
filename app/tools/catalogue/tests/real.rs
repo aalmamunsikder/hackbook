@@ -341,21 +341,6 @@ fn every_sound_layout_is_in_the_real_kext() {
     }
 }
 
-/// The start menu gets everything without which OpenCore shows only words.
-#[test]
-fn the_start_menu_has_every_file_that_it_needs() {
-    let outputs: BTreeSet<_> = Catalogue::bundled().unwrap().components.iter()
-        .filter_map(|item| if let Payload::SingleFile { output, .. } = &item.payload { Some(output.as_str().to_owned()) } else { None })
-        .collect();
-    let folder = hackbook_config::MENU_THEME.replace('\\', "/");
-    for name in hackbook_build::MENU_PICTURES {
-        assert!(outputs.contains(&format!("Resources/Image/{folder}/{name}.icns")), "{name}");
-    }
-    for name in ["Font_1x.bin", "Font_1x.png", "Font_2x.bin", "Font_2x.png"] {
-        assert!(outputs.contains(&format!("Resources/Font/{name}")), "{name}");
-    }
-}
-
 /// The two builds of OpenCore are of one version, and the one for start logs is the one that writes every step.
 #[test]
 fn the_build_for_start_logs_writes_every_step() {

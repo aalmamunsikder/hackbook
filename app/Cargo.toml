@@ -20,6 +20,7 @@ members = [
     "engine/prepare",
     "engine/usb",
     "engine/ports",
+    "engine/menu",
     "engine/offline",
     "engine/plist",
     "engine/efi",

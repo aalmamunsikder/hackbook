@@ -271,7 +271,7 @@ impl Editor {
     /// Whether every picture and font is there that the chosen look of the start menu needs.
     pub(crate) fn has_pictures(&self) -> bool {
         let there = |file: &str| self.file(&self.spot.inside(RESOURCES, file)).is_some();
-        let icons = |look: &str| MENU_PICTURES.iter().all(|name| there(&format!("Image/{}/{name}.icns", look.replace('\\', "/"))));
+        let icons = |look: &str| self.has_look(look);
         let look = self.text("Misc/Boot/PickerVariant").unwrap_or_default();
         let icons = match look.as_str() {
             "" | "Auto" => icons("Acidanthera/GoldenGate") || icons("Acidanthera/Chardonnay"),
@@ -280,6 +280,20 @@ impl Editor {
         };
         let from_files = matches!(self.at("Misc/Boot/PickerAttributes").map(|entry| entry.value()), Some(Value::Integer(look)) if look & LABELS_FROM_FILES != 0);
         icons && ["1x.bin", "1x.png", "2x.bin", "2x.png"].iter().all(|name| there(&format!("Font/Font_{name}"))) && (!from_files || there("Label/Apple.lbl"))
+    }
+
+    fn has_look(&self, look: &str) -> bool {
+        MENU_PICTURES.iter().all(|name| self.file(&self.spot.inside(RESOURCES, &format!("Image/{}/{name}.icns", look.replace('\\', "/")))).is_some())
+    }
+
+    /// The looks of the start menu that are complete in these files, as `PickerVariant` wants them.
+    pub fn looks(&self) -> Vec<String> {
+        let folder = self.spot.inside(RESOURCES, "Image");
+        let all = self.now.files.keys().filter(|file| starts_in(file, &folder)).filter_map(|file| {
+            let (look, name) = file[folder.len() + 1..].rsplit_once('/')?;
+            (name.eq_ignore_ascii_case("Cursor.icns") && self.has_look(look)).then(|| look.replace('/', "\\"))
+        });
+        all.collect()
     }
 
     /// Whether these files can use it. OpenCore's own drivers have to come from the same version.
@@ -469,6 +483,12 @@ impl Editor {
         let place = way(List::Drivers.place());
         let on = edit::entries(&self.now.doc, List::Drivers).iter().enumerate().any(|(index, file)| file.eq_ignore_ascii_case(PICTURE_MENU) && self.is_on(&below(&place, index)));
         on && self.has_pictures()
+    }
+
+    /// Whether the driver of the start menu with pictures is there. It can be off.
+    pub fn has_picture_menu(&self) -> bool {
+        let listed = edit::entries(&self.now.doc, List::Drivers).iter().any(|file| file.eq_ignore_ascii_case(PICTURE_MENU));
+        listed && self.file(&self.spot.inside(List::Drivers.folder(), PICTURE_MENU)).is_some()
     }
 
     /// The version of OpenCore that the files had before the changes, if it is another one now.

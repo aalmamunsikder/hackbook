@@ -13,6 +13,7 @@ hackbook-build = { path = "../build" }
 hackbook-compat = { path = "../compat" }
 hackbook-config = { path = "../config" }
 hackbook-data = { path = "../data" }
+hackbook-menu = { path = "../menu" }
 hackbook-fetch = { path = "../fetch" }
 hackbook-kexts = { path = "../kexts" }
 hackbook-smbios = { path = "../smbios" }

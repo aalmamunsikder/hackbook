@@ -124,7 +124,7 @@ pub const LOG_TO_FILE: i64 = 0x43;
 pub const LOG_TO_SCREEN: i64 = 0x03;
 
 /// The folder of our theme below `Resources/Image`, as OpenCore wants it.
-pub const MENU_THEME: &str = "Blackosx\\BsxM1";
+pub const MENU_THEME: &str = hackbook_menu::NAME;
 /// The pointer of the mouse (16), and the pictures of the theme (128). Not 1, which would take the
 /// picture that macOS keeps on its own drive.
 pub const MENU_LOOK: i64 = 144;

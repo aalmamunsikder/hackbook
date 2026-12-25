@@ -211,7 +211,7 @@ const ALSO: [(&str, &[&str]); 8] = [
     ("For the card reader", &["RealtekCardReader", "Sinetek"]),
     ("For sensors", &["SMCDellSensors", "SMCLightSensor", "SMCRadeonSensors"]),
     ("For the fingerprint reader", &["NativeTouchID"]),
-    ("For the start menu", &["menu-", "Resources", "OpenCanopy"]),
+    ("For the start menu", &["Resources", "OpenCanopy"]),
     ("OpenCore itself", &["opencore", "BOOTx64"]),
 ];
 
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn a_file_is_named_by_what_it_is_for() {
         let of = |item| purpose(item).unwrap_or("nothing");
-        assert_eq!([of("voodoops2"), of("menu-apple"), of("opencore-debug"), of("EFI/OC/OpenCore.efi"), of("lilu")], ["For the keyboard and touchpad", "For the start menu", "OpenCore itself", "OpenCore itself", "nothing"]);
+        assert_eq!([of("voodoops2"), of("OpenCanopy.efi"), of("opencore-debug"), of("EFI/OC/OpenCore.efi"), of("lilu")], ["For the keyboard and touchpad", "For the start menu", "OpenCore itself", "OpenCore itself", "nothing"]);
         assert_eq!([of("EFI/OC/Resources/Image/Apple.icns"), of("airportitlwm-ventura"), of("rtl812xlucy")], ["For the start menu", "For Wi-Fi and Bluetooth", "For the network cable"]);
         let shown = Picture { planning: AtomicBool::new(false), last: Mutex::new((0, 0.0)) }.now(&StepEvent { item: Some("lilu".into()), ..event(Step::Download, 0, Some(1)) });
         assert!(!shown.detail.is_empty() && !shown.detail.contains("lilu"), "{}", shown.detail);

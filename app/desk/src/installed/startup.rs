@@ -3,15 +3,18 @@
 use super::failed;
 use crate::editor::Desk;
 use hackbook_core::make::Failure;
-use hackbook_efi::{Edit, StartLogs, To, PICTURE_MENU};
+use hackbook_config::MENU_THEME;
+use hackbook_efi::{Edit, Editor, StartLogs, To, PICTURE_MENU};
 use serde::{Deserialize, Serialize};
 
-/// The look of the start menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A look of the start menu.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Look {
-    Pictures,
-    Words,
+pub struct Look {
+    /// The value of `PickerVariant`: `Blackosx\\BsxM1`
+    pub id: String,
+    /// `BsxM1`
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -19,9 +22,10 @@ pub enum Look {
 pub struct Startup {
     /// Nothing if the menu does not come up.
     pub wait: Option<i64>,
-    pub look: Look,
-    /// `BsxM1`
-    pub theme: Option<String>,
+    /// The `id` of one of `looks`. Nothing if it is OpenCore's list of words.
+    pub look: Option<String>,
+    /// Hackbook's own one is always there, then those that are in the files.
+    pub looks: Vec<Look>,
     /// Text instead of the Apple logo.
     pub text: bool,
     pub logs: bool,
@@ -35,20 +39,44 @@ pub struct Startup {
 pub enum Set {
     /// Seconds. 0 waits for the person, and nothing means no menu.
     Wait(Option<u32>),
-    Look(Look),
+    Look(Option<String>),
     Text(bool),
     Logs(bool),
+}
+
+/// The look that is in use, if it has pictures.
+fn look(editor: &Editor) -> Option<String> {
+    let pictures = editor.text("Misc/Boot/PickerMode").as_deref() == Some("External") && editor.can_show_pictures();
+    pictures.then(|| editor.text("Misc/Boot/PickerVariant").unwrap_or_default())
+}
+
+fn same(one: &str, other: &str) -> bool {
+    one.replace('/', "\\").eq_ignore_ascii_case(&other.replace('/', "\\"))
+}
+
+fn looks(editor: &Editor, now: Option<&str>) -> Vec<Look> {
+    let mut all = vec![now.filter(|now| same(now, MENU_THEME)).unwrap_or(MENU_THEME).to_owned()];
+    for look in now.map(str::to_owned).into_iter().chain(editor.looks()) {
+        if !all.iter().any(|known| same(known, &look)) {
+            all.push(look);
+        }
+    }
+    all.into_iter().map(|id| {
+        // With these OpenCore chooses one of its own looks.
+        let own = matches!(id.as_str(), "" | "Auto" | "Default");
+        let name = if own { "OpenCore's pictures" } else { id.rsplit(['\\', '/']).next().unwrap_or(&id) }.to_owned();
+        Look { id, name }
+    }).collect()
 }
 
 pub fn startup(desk: &Desk) -> Result<Startup, Failure> {
     desk.see(|editor| {
         let shown = editor.is_switched_on("Misc/Boot/ShowPicker") != Some(false);
-        let pictures = editor.text("Misc/Boot/PickerMode").as_deref() == Some("External") && editor.can_show_pictures();
-        let theme = editor.text("Misc/Boot/PickerVariant").and_then(|name| name.rsplit(['\\', '/']).next().map(str::to_owned)).filter(|name| !name.is_empty() && name != "Auto");
+        let look = look(editor);
         Startup {
             wait: shown.then(|| editor.number("Misc/Boot/Timeout").unwrap_or(0)),
-            look: if pictures { Look::Pictures } else { Look::Words },
-            theme: theme.filter(|_| pictures),
+            looks: looks(editor, look.as_deref()),
+            look,
             text: editor.has_option("-v"),
             logs: editor.status().logs == StartLogs::Full,
             changes: editor.changes().len(),
@@ -66,10 +94,17 @@ pub fn set(desk: &Desk, what: Set) -> Result<(), Failure> {
             put("Misc/Boot/Timeout", To::Text(seconds.to_string()))
         }
         Set::Wait(Some(_)) => Err(failed("That is too long", "Choose at most five minutes.")),
-        Set::Look(Look::Words) => put("Misc/Boot/PickerMode", To::Text("Builtin".into())),
-        // It brings the pictures too if they are missing.
-        Set::Look(Look::Pictures) if desk.see(|editor| editor.can_show_pictures())? => put("Misc/Boot/PickerMode", To::Text("External".into())),
-        Set::Look(Look::Pictures) => desk.get_drivers(&[PICTURE_MENU.to_owned()]),
+        Set::Look(None) => put("Misc/Boot/PickerMode", To::Text("Builtin".into())),
+        Set::Look(Some(id)) => {
+            let (known, driver) = desk.see(|editor| (looks(editor, look(editor).as_deref()), editor.has_picture_menu()))?;
+            if !known.iter().any(|look| look.id == id) {
+                return Err(failed("This look is not in the files", "Open the page again."));
+            }
+            if !driver {
+                desk.get_drivers(&[PICTURE_MENU.to_owned()])?;
+            }
+            desk.use_look(&id)
+        }
         Set::Text(on) => desk.edit(&Edit::Option { word: "-v".into(), value: on.then(String::new) }),
         Set::Logs(on) => desk.start_logs(on),
     }

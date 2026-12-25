@@ -1354,7 +1354,7 @@ fn files_that_can_not_be_opened_have_a_way_back() {
 
 fn picture_menu() -> (KnownDriver, Vec<NewFile>) {
     let driver = KnownDriver { list: List::Drivers, file: PICTURE_MENU.into(), name: PICTURE_MENU.into(), version: "1.0.8".into(), note: String::new(), component: "opencore".into(), min: String::new(), max: String::new() };
-    let icons = hackbook_build::MENU_PICTURES.iter().map(|name| format!("Resources/Image/Blackosx/BsxM1/{name}.icns"));
+    let icons = hackbook_build::MENU_PICTURES.iter().map(|name| format!("Resources/Image/Hackbook/{name}.icns"));
     let fonts = ["1x.bin", "1x.png", "2x.bin", "2x.png"].map(|name| format!("Resources/Font/Font_{name}"));
     let files = std::iter::once(PICTURE_MENU.to_owned()).chain(icons).chain(fonts);
     (driver, files.map(|path| NewFile { path, bytes: b"MZ".to_vec() }).collect())
@@ -1368,7 +1368,7 @@ fn the_menu_with_pictures_brings_what_it_needs() {
     editor.known.drivers.push(driver.clone());
     let boot = |editor: &Editor, key: &str| editor.at(&format!("Misc/Boot/{key}")).unwrap().raw().trim().to_owned();
     editor.add_known(&driver, files.clone()).unwrap();
-    assert_eq!([boot(&editor, "PickerMode"), boot(&editor, "PickerVariant"), boot(&editor, "PickerAttributes")], ["External", "Blackosx\\BsxM1", "144"]);
+    assert_eq!([boot(&editor, "PickerMode"), boot(&editor, "PickerVariant"), boot(&editor, "PickerAttributes")], ["External", "Hackbook", "144"]);
     assert_eq!(ids(&editor), Vec::<String>::new());
     let lines = editor.changes();
     assert_eq!(lines.iter().filter(|line| line.place == "Files").map(|line| (line.title.as_str(), line.after.as_str())).collect::<Vec<_>>(), [("Pictures of the start menu", "19 files added")]);
@@ -1385,7 +1385,7 @@ fn the_menu_with_pictures_brings_what_it_needs() {
     assert_eq!(ids(&editor), Vec::<String>::new());
 
     // A picture is gone. OpenCore would show words, and Hackbook can bring it back.
-    std::fs::remove_file(world.root().join("EFI/OC/Resources/Image/Blackosx/BsxM1/Lock.icns")).unwrap();
+    std::fs::remove_file(world.root().join("EFI/OC/Resources/Image/Hackbook/Lock.icns")).unwrap();
     editor = world.open();
     editor.known.drivers.push(driver.clone());
     let finding = editor.findings().remove(0);
@@ -1404,12 +1404,22 @@ fn the_menu_with_pictures_brings_what_it_needs() {
     set(&mut config, "Misc/Boot/PickerVariant", Base::Text("Mine\\Dark".into()));
     world = World::new(&config);
     for file in files.iter().filter(|file| file.path != PICTURE_MENU) {
-        put(&world.root(), &format!("EFI/OC/{}", file.path.replace("Blackosx/BsxM1", "Mine/Dark")), b"mine");
+        put(&world.root(), &format!("EFI/OC/{}", file.path.replace("Image/Hackbook", "Image/Mine/Dark")), b"mine");
     }
     editor = world.open();
-    editor.add_known(&driver, files).unwrap();
+    editor.add_known(&driver, files.clone()).unwrap();
     assert_eq!([boot(&editor, "PickerMode"), boot(&editor, "PickerVariant")], ["External", "Mine\\Dark"]);
-    assert!(editor.file("OC/Resources/Image/Blackosx/BsxM1/Lock.icns").is_none());
+    assert_eq!((editor.looks(), editor.has_picture_menu()), (vec!["Mine\\Dark".to_owned()], true));
+
+    // Until the person takes Hackbook's own one. The way back is open.
+    let own: Vec<NewFile> = files.into_iter().filter(|file| file.path != PICTURE_MENU).collect();
+    editor.use_look("Hackbook", own).unwrap();
+    assert_eq!([boot(&editor, "PickerMode"), boot(&editor, "PickerVariant"), boot(&editor, "PickerAttributes")], ["External", "Hackbook", "144"]);
+    assert_eq!((editor.looks(), editor.can_show_pictures(), ids(&editor)), (vec!["Hackbook".to_owned(), "Mine\\Dark".to_owned()], true, Vec::new()));
+    editor.use_look("Mine\\Dark", Vec::new()).unwrap();
+    assert!(boot(&editor, "PickerVariant") == "Mine\\Dark" && editor.can_show_pictures());
+    assert!(editor.undo() && boot(&editor, "PickerVariant") == "Hackbook" && editor.undo());
+    assert!(editor.file("OC/Resources/Image/Hackbook/Lock.icns").is_none());
 }
 
 #[test]

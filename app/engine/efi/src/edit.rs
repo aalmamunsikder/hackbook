@@ -647,24 +647,48 @@ impl Editor {
         Ok(())
     }
 
+    /// Another look for the start menu. `pictures` are the files of Hackbook's own one, and nothing for
+    /// a look that is in the files already. The files of the look before stay.
+    pub fn use_look(&mut self, look: &str, pictures: Vec<NewFile>) -> Result<(), EditError> {
+        if !self.can_change() {
+            return Err(EditError::ReadOnly);
+        }
+        let mut next = self.now.clone();
+        if !pictures.is_empty() {
+            self.put_look(&mut next, pictures)?;
+        }
+        put(&mut next.doc, &below(&way("Misc/Boot"), "PickerVariant"), NewValue::Text(look.into()))?;
+        self.show_pictures(&mut next)?;
+        self.step(next);
+        Ok(())
+    }
+
     /// Pictures that are there and complete stay: the person may have chosen another look.
     fn use_pictures(&self, next: &mut State, pictures: Vec<NewFile>) -> Result<(), EditError> {
-        let boot = way("Misc/Boot");
         if !self.has_pictures() {
-            for file in pictures {
-                let path = self.spot.inside(RESOURCES, &file.path[RESOURCES.len() + 1..]);
-                next.files.retain(|known, _| !known.eq_ignore_ascii_case(&path));
-                next.files.insert(path, Some(Arc::from(file.bytes)));
-            }
-            // The own pictures of a drive (1) and names from files (4) don't fit to the look.
-            let old = match self.at("Misc/Boot/PickerAttributes").map(|entry| entry.value()) {
-                Some(Value::Integer(old)) => i64::try_from(old & !(1 | LABELS_FROM_FILES)).unwrap_or(0),
-                _ => 0,
-            };
-            put(&mut next.doc, &below(&boot, "PickerVariant"), NewValue::Text(MENU_THEME.into()))?;
-            put(&mut next.doc, &below(&boot, "PickerAttributes"), NewValue::Integer(old | MENU_LOOK))?;
+            self.put_look(next, pictures)?;
         }
-        put(&mut next.doc, &below(&boot, "PickerMode"), NewValue::Text("External".into()))?;
+        self.show_pictures(next)
+    }
+
+    fn put_look(&self, next: &mut State, pictures: Vec<NewFile>) -> Result<(), EditError> {
+        let boot = way("Misc/Boot");
+        for file in pictures {
+            let path = self.spot.inside(RESOURCES, &file.path[RESOURCES.len() + 1..]);
+            next.files.retain(|known, _| !known.eq_ignore_ascii_case(&path));
+            next.files.insert(path, Some(Arc::from(file.bytes)));
+        }
+        // The own pictures of a drive (1) and names from files (4) don't fit to the look.
+        let old = match self.at("Misc/Boot/PickerAttributes").map(|entry| entry.value()) {
+            Some(Value::Integer(old)) => i64::try_from(old & !(1 | LABELS_FROM_FILES)).unwrap_or(0),
+            _ => 0,
+        };
+        put(&mut next.doc, &below(&boot, "PickerVariant"), NewValue::Text(MENU_THEME.into()))?;
+        put(&mut next.doc, &below(&boot, "PickerAttributes"), NewValue::Integer(old | MENU_LOOK))
+    }
+
+    fn show_pictures(&self, next: &mut State) -> Result<(), EditError> {
+        put(&mut next.doc, &below(&way("Misc/Boot"), "PickerMode"), NewValue::Text("External".into()))?;
         self.switch_menu(next, true)
     }
 

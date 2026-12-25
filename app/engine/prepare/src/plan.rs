@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 
 use hackbook_acpi::{plan_unless, AcpiInput, Asked};
+use hackbook_build::ENTRY_PICTURE_FILE;
 use hackbook_config::amd::{AmdPatchIndex, AmdPatches};
 use hackbook_config::aquantia::{NetworkPatchError, NetworkPatches};
 use hackbook_config::variants::{Variant, VariantId, APFS_DRIVER};
@@ -18,7 +19,7 @@ use hackbook_smbios::choose_model;
 use hackbook_smbios::identity::MacIdentity;
 use hackbook_types::{
     AcpiPlan, BuildPlan, BuildProfile, Bus, Choices, CompatReport, ComponentId, DeviceKey, FileKind, FilePlacement, FileSource,
-    HardwareProfile, KextPlan, MacModelId, Message, Need, NetKind, Private, RelPath, ResolvedPlan, Severity, Sha256Hash,
+    HardwareProfile, KextPlan, MacModelId, MacRelease, Message, Need, NetKind, Private, RelPath, ResolvedPlan, Severity, Sha256Hash,
     SmbiosDecision,
 };
 use sha2::{Digest, Sha256};
@@ -298,7 +299,7 @@ pub(crate) fn complete(
         let logs = input.build == BuildProfile::Install && input.extras.settings.logs == StartLogs::On;
         let mut files = opencore_files(catalogue, &config, logs)?;
         if input.extras.settings.menu == StartMenu::Pictures {
-            files.extend(pictures(catalogue)?);
+            files.extend(pictures()?);
         }
         files.extend(kexts.generated.iter().cloned());
         files.extend(papers(input, &resolved)?);
@@ -424,20 +425,19 @@ fn opencore_files(catalogue: &Catalogue, config: &ConfigOutput, logs: bool) -> R
     Ok(files)
 }
 
-/// The fonts, labels and icons of the menu with pictures.
-fn pictures(catalogue: &Catalogue) -> Result<Vec<FilePlacement>, PrepareError> {
-    let mut files = Vec::new();
-    for output in catalogue.components.iter().flat_map(|item| item.payload.outputs()) {
-        if output.as_str().starts_with("Resources/") {
-            let target = path(&format!("{OC_FOLDER}/{output}"))?;
-            files.push(placement(target, FileKind::Resource, output.as_str(), catalogue, false)?);
-        }
-    }
-    if files.is_empty() {
-        let path = path("EFI/OC/Resources")?;
-        return Err(PrepareError::MissingFile { path, cause: MissingCause::NotInCatalogue });
-    }
-    Ok(files)
+/// The letters and icons of the menu with pictures. They are part of the program.
+fn pictures() -> Result<Vec<FilePlacement>, PrepareError> {
+    hackbook_menu::files().map(|(name, bytes)| {
+        let source = FileSource::Generated(bytes.to_vec().into());
+        Ok(FilePlacement { path: path(&format!("{OC_FOLDER}/{name}"))?, kind: FileKind::Resource, source })
+    }).collect()
+}
+
+/// The pictures for the installer of a macOS: with its number, and without one for other looks of the menu.
+pub(crate) fn installer_pictures(release: MacRelease) -> String {
+    let version = release.version();
+    let number = if version.major == 10 { format!("10_{}", version.minor) } else { version.major.to_string() };
+    format!("AppleRecv{number}:AppleRecv")
 }
 
 fn papers(input: &PlanInput<'_>, resolved: &ResolvedPlan) -> Result<Vec<FilePlacement>, PrepareError> {
@@ -457,6 +457,7 @@ fn papers(input: &PlanInput<'_>, resolved: &ResolvedPlan) -> Result<Vec<FilePlac
             }
             let name = format!("Install macOS {}", resolved.target.release.name());
             files.push(made(path(INSTALLER_NAME)?, name.into_bytes()));
+            files.push(made(path(ENTRY_PICTURE_FILE)?, installer_pictures(resolved.target.release).into_bytes()));
         }
         BuildProfile::Daily => {}
     }

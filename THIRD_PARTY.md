@@ -10,14 +10,15 @@ The [licence of Hackbook](LICENSE) covers our own code, texts and drawings. What
 | Mac models and catalogue data | `app/engine/{data,fetch,smbios}` | [OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) | BSD 3-Clause, text beside the data |
 | Sound layouts | `app/engine/data/tables` | [AppleALC](https://github.com/acidanthera/AppleALC) | BSD 3-Clause, text beside the data |
 | Names of PCI devices | `app/engine/data/tables` | [The PCI ID Repository](https://pci-ids.ucw.cz/) | text beside the data |
-| The font Inter | `app/ui/fonts` | [Inter](https://github.com/rsms/inter) | SIL Open Font License 1.1, text beside the font |
-| **Pictures of the macOS versions** | `app/ui/art`, `docs/images` | Apple's wallpapers, see [the list](#pictures-of-the-macos-versions) | **Apple's copyright.** Not free, and not covered by our licence. They only show which version is meant |
+| The font Inter | `app/ui/fonts`, and as pictures of letters in `app/engine/menu/files/Font` | [Inter](https://github.com/rsms/inter) | SIL Open Font License 1.1, text beside the font |
+| Shapes of the Linux logos in the start menu | `app/engine/menu/files/Image` | [Simple Icons](https://github.com/simple-icons/simple-icons) | CC0 1.0. The logos are marks of their owners |
+| **Pictures of the macOS versions** | `app/ui/art`, `docs/images`, and inside the numbers of the start menu in `app/engine/menu/files/Image` | Apple's wallpapers, see [the list](#pictures-of-the-macos-versions) | **Apple's copyright.** Not free, and not covered by our licence. They only show which version is meant |
 
 The Rust packages that Hackbook is built with are listed in `app/Cargo.lock`, each with its own licence.
 
 ## Downloaded by your PC, not in this repository
 
-OpenCore, the drivers, the start menu's theme [BsxM1](https://github.com/blackosx/BsxM1) and its letters from [OcBinaryData](https://github.com/acidanthera/OcBinaryData) come from their authors when files are built. The full list is in [the catalogue](app/engine/fetch/CATALOGUE.md). The macOS installer comes from Apple.
+OpenCore and the drivers come from their authors when files are built. The full list is in [the catalogue](app/engine/fetch/CATALOGUE.md). The macOS installer comes from Apple.
 
 ## Studied, not copied
 
@@ -41,4 +42,4 @@ Apple's default wallpapers, cropped to a square and made smaller. The originals 
 
 ## Names
 
-Apple, macOS, Claude, ChatGPT and other names are marks of their owners. The logos of Claude and ChatGPT are not in this repository; the window shows the names as text. If you own something here and want it changed or removed, please open an issue.
+Apple, macOS, Windows, Linux, Claude, ChatGPT and other names and logos are marks of their owners. The start menu shows the logos of Windows and Linux only to say which system starts. The logos of Claude and ChatGPT are not in this repository; the window shows the names as text. If you own something here and want it changed or removed, please open an issue.

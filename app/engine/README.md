@@ -29,6 +29,7 @@ all but detect, ports and usb    <-  prepare
 | `config` | `hackbook-config` | Makes one checked `config.plist` | `generate` |
 | `fetch` | `hackbook-fetch` | The catalogue, checked downloads, a cache and unpacking. See `fetch/CATALOGUE.md` | `Catalogue::bundled()`, `Fetcher`, `Cache` |
 | `ports` | `hackbook-ports` | Watches the USB ports while the person tries the sockets, and chooses the ports for the USB map. Reads only. | `read(root)`, `PortCheck` |
+| `menu` | `hackbook-menu` | Our look for OpenCore's start menu: the pictures and letters, as files for the folder `Resources` | `files()`, `NAME` |
 | `plist` | `hackbook-plist` | Reads and changes property lists that somebody else made, and keeps every byte that is not changed. For the editor of startup files. | `Document`, `Change` |
 | `offline` | `hackbook-offline` | Reads Apple's `InstallAssistant.pkg` and plans a Mac volume with the installer app in it. Writes to no drive. | `Installer::read`, `Installer::write` |
 | `usb` | `hackbook-usb` | Finds USB sticks, erases one after a yes, writes and reads back. | `Drives`, `drives_of_this_computer` |

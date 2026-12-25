@@ -1643,6 +1643,7 @@ dependencies = [
  "hackbook-compat",
  "hackbook-data",
  "hackbook-kexts",
+ "hackbook-menu",
  "hackbook-smbios",
  "hackbook-types",
  "serde",
@@ -1697,6 +1698,7 @@ dependencies = [
  "hackbook-fetch",
  "hackbook-host",
  "hackbook-kexts",
+ "hackbook-menu",
  "hackbook-ports",
  "hackbook-prepare",
  "hackbook-smbios",
@@ -1785,6 +1787,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hackbook-menu"
+version = "1.3.1"
+
+[[package]]
 name = "hackbook-offline"
 version = "1.3.1"
 dependencies = [
@@ -1823,6 +1829,7 @@ dependencies = [
  "hackbook-detect",
  "hackbook-fetch",
  "hackbook-kexts",
+ "hackbook-menu",
  "hackbook-smbios",
  "hackbook-types",
  "serde",

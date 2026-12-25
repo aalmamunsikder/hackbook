@@ -923,8 +923,8 @@ def real_build(a):
     a.check("it has the driver for the Wi-Fi card", any("itlwm" in name.lower() for name in names))
     if made:
         misc = plistlib.loads((made[0] / "EFI/OC/config.plist").read_bytes())["Misc"]
-        pictures = {name for name in names if name.startswith("EFI/OC/Resources/Image/Blackosx/BsxM1/") and name.endswith(".icns")}
-        a.check("the start menu has all its pictures", misc["Boot"]["PickerMode"] == "External" and misc["Boot"]["PickerVariant"] == "Blackosx\\BsxM1" and len(pictures) >= 15 and "EFI/OC/Drivers/OpenCanopy.efi" in names, sorted(pictures))
+        pictures = {name for name in names if name.startswith("EFI/OC/Resources/Image/Hackbook/") and name.endswith(".icns")}
+        a.check("the start menu has all its pictures", misc["Boot"]["PickerMode"] == "External" and misc["Boot"]["PickerVariant"] == "Hackbook" and len(pictures) == 72 and "EFI/OC/Drivers/OpenCanopy.efi" in names, sorted(pictures))
         a.check("the start logs are on", misc["Debug"]["Target"] == 67 and b"DBG-" in (made[0] / "EFI/OC/OpenCore.efi").read_bytes(), misc["Debug"])
     if made:
         shutil.copytree(made[0], a.out / f"startup files {int(time.time())}")
@@ -3677,6 +3677,11 @@ def mac_files(a):
     settings["Kernel"]["Add"] = [driver for driver in settings["Kernel"]["Add"] if driver["BundlePath"] != "WhateverGreen.kext"]
     settings["Misc"]["Boot"]["Timeout"] = 5
     (efi / "EFI/OC/config.plist").write_bytes(plistlib.dumps(settings))
+    # The look that Hackbook used up to 1.3.1 is there, but not in use.
+    names = "Cursor Selected Selector SetDefault Left Right ShutDown Restart BtnFocus Password Dot Enter Lock HardDrive ExtHardDrive".split()
+    for name in [f"Image/Blackosx/BsxM1/{name}.icns" for name in names] + [f"Font/Font_{name}" for name in ("1x.bin", "1x.png", "2x.bin", "2x.png")]:
+        (efi / "EFI/OC/Resources" / name).parent.mkdir(parents=True, exist_ok=True)
+        (efi / "EFI/OC/Resources" / name).write_bytes(b"old look")
     stick.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(efi, stick)
     before, began = files_of(efi), int(time.time())
@@ -3723,7 +3728,7 @@ def mac_files(a):
     a.on("startup")
     a.wait("$('.starts select')", 20)
     fits_window(a, "startup")
-    a.expect("the page shows the settings", "$('[data-choose=wait]').value === '5' && $('[data-choose=look]').value === 'words' && $('.menu.text') && off('Review and Save...')")
+    a.expect("the page shows the settings", "$('[data-choose=wait]').value === '5' && $('[data-choose=look]').selectedOptions[0].text === 'Only words' && [...$('[data-choose=look]').options].map((o) => o.text).join() === 'Hackbook,BsxM1,Only words' && $('.menu.text') && off('Review and Save...')")
     a.js("const s = $('[data-choose=wait]'); s.value = '10'; s.dispatchEvent(new Event('change', { bubbles: true }))")
     a.wait("on('Review and Save...')")
     a.click("[data-toggle=text]")
@@ -3741,9 +3746,14 @@ def mac_files(a):
     a.click("#sidebar [data-do='area startup']")
     a.on("startup")
     a.wait("$('.starts select') && /2 changes are not saved/.test(text('#foot p'))", 20)
-    a.js("const s = $('[data-choose=look]'); s.value = 'pictures'; s.dispatchEvent(new Event('change', { bubbles: true }))")
+    a.js("const s = $('[data-choose=look]'); s.value = [...s.options][1].value; s.dispatchEvent(new Event('change', { bubbles: true }))")
     a.wait("$('.menu ul')", 40)
-    a.expect("the picture follows", "/Starts in 10 seconds/.test(text('.menu')) && /BsxM1/.test(text('.caption'))", "startup with pictures")
+    a.expect("the look that was in the files can be used", "/Starts in 10 seconds/.test(text('.menu')) && /BsxM1/.test(text('.caption')) && !$('.menu.own')", "startup with another look")
+    a.js("const s = $('[data-choose=look]'); s.value = 'Hackbook'; s.dispatchEvent(new Event('change', { bubbles: true }))")
+    a.wait("$('.menu.own')", 40)
+    a.wait("$$('.menu.own img').every((i) => i.naturalWidth === 192)")
+    a.expect("the picture follows", "/Starts in 10 seconds/.test(text('.menu')) && /Hackbook/.test(text('.caption')) && $$('.menu.own img').length === 2", "startup with our look")
+    fits_window(a, "startup with our look")
     a.press("Review and Save...", "sheet")
     a.shot("review")
     a.click(".panel .btn.primary") if a.js("return on('Save')") else a.press("Save Anyway")
@@ -3751,7 +3761,7 @@ def mac_files(a):
     a.press("OK")
     a.wait("off('Review and Save...')")
     boot = config(efi)["Misc"]["Boot"]
-    a.check("the settings are on the drive", boot["Timeout"] == 10 and boot["PickerMode"] == "External" and "-v" not in config(efi)["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"].split(), str(boot))
+    a.check("the settings are on the drive", boot["Timeout"] == 10 and boot["PickerMode"] == "External" and boot["PickerVariant"] == "Hackbook" and "-v" not in config(efi)["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"].split(), str(boot))
     a.press("More in the Editor...", "editor")
     a.press("Close the Editor", "startup")
     a.wait("$('.starts select')", 20)

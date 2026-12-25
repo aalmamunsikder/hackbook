@@ -234,7 +234,7 @@ What helps most is a report from a real PC, whether macOS started or not. [How t
 
 ## Thanks
 
-Hackbook stands on the work of others: [OpenCore](https://github.com/acidanthera/OpenCorePkg) and many drivers by [acidanthera](https://github.com/acidanthera), the guides by [Dortania](https://dortania.github.io/), [OpCore Simplify](https://github.com/lzhoang2801/OpCore-Simplify) by lzhoang2801, which gave the idea, [USBToolBox](https://github.com/USBToolBox/tool), [OCAT](https://github.com/ic005k/OCAuxiliaryTools), the theme [BsxM1](https://github.com/blackosx/BsxM1) by blackosx, and the authors of every driver it downloads. The engine is our own. [All sources and licences](THIRD_PARTY.md)
+Hackbook stands on the work of others: [OpenCore](https://github.com/acidanthera/OpenCorePkg) and many drivers by [acidanthera](https://github.com/acidanthera), the guides by [Dortania](https://dortania.github.io/), [OpCore Simplify](https://github.com/lzhoang2801/OpCore-Simplify) by lzhoang2801, which gave the idea, [USBToolBox](https://github.com/USBToolBox/tool), [OCAT](https://github.com/ic005k/OCAuxiliaryTools) and the authors of every driver it downloads. The engine is our own. [All sources and licences](THIRD_PARTY.md)
 
 ## Licence
 

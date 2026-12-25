@@ -12,7 +12,7 @@ use crate::real::{host, http, open_cache, Space, TURN};
 use crate::system::System;
 use crate::{ago, open};
 use hackbook_build::{BuildFolder, BuildStopped, DriveKind, EditedFiles, FinishedBuild, Host, Job, Kind, Part, RealHost, UnpackedPart};
-use hackbook_config::{OPENCORE, OPENCORE_WITH_LOGS};
+use hackbook_config::{MENU_THEME, OPENCORE, OPENCORE_WITH_LOGS};
 use hackbook_core::make::{Failure, FailureKind};
 use hackbook_core::pc::Pc;
 use hackbook_core::versions::Release;
@@ -484,6 +484,12 @@ impl Desk {
         get(self, |editor| editor.updates().into_iter().filter(|driver| file.is_none_or(|file| driver.file.eq_ignore_ascii_case(file))).collect())
     }
 
+    /// Another look for the start menu. Hackbook's own one brings its files.
+    pub(crate) fn use_look(&self, look: &str) -> Result<(), Failure> {
+        let files = if look.eq_ignore_ascii_case(MENU_THEME) { pictures() } else { Vec::new() };
+        self.with(|open| open.editor.use_look(look, files).map_err(refused))
+    }
+
     pub fn stop_getting(&self) {
         if let Some(cancel) = &*open(&self.getting) {
             cancel.cancel();
@@ -726,19 +732,9 @@ fn unpacked<T>(folders: &Folders, ids: &[ComponentId], cancel: &Cancel, work: im
     work(catalogue, parts)
 }
 
-/// The downloads with the pictures and the font of the start menu.
-fn pictures(catalogue: &Catalogue) -> Vec<ComponentId> {
-    let is_picture = |item: &&hackbook_fetch::Component| item.payload.outputs().iter().any(|output| output.as_str().starts_with("Resources/"));
-    catalogue.components.iter().filter(is_picture).map(|item| item.id.clone()).collect()
-}
-
-/// The pictures of the start menu from their downloads.
-fn picture_files(parts: &[&Unpacked]) -> Result<Vec<NewFile>, Failure> {
-    let files = parts.iter().flat_map(|part| part.files.entries().iter().map(|entry| (part.folder.join(entry.path.as_str()), entry)));
-    files.map(|(file, entry)| {
-        let bytes = RealHost.read(&file, entry.size + 1).map_err(|_| failure("The pictures can't be used", "Hackbook could not read them. Nothing was changed."))?;
-        Ok(NewFile { path: entry.path.to_string(), bytes })
-    }).collect()
+/// The look of the start menu, which is part of the program.
+fn pictures() -> Vec<NewFile> {
+    hackbook_menu::files().map(|(path, bytes)| NewFile { path, bytes: bytes.to_vec() }).collect()
 }
 
 /// Holds the Wi-Fi networks that itlwm connects to.
@@ -761,8 +757,6 @@ fn driver_files(part: &Unpacked, driver: &KnownDriver) -> Result<Vec<NewFile>, F
 
 fn get_drivers(folders: &Folders, desk: &Desk, number: u64, drivers: &[KnownDriver], cancel: &Cancel) -> Result<(), Failure> {
     let mut ids: Vec<ComponentId> = drivers.iter().filter_map(|driver| driver.component.parse().ok()).collect();
-    let pictures = if drivers.iter().any(|driver| driver.file == PICTURE_MENU) { hackbook_core::pc::catalogue().map(pictures).unwrap_or_default() } else { Vec::new() };
-    ids.extend(pictures.iter().cloned());
     ids.sort();
     ids.dedup();
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -771,7 +765,7 @@ fn get_drivers(folders: &Folders, desk: &Desk, number: u64, drivers: &[KnownDriv
         let files = drivers.iter().map(|driver| {
             let mut files = driver_files(part(driver).ok_or_else(not_open)?, driver)?;
             if driver.file == PICTURE_MENU {
-                files.extend(picture_files(&ids.iter().zip(&parts).filter(|(id, _)| pictures.contains(id)).map(|(_, part)| part).collect::<Vec<_>>())?);
+                files.extend(pictures());
             }
             Ok(files)
         }).collect::<Result<Vec<_>, Failure>>()?;

@@ -180,7 +180,7 @@ def session(binary, home):
     numbers = config["PlatformInfo"]["Generic"]
     private = [numbers["SystemSerialNumber"], numbers["MLB"], numbers["SystemUUID"]]
     check("OpenCore writes logs to the drive", config["Misc"]["Debug"]["Target"] == 67 and b"DBG-XXX" in (folder / "EFI/OC/OpenCore.efi").read_bytes())
-    check("the start menu has its pictures", config["Misc"]["Boot"]["PickerVariant"].endswith("BsxM1") and list((folder / "EFI/OC/Resources").rglob("*.icns")))
+    check("the start menu has its pictures", config["Misc"]["Boot"]["PickerVariant"] == "Hackbook" and len(list((folder / "EFI/OC/Resources/Image/Hackbook").glob("*.icns"))) == 72)
 
     # Look.
     if not WINDOWS:

@@ -166,15 +166,24 @@ async function getReady(app) {
 
 // ---------------------------------------------------------------- startup
 const WAITS = [[null, "Don't show the menu"], [0, "Until I choose"], [3, "3 seconds"], [5, "5 seconds"], [10, "10 seconds"], [15, "15 seconds"], [30, "30 seconds"], [60, "One minute"]];
-const popup = (name, list, now) => `<span class="popup"><select data-choose="${name}" aria-label="${esc(name)}">${list.map(([value, label]) => `<option value="${value}" ${value === now ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></span>`;
+const popup = (name, list, now) => `<span class="popup"><select data-choose="${name}" aria-label="${esc(name)}">${list.map(([value, label]) => `<option value="${esc(String(value))}" ${value === now ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></span>`;
 const toggle = (name, on, label) => `<button class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-toggle="${name}"><i></i></button>`;
+
+/** No look of the start menu can have this name. */
+const WORDS = "/";
+/** Hackbook's own look, in small letters. The numbers are the same pictures as in the real menu. */
+const OWN = "hackbook";
 
 /** What the person sees when the PC starts, small. */
 function menu({ wait, look }, release) {
   const line = wait === null ? "macOS starts at once" : wait === 0 ? "It waits until you choose" : `Starts in ${wait} seconds`;
   const drive = (name, on, inside) => `<li class="${on ? "on" : ""}">${inside}<span>${name}</span></li>`;
   if (wait === null) return `<div class="menu off"><p>${line}</p></div>`;
-  if (look === "words") return `<div class="menu text"><pre>OpenCore Boot Menu\n\n  1. macOS *\n  2. Another system\n\nChoose an entry: _</pre></div>`;
+  if (look === null) return `<div class="menu text"><pre>OpenCore Boot Menu\n\n  1. macOS *\n  2. Another system\n\nChoose an entry: _</pre></div>`;
+  if (look.toLowerCase() === OWN) {
+    const number = (name) => `<img src="art/menu/${name}.webp" alt="">`;
+    return `<div class="menu own"><ul>${drive("macOS", true, number(release ?? "macos"))}${drive("Other", false, number("drive"))}</ul><p>${line}</p></div>`;
+  }
   return `<div class="menu"><ul>${drive("macOS", true, release ? badge(release) : `<i>${icon("layers", 24)}</i>`)}${drive("Other", false, `<i>${icon("drive", 24)}</i>`)}</ul><p>${line}</p></div>`;
 }
 
@@ -193,13 +202,13 @@ export const startup = page({
     const now = state.editor && state.area.startup, start = state.home?.rows.find((row) => row.id === "start");
     if (!now) return closed("How this PC starts", "The start menu comes before macOS. You choose there what to start.", tower(0.62, true, kindOf(state.home)));
     const off = now.readOnly, row = (title, text, end) => `<div class="row">${words(title, text)}${end}</div>`;
-    const looks = [["pictures", now.theme ?? "With pictures"], ["words", "Only words"]];
-    return split(`<h3>Your start menu</h3>${menu(now, state.home?.release)}${caption(now.look === "pictures" ? now.theme ?? "With pictures" : "Only words", "The look of the start menu")}`,
+    const looks = [...now.looks.map(({ id, name }) => [id, name]), [WORDS, "Only words"]], look = now.look ?? WORDS;
+    return split(`<h3>Your start menu</h3>${menu(now, state.home?.release)}${caption(looks.find(([id]) => id === look)[1], "The look of the start menu")}`,
       `${heading("How this PC starts", "The start menu comes before macOS. You choose there what to start.")}
       <fieldset ${off ? "disabled" : ""}><div class="group starts">
         ${row("Start first", "What starts if you press nothing.", button("How...", "", "data-first"))}
         ${row("Wait", "The time to choose something else.", popup("wait", waits(now.wait), now.wait))}
-        ${row("Look", "The start menu with pictures, or a plain list.", popup("look", looks, now.look))}
+        ${row("Look", "The start menu with pictures, or a plain list.", popup("look", looks, look))}
         ${row("Show text while starting", "Only to find a mistake. Usually it is off.", toggle("text", now.text, "Show text while starting"))}
         ${row("Keep a start log", "If macOS stops one day, Hackbook reads there why.", toggle("logs", now.logs, "Keep a start log"))}
       </div></fieldset>
@@ -224,7 +233,7 @@ export const startup = page({
     el.addEventListener("change", (e) => {
       const name = e.target.dataset.choose, { value } = e.target;
       if (name === "wait") set({ wait: value === "null" ? null : Number(value) }, "").catch(app.fail);
-      if (name === "look") set({ look: value }, value === "pictures" ? "Getting the pictures..." : "").catch(app.fail);
+      if (name === "look") set({ look: value === WORDS ? null : value }, value === WORDS ? "" : "Changing the look...").catch(app.fail);
     });
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-toggle], [data-first], [data-stick]");

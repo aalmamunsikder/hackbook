@@ -20,6 +20,9 @@ pub(crate) const BOOT_FILE: &str = "EFI/BOOT/BOOTx64.efi";
 pub(crate) const OPENCORE_FILE: &str = "EFI/OC/OpenCore.efi";
 /// OpenCore shows the text of this file as the name of Apple's installer (08, 4.3).
 pub(crate) const ENTRY_NAME_FILE: &str = "com.apple.recovery.boot/.contentDetails";
+/// OpenCore takes the picture of Apple's installer from the names in this file: the first one that the
+/// start menu has. Without it the menu can't know which macOS the installer is for.
+pub const ENTRY_PICTURE_FILE: &str = "com.apple.recovery.boot/.contentFlavour";
 pub(crate) const GUIDE_FILE: &str = "START HERE.html";
 /// A program for macOS. It copies the startup files to the drive that macOS is on.
 pub const COPY_FILE: &str = "Start without the stick.command";
@@ -209,7 +212,7 @@ fn fits_kind(path: &RelPath, kind: FileKind) -> bool {
         FileKind::Driver => inside("EFI/OC/Drivers"),
         FileKind::Tool => inside("EFI/OC/Tools"),
         FileKind::Resource => inside("EFI/OC/Resources"),
-        FileKind::Guide => path.as_str() == ENTRY_NAME_FILE || path.as_str() == GUIDE_FILE || FOR_MACOS.contains(&path.as_str()) || inside("Licences"),
+        FileKind::Guide => path.as_str() == ENTRY_NAME_FILE || path.as_str() == ENTRY_PICTURE_FILE || path.as_str() == GUIDE_FILE || FOR_MACOS.contains(&path.as_str()) || inside("Licences"),
     }
 }
 

@@ -154,7 +154,6 @@ Every week: `cargo test -p hackbook-fetch --test apple -- --ignored what_apple`.
 | `appleigb` | Its author publishes this version only as a DEBUG build |
 | `hfspluslegacy` | The same commit as `hfsplus`. A newer file under this name exists since August 2025 |
 | `apfs-aligned` | Apple's driver from macOS 15.5, out of Acidanthera's own repository. Only for the alternative V-08 |
-| `menu-*` | The start menu: pictures of the theme BsxM1 by blackosx, letters and one missing picture from OcBinaryData, each file at a fixed commit. Neither project has a licence, so the app must never contain them: every PC gets them from the authors. Without them, or with the setting off, the menu is OpenCore's list of words |
 | `opencore-debug` | The same release of OpenCore, built to write every step into a log. Files for the installer drive use it, because the other build writes only mistakes. Files for the PC's own drive use `opencore` |
 | `simplehda` | Holds parts made by Apple, and its author has not checked sound on a real PC. Only for people who switch it on. The project owner decides if it stays |
 
@@ -163,6 +162,6 @@ Every week: `cargo test -p hackbook-fetch --test apple -- --ignored what_apple`.
 | What | Who or what is needed |
 |---|---|
 | `realtekrtl8100`, for old network chips with 100 Mbit/s | Its author closed the project without a release. The copy that the reference uses can't be compared with an original. We need a file from the author, or our own build of the source |
-| Permission or licence for USBToolBox, AMD_Vanilla, OcBinaryData, SimpleHDA, AppleIGC, AppleIGB, AppleMCEReporterDisabler and the network drivers by Mieze; BsxM1 (the theme of the start menu); review of NootedRed and NootRX | Project owner (00, B14; 07, section 5.3) |
+| Permission or licence for USBToolBox, AMD_Vanilla, SimpleHDA, AppleIGC, AppleIGB, AppleMCEReporterDisabler and the network drivers by Mieze; review of NootedRed and NootRX | Project owner (00, B14; 07, section 5.3) |
 | Signing keys, and the package for Ed25519 | Project owner |
 | The address where new catalogues are published | Project owner |

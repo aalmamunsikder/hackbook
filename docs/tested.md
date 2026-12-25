@@ -17,6 +17,7 @@ Hackbook has more than a thousand automatic tests. They run on Linux, Windows an
 | Update OpenCore, and repair sleep and sound in macOS | **Not yet** | The changes of the files, but not their effect |
 | Check the USB ports, Windows | **Not yet** | Yes, with made-up ports |
 | The map of the USB ports in macOS | **Not yet** | Yes, in a virtual PC: macOS Sequoia and Tahoe use the sockets of the map and no others, also past 15 ports |
+| Our look for the start menu | **Not yet** | Yes, in OpenCore's real menu in a virtual PC, on small, wide and very fine screens |
 | AMD PCs | **Not yet** | Yes, made-up ones |
 | Workstations, first Core processors, the newest Intel processors and Microsoft Surface | **Not yet** | Yes, made-up ones |
 | Every driver that Hackbook calls an experiment | **Not yet** | Only that it gets into the files with the right settings |
