@@ -442,7 +442,7 @@ details p { color: var(--soft); line-height: 18px; margin: 7px 0 0 17px; }
 .stage:has(.turn-on) { align-items: start; } .stage:has(.turn-on) .tower { margin-top: 32px; } .stage:has(.turn-on .row:nth-of-type(3)) .tower { margin-top: 20px; }
 
 /* a newer OpenCore */
-.fresh { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--accent-wash); } .fresh .tile { flex: none; background: var(--raised); color: var(--accent); } .fresh > div { flex: 1; min-width: 0; } .fresh .btn { flex: none; }
+.fresh { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--accent-wash); } .fresh .tile { flex: none; background: var(--raised); color: var(--accent); } .fresh > div { flex: 1; min-width: 0; } .fresh .btn { flex: none; } .fresh b, .fresh small { display: block; } .fresh small { color: var(--soft); margin-top: 2px; }
 .panel .what { margin-top: 16px; } .panel .what .row { height: auto; min-height: 58px; gap: 13px; } .kept { display: flex; align-items: center; gap: 8px; margin: 14px 2px 0; color: var(--soft); font-size: 13px; } .kept .i { color: var(--good); }
 
 /* a newer Hackbook, in the sidebar */
