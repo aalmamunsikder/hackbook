@@ -2,10 +2,10 @@
 //!
 //! Apple offers it as one file, `InstallAssistant.pkg`, of 12 to 18 GB. Nothing of it has to be unpacked in Apple's
 //! recovery system: this crate reads the small installer app out of it, and lays out a volume that holds the app with
-//! the system image in its place, as Apple's own `createinstallmedia` does.
+//! the whole package in its place as `SharedSupport.dmg`, as Apple's own package does when a Mac opens it.
 //!
 //! ```text
-//! InstallAssistant.pkg   an archive (xar): a small packed app, and the system image as it is
+//! InstallAssistant.pkg   an archive (xar): a small packed app, and the system image as it is. Signed by Apple
 //!   -> package::read     where both are
 //!   -> payload::read     the files of the app
 //!   -> hfs::Volume       a volume in the format that every recovery system opens by itself (HFS+)

@@ -56,6 +56,17 @@ pub fn read(file: &mut (impl Read + Seek)) -> Result<Package, Unreadable> {
     Ok(Package { payload: payload.ok_or(bad("it has no installer app"))?, support })
 }
 
+/// The package is a disk image as well: behind everything else it has the end of an image, 512 bytes, which counts from
+/// the beginning of the package. So Apple's installer opens the image without taking it out. Seen in the packages of
+/// all versions from macOS 11 to 26.
+pub fn is_image_too(file: &mut (impl Read + Seek), support: Place) -> std::io::Result<bool> {
+    file.seek(SeekFrom::End(-512))?;
+    let mut end = [0; 512];
+    file.read_exact(&mut end)?;
+    let begins = end.get(24..32).unwrap_or_default().iter().fold(0_u64, |sum, byte| (sum << 8) | u64::from(*byte));
+    Ok(end.starts_with(b"koly") && begins == support.from)
+}
+
 fn inside<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let from = text.find(&format!("<{tag}>"))? + tag.len() + 2;
     text.get(from..)?.split(&format!("</{tag}>")).next()

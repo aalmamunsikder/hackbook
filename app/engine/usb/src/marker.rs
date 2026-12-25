@@ -39,6 +39,10 @@ pub(crate) struct Marker {
     /// The id of the second partition, if the whole installer of macOS is on the stick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<String>,
+    /// The installer in there has Apple's signature. Up to Hackbook 1.3.0 it did not, and macOS says that such an
+    /// installer is damaged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub signed: bool,
     /// The hash of the folder `EFI` as we wrote it. If it is another one now, the person has
     /// changed something in there.
     pub efi_hash: Sha256Hash,
@@ -75,6 +79,7 @@ impl Marker {
             release: info.release,
             partition: partition.to_owned(),
             area: area.map(str::to_owned),
+            signed: area.is_some(),
             efi_hash: efi_hash(files),
             update: None,
         }

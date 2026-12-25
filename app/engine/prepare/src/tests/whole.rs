@@ -77,6 +77,8 @@ fn three_pcs_get_a_finished_folder() {
         for file in ["EFI/BOOT/BOOTx64.efi", "EFI/OC/OpenCore.efi", "START HERE.html", "Licences/OpenCore.txt"] {
             assert!(there.contains(file), "{name}: {file} is missing");
         }
+        // OpenCore's own start program is not in its menu. No line break and no space, or OpenCore ignores it.
+        assert_eq!(fs::read(result.build.folder.join("EFI/BOOT/.contentVisibility")).unwrap(), b"Disabled");
         let entry = fs::read_to_string(result.build.folder.join("com.apple.recovery.boot/.contentDetails")).unwrap();
         assert_eq!(entry, "Install macOS Sonoma");
         assert_eq!(bytes, *prepared.plan().config.expose());

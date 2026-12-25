@@ -56,7 +56,7 @@ impl Installer {
         }
         let mut packed = Vec::new();
         file.seek(SeekFrom::Start(found.payload.from)).map_err(|_| bad("its installer app"))?;
-        file.take(found.payload.bytes).read_to_end(&mut packed).map_err(|_| bad("its installer app"))?;
+        (&mut file).take(found.payload.bytes).read_to_end(&mut packed).map_err(|_| bad("its installer app"))?;
 
         let mut files = Files::default();
         let mut app = None;
@@ -74,7 +74,13 @@ impl Installer {
             files.add(path, entry.rights, kind).map_err(not_ours)?;
         }
         let app = app.ok_or(bad("it has no installer app"))?;
-        let image = Content::Part { source: 0, from: support.from, bytes: support.bytes };
+        // The whole package under this name, not only the image in it. Apple's own package puts it there like that
+        // (`link_shared_support.bash`): the installer checks Apple's signature on the package before it uses the image,
+        // and says "the installer is damaged" without it. The end of the package tells where the image begins.
+        if !package::is_image_too(&mut file, support).map_err(|_| bad("its end"))? {
+            return Err(bad("its system image can't be opened from the package"));
+        }
+        let image = Content::Part { source: 0, from: 0, bytes: bytes_of_package };
         files.add(&format!("{app}/Contents/SharedSupport/SharedSupport.dmg"), 0o644, Kind::File(image)).map_err(not_ours)?;
         files.add(START, 0o755, Kind::File(Content::Bytes(SCRIPT.into()))).map_err(not_ours)?;
         let size = files.needs().div_ceil(MIB) * MIB;
@@ -113,7 +119,7 @@ impl Installer {
 pub mod made_up {
     use std::io::Write;
 
-    /// `name` is `Install macOS Sequoia.app`.
+    /// `name` is `Install macOS Sequoia.app`. As in a real one, 1024 more bytes tell where the image begins in the package.
     pub fn package(name: &str, image: &[u8]) -> Vec<u8> {
         let app = format!("./Applications/{name}");
         let program = format!("{app}/Contents/MacOS/InstallAssistant_springboard");
@@ -122,7 +128,15 @@ pub mod made_up {
             format!("<file id=\"1\"><data><length>{bytes}</length><offset>{from}</offset><size>{bytes}</size></data><name>{name}</name></file>")
         };
         let list = entry("Payload", 0, payload.len()) + &entry("SharedSupport.dmg", payload.len(), image.len());
-        xar(&format!("<xar><toc>{list}</toc></xar>"), &[&payload, image].concat())
+        let mut whole = xar(&format!("<xar><toc>{list}</toc></xar>"), &[&payload, image].concat());
+        let begins = (whole.len() - image.len()) as u64;
+        let mut end = [0; 512];
+        for (at, part) in [(0, &b"koly"[..]), (24, &begins.to_be_bytes()), (32, &(image.len() as u64).to_be_bytes())] {
+            end.iter_mut().skip(at).zip(part).for_each(|(to, from)| *to = *from);
+        }
+        whole.extend([0; 512]);
+        whole.extend(end);
+        whole
     }
 
     pub fn archive(files: &[(&str, u32, &[u8])]) -> Vec<u8> {

@@ -95,6 +95,8 @@ pub struct StickView {
     pub made_for: Option<MacRelease>,
     /// The whole installer of macOS is on it, so it needs no internet. Only after [`Sticks::look`].
     pub whole: bool,
+    /// An older Hackbook put the whole installer on it in a way that macOS refuses. Only after [`Sticks::look`].
+    pub refused: bool,
     /// What the person has to do before the stick is erased. Only after [`Sticks::look`].
     pub before_erase: Option<Needed>,
 }
@@ -465,7 +467,8 @@ impl Sticks {
             volumes: volumes.collect(),
             contents: looked.map(|look| look.contents),
             made_for: looked.and_then(|look| look.marker.as_ref()).map(|marker| marker.release),
-            whole: looked.and_then(|look| look.marker.as_ref()).is_some_and(|marker| marker.area.is_some()),
+            whole: looked.and_then(|look| look.marker.as_ref()).is_some_and(|marker| marker.area.is_some() && marker.signed),
+            refused: looked.and_then(|look| look.marker.as_ref()).is_some_and(|marker| marker.area.is_some() && !marker.signed),
             before_erase: looked.map(|look| look.contents.before_erase(is_external(&drive.facts))),
         }
     }

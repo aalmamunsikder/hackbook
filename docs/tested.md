@@ -10,7 +10,7 @@ Hackbook has more than a thousand automatic tests. They run on Linux, Windows an
 | Write a USB stick, Linux | Yes | Yes |
 | Write a USB stick, Windows | **Not yet** | Yes, on a whole disk in a file |
 | Start the macOS installer | One Intel laptop | |
-| Install macOS without internet | **Not yet** | The download and the stick, but not the start |
+| Install macOS without internet | **Not yet**. With 1.3.0 and older, macOS says that the installer is damaged | The download and the stick, but not the start |
 | Start macOS without the stick | **Not yet** | Yes, with a stand-in for macOS |
 | Windows or Linux on the same drive, and macOS in the start list of the PC | **Not yet**. Only the search for the startup files, on a laptop with Windows | Yes, with a made-up start list and made-up drives |
 | Hackbook inside macOS | **Not yet on a hackintosh**. It opens on GitHub's Macs | Yes, with a stand-in for macOS and its password |

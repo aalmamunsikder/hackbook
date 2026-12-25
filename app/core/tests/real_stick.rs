@@ -273,6 +273,17 @@ fn from_the_finished_files_to_a_stick_without_internet() {
     whole.write(&desk, &macos, order, &Stop::default(), &|_| ()).0.unwrap();
     assert!(fs::read(whole.folder.0.join("stick.area")).unwrap() == area);
 
+    // One that Hackbook 1.3.0 made: its installer is refused by macOS, so new startup files alone don't help.
+    let marker = whole.folder.0.join("stick/hackbook-usb.json");
+    let text = fs::read_to_string(&marker).unwrap();
+    assert!(text.contains("\"signed\": true"));
+    fs::write(&marker, text.replace("\"signed\": true", "\"signed\": false")).unwrap();
+    whole.plug(5, "");
+    let refused = desk.page().unwrap().list[0].id.clone();
+    let look = desk.look(&refused).unwrap();
+    assert_eq!((look.title.as_str(), look.offers.as_slice()), ("The installer on this stick doesn't work", &[How::Erase][..]));
+    fs::write(&marker, text).unwrap();
+
     // The download was deleted.
     fs::remove_dir_all(whole.net.cache.root().join("cache/full")).unwrap();
     assert_eq!(whole.write(&desk, &macos, order, &Stop::default(), &|_| ()).0.unwrap_err().kind, FailureKind::NoMacos);

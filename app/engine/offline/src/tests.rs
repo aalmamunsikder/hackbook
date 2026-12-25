@@ -202,7 +202,8 @@ fn the_whole_installer_gets_its_image_and_a_script_that_starts_it() {
     std::fs::create_dir_all(&folder).unwrap();
     let at = folder.join("InstallAssistant.pkg");
     let image: Vec<u8> = (0..5_000_000_u32).map(|n| (n % 253) as u8).collect();
-    std::fs::write(&at, crate::made_up::package("Install macOS Sequoia.app", &image)).unwrap();
+    let package = crate::made_up::package("Install macOS Sequoia.app", &image);
+    std::fs::write(&at, &package).unwrap();
 
     let installer = Installer::read(&at, 1_798_000_000).unwrap();
     assert_eq!((installer.app(), installer.size() % (1 << 20)), ("Install macOS Sequoia.app", 0));
@@ -214,7 +215,13 @@ fn the_whole_installer_gets_its_image_and_a_script_that_starts_it() {
         })
         .unwrap();
     let files = Reader::check(&disk).files;
-    assert!(files["Install macOS Sequoia.app/Contents/SharedSupport/SharedSupport.dmg"].1 == image);
+    // The whole package with Apple's signature. With the image alone, macOS says that the installer is damaged.
+    let support = &files["Install macOS Sequoia.app/Contents/SharedSupport/SharedSupport.dmg"].1;
+    assert!(*support == package);
+    // It opens as an image too: its end tells where the image begins.
+    let end = &support[support.len() - 512..];
+    let begins = u64::from_be_bytes(end[24..32].try_into().unwrap()) as usize;
+    assert!(end.starts_with(b"koly") && support[begins..].starts_with(&image));
     assert_eq!(files["go"].0, 0o100755);
 
     // The script finds the app beside it, from any folder.
@@ -234,7 +241,25 @@ fn the_whole_installer_gets_its_image_and_a_script_that_starts_it() {
     }
 
     assert!(installer.is_there());
+    // One that macOS could not open is not put on a stick.
+    for wrong in [package.len() - 512, package.len() - 488 + 7] {
+        let mut other = package.clone();
+        other[wrong] ^= 1;
+        std::fs::write(&at, other).unwrap();
+        assert!(Installer::read(&at, 0).is_err());
+    }
     std::fs::write(&at, b"shorter").unwrap();
     assert!(!installer.is_there() && Installer::read(&at, 0).is_err());
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// With a real package: `HACKBOOK_PACKAGE=…/InstallAssistant.pkg cargo test -p hackbook-offline -- --ignored`
+#[test]
+#[ignore = "needs a package from Apple"]
+fn a_real_package_is_read() {
+    let at = std::path::PathBuf::from(std::env::var_os("HACKBOOK_PACKAGE").unwrap());
+    let installer = Installer::read(&at, 1_798_000_000).unwrap();
+    let package = std::fs::metadata(&at).unwrap().len();
+    assert!(installer.bytes() > package && installer.size() > package);
+    println!("{installer:?}");
 }

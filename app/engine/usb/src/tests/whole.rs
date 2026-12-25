@@ -198,7 +198,27 @@ fn a_whole_stick_is_ours_and_can_be_updated() {
     assert_eq!(rig.sticks.update(confirmed, &load, &Stop::default(), &|_| {}).unwrap().what, MadeWhat::Updated);
     let world = rig.fake.world();
     assert_eq!(fs::read(world.folder("sdb").join("EFI/OC/OpenCore.efi")).unwrap(), b"opencore two");
+    assert!(fs::read_to_string(world.folder("sdb").join("hackbook-usb.json")).unwrap().contains("\"signed\": true"));
     is_whole(&world.area("sdb"), &installer);
+}
+
+/// Up to 1.3.0 the installer had no signature from Apple, and macOS refused it. The marker said nothing about that.
+#[test]
+fn a_stick_of_an_older_hackbook_does_not_count_as_whole() {
+    let (rig, files, installer) = new();
+    for member in ["PowerOff", "Eject"] {
+        rig.fake.world().errors.insert(member, "org.freedesktop.UDisks2.Error.Failed");
+    }
+    make(&rig, &files, &installer, &Stop::default(), &|_| {}).unwrap();
+    let look = rig.sticks.look(&rig.id()).unwrap();
+    assert_eq!((look.whole, look.refused), (true, false));
+    let marker = rig.fake.world().folder("sdb").join("hackbook-usb.json");
+    let text = fs::read_to_string(&marker).unwrap();
+    let old = text.replace("  \"signed\": true,\n", "");
+    assert_ne!(old, text);
+    fs::write(&marker, old).unwrap();
+    let look = rig.sticks.look(&rig.id()).unwrap();
+    assert_eq!((look.contents, look.whole, look.refused), (Some(Contents::MadeByUs), false, true));
 }
 
 /// Somebody has put another partition in the place of ours.

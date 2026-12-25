@@ -32,6 +32,9 @@ const OC_FOLDER: &str = "EFI/OC";
 const GUIDE: &str = "START HERE.html";
 /// OpenCore shows the text of this file as the name of Apple's installer (00, C07).
 const INSTALLER_NAME: &str = "com.apple.recovery.boot/.contentDetails";
+/// OpenCore lists its own start program as a system, under the name of the stick, and choosing it stops the PC with
+/// "Halting on critical error". This file beside it takes it out of the menu.
+const HIDE_ITSELF: (&str, &[u8]) = ("EFI/BOOT/.contentVisibility", b"Disabled");
 const LICENCES: &str = "Licences";
 
 /// The PC, and what the user has chosen for it.
@@ -407,6 +410,7 @@ fn opencore_files(catalogue: &Catalogue, config: &ConfigOutput, logs: bool) -> R
     let mut files = vec![
         placement(path("EFI/BOOT/BOOTx64.efi")?, FileKind::Boot, "BOOTx64.efi", catalogue, logs)?,
         placement(path("EFI/OC/OpenCore.efi")?, FileKind::Boot, "OpenCore.efi", catalogue, logs)?,
+        FilePlacement { path: path(HIDE_ITSELF.0)?, kind: FileKind::Boot, source: FileSource::Generated(HIDE_ITSELF.1.to_vec().into()) },
     ];
     for file in &config.files {
         let (kind, name) = match file.as_str().split_once('/') {

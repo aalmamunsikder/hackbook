@@ -254,6 +254,7 @@ impl Desk {
             Contents::CannotRead if !names.is_empty() => (Holds::Unknown, format!("This computer can't read everything on this {this}"), "There may be more files than these.".into()),
             Contents::CannotRead => (Holds::Unknown, format!("This computer can't read what is on this {this}"), "It may still contain files.".into()),
             Contents::MadeByUs if other.is_some() => (Holds::OurStick, format!("This {this} is for another macOS"), format!("Hackbook made it for macOS {}. It has to be erased for macOS {}.", other.map_or("", name_of), self.release.name())),
+            Contents::MadeByUs if too_little && stick.refused => (Holds::OurStick, format!("The installer on this {this} doesn't work"), format!("An older Hackbook left out Apple's signature, and macOS says that the installer is damaged. The {this} has to be erased and made again.")),
             Contents::MadeByUs if too_little => (Holds::OurStick, format!("This {this} needs internet"), format!("Hackbook made it for an installation with internet. It has to be erased, so that all of macOS {} can go on it.", self.release.name())),
             Contents::MadeByUs => (Holds::OurStick, format!("Hackbook made this {this}"), format!("You can replace only the startup files. Everything else on the {this} stays as it is.")),
             Contents::HalfUpdated => (Holds::HalfDone, format!("This {this} is not finished"), format!("Replacing its startup files was interrupted. Hackbook can repair that without erasing the {this}.")),
