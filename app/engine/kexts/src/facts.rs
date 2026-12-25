@@ -227,6 +227,7 @@ impl<'a> Facts<'a> {
             When::WideEcFields => if self.laptop { careful(self.input.acpi.ec_has_wide_fields) } else { vec![] },
             When::UsbMap => whole(self.input.usb_map.is_some()),
             When::NoUsbMap => whole(self.input.usb_map.is_none()),
+            When::UsbToolBox => whole(self.input.usb_map.is_none_or(|map| map.apple_names)),
             When::AlpsTouchpad => touch(&[Touch::AlpsI2c]),
             When::AsusLaptop => whole(self.laptop && profile.board.has_word_start("ASUS")),
             When::DellLaptop => whole(self.laptop && profile.board.has_word_start("Dell")),

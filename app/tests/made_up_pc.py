@@ -166,9 +166,10 @@ XHC = f"sys/devices/{Z}/0000:00:14.0"
 SOCKETS = [(1, 1), (2, 2), (3, 3), (4, None), (5, None)]     # five sockets: their port on the slow hub and on the fast one
 
 
-def sockets(root, numbers=True):
+def sockets(root, numbers=True, sure=True):
     """USB ports for the controller: five sockets, a camera, and ports that lead nowhere. 16 of them, so not all can be used.
-    `numbers` = False: the firmware does not say which port is which."""
+    `numbers` = False: the firmware does not say which port is which. `sure` = False: it does not say what the ports that
+    lead nowhere are, so the person has to try the sockets."""
     root = Path(root)
 
     def put(path, text):
@@ -183,7 +184,7 @@ def sockets(root, numbers=True):
         for own in range(1, count + 1):
             port = f"{hub}/{bus}-0:1.0/usb{bus}-port{own}"
             socket = any(own == pair[bus - 1] for pair in SOCKETS)
-            put(f"{port}/connect_type", "hotplug" if socket else "hardwired" if (bus, own) == (1, 6) else "not used")
+            put(f"{port}/connect_type", "hotplug" if socket else "hardwired" if (bus, own) == (1, 6) else "not used" if sure else "unknown")
             if numbers:
                 put(f"{port}/firmware_node/adr", f"0x{first + own - 1:08x}")
         (root / "sys/bus/usb/devices").mkdir(parents=True, exist_ok=True)

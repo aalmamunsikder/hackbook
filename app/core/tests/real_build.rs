@@ -523,12 +523,13 @@ fn the_checked_usb_ports_go_into_the_files() {
     let kexts = |made: &Made| made.folder.join("EFI/OC/Kexts");
     let mut job = Job::new(TestPc::all().into_iter().next().unwrap().1);
     let usual = job.run(&[]).unwrap();
-    assert!(!kexts(&usual).join("UTBMap.kext").exists());
+    assert!(!kexts(&usual).join("HackbookUSB.kext").exists());
     assert!(told(&usual));
     job.ports = Some(map);
     let made = job.run(&[]).unwrap();
-    let plist = std::fs::read_to_string(kexts(&made).join("UTBMap.kext/Contents/Info.plist")).unwrap();
-    assert!(plist.contains("port-count"));
+    let plist = std::fs::read_to_string(kexts(&made).join("HackbookUSB.kext/Contents/Info.plist")).unwrap();
+    assert!(plist.contains("port-count") && plist.contains("AppleUSBHostMergeProperties"));
+    assert!(!kexts(&made).join("USBToolBox.kext").exists());
     assert!(!kexts(&made).join("UTBDefault.kext").exists());
     assert!(!told(&made));
 }

@@ -1,5 +1,6 @@
-// The check of the USB ports, between the choice of macOS and the build. The person tries one socket after the other,
-// and Hackbook watches. Nobody has to do it: without it macOS gets the general set-up.
+// The check of the USB ports, between the choice of macOS and the build. Most PCs name their sockets, and then nobody
+// sees this page before the build. Otherwise the person tries one socket after the other, and Hackbook watches. Nobody
+// has to do it: without it Hackbook takes the ports that are most likely sockets.
 import * as core from "../core.js";
 import { dot, esc, heading, icon, note, single, usbStick, words } from "../parts.js";
 import { needDrive } from "../sheets.js";
@@ -13,9 +14,9 @@ const SAID = { found: "Found", now: "Found", care: "Found, with a note", waiting
 const row = ({ title, detail, state }) => `<div class="row ${state}" role="listitem"><span class="sign" role="img" aria-label="${SAID[state]}">${SIGN[state]()}</span>${words(title, detail)}</div>`;
 const caption = ({ found, expected, live }) => `<div class="pills" aria-hidden="true">${Array.from({ length: expected }, (_, i) => `<i class="${i < found ? "on" : ""}"></i>`).join("")}</div><b>${esc(live.title)}</b>${esc(live.detail)}`;
 
-/** Goes to the page, or straight to the build if there is nothing to check on this PC. */
+/** Goes to the page, or straight to the build if nobody has to try anything on this PC. */
 export async function toPorts(app) {
-  if (await open(app)) app.go("ports");
+  if (await open(app) && !app.state.ports.by_itself) app.go("ports");
   else await startBuild(app);
 }
 /** From the finished files, because a socket does not work. */
@@ -80,7 +81,7 @@ export const ports = {
     const { ports: page } = app.state;
     return [
       { label: "Back", act: () => app.back() },
-      page?.saved ? { label: "Check Again", act: () => again(app) } : { label: "Skip", act: () => skip(app) },
+      page?.saved ? { label: page.by_itself ? "Try Them Yourself" : "Check Again", act: () => again(app) } : { label: "Skip", act: () => skip(app) },
       { label: "Continue", kind: "primary", disabled: !page?.enough, act: () => goOn(app) },
     ];
   },
@@ -91,7 +92,7 @@ export const ports = {
       <div class="side">
         ${heading(page.title, page.body)}
         <div class="group sockets" role="list">${page.rows.map(row).join("")}</div>
-        ${page.saved ? "" : note("eye", "Any stick, mouse or keyboard will do", "Plug it straight into the PC, not into a hub. Hackbook only watches the ports and doesn't open your files.")}
+        ${page.by_itself ? note("usb", "Does a socket not work in macOS?", "Then try them yourself, one after the other.") : page.saved ? "" : note("eye", "Any stick, mouse or keyboard will do", "Plug it straight into the PC, not into a hub. Hackbook only watches the ports and doesn't open your files.")}
       </div></div>`;
   },
   mount(el, app) {

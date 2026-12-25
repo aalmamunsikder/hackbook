@@ -148,6 +148,8 @@ pub(crate) enum When {
     WideEcFields,
     UsbMap,
     NoUsbMap,
+    /// No map, or one beside a map of Apple for the same controller.
+    UsbToolBox,
     I2cTouchpad,
     I2cHidTouchpad,
     SynapticsOverI2c,

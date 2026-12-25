@@ -105,7 +105,7 @@ fn usb_map(facts: &Facts, path: &RelPath) -> Result<(BundleMeta, FilePlacement),
     let file = FilePlacement {
         path: plist.under(&format!("{KEXT_FOLDER}/{path}")).map_err(|e| invalid(e.to_string()))?,
         kind: FileKind::Kext,
-        source: FileSource::Generated(usb_map_plist(map)?.into()),
+        source: FileSource::Generated(usb_map_plist(map, &facts.input.smbios.model, facts.release)?.into()),
     };
     let meta = BundleMeta {
         component: ComponentId::from_static("hackbook"),
@@ -114,7 +114,7 @@ fn usb_map(facts: &Facts, path: &RelPath) -> Result<(BundleMeta, FilePlacement),
         version: USB_MAP_VERSION.into(),
         plist,
         executable: None,
-        libraries: [(USB_TOOL_BOX.to_owned(), "1.0.0".to_owned())].into(),
+        libraries: map.apple_names.then(|| (USB_TOOL_BOX.to_owned(), "1.0.0".to_owned())).into_iter().collect(),
         pci: Vec::new(),
     };
     Ok((meta, file))

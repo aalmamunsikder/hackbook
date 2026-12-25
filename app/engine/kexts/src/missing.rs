@@ -116,7 +116,7 @@ fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
         When::Always if pick.row.tier == KextTier::Boot => Purpose::Base,
         When::ArrowLake | When::SeveralSockets | When::NoAvx2 | When::IntelBigPlatform | When::AsusIntelLaptop | When::OldIntelClocks | When::AmdLaptopClocks | When::SandyBridge | When::SandyOrIvyBridge | When::HybridIntel => Purpose::Processor,
         When::AmdCpu if pick.row.tier == KextTier::Boot => Purpose::Processor,
-        When::UsbMap | When::NoUsbMap => Purpose::Usb,
+        When::UsbMap | When::NoUsbMap | When::UsbToolBox => Purpose::Usb,
         When::Pci(PciGroup::XhciUnsupported) => Purpose::Usb,
         When::Pci(PciGroup::CardReaderRealtek) => Purpose::CardReader,
         When::AmdLaptopUsb => Purpose::Usb,

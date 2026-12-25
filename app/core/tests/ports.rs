@@ -140,15 +140,16 @@ fn the_result_is_only_used_for_the_same_ports_and_names_nothing() {
     assert!(page.saved && page.enough && page.ask.is_none());
     assert_eq!(states(&page), [State::Found, State::BuiltIn]);
 
-    assert!(kept.still_fits(empty()) && kept.still_fits(with(empty(), &[(false, 2)])));
-    assert!(!kept.still_fits(pc(0, 3, Firmware::Socket)), "other ports");
-    assert!(!kept.still_fits(Scan::default()));
+    let fits = |scan| kept.clone().if_it_fits(scan).is_some();
+    assert!(fits(empty()) && fits(with(empty(), &[(false, 2)])));
+    assert!(!fits(pc(0, 3, Firmware::Socket)), "other ports");
+    assert!(!fits(Scan::default()));
     let mut moved = empty();
     moved.controllers[0].place.device = 0x15;
-    assert!(!kept.still_fits(moved));
+    assert!(!fits(moved));
     let mut card = empty();
     card.controllers.push(Controller { place: PciAddress { bus: 3, ..PLACE }, id: PciId { vendor: 0x1b21, device: 0x2222 }, ..card.controllers[0].clone() });
-    assert!(!kept.still_fits(card), "a new card needs a new check");
+    assert!(!fits(card), "a new card needs a new check");
 }
 
 #[test]
@@ -170,4 +171,42 @@ fn ports_that_the_firmware_calls_unused_fill_the_free_places() {
     let mut watch = Watch::start(empty()).unwrap();
     watch.look(with(empty(), &[(true, 1)]));
     assert!(watch.keep().unwrap().map.controllers[0].ports.iter().any(|port| port.index == 3));
+}
+
+/// The firmware names the sockets, and they fit. Then nobody has to try them.
+#[test]
+fn a_pc_that_names_its_sockets_needs_no_page() {
+    let watch = Watch::start(pc(3, 2, Firmware::Socket)).unwrap();
+    let page = watch.known().unwrap();
+    assert!(page.by_itself && page.saved && page.enough && page.ask.is_none());
+    let rows: Vec<(&str, &str)> = page.rows.iter().map(|row| (row.title.as_str(), row.detail.as_str())).collect();
+    assert_eq!(rows[..2], [("3 sockets", "USB 3"), ("2 sockets", "USB 2")]);
+    assert_eq!((page.rows.len(), page.found, page.live.title.as_str()), (3, 5, "5 sockets found"));
+    assert_eq!(page.status, "9 of 15 ports are used. Everything fits.");
+    assert_eq!(watch.map().unwrap().controllers[0].ports.len(), 9);
+
+    // Few ports, and the firmware says nothing: all of them go into the map.
+    let page = Watch::start(pc(0, 3, Firmware::Unknown)).unwrap().known().unwrap();
+    assert!(page.live.title == "All ports fit" && page.body.contains("no more than 15"));
+
+    // 17 ports that all belong to sockets: the person has to choose. Until then the best guess is taken.
+    let full = Watch::start(pc(8, 0, Firmware::Socket)).unwrap();
+    assert!(full.known().is_none());
+    assert_eq!(full.map().unwrap().controllers[0].ports.len(), 15);
+}
+
+/// A result that an older Hackbook has kept says nothing about names that Apple uses too.
+#[test]
+fn an_older_result_learns_the_name_of_the_controller() {
+    let named = || {
+        let mut scan = with(pc(1, 2, Firmware::Socket), &[(true, 1)]);
+        scan.controllers[0].acpi = Some("\\_SB.PCI0.XHC1".parse().unwrap());
+        scan
+    };
+    let kept = Watch::start(named()).unwrap().keep().unwrap();
+    let mut old = serde_json::to_value(&kept).unwrap();
+    assert_eq!(old["map"]["apple_names"], true);
+    old["map"].as_object_mut().unwrap().remove("apple_names");
+    let old: Kept = serde_json::from_value(old).unwrap();
+    assert!(!old.map.apple_names && old.if_it_fits(named()).unwrap().map.apple_names);
 }

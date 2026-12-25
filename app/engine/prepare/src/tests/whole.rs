@@ -290,7 +290,7 @@ fn the_usb_map_of_the_user_gets_into_the_folder() {
     let controller = UsbMapController { matcher, xhci: true, ports: vec![port(1), port(2)] };
     pc.extras.usb_map = Some(UsbMap { controllers: vec![controller], ..UsbMap::default() });
     let result = net.build(&pc.plan(&net).unwrap(), &Run::quiet()).unwrap();
-    assert!(result.build.folder.join("EFI/OC/Kexts/UTBMap.kext/Contents/Info.plist").is_file());
+    assert!(result.build.folder.join("EFI/OC/Kexts/HackbookUSB.kext/Contents/Info.plist").is_file());
 }
 
 /// One try after the other, as the app does it: the settings, the plan of the drivers and the

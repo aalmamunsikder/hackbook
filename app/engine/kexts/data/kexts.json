@@ -365,7 +365,7 @@
       "id": "USBToolBox", "order": 150, "tier": "boot",
       "source": "github.com/USBToolBox/kext", "licence": null, "evidence": "verified", "note": "No licence file found. Ask the author (00, B14).",
       "rules": [
-        {"rule": "04.BASE-3", "when": "always", "reason": "kexts.why.usb", "evidence": "verified"}
+        {"rule": "04.BASE-3", "when": "usbToolBox", "reason": "kexts.why.usb", "evidence": "verified"}
       ],
       "builds": [
         {"component": "usbtoolbox", "bundles": [
@@ -374,14 +374,14 @@
       ]
     },
     {
-      "id": "UTBMap", "order": 160, "tier": "boot", "group": "usbMap", "priority": 20, "requires": ["USBToolBox"],
+      "id": "HackbookUSB", "order": 160, "tier": "boot", "group": "usbMap", "priority": 20,
       "source": "made by this app", "licence": "ours", "evidence": "verified",
       "rules": [
         {"rule": "04.BASE-3", "when": "usbMap", "reason": "kexts.why.usbMap", "evidence": "verified"}
       ],
       "builds": [
         {"bundles": [
-          {"path": "UTBMap.kext", "codeless": true, "after": ["USBToolBox.kext"]}
+          {"path": "HackbookUSB.kext", "codeless": true, "after": ["USBToolBox.kext"]}
         ]}
       ]
     },

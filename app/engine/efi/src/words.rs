@@ -505,6 +505,7 @@ pub(crate) const DRIVERS: &[(&str, &str)] = &[
     ("CtlnaAHCIPort", "For SATA ports that macOS no longer knows."),
     ("SATA-unsupported", "For SATA ports that macOS does not know."),
     ("USBToolBox", "Uses the map of the USB ports beside it."),
+    ("HackbookUSB", "The USB ports of this PC. Made by Hackbook."),
     ("UTBMap", "The USB ports of this PC."),
     ("UTBDefault", "Turns on all USB ports until there is a map."),
     ("USBMap", "The USB ports of this PC."),

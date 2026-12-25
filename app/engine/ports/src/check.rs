@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use hackbook_kexts::{ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS};
+use hackbook_kexts::{is_name_of_apple, ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS};
 use hackbook_types::UsbHostKind;
 
 use crate::read::{Controller, Firmware, Plugged, Port, PortKey, Scan};
@@ -104,6 +104,20 @@ impl PortCheck {
         self.mine().any(numbered)
     }
 
+    /// The firmware names the sockets and all of them fit, so nobody has to try anything. A controller whose ports all
+    /// fit needs no names: it keeps every port.
+    pub fn sure(&self) -> bool {
+        let names = |controller: &Controller| controller.ports.iter().any(|port| port.firmware == Firmware::Socket);
+        self.can_map()
+            && self.mine().filter(|controller| numbered(controller)).all(|controller| controller.ports.len() <= MAX_PORTS || names(controller))
+            && self.outcome(false).left_out.is_empty()
+    }
+
+    /// macOS has a map of its own for a controller with such a name.
+    pub fn apple_names(&self) -> bool {
+        self.mine().filter_map(|controller| controller.acpi.as_ref()).any(is_name_of_apple)
+    }
+
     /// `all_tried`: the person says that every socket was tried. Only then are ports left out
     /// that the firmware calls unused.
     pub fn outcome(&self, all_tried: bool) -> Outcome {
@@ -116,28 +130,28 @@ impl PortCheck {
                 map.open.push(matcher);
                 continue;
             }
-            let mut wanted: Vec<(usize, &Group)> = groups
+            let mut wanted: Vec<(Rank, usize, usize, &Port, &Group)> = groups
                 .iter()
                 .enumerate()
                 .filter(|(_, group)| group.controller.place == controller.place)
-                .filter(|(_, group)| !(all_tried && self.rank(group) == Rank::Unused))
+                .flat_map(|(id, group)| {
+                    let rank = self.rank(group);
+                    // The slow half comes first, so it is the one that stays. A socket that nobody has tried gets its fast
+                    // half only after the slow halves of all the others: then each of them works at least.
+                    let whole = matches!(rank, Rank::BuiltIn | Rank::Tried);
+                    group.ports.iter().enumerate().map(move |(half, port)| (rank, if whole { 0 } else { half }, id, *port, group))
+                })
+                .filter(|(rank, ..)| !(all_tried && *rank == Rank::Unused))
                 .collect();
-            wanted.sort_by_key(|(id, group)| (self.rank(group), *id));
+            wanted.sort_by_key(|(rank, half, id, ..)| (*rank, *half, *id));
             let mut ports = Vec::new();
-            for (id, group) in wanted {
-                let plug = self.plug(group);
-                let mut kept = 0;
-                for port in &group.ports {
-                    // The slow half comes first, so it is the one that stays.
-                    let Some(index) = port.number.filter(|_| ports.len() < MAX_PORTS) else {
-                        continue;
-                    };
-                    kept += 1;
-                    ports.push(UsbMapPort { index, speed: port.speed, plug, used_in_check: group.any(&self.seen) });
-                }
-                if kept < group.ports.len() && self.rank(group) != Rank::Unused {
+            for (at, (rank, _, id, port, group)) in wanted.into_iter().enumerate() {
+                if let Some(index) = port.number.filter(|_| at < MAX_PORTS) {
+                    ports.push(UsbMapPort { index, speed: port.speed, plug: self.plug(group), used_in_check: group.any(&self.seen) });
+                } else if rank != Rank::Unused && !left_out.contains(&id) {
                     left_out.push(id);
-                    if kept > 0 && !group.ports[0].key.usb3 {
+                    // Its slow half has come before, so it is in the map if this port is not that half.
+                    if !group.ports[0].key.usb3 && group.ports[0].key != port.key {
                         only_slow.push(id);
                     }
                 }
@@ -152,6 +166,7 @@ impl PortCheck {
         left_out.sort_unstable();
         only_slow.sort_unstable();
         map.left_out = left_out.len();
+        map.apple_names = self.apple_names();
         Outcome { map: Some(map).filter(|map| !map.controllers.is_empty()), left_out, only_slow }
     }
 

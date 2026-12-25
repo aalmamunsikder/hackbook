@@ -210,6 +210,15 @@ impl Editor {
         } else if id.is_some_and(|id| matches!(check_serial(&id, &serial), Err(IdentityError::Invalid { .. }))) {
             add("serial", Level::Advice, "The serial number doesn't fit".into(), format!("It is not one of the {model}. If iMessage works, leave it. New numbers make this PC a new Mac for Apple."), Some("Make New Ones"), generic);
         }
+        let map = |list: &[String]| names(&list.iter().map(|file| short(file).to_owned()).collect::<Vec<_>>());
+        let old = self.old_maps();
+        if !old.is_empty() {
+            add("usb:old", Level::Problem, "The USB map does not work in macOS Tahoe".into(), format!("{} names the ports only in the way of older versions. macOS Tahoe reads other names and leaves the USB sockets off. The repair adds them, and older versions go on as before.", map(&old)), Some("Add Them"), way("Kernel/Add"));
+        }
+        let others = self.maps_for_others(&model);
+        if !others.is_empty() {
+            add("usb:model", Level::Problem, "The USB map is for another Mac".into(), format!("macOS uses {} only if the PC says it is the Mac model that is named in it. This PC says it is {model}.", map(&others)), Some("Use It for This Model"), way("Kernel/Add"));
+        }
         if self.at(&format!("NVRAM/Add/{APPLE_NVRAM}/boot-args")).is_some() && !self.clears_boot_args() {
             add("bootargs", Level::Advice, "Changed start options may not count".into(), "The PC keeps the old options, because they are not cleared at the start.".into(), Some("Clear Them at the Start"), way("NVRAM/Delete"));
         }
@@ -441,6 +450,11 @@ impl Editor {
             ("vault", _) => set(next, &way("Misc/Security/Vault"), NewValue::Text("Optional".into()))?,
             ("scan", _) => set(next, &way("Misc/Security/ScanPolicy"), NewValue::Integer(0))?,
             ("serial", _) => self.new_numbers(next, random)?,
+            ("usb", "old") => self.renew_maps(next),
+            ("usb", _) => {
+                let model = self.text_in(&way("PlatformInfo/Generic"), "SystemProductName");
+                self.maps_for(next, &self.maps_for_others(&model), &model);
+            }
             ("bootargs", _) => {
                 let list = way(&format!("NVRAM/Delete/{APPLE_NVRAM}"));
                 let word = NewValue::Text("boot-args".into());

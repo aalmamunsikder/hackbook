@@ -2691,9 +2691,9 @@ def real_ports(a):
     a.press("Build", "build")
     built(a, "the build with the sockets")
     made = lambda: sorted((a.home / "DATA_HOME/hackbook/builds").glob("*/EFI/OC/Kexts"), key=lambda p: p.stat().st_mtime)
-    maps = lambda: [(p / "UTBMap.kext").is_dir() for p in made()]
+    maps = lambda: [(p / "HackbookUSB.kext").is_dir() for p in made()]
     a.check("the map is in the files, and the general set-up is not", maps() == [True] and not (made()[0] / "UTBDefault.kext").exists(), maps())
-    a.check("nothing in the map names a device", "Made Up" not in (made()[0] / "UTBMap.kext/Contents/Info.plist").read_text())
+    a.check("nothing in the map names a device", "Made Up" not in (made()[0] / "HackbookUSB.kext/Contents/Info.plist").read_text())
 
     a.press("Continue", "files")
     a.expect("the page of the files does not ask for a check any more", "!/USB ports may not work/.test(text('#page'))")
@@ -2720,7 +2720,45 @@ def real_ports(a):
     a.check("Skip forgets the result", not saved(), saved())
     a.press("Build", "build")
     built(a, "the build without the sockets")
-    a.check("the general set-up is back", maps() == [True, False] and (made()[1] / "UTBDefault.kext").is_dir(), maps())
+    a.check("the files have what the firmware says", maps() == [True, True] and not (made()[1] / "UTBDefault.kext").exists(), maps())
+
+
+def real_ports_known(a):
+    """The firmware names the sockets. Nobody has to try one, and the map is made by itself."""
+    to_build(a)
+    a.expect("the build comes right after the choice", "document.documentElement.dataset.page === 'choose'")
+    a.press("Build", "build")
+    built(a, "the build")
+    made = lambda: sorted((a.home / "DATA_HOME/hackbook/builds").glob("*/EFI/OC/Kexts"), key=lambda p: p.stat().st_mtime)
+    map_of = lambda at: plistlib.loads((made()[at] / "HackbookUSB.kext/Contents/Info.plist").read_bytes())["IOKitPersonalities"]["Controller 1"]
+    numbers = lambda at: sorted(p["usb-port-number"][0] for p in map_of(at)["IOProviderMergeProperties"]["ports"].values())
+    a.check("the driver of macOS reads the map", map_of(0)["IOClass"] == "AppleUSBHostMergeProperties" and not (made()[0] / "USBToolBox.kext").exists(), map_of(0))
+    settings = plistlib.loads((made()[0].parent / "config.plist").read_bytes())
+    a.check("and it is for the Mac model of the settings", map_of(0)["model"] == settings["PlatformInfo"]["Generic"]["SystemProductName"], map_of(0)["model"])
+    a.check("with every socket and the camera, and never more than 15", len(numbers(0)) == 15 and {1, 2, 3, 4, 5, 6, 11, 12, 13} <= set(numbers(0)), numbers(0))
+    a.press("Continue", "files")
+    tries_page(a)
+    a.js("$$('.fold summary').at(-1).click()")
+    a.press("Check USB Ports...", "ports")
+    a.expect("the page tells what was found", "text('.head h2') === 'Your USB sockets are known' && /found them by itself/.test(text('.head p')) && text('.caption b') === '5 sockets found'")
+    rows = a.js("return $$('.sockets .row').map((r) => plain(r.querySelector('b').textContent) + ': ' + plain(r.querySelector('small').textContent))")
+    a.check("in groups", rows == ["3 sockets: USB 3", "2 sockets: USB 2", "1 built-in device: Such as a camera or Bluetooth. Hackbook keeps them too."], rows)
+    fits_window(a, "ports by itself")
+    a.press("Continue", "files")
+    a.check("the same files need no new build", len(made()) == 1, made())
+    tries_page(a)
+    a.js("$$('.fold summary').at(-1).click()")
+    a.press("Check USB Ports...", "ports")
+    a.press("Try Them Yourself")
+    a.wait("text('.head h2') === 'Try your USB sockets' && off('Continue') && on('Skip')")
+    made_up_pc.plug(a.home / "system", 2, 1)
+    a.wait("text('.caption b') === 'Found socket 1'", 12)
+    a.press("Continue", "sheet")
+    a.press("Go On")
+    a.sheet("Build the startup files")
+    a.press("Build", "build")
+    built(a, "the build with the tried socket")
+    a.check("it is in new files", len(made()) == 2 and 11 in numbers(1), len(made()))
 
 
 def real_ports_unknown(a):
@@ -2826,7 +2864,7 @@ def real_no_way_around(a):
     to_question(a)
     a.press("Build", "build")
     built(a, "the build with the sockets")
-    a.check("the known sockets are in the new files", sum((p / "OC/Kexts/UTBMap.kext").is_dir() for p in made()) == 1, len(made()))
+    a.check("the known sockets are in the new files", len(made()) == 2 and all((p / "OC/Kexts/HackbookUSB.kext").is_dir() for p in made()), len(made()))
 
 
 def real_quick_hands(a):
@@ -2952,9 +2990,10 @@ REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:
         "real-three": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]", third=True),
         "real-many": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]"),
         "real-missing": lambda root: made_up_pc.desktop(root, usb=[("06cb:00bd", "Example Fingerprint Sensor"), ("0cf3:3004", "Example Bluetooth Radio")]),
-        "real-ports": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723")),
+        "real-ports": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), sure=False),
+        "real-ports-known": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723")),
         "real-ports-unknown": lambda root: made_up_pc.sockets(made_up_pc.desktop(root), numbers=False),
-        "real-no-way-around": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723")),
+        "real-no-way-around": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), sure=False),
         "real-editor": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
         "real-why": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
         "real-tower": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
@@ -3812,7 +3851,7 @@ def mac_files(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, mac_files, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, mac_files, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_known, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

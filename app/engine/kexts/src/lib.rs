@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 pub use bundle::{clean_itlwm_plist, keep_itlwm_networks, BundleMeta, KextCatalogue, PciMatch, WifiLogin};
 pub use sound::{rank_layouts, RankedLayout};
-pub use usb::{usb_map_plist, ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS, USB_MAP_ID};
+pub use usb::{is_name_of_apple, usb_map_plist, ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS, USB_MAP_ID};
 
 /// A driver that people can add by hand.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -220,27 +220,81 @@ fn usb_maps() {
     let place = map(ControllerMatch::Place(0, 20, 0), vec![port(3, UsbSpeed::High, UsbPlug::TypeAUsb2)]);
     pc.usb_map = Some(UsbMap { controllers: vec![map(by_id(), ports), place], ..UsbMap::default() });
     let plan = pc.plan(); // U17
-    assert!(has(&plan, "UTBMap") && !has(&plan, "UTBDefault") && !notices(&plan).contains(&"usbNotMapped"));
-    assert_eq!(find(&plan, "UTBMap").component, None);
+    assert!(has(&plan, "HackbookUSB") && !has(&plan, "UTBDefault") && !has(&plan, "USBToolBox") && !notices(&plan).contains(&"usbNotMapped"));
+    assert_eq!(find(&plan, "HackbookUSB").component, None);
     assert_eq!(plan.generated.len(), 1);
-    assert_eq!(plan.generated[0].path.as_str(), "EFI/OC/Kexts/UTBMap.kext/Contents/Info.plist");
+    assert_eq!(plan.generated[0].path.as_str(), "EFI/OC/Kexts/HackbookUSB.kext/Contents/Info.plist");
     let FileSource::Generated(bytes) = &plan.generated[0].source else { panic!() };
     let info = Plist::read(bytes).unwrap();
     let first = info.get("IOKitPersonalities").unwrap().get("Controller 1").unwrap();
-    assert_eq!(first.get("IOPCIPrimaryMatch").unwrap().text(), Some("0x06ed8086"));
-    assert_eq!(first.get("IOPCISecondaryMatch").unwrap().text(), Some("0x86941043"));
+    // Apple's driver, for the Mac model that goes into the settings.
+    let word = |entry: &Plist, key: &str| entry.get(key).and_then(Plist::text).map(str::to_owned);
+    assert_eq!(word(first, "CFBundleIdentifier").as_deref(), Some("com.apple.driver.AppleUSBHostMergeProperties"));
+    assert_eq!(word(first, "IOClass").as_deref(), Some("AppleUSBHostMergeProperties"));
+    assert_eq!(word(first, "IOProviderClass").as_deref(), Some("AppleUSBHostController"));
+    assert_eq!(word(first, "model"), Some(pc.smbios.model.to_string()));
+    let same = first.get("IOParentMatch").unwrap().get("IOPropertyMatch").unwrap();
+    for (key, id) in [("vendor-id", [0x86, 0x80]), ("device-id", [0xed, 0x06]), ("subsystem-vendor-id", [0x43, 0x10]), ("subsystem-id", [0x94, 0x86])] {
+        assert_eq!(same.get(key), Some(&Plist::Data(vec![id[0], id[1], 0, 0])), "{key}");
+    }
+    let second = info.get("IOKitPersonalities").unwrap().get("Controller 2").unwrap();
+    assert_eq!(second.get("IOParentMatch").unwrap().get("IOPropertyMatch").unwrap().get("pcidebug").unwrap().text(), Some("0:20:0"));
+    assert_eq!(info.get("OSBundleLibraries"), Some(&Plist::Dict(vec![])));
     let merged = first.get("IOProviderMergeProperties").unwrap();
     assert_eq!(merged.get("port-count"), Some(&Plist::Data(vec![0x11, 0, 0, 0]))); // U16
     let fast = merged.get("ports").unwrap().get("SS01").unwrap();
     assert_eq!(fast.get("port"), Some(&Plist::Data(vec![0x11, 0, 0, 0])));
     assert_eq!(fast.get("UsbConnector"), Some(&Plist::Integer(3)));
+    // The names in macOS Tahoe. Without them it switches every port off.
+    assert_eq!(fast.get("usb-port-number"), fast.get("port"));
+    assert_eq!(fast.get("usb-port-type"), fast.get("UsbConnector"));
     assert_eq!(merged.get("ports").unwrap().get("HS01").unwrap().get("UsbConnector"), Some(&Plist::Integer(255)));
     // The metadata in the plan is what the reader finds in the file.
-    let read = BundleMeta::read("hackbook".parse().unwrap(), path("UTBMap.kext"), path("Contents/Info.plist"), bytes, |_| false);
-    assert_eq!(Some(read.unwrap().identifier), find(&plan, "UTBMap").identifier);
+    let read = BundleMeta::read("hackbook".parse().unwrap(), path("HackbookUSB.kext"), path("Contents/Info.plist"), bytes, |_| false);
+    assert_eq!(Some(read.unwrap().identifier), find(&plan, "HackbookUSB").identifier);
 
     let same = UsbMap { controllers: vec![map(by_id(), vec![port(1, UsbSpeed::High, UsbPlug::TypeAUsb2)]); 2], ..UsbMap::default() };
-    assert!(usb_map_plist(&same).is_err() && usb_map_plist(&UsbMap::default()).is_err());
+    let plist = |map: &UsbMap| usb_map_plist(map, &pc.smbios.model, MacRelease::Ventura);
+    assert!(plist(&same).is_err() && plist(&UsbMap::default()).is_err());
+}
+
+/// Before Catalina, macOS has another driver for maps.
+#[test]
+fn a_usb_map_for_old_macos() {
+    for (release, class) in [(MacRelease::HighSierra, "AppleUSBMergeNub"), (MacRelease::Mojave, "AppleUSBMergeNub"), (MacRelease::Catalina, "AppleUSBHostMergeProperties"), (MacRelease::Tahoe, "AppleUSBHostMergeProperties")] {
+        let place = map(ControllerMatch::Place(0, 20, 0), vec![port(3, UsbSpeed::High, UsbPlug::TypeAUsb2)]);
+        let bytes = usb_map_plist(&UsbMap { controllers: vec![place], ..UsbMap::default() }, &"iMac19,1".parse().unwrap(), release).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.contains(&format!("<string>com.apple.driver.{class}</string>")) && text.contains(&format!("<string>{class}</string>")), "{release:?}");
+        assert!(!text.contains("USBToolBox"));
+    }
+}
+
+/// Apple's driver would add its own map for a controller called `XHC1` to ours. USBToolBox clears it away.
+#[test]
+fn a_controller_with_a_name_of_apple_needs_usbtoolbox() {
+    let name = |path: &str| is_name_of_apple(&path.parse().unwrap());
+    assert!(["\\_SB.PCI0.XHC1", "\\_SB.PCI0.EHC1", "\\_SB.PCI0.EHC2", "\\_SB.PCI0.GP17.XHC1"].into_iter().all(name));
+    assert!(!["\\_SB.PCI0.XHC", "\\_SB.PCI0.XHCI", "\\_SB.PCI0.GP17.XHC0", "\\_SB.PCI0.PTXH", "\\_SB.PCI0.XH00"].into_iter().any(name));
+    let mut pc = Pc::desktop(MacRelease::Tahoe);
+    let place = map(ControllerMatch::Place(0, 20, 0), vec![port(3, UsbSpeed::High, UsbPlug::TypeAUsb2)]);
+    let open = vec![ControllerMatch::Place(0, 26, 0)];
+    pc.usb_map = Some(UsbMap { controllers: vec![place], open: open.clone(), ..UsbMap::default() });
+    let personalities = |plan: &KextPlan| {
+        let FileSource::Generated(bytes) = &plan.generated[0].source else { panic!() };
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    let plan = pc.plan();
+    assert!(!has(&plan, "USBToolBox"));
+    assert_eq!(personalities(&plan).matches("IOProviderClass").count(), 1, "nothing to say about the other controller");
+    pc.usb_map.as_mut().unwrap().apple_names = true;
+    let plan = pc.plan();
+    let names: Vec<_> = plan.ordered.iter().map(|kext| kext.bundle_path.as_str()).collect();
+    let at = |name| names.iter().position(|n| *n == name);
+    assert!(at("USBToolBox.kext").unwrap() < at("HackbookUSB.kext").unwrap() && at("UTBDefault.kext").is_none());
+    let text = personalities(&plan);
+    assert!(text.contains("com.dhinakg.USBToolBox.kext") && text.contains("usb-port-number") && !text.contains("AppleUSBHostMergeProperties"));
+    assert_eq!(text.matches("IOProviderClass").count(), 2);
 }
 
 #[test]

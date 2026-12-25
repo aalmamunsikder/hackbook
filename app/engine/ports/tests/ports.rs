@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use hackbook_kexts::{usb_map_plist, ControllerMatch, UsbPlug, MAX_PORTS};
 use hackbook_ports::{read, PortCheck, SocketKind};
+use hackbook_types::MacRelease;
 
 static COUNT: AtomicU32 = AtomicU32::new(0);
 
@@ -151,7 +152,7 @@ fn both_halves_of_a_socket_are_kept_with_the_right_plug() {
     // Nothing is dropped while there is room, also not a socket that was not tried.
     assert_eq!(ports, [(1, TypeAUsb3, true), (2, TypeAUsb3, false), (3, TypeAUsb2, false), (4, Internal, true), (5, TypeAUsb3, true), (6, TypeAUsb3, false)]);
     assert_eq!(map.controllers[0].matcher, ControllerMatch::Place(0, 0x15, 0));
-    let plist = String::from_utf8(usb_map_plist(&map).unwrap()).unwrap();
+    let plist = String::from_utf8(usb_map_plist(&map, &"iMac20,1".parse().unwrap(), MacRelease::Sequoia).unwrap()).unwrap();
     assert!(plist.contains("<string>0:21:0</string>") && plist.contains("SS02") && plist.contains("HS04"));
 }
 
@@ -193,11 +194,11 @@ fn never_more_than_15_and_the_tried_ones_first() {
         for tried in [7, 8, 9, 10, 11, 5, 6, 19, 20, 14] {
             assert!(ports.contains(&tried), "{tried} was used");
         }
-        // Sockets 1 and 2 fit with both halves. Of socket 3 the slow half stays, so a keyboard works.
-        assert_eq!(ports, [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 19, 20]);
+        // The other four have their slow half, so a keyboard works in each. Only the first has room for the fast one.
+        assert_eq!(ports, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 19, 20]);
         let lost: Vec<usize> = outcome.left_out.clone();
-        // Socket 3 loses its fast half, 4 and the empty built-in place everything.
-        assert_eq!((lost.len(), map.left_out), (3, 3));
+        // Three sockets lose their fast half, and the empty built-in place everything.
+        assert_eq!((lost.len(), map.left_out, outcome.only_slow.len()), (4, 4, 3));
         assert_eq!(map.controllers[0].split_ports().1, [], "the driver plan has nothing more to cut");
         assert_eq!(map.controllers[0].ports.iter().find(|p| p.index == 14).unwrap().plug, UsbPlug::Internal);
     }
@@ -285,7 +286,9 @@ fn a_second_controller_without_numbers_stays_open() {
     let map = pc.check().outcome(true).map.unwrap();
     assert_eq!(map.controllers.len(), 1);
     assert_eq!(map.open, [ControllerMatch::AcpiName("\\_SB_.PCI0.RP05.XHC2".parse().unwrap())]);
-    let plist = String::from_utf8(usb_map_plist(&map).unwrap()).unwrap();
+    let plist = String::from_utf8(usb_map_plist(&map, &"iMac20,1".parse().unwrap(), MacRelease::Sequoia).unwrap()).unwrap();
+    // `XHC2` is a name in Macs too. So USBToolBox clears away what Apple says about it.
+    assert!(map.apple_names);
     assert_eq!((plist.matches("IOProviderClass").count(), plist.matches("IOProviderMergeProperties").count()), (2, 1));
     assert!(plist.contains("<string>XHC2</string>"));
 }
@@ -382,6 +385,61 @@ fn this_computer() {
         let outcome = check.outcome(all);
         let map = outcome.map.expect("a map");
         println!("all tried {all}: {:?}, left out {}", map.controllers.iter().map(|c| c.ports.len()).collect::<Vec<_>>(), outcome.left_out.len());
-        usb_map_plist(&map).expect("a file");
+        usb_map_plist(&map, &"iMac20,1".parse().unwrap(), MacRelease::Sequoia).expect("a file");
     }
+}
+
+/// Nobody has to try a socket if the firmware names them and they fit.
+#[test]
+fn a_pc_that_names_its_sockets_needs_no_help() {
+    // At most 15 ports: all of them go into the map, whatever the firmware says.
+    assert!(small().check().sure());
+    let silent = Pc::new();
+    silent.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("unknown", 1, 10));
+    assert!(silent.check().sure());
+
+    // More than 15, and nobody says which ones are sockets.
+    let silent = Pc::new();
+    silent.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("unknown", 1, 16));
+    assert!(!silent.check().sure());
+    let all_unused = Pc::new();
+    all_unused.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("not used", 1, 16));
+    assert!(!all_unused.check().sure());
+
+    // Too many sockets: the person has to say which ones count.
+    assert!(!big().check().sure());
+
+    // 18 ports, as in many laptops, but only some are sockets. The others fill what is left.
+    let laptop = Pc::new();
+    laptop.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_");
+    let mut ports = slow("hotplug", 1, 4);
+    ports.extend([("hardwired", 5), ("not used", 6), ("not used", 7), ("not used", 8), ("not used", 9), ("hardwired", 10), ("not used", 11), ("not used", 12)]);
+    let mut fast = slow("hotplug", 13, 3);
+    fast.extend([("not used", 16), ("not used", 17), ("not used", 18)]);
+    laptop.half(XHC, 1, "480", &ports).half(XHC, 2, "5000", &fast).plug(XHC, 1, 8, "Bluetooth", ["e0", "01", "01"]);
+    let check = laptop.check();
+    assert!(check.sure());
+    let map = check.outcome(false).map.unwrap();
+    let kept: Vec<_> = map.controllers[0].ports.iter().map(|port| port.index).collect();
+    assert_eq!(kept.len(), MAX_PORTS);
+    assert!([1, 2, 3, 4, 5, 8, 10, 13, 14, 15].iter().all(|n| kept.contains(n)), "{kept:?}");
+    assert!(!map.apple_names && map.left_out == 0);
+
+    // The numbers are missing, so there is no map to be sure of.
+    let blind = small();
+    fs::remove_dir_all(blind.port(XHC, 2, 2).join("firmware_node")).unwrap();
+    assert!(!blind.check().sure());
+}
+
+/// Nobody has tried anything, and not everything fits. Then each socket works at least with its slow half.
+#[test]
+fn without_help_no_socket_is_dead() {
+    let check = big().check();
+    let outcome = check.outcome(false);
+    let ports = &outcome.map.unwrap().controllers[0].ports;
+    let kept: Vec<_> = ports.iter().map(|port| port.index).collect();
+    assert_eq!(kept.len(), MAX_PORTS);
+    // 11 slow halves of sockets, and four of the six fast ones.
+    assert!((1..=11).all(|n| kept.contains(&n)), "{kept:?}");
+    assert_eq!((outcome.left_out.iter().filter(|id| outcome.only_slow.contains(id)).count(), kept.iter().filter(|n| **n >= 15).count()), (2, 4));
 }

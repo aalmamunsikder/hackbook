@@ -207,7 +207,7 @@ const FOR: [(&str, &[&str]); 6] = [
 const ALSO: [(&str, &[&str]); 8] = [
     ("For the keyboard and touchpad", &["VoodooPS2", "VoodooI2C", "VoodooRMI", "VoodooSMBus", "BrightnessKeys", "AlpsHID", "AsusSMC", "YogaSMC", "BigSurface"]),
     ("For the battery", &["ECEnabler", "SMCBatteryManager"]),
-    ("For the USB sockets", &["USBToolBox", "UTBMap", "UTBDefault", "USBMap", "XHCI-unsupported", "GenericUSBXHCI"]),
+    ("For the USB sockets", &["HackbookUSB", "USBToolBox", "UTBMap", "UTBDefault", "USBMap", "XHCI-unsupported", "GenericUSBXHCI"]),
     ("For the card reader", &["RealtekCardReader", "Sinetek"]),
     ("For sensors", &["SMCDellSensors", "SMCLightSensor", "SMCRadeonSensors"]),
     ("For the fingerprint reader", &["NativeTouchID"]),

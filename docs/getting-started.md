@@ -27,7 +27,7 @@ It gets OpenCore and the drivers and puts them together with settings for your p
 
 Your files are kept in one folder. **Don't share them**, because they hold serial numbers.
 
-**USB ports.** macOS can use only a limited number of ports. In the port check, you plug a stick into each socket once, and Hackbook makes the map. You can do this later.
+**USB ports.** macOS can use only 15 ports of each USB controller. Hackbook makes a map of the right ones. If the BIOS of your PC names its sockets, this happens by itself. Otherwise you plug a stick into each socket once, or skip that and do it later.
 
 ## 4. Make the USB stick
 

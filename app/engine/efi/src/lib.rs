@@ -12,6 +12,7 @@ mod kext;
 mod opencore;
 mod place;
 pub mod save;
+mod usb;
 mod view;
 mod words;
 
@@ -380,6 +381,7 @@ impl Editor {
                 None => None,
             };
         }
+        self.maps_follow(&mut next);
         if next.doc == self.now.doc && next.files == self.now.files {
             return;
         }

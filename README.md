@@ -141,7 +141,7 @@ No build is right for every PC. The editor explains the settings, finds mistakes
 
 Hackbook runs inside macOS too. Double-click **Open Hackbook** on your USB stick. It checks what works, says which updates fit your PC, repairs sleep and sound, and keeps copies of the startup files, so you can always go back. [How it works](docs/your-hackintosh.md)
 
-There is also a USB port check that builds the port map while you try your sockets, a guide with the BIOS settings for your PC, and a small program on the stick that lets macOS start without it later.
+Hackbook also makes the map of your USB ports, by itself if the BIOS of your PC names the sockets, and otherwise while you try them. There is a guide with the BIOS settings for your PC, and a small program on the stick that lets macOS start without it later.
 
 ## Let an AI agent help
 

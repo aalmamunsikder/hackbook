@@ -611,10 +611,68 @@ fn wrong_files_are_refused() {
     assert_eq!(word(&editor, "Misc/Tools/0/Name").as_deref(), Some("OpenShell"));
 }
 
+/// A map with one port, as USBToolBox (no model) or Hackbook makes it.
+fn port_map(class: &str, model: Option<&str>, new: bool) -> Vec<u8> {
+    let data = || Base::Data(vec![3, 0, 0, 0].into());
+    let mut port = BTreeMap::from([("UsbConnector".to_owned(), Base::Integer(3)), ("port".to_owned(), data())]);
+    if new {
+        port.extend([("usb-port-type".to_owned(), Base::Integer(3)), ("usb-port-number".to_owned(), data())]);
+    }
+    let one = |key: &str, value: Base| Base::Dict(BTreeMap::from([(key.to_owned(), value)]));
+    let mut controller = BTreeMap::from([
+        ("IOClass".to_owned(), Base::Text(class.into())),
+        ("IOProviderMergeProperties".to_owned(), one("ports", one("HS03", Base::Dict(port)))),
+    ]);
+    if let Some(model) = model {
+        controller.insert("model".into(), Base::Text(model.into()));
+    }
+    write(&Base::Dict(BTreeMap::from([
+        ("CFBundleIdentifier".to_owned(), Base::Text("org.example.map".into())),
+        ("CFBundleVersion".to_owned(), Base::Text("1.0".into())),
+        ("IOKitPersonalities".to_owned(), one("XHC", Base::Dict(controller))),
+    ]))).unwrap()
+}
+
+fn with_map(config: &mut Base, root: &Path, map: &[u8]) {
+    put(root, "EFI/OC/Kexts/PortMap.kext/Contents/Info.plist", map);
+    let mut entry = listed("PortMap", true);
+    dict(&mut entry).insert("ExecutablePath".into(), Base::Text(String::new()));
+    set(config, "Kernel/Add", Base::Array(vec![listed("Lilu", true), listed("WhateverGreen", true), entry]));
+}
+
+/// Another Mac model in the settings must not switch the map off.
+#[test]
+fn the_usb_map_follows_the_mac_model() {
+    const FILE: &str = "EFI/OC/Kexts/PortMap.kext/Contents/Info.plist";
+    const MODEL: &str = "PlatformInfo/Generic/SystemProductName";
+    let mut config = good_config();
+    let world = good();
+    with_map(&mut config, &world.root(), &port_map("AppleUSBHostMergeProperties", Some("iMac20,1"), true));
+    put(&world.root(), "EFI/OC/config.plist", &write(&config).unwrap());
+    let before = fs::read(world.root().join(FILE)).unwrap();
+    let mut editor = world.open();
+    let in_map = |editor: &Editor| editor.now.files.iter().find(|(file, _)| file.ends_with("PortMap.kext/Contents/Info.plist")).and_then(|(_, bytes)| bytes.clone()).map(|bytes| String::from_utf8(bytes.to_vec()).unwrap());
+    assert_eq!((ids(&editor), in_map(&editor)), (vec![], None));
+    to(&mut editor, MODEL, "iMac19,1").unwrap();
+    assert!(!ids(&editor).iter().any(|id| id.starts_with("usb")));
+    assert!(in_map(&editor).unwrap().contains("<string>iMac19,1</string>"));
+    editor.undo();
+    assert_eq!(in_map(&editor), None);
+    editor.redo();
+    // Typed back by hand: the file on the drive is right again, so it is not written.
+    to(&mut editor, MODEL, "iMac20,1").unwrap();
+    assert_eq!((in_map(&editor), editor.changes().len()), (None, 0));
+
+    to(&mut editor, MODEL, "MacPro7,1").unwrap();
+    Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
+    let after = fs::read_to_string(world.root().join(FILE)).unwrap();
+    assert_eq!(after, String::from_utf8(before).unwrap().replace("iMac20,1", "MacPro7,1"));
+}
+
 #[test]
 fn every_problem_is_found_and_its_repair_works() {
     type Break = fn(&mut Base, &Path);
-    let cases: [(&str, Break); 16] = [
+    let cases: [(&str, Break); 18] = [
         ("missing:Kexts", |_, root| fs::remove_dir_all(root.join("EFI/OC/Kexts/WhateverGreen.kext")).unwrap()),
         ("missing:ACPI", |_, root| fs::remove_file(root.join("EFI/OC/ACPI/SSDT-EC.aml")).unwrap()),
         ("extra:Drivers", |_, root| put(root, "EFI/OC/Drivers/OpenCanopy.efi", b"MZ")),
@@ -658,6 +716,8 @@ fn every_problem_is_found_and_its_repair_works() {
         ("scan", |config, _| set(config, "Misc/Security/ScanPolicy", Base::Integer(17_760_515))),
         ("serial", |config, _| set(config, "PlatformInfo/Generic/SystemSerialNumber", Base::Text("W00000000001".into()))),
         ("bootargs", |config, _| set(config, "NVRAM/Delete", Base::Dict(BTreeMap::new()))),
+        ("usb:old", |config, root| with_map(config, root, &port_map("USBToolBox", None, false))),
+        ("usb:model", |config, root| with_map(config, root, &port_map("AppleUSBHostMergeProperties", Some("iMac19,1"), true))),
     ];
     for (id, damage) in cases {
         let mut config = good_config();

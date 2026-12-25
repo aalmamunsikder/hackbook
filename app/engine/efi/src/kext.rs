@@ -2,6 +2,7 @@
 
 use crate::{below, text, way, Spot};
 use hackbook_plist::{Document, Entry, Kind};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kext {
@@ -16,6 +17,8 @@ pub struct Kext {
     pub libraries: Vec<String>,
     /// `Contents/Info.plist`
     pub plist: String,
+    /// What is in that file, if it is a map of the USB ports.
+    pub(crate) map: Option<Arc<[u8]>>,
 }
 
 impl Kext {
@@ -43,6 +46,7 @@ impl Kext {
             path: path.to_owned(),
             identifier: word("CFBundleIdentifier"),
             version: [word("CFBundleVersion"), word("CFBundleShortVersionString")].into_iter().find(|v| !v.is_empty()).unwrap_or_default(),
+            map: (executable.is_none() && crate::usb::is_map(&doc)).then(|| Arc::from(doc.bytes())),
             executable,
             libraries: list.into_iter().flat_map(Entry::keys).map(str::to_owned).collect(),
             plist: plist.to_owned(),

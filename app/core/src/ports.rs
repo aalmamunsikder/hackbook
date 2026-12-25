@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 pub struct Page {
     pub title: &'static str,
     pub body: String,
-    /// The result of a check from before. Nothing is watched.
+    /// The result of a check from before, or what the firmware says. Nothing is watched.
     pub saved: bool,
+    /// Hackbook has found everything without the person, so nobody has to see this page.
+    pub by_itself: bool,
     pub rows: Vec<Row>,
     pub found: usize,
     pub expected: usize,
@@ -122,6 +124,54 @@ impl Watch {
         }
     }
 
+    /// The page if the person does not have to try anything.
+    pub fn known(&self) -> Option<Page> {
+        if !self.check.sure() {
+            return None;
+        }
+        let (sockets, map) = (self.check.sockets(), self.map()?);
+        let mut kinds: Vec<(&'static str, usize)> = Vec::new();
+        for socket in sockets.iter().filter(|s| s.kind == SocketKind::Outside) {
+            let what = kind(socket.usb3, socket.type_c);
+            match kinds.iter_mut().find(|(name, _)| *name == what) {
+                Some((_, n)) => *n += 1,
+                None => kinds.push((what, 1)),
+            }
+        }
+        kinds.sort_by_key(|(name, _)| ["USB 3", "USB-C", "USB 2"].iter().position(|known| known == name));
+        let n: usize = kinds.iter().map(|(_, n)| n).sum();
+        let mut rows: Vec<Row> = kinds.into_iter().map(|(what, n)| Row { title: format!("{n} {}", plural(n, "socket")), detail: what.into(), state: State::Found }).collect();
+        rows.extend(built_in(sockets.iter().filter(|s| s.kind == SocketKind::BuiltIn && s.in_use).count()));
+        let live = if n > 0 {
+            Line { title: format!("{n} {} found", plural(n, "socket")), detail: format!("{} into the startup files.", if n == 1 { "It goes" } else { "They go" }) }
+        } else {
+            Line { title: "All ports fit".into(), detail: "They all go into the startup files.".into() }
+        };
+        let used = map.controllers.iter().map(|controller| controller.ports.len()).max().unwrap_or_default();
+        Some(Page {
+            title: "Your USB sockets are known",
+            body: if n > 0 {
+                "The BIOS of this PC names them, so Hackbook has found them by itself. You don't have to try anything.".into()
+            } else {
+                format!("This PC has no more than {MAX_PORTS} ports on a USB controller, so macOS can use them all. You don't have to try anything.")
+            },
+            saved: true,
+            by_itself: true,
+            rows,
+            found: n,
+            expected: n,
+            live,
+            status: if map.controllers.len() == 1 { format!("{used} of {MAX_PORTS} ports are used. Everything fits.") } else { "Everything fits.".into() },
+            enough: true,
+            ask: None,
+        })
+    }
+
+    /// The best map without the help of the person. Sockets that don't fit have at least their slow half where possible.
+    pub fn map(&self) -> Option<UsbMap> {
+        self.check.outcome(false).map
+    }
+
     pub fn page(&self) -> Page {
         let (sockets, outcome) = (self.check.sockets(), self.check.outcome(false));
         let of_kind = |kind| sockets.iter().filter(move |s: &&Socket| s.kind == kind);
@@ -151,7 +201,7 @@ impl Watch {
         let used: usize = sockets.iter().filter(|s| s.kind != SocketKind::Unclear).map(|s| s.ports).sum();
         let status = if lost_found {
             "There is no room for all. Check again and try only the sockets that you use.".into()
-        } else if !outcome.left_out.is_empty() {
+        } else if outcome.left_out.iter().any(|id| sockets[*id].kind != SocketKind::Unclear) {
             "There is no room for all. The sockets that you try come first.".into()
         } else if used <= MAX_PORTS {
             format!("{used} of {MAX_PORTS} ports are used. Everything fits.")
@@ -162,6 +212,7 @@ impl Watch {
             title: "Try your USB sockets",
             body: self.why(),
             saved: false,
+            by_itself: false,
             rows,
             found,
             expected,
@@ -218,9 +269,12 @@ impl Watch {
 }
 
 impl Kept {
-    /// This PC still has the same ports.
-    pub fn still_fits(&self, scan: Scan) -> bool {
-        PortCheck::start(scan).still_fits(&self.map)
+    /// The result, if this PC still has the same ports.
+    pub fn if_it_fits(mut self, scan: Scan) -> Option<Kept> {
+        let check = PortCheck::start(scan);
+        // A result from an older Hackbook does not tell it.
+        self.map.apple_names = check.apple_names();
+        check.still_fits(&self.map).then_some(self)
     }
 
     pub fn page(&self) -> Page {
@@ -233,10 +287,11 @@ impl Kept {
             title: "Your USB sockets are known",
             body: "You have checked them on this PC before. Check again if a card or a BIOS setting has changed since then.".into(),
             saved: true,
+            by_itself: false,
             rows,
             found: n,
             expected: n,
-            live: Line { title: format!("{n} {} found", plural(n, "socket")), detail: "They go into the startup files.".into() },
+            live: Line { title: format!("{n} {} found", plural(n, "socket")), detail: format!("{} into the startup files.", if n == 1 { "It goes" } else { "They go" }) },
             status: match self.map.left_out {
                 0 => "Everything fits.".into(),
                 _ => "There is no room for all. Check again and try only the sockets that you use.".into(),

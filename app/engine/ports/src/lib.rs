@@ -6,7 +6,7 @@
 //! read(root) -> Scan          reads files, changes nothing
 //! PortCheck::start(scan)      then update(scan) again and again
 //! PortCheck::sockets()        what the person sees
-//! PortCheck::outcome(all)     the map for UTBMap.kext
+//! PortCheck::outcome(all)     the map for HackbookUSB.kext
 //! ```
 
 mod check;

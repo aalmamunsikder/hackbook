@@ -21,8 +21,12 @@ type Shared<'a> = State<'a, Arc<Checking>>;
 const NOT_SAVED: &str = "Hackbook could not save what it has found. Check that your drive has free space, and try again.";
 
 impl Checking {
-    fn begin(&self, root: &Path) -> Option<Page> {
+    /// `again`: the person wants to try the sockets, whatever the firmware says.
+    fn begin(&self, root: &Path, again: bool) -> Option<Page> {
         let watch = Watch::start(hackbook_ports::read(root))?;
+        if let Some(page) = watch.known().filter(|_| !again) {
+            return Some(page);
+        }
         let page = watch.page();
         *open(&self.0) = Some(Arc::new(Mutex::new(watch)));
         Some(page)
@@ -34,6 +38,14 @@ impl Checking {
 
     fn close(&self) {
         *open(&self.0) = None;
+    }
+
+    /// The person skips the check. It stays, in case they come back. But if the firmware names the sockets, nobody
+    /// has to try them, and the next visit shows that again.
+    fn skip(&self) {
+        if self.now().is_some_and(|watch| open(&watch).known().is_some()) {
+            self.close();
+        }
     }
 
     /// Looks again and again until something changes or `longest` is over. `None` if there is no check any more.
@@ -80,7 +92,7 @@ pub fn ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize, again: bool) -> R
             return Ok(Some(kept.page()));
         }
     }
-    Ok(checking.begin(&root()))
+    Ok(checking.begin(&root(), again))
 }
 
 /// The same page as soon as something is plugged in or pulled out, and otherwise after a few
@@ -105,10 +117,11 @@ pub fn keep_ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize) -> Result<()
     Ok(())
 }
 
-/// The person wants the general set-up, so a result from before is not used any more either. True
-/// if there was one. The check that has begun stays, in case they come back.
+/// The person does not want to try the sockets, so a result from before is not used any more either. True if there
+/// was one. What the firmware says goes into the files.
 #[tauri::command(async)]
-pub fn skip_ports(pcs: State<Pcs>, pc: usize) -> Result<bool, String> {
+pub fn skip_ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize) -> Result<bool, String> {
+    checking.skip();
     let source = pcs.get(pc)?;
     let Some(real) = mine(&source) else { return Ok(false) };
     let key = PcKey::of(&real.detection.profile).map_err(|_| NOT_SAVED)?;
@@ -149,7 +162,12 @@ mod tests {
             std::os::unix::fs::symlink(root.join(to), link).unwrap();
         }
         let checking = Arc::new(Checking::default());
-        assert_eq!(checking.begin(&root).expect("the ports can be told apart").found, 0);
+        // Two sockets that the firmware names: nothing begins until the person wants to try them.
+        assert!(checking.begin(&root, false).is_some_and(|page| page.by_itself) && checking.now().is_none());
+        assert!(checking.begin(&root, true).is_some() && checking.now().is_some());
+        checking.skip();
+        assert!(checking.now().is_none());
+        assert_eq!(checking.begin(&root, true).expect("the ports can be told apart").found, 0);
         let waits = |checking: &Arc<Checking>| {
             let (checking, root) = (checking.clone(), root.clone());
             std::thread::spawn(move || checking.wait(&root, Duration::from_millis(20), Duration::from_secs(5)).map(|page| page.found))

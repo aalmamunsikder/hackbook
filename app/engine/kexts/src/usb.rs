@@ -1,11 +1,18 @@
-//! Our own USB map: `UTBMap.kext`, a kext without code that tells USBToolBox which ports
-//! exist (04, section 3.13). macOS can use at most 15 ports on each controller.
+//! Our own USB map: `HackbookUSB.kext`, a kext without code that tells macOS which ports exist
+//! (04, section 3.13). macOS can use at most 15 ports on each controller.
+//!
+//! macOS has a driver for such maps itself, because Apple's own maps work the same way. It takes a
+//! map only for the Mac model that is named in it. What it finds in a map wins over the firmware:
+//! `AppleUSBXHCIPCI::createPort` of macOS 15.4 asks only the map if there is one.
+//!
+//! Apple's driver adds maps together. So a controller whose name is also in a map of Apple would get
+//! the ports of both. Only such a PC still needs USBToolBox, which clears away the map of Apple.
 //!
 //! `XhciPortLimit` is never used to get around that: it can damage data.
 
 use std::collections::BTreeSet;
 
-use hackbook_types::{AcpiPath, PciId, SubsystemId, UsbSpeed};
+use hackbook_types::{AcpiPath, MacModelId, MacRelease, PciId, SubsystemId, UsbSpeed};
 use serde::{Deserialize, Serialize};
 
 use crate::plist::Plist;
@@ -15,20 +22,28 @@ use crate::KextError;
 pub const MAX_PORTS: usize = 15;
 /// The `CFBundleIdentifier` of our map.
 pub const USB_MAP_ID: &str = "org.hackbook.usbmap";
-pub(crate) const USB_MAP_VERSION: &str = "1.0.0";
+pub(crate) const USB_MAP_VERSION: &str = "1.1.0";
 pub(crate) const USB_TOOL_BOX: &str = "com.dhinakg.USBToolBox.kext";
 
 /// The result of the USB check.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsbMap {
     pub controllers: Vec<UsbMapController>,
-    /// Controllers whose ports are not known well enough. USBToolBox clears away what other
-    /// maps say about them and leaves all ports on, as with `UTBDefault.kext`.
+    /// Controllers whose ports are not known well enough. macOS asks the firmware about them.
     #[serde(default)]
     pub open: Vec<ControllerMatch>,
     /// Sockets that already lost a port because there were more than 15.
     #[serde(default)]
     pub left_out: usize,
+    /// A controller has a name that maps of Apple use too, see [`is_name_of_apple`].
+    #[serde(default)]
+    pub apple_names: bool,
+}
+
+/// `XHC1` and `EHC1` are the names of controllers in real Macs, and macOS has maps for them.
+pub fn is_name_of_apple(path: &AcpiPath) -> bool {
+    let name = path.as_str().rsplit(['.', '\\']).next().unwrap_or_default();
+    ["XHC", "EHC"].iter().any(|kind| name.strip_prefix(kind).is_some_and(|rest| matches!(rest.as_bytes(), [b'1'..=b'9'])))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,38 +130,68 @@ fn dict<const N: usize>(entries: [(&str, Plist); N]) -> Plist {
     Plist::Dict(entries.into_iter().map(|(key, value)| (key.to_owned(), value)).collect())
 }
 
-/// The `Info.plist` of `UTBMap.kext`.
-pub fn usb_map_plist(map: &UsbMap) -> Result<Vec<u8>, KextError> {
-    let bad = |problem: &str| KextError::Invalid { name: "UTBMap.kext".into(), problem: problem.into() };
+/// The driver that reads the map.
+fn driver(map: &UsbMap, release: MacRelease) -> (&'static str, &'static str) {
+    match release {
+        _ if map.apple_names => (USB_TOOL_BOX, "USBToolBox"),
+        // Newer macOS still has this older one, so an update of macOS does not switch the map off.
+        MacRelease::HighSierra | MacRelease::Mojave => ("com.apple.driver.AppleUSBMergeNub", "AppleUSBMergeNub"),
+        _ => ("com.apple.driver.AppleUSBHostMergeProperties", "AppleUSBHostMergeProperties"),
+    }
+}
+
+/// The `Info.plist` of `HackbookUSB.kext`, for a PC that says it is this Mac model.
+pub fn usb_map_plist(map: &UsbMap, model: &MacModelId, release: MacRelease) -> Result<Vec<u8>, KextError> {
+    let bad = |problem: &str| KextError::Invalid { name: "HackbookUSB.kext".into(), problem: problem.into() };
+    let (identifier, class) = driver(map, release);
+    let id_data = |id: u16| Plist::Data(u32::from(id).to_le_bytes().to_vec());
     let mut ids = BTreeSet::new();
     let mut personalities = Vec::new();
-    let every = map.controllers.iter().map(|c| (&c.matcher, Some(c))).chain(map.open.iter().map(|matcher| (matcher, None)));
+    // An entry without ports only makes USBToolBox clear away the map of Apple.
+    let open = map.open.iter().filter(|_| map.apple_names).map(|matcher| (matcher, None));
+    let every = map.controllers.iter().map(|c| (&c.matcher, Some(c))).chain(open);
     for (number, (matcher, controller)) in every.enumerate() {
         let name = format!("Controller {}", number + 1);
-        let mut entries = vec![
-            ("CFBundleIdentifier".to_owned(), text(USB_TOOL_BOX)),
-            ("IOClass".to_owned(), text("USBToolBox")),
-            ("IOMatchCategory".to_owned(), text("USBToolBox")),
-            ("IOProviderClass".to_owned(), text("IOPCIDevice")),
-        ];
+        let mut entries = vec![("CFBundleIdentifier".to_owned(), text(identifier)), ("IOClass".to_owned(), text(class))];
+        // How the PCI device below the controller is found.
+        let mut found_by = Vec::new();
         match matcher {
             ControllerMatch::PciId { id, subsystem } => {
                 if !ids.insert(*id) {
                     return Err(bad("two controllers have the same id"));
                 }
-                entries.push(("IOPCIPrimaryMatch".to_owned(), text(format!("0x{:04x}{:04x}", id.device, id.vendor))));
-                if let Some(id) = subsystem {
-                    entries.push(("IOPCISecondaryMatch".to_owned(), text(format!("0x{:04x}{:04x}", id.device, id.vendor))));
+                if map.apple_names {
+                    found_by.push(("IOPCIPrimaryMatch".to_owned(), text(format!("0x{:04x}{:04x}", id.device, id.vendor))));
+                    if let Some(id) = subsystem {
+                        found_by.push(("IOPCISecondaryMatch".to_owned(), text(format!("0x{:04x}{:04x}", id.device, id.vendor))));
+                    }
+                } else {
+                    // Only a driver of the PCI device itself can use the two keys above.
+                    let mut same = vec![("device-id".to_owned(), id_data(id.device)), ("vendor-id".to_owned(), id_data(id.vendor))];
+                    if let Some(id) = subsystem {
+                        same.extend([("subsystem-id".to_owned(), id_data(id.device)), ("subsystem-vendor-id".to_owned(), id_data(id.vendor))]);
+                    }
+                    found_by.push(("IOPropertyMatch".to_owned(), Plist::Dict(same)));
                 }
             }
             ControllerMatch::Place(bus, device, function) => {
                 let place = dict([("pcidebug", text(format!("{bus}:{device}:{function}")))]);
-                entries.push(("IOPropertyMatch".to_owned(), place));
+                found_by.push(("IOPropertyMatch".to_owned(), place));
             }
             ControllerMatch::AcpiName(path) => {
                 let name = path.as_str().trim_start_matches('\\').rsplit('.').next().unwrap_or_default();
-                entries.push(("IONameMatch".to_owned(), text(name)));
+                found_by.push(("IONameMatch".to_owned(), text(name)));
             }
+        }
+        if map.apple_names {
+            entries.extend([("IOMatchCategory".to_owned(), text("USBToolBox")), ("IOProviderClass".to_owned(), text("IOPCIDevice"))]);
+            entries.append(&mut found_by);
+        } else {
+            entries.extend([
+                ("IOParentMatch".to_owned(), Plist::Dict(found_by)),
+                ("IOProviderClass".to_owned(), text("AppleUSBHostController")),
+                ("model".to_owned(), text(model)),
+            ]);
         }
         let Some(controller) = controller else {
             personalities.push((name, Plist::Dict(entries)));
@@ -169,7 +214,9 @@ pub fn usb_map_plist(map: &UsbMap) -> Result<Vec<u8>, KextError> {
             *count += 1;
             // `PRT1`, but `HS01`.
             let name = if controller.xhci { format!("{kind}{count:02}") } else { format!("{kind}{count}") };
-            (name, dict([("UsbConnector", Plist::Integer(port.plug.number())), ("port", index(port.index))]))
+            let plug = || Plist::Integer(port.plug.number());
+            // macOS Tahoe reads the two names with `usb-port`, and everything before it the other two.
+            (name, dict([("UsbConnector", plug()), ("port", index(port.index)), ("usb-port-number", index(port.index)), ("usb-port-type", plug())]))
         });
         let named = Plist::Dict(named.collect());
         entries.push(("IOProviderMergeProperties".to_owned(), dict([("port-count", index(highest)), ("ports", named)])));
@@ -178,16 +225,17 @@ pub fn usb_map_plist(map: &UsbMap) -> Result<Vec<u8>, KextError> {
     if map.controllers.is_empty() {
         return Err(bad("the map is empty"));
     }
+    let libraries: Vec<_> = map.apple_names.then(|| (USB_TOOL_BOX.to_owned(), text("1.0.0"))).into_iter().collect();
     let info = dict([
         ("CFBundleDevelopmentRegion", text("English")),
         ("CFBundleIdentifier", text(USB_MAP_ID)),
         ("CFBundleInfoDictionaryVersion", text("6.0")),
-        ("CFBundleName", text("UTBMap")),
+        ("CFBundleName", text("HackbookUSB")),
         ("CFBundlePackageType", text("KEXT")),
         ("CFBundleShortVersionString", text(USB_MAP_VERSION)),
         ("CFBundleVersion", text(USB_MAP_VERSION)),
         ("IOKitPersonalities", Plist::Dict(personalities)),
-        ("OSBundleLibraries", dict([(USB_TOOL_BOX, text("1.0.0"))])),
+        ("OSBundleLibraries", Plist::Dict(libraries)),
         ("OSBundleRequired", text("Root")),
     ]);
     Ok(info.to_xml().into_bytes())

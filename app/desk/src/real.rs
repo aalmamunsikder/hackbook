@@ -2,7 +2,7 @@
 //! Runs on a thread of its own, never on the one that draws the window.
 
 use hackbook_core::advice::Advice;
-use hackbook_core::ports::Kept;
+use hackbook_core::ports::{Kept, Watch};
 use hackbook_core::renew::{Gain, Old};
 use hackbook_core::make::{self, Failure, FailureKind, Made, Now, Order, Tools};
 use hackbook_core::{advice, pc, pc::Pc, versions::Release};
@@ -10,6 +10,7 @@ use hackbook_build::{BuildFolder, Host, RealHost};
 use hackbook_fetch::{Cache, Catalogue, DiskSpace, FetchFailure, Fetcher, SystemClock, UreqHttp};
 use hackbook_host::{drive_mark, AdminTables, Folders, FoldersError, IdentityStore, LastFiles, PcKey, SettingsChecker};
 use hackbook_prepare::{AcpiTables, PcTables, PrepareError, Stop, TableFolder};
+use hackbook_ports::UsbMap;
 use hackbook_types::{Tri, UserError};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -106,8 +107,8 @@ pub fn build(
         },
         folder: &folders.builds,
     };
-    let ports = kept_ports(&store, pc, made_up.unwrap_or(Path::new("/")));
-    let order = Order { ports: ports.as_ref().map(|kept| &kept.map), ..order };
+    let ports = usb_map(&store, pc, made_up.unwrap_or(Path::new("/")));
+    let order = Order { ports: ports.as_ref(), ..order };
     let made = make::make(pc, order, &tools, show, stop)?;
     remember(&store, pc, order.release, order.drive, &made);
     // Old downloads that no list names any more. The files are finished, so nothing waits for this, and what can't be
@@ -129,7 +130,16 @@ fn remember(store: &IdentityStore, pc: &Pc, release: Release, drive: &str, made:
 /// The USB ports that the person has checked, if this PC still has the same ones.
 pub fn kept_ports(store: &IdentityStore, pc: &Pc, root: &Path) -> Option<Kept> {
     let kept: Kept = store.ports(&PcKey::of(&pc.detection.profile).ok()?)?;
-    kept.still_fits(hackbook_ports::read(root)).then_some(kept)
+    kept.if_it_fits(hackbook_ports::read(root))
+}
+
+/// The map of the USB ports for the startup files: what the person has tried, and otherwise what the firmware says.
+/// `None` for the report of another PC, and if the ports can't be told apart.
+fn usb_map(store: &IdentityStore, pc: &Pc, root: &Path) -> Option<UsbMap> {
+    if pc.opened {
+        return None;
+    }
+    kept_ports(store, pc, root).map(|kept| kept.map).or_else(|| Watch::start(hackbook_ports::read(root))?.map())
 }
 
 pub fn open_store() -> Option<(Folders, IdentityStore)> {
