@@ -480,9 +480,7 @@ impl Home {
     /// The person has said how it went. A change that did not help is taken back, and the list of tries begins anew. Numbers
     /// for the sound are the exception: the next one takes the place of the last one, and none is offered twice.
     pub fn solved(&self, id: Problem, works: bool) -> Result<(), Failure> {
-        if !works && id != Problem::Sound {
-            self.take_back(id)?;
-        }
+        let taken_back = works || id == Problem::Sound || self.take_back(id)?;
         let now = RealHost.now();
         self.change_known(|known| {
             if works || id != Problem::Sound {
@@ -497,7 +495,8 @@ impl Home {
                 known.tell(row, works, now);
             }
         });
-        Ok(())
+        // Said only after the answer is kept. Otherwise the page would ask the same question for ever.
+        if taken_back { Ok(()) } else { Err(failed("The change is still in the files", "They were changed again since then, so Hackbook did not go back by itself. Open Backups and choose the files that you want to go back to.")) }
     }
 
     /// Opens a page of System Settings.

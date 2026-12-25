@@ -258,7 +258,7 @@ pub(crate) fn complete(
         if blockers.is_empty() { Ok((facts, kexts)) } else { Err(PrepareError::KextsBlocked(blockers)) }
     })?;
 
-    let patches = if resolved.needs.contains(&Need::AmdKernelPatches) {
+    let patches = if resolved.needs.contains(&Need::AmdKernelPatches) || resolved.needs.contains(&Need::ClockPatches) {
         Some(run.step(Step::AmdPatches, |_| patches())?)
     } else {
         None

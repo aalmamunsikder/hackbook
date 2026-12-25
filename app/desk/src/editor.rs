@@ -817,7 +817,7 @@ fn check(folders: &Folders, editor: &Editor) -> Check {
         return Check::Unknown { why: "OpenCore's check program does not run on this system." };
     }
     if editor.version().is_none() {
-        return Check::Unknown { why: "These files are not from OpenCore 1.0.8, so its check program does not fit." };
+        return Check::Unknown { why: "These files have another OpenCore than the one Hackbook brings, so its check program does not fit." };
     }
     let _turn = match TURN.try_lock() {
         Ok(turn) => turn,

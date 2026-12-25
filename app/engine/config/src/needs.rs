@@ -20,6 +20,8 @@ pub(crate) fn check(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Tables
         let met = match need {
             Need::AmdKernelPatches => pc.is_amd() && !kernel.Patch.is_empty(),
             Need::NetworkPatches => kernel.Quirks.ForceAquantiaEthernet && kernel.Quirks.DisableIoMapper != pc.is_amd(),
+            // The rules of the kexts may leave it out, and then there is nothing to add.
+            Need::ClockPatches => !pc.is_amd(),
             Need::CometLakeCpuIdentity => !kernel.Emulate.Cpuid1Data.is_empty(),
             Need::CryptexFixup => has_kext("CryptexFixup"),
             Need::NvmeFix => has_kext("NVMeFix"),
@@ -37,8 +39,11 @@ pub(crate) fn check(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Tables
     intel_wifi(draft, input)
 }
 
+/// Brings the clocks of the cores together. The patches are for the time before it has done so.
+pub(crate) const CLOCK_KEXT: &str = "ForgedInvariant";
+
 /// The kext is in the plan, for every version of macOS that this stick may start.
-fn loads(kexts: &KextPlan, name: &str, target: &MacTarget) -> bool {
+pub(crate) fn loads(kexts: &KextPlan, name: &str, target: &MacTarget) -> bool {
     kexts.ordered.iter().any(|kext| {
         let bundle = kext.bundle_path.as_str().rsplit('/').next().unwrap_or_default();
         let covers = |range: &KernelRange| range.contains(target.first_boot) && range.contains(target.assumed_latest);

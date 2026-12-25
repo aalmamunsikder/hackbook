@@ -105,7 +105,11 @@ pub fn drives_of_this_computer(_: &[PathBuf]) -> Result<Box<dyn Drives>, UsbErro
 /// them. Call this first in `main`, and end the program if it says `true`.
 pub fn run_writer_if_asked() -> bool {
     #[cfg(windows)]
-    return windows::writer::run_if_asked();
+    {
+        // From the very start, so that nobody can put another program in its place while it runs.
+        windows::system::hold_own_program();
+        windows::writer::run_if_asked()
+    }
     #[cfg(not(windows))]
     false
 }

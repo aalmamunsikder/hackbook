@@ -151,7 +151,9 @@ fn the_rehearsal_and_the_plan_agree_with_the_real_catalogue() {
     let files = NoFiles(real());
     let mut good = 0;
     for (name, mut pc) in pcs() {
-        if pc.profile.cpu.vendor.or_unknown() != CpuVendor::Amd {
+        // These need the file with the AMD patches, and here is none.
+        let patched = pc.profile.cpu.vendor.or_unknown() == CpuVendor::Amd || hackbook_types::has_old_clocks(&pc.profile.cpu, false);
+        if !patched {
             let (fine, refused) = agree(name, &mut pc, &files);
             println!("{name}: {fine} {refused}");
             good += fine;
@@ -175,6 +177,10 @@ fn the_rehearsal_knows_the_patches_for_amd() {
     assert!(of_another_file.values().all(|message| message.key.as_str() == "prepare.amdPatches"));
     let real = rehearse(&pc.profile, &pc.report(), pc.data, &real());
     assert!(!real.values().any(|message| message.key.as_str() == "prepare.amdPatches"), "{real:?}");
+    // Old workstations from Intel take three patches out of the same file.
+    let (_, old) = pcs().into_iter().find(|(_, pc)| hackbook_types::has_old_clocks(&pc.profile.cpu, false)).unwrap();
+    let told = rehearse(&old.profile, &old.report(), old.data, &self::real());
+    assert!(!told.values().any(|message| message.key.as_str() == "prepare.amdPatches"), "{told:?}");
     let none = Net::with(|json| json["components"].as_array_mut().unwrap().retain(|item| item["id"] != "amd-vanilla"));
     let none = foretell(&pc, &none.catalogue);
     assert!(!none.is_empty() && none.values().all(|message| message.key.as_str() == "prepare.amdPatches"));

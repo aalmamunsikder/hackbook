@@ -80,7 +80,16 @@ fn the_id_and_a_usb_case_count_more_than_the_name() {
     let report = desktop().no_drives().sata(2, "Example X2200SQ").assess();
     assert_eq!(key_of(&report, 2), "compat.device.driveYes");
     // macOS talks to the case.
-    let report = desktop()
+    for name in ["Example PC711 case", "Samsung PM981 case", "Samsung MZVLB512"] {
+        let report = in_a_case(name);
+        assert_eq!(codes(&report), [], "{name}");
+        let device = report.devices.iter().find(|device| device.device == drive_key(9)).unwrap();
+        assert!(device.support.values().all(|cell| cell.evidence == Evidence::Verified && cell.needs.is_empty()), "{name}");
+    }
+}
+
+fn in_a_case(name: &str) -> CompatReport {
+    desktop()
         .edit(|p| {
             let usb = UsbController {
                 key: pci(0, 0x14),
@@ -90,11 +99,10 @@ fn the_id_and_a_usb_case_count_more_than_the_name() {
                 ports: vec![],
                 all_ports_known: Tri::Unknown,
             };
-            p.drives.push(Drive { controller: Some(usb.key.clone()), ..Drive::new(drive_key(9), "Example PC711 case") });
+            p.drives.push(Drive { controller: Some(usb.key.clone()), ..Drive::new(drive_key(9), name) });
             p.usb.push(usb);
         })
-        .assess();
-    assert_eq!(codes(&report), []);
+        .assess()
 }
 
 #[test]

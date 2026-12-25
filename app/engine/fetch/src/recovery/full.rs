@@ -14,7 +14,7 @@ use hackbook_types::MacRelease;
 use serde::{Deserialize, Serialize};
 
 use super::loader::{read_chunk, Loader, Tries};
-use super::{at_apple, hash, named, protocol, remove_all, Chunklist, LicenceNoticeAccepted, DAMAGED};
+use super::{at_apple, hash, named, protocol, remove_all, Chunklist, LicenceNoticeAccepted, DAMAGED, give_name, take_back, with_patience};
 use crate::cache::{flush_folder, folders, is_plain_file, make_folder, read_plain, write_whole};
 use crate::download::looks_like_html;
 use crate::http::send_and_follow;
@@ -192,6 +192,7 @@ impl FullFetcher<'_> {
         let list = Chunklist::without_signature(&offer.parts)?;
         meter.set_total(offer.size);
         let part = self.part(&offer.parts);
+        take_back(&part, PACKAGE);
         self.loader().fill(&list, Request::get(&offer.file), &part, tries, meter, cancel)?;
 
         // The folder gets its name at the end, so a half-finished one is never found.
@@ -201,17 +202,16 @@ impl FullFetcher<'_> {
         fs::create_dir(&new)?;
         write_whole(&new.join("parts.chunklist"), &offer.parts)?;
         write_whole(&new.join("info.json"), &serde_json::to_vec(&info).unwrap_or_default())?;
-        fs::rename(&part, new.join(PACKAGE))?;
+        with_patience(|| fs::rename(&part, new.join(PACKAGE)))?;
         flush_folder(&new);
         make_folder(&self.folder())?;
-        // Only one stays: they are very large.
-        for old in folders(&self.folder())?.iter().filter(|old| is_plain_file(&old.join("info.json"))) {
-            fs::remove_dir_all(old)?;
-        }
         let folder = self.folder().join(&offer.product);
-        remove_all(&folder)?;
-        fs::rename(&new, &folder)?;
+        give_name(&part, PACKAGE, &folder)?;
         flush_folder(&self.folder());
+        // Only one stays: they are very large. One that can't be deleted now goes the next time.
+        for old in folders(&self.folder())?.iter().filter(|old| **old != folder && is_plain_file(&old.join("info.json"))) {
+            let _ = fs::remove_dir_all(old);
+        }
         let FullOffer { version, build, size, .. } = offer;
         Ok(VerifiedFull { requested: macos, version, build, package: folder.join(PACKAGE), size })
     }

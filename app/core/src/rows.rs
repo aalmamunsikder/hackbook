@@ -6,7 +6,7 @@ use crate::report::{Note, Part, PartKind, Tone};
 use crate::versions::Release;
 use crate::words::{listed, short, Question};
 use hackbook_types::{
-    AudioRole, DeviceCategory, DeviceKey, DeviceVerdict, GpuKind, GpuRole, Message, NetKind, NetworkDevice, Stability, SupportCell, SupportPath, Tri,
+    AudioRole, DeviceCategory, DeviceKey, DeviceVerdict, FormFactor, GpuKind, GpuRole, GraphicsDriver, Message, Need, NetKind, NetworkDevice, Stability, SupportCell, SupportPath, Tri,
 };
 use serde::Serialize;
 
@@ -237,6 +237,17 @@ impl Pc {
         self.verdict_of(key, DeviceCategory::Graphics).is_some_and(|verdict| verdict.support.contains_key(&mac(release)))
     }
 
+    /// The only driver has a licence that forbids what Hackbook does.
+    fn has_closed_driver(&self, key: &DeviceKey, release: Release) -> bool {
+        let cell = self.verdict_of(key, DeviceCategory::Graphics).and_then(|verdict| verdict.support.get(&mac(release)));
+        cell.is_some_and(|cell| cell.needs.contains(&Need::GraphicsDriver(GraphicsDriver::NootRx)))
+    }
+
+    fn has_built_in_screen(&self) -> bool {
+        let profile = self.profile();
+        profile.has_internal_panel.is_yes() || matches!(profile.form_factor.or_unknown(), FormFactor::Laptop | FormFactor::Tablet | FormFactor::AllInOne)
+    }
+
     /// What has no row of its own and will not work in this version. A part that nobody knows is not in it.
     pub(crate) fn missing(&self, main: Option<Release>) -> Option<Missing> {
         let release = main?;
@@ -268,8 +279,12 @@ impl Pc {
             let shows = self.display(main).map(|gpu| short(&gpu.name)).unwrap_or_default();
             let why = if self.displays.len() > 1 {
                 format!("because macOS uses the {shows} for the screen.")
-            } else {
+            } else if able.iter().all(|gpu| self.has_closed_driver(&gpu.key, release)) {
+                format!("because the licence of {} driver does not let Hackbook use it. macOS uses the {shows} for the screen.", if off.len() == 1 { "its" } else { "their" })
+            } else if self.has_built_in_screen() {
                 format!("because the built-in screen hangs on the {shows}, and macOS can't switch between the two.")
+            } else {
+                format!("because macOS uses the {shows} for the screen.")
             };
             body.push(format!("{} {stays} off in macOS {}, {why}", start(&listed(&off)), release.name()));
         }

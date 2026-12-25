@@ -312,7 +312,7 @@ fn look_at(index: &Index, drive: &Drive, data: &HardwareData, hiding: Hiding) ->
     } else if listed_bad.is_yes() {
         dangerous = true;
         Cells::none()
-    } else if has(&["PM981", "PM991", "MZVLB", "MZVLQ"]) {
+    } else if !on_usb && has(&["PM981", "PM991", "MZVLB", "MZVLQ"]) {
         Cells::new("02.D5", Evidence::Uncertain, &[(17..=17, NX), (18..=25, KX)]).need(18..=25, Need::NvmeFix)
     } else if listed_bad.is_unknown() && !has(&["970 EVO", "970 PRO"]) {
         // Good and bad drives share this id, and the detail that tells them apart is missing.
@@ -334,7 +334,7 @@ fn look_at(index: &Index, drive: &Drive, data: &HardwareData, hiding: Hiding) ->
     } else {
         cells
     };
-    if has(&["970 EVO PLUS"]) {
+    if !on_usb && has(&["970 EVO PLUS"]) {
         notes.push("compat.drive.samsung970");
     }
     if id == Some(INTEL_600P) {

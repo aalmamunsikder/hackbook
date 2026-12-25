@@ -45,6 +45,8 @@ pub enum AmdPatchError {
     MemoryPatches,
     #[error("the patch for PCI ports that can be plugged is not as expected")]
     HotplugPatch,
+    #[error("the patches for clocks that run apart are not as expected")]
+    ClockPatches,
     #[error("the core count {cores} can't be written")]
     CoreCount { cores: u16 },
     #[error("no AMD patches for kernel {kernel}")]
@@ -63,6 +65,8 @@ pub enum AmdPatchRole {
     FastMemory,
     /// For PCI ports that can be plugged.
     Hotplug,
+    /// Lets the clocks of the cores run apart without stopping macOS. Old Intel processors need these alone.
+    Clocks,
     /// Stays as it is in the file.
     Other,
 }
@@ -185,6 +189,9 @@ impl AmdPatches {
         if of(Role::Hotplug).count() == 0 {
             return Err(AmdPatchError::HotplugPatch);
         }
+        if of(Role::Clocks).count() == 0 || of(Role::Clocks).any(|p| !p.Enabled) {
+            return Err(AmdPatchError::ClockPatches);
+        }
         Ok(AmdPatches { patches, roles })
     }
 
@@ -215,6 +222,12 @@ impl AmdPatches {
         Ok(patches)
     }
 
+    /// The only ones for an Intel processor. None if this is the [`AmdPatches::stand_in`].
+    pub(crate) fn for_old_intel(&self) -> impl Iterator<Item = KernelPatch> + '_ {
+        let all = self.patches.iter().zip(&self.roles);
+        all.filter(|(_, role)| **role == AmdPatchRole::Clocks).map(|(patch, _)| patch.clone())
+    }
+
     /// Variant V-09: the fast graphics memory patches instead of the usual ones. `patches` is
     /// what [`AmdPatches::for_pc`] made, in the same order.
     pub(crate) fn use_fast_memory(&self, patches: &mut [KernelPatch]) {
@@ -222,7 +235,7 @@ impl AmdPatches {
             match role {
                 AmdPatchRole::Memory => patch.Enabled = false,
                 AmdPatchRole::FastMemory => patch.Enabled = true,
-                AmdPatchRole::CoreCount | AmdPatchRole::Hotplug | AmdPatchRole::Other => {}
+                AmdPatchRole::CoreCount | AmdPatchRole::Hotplug | AmdPatchRole::Clocks | AmdPatchRole::Other => {}
             }
         }
     }

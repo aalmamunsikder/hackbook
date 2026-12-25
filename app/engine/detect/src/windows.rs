@@ -128,6 +128,8 @@ pub struct Screen {
     pub is_active: bool,
     pub name: Option<String>,
     pub resolution: Option<(u32, u32)>,
+    /// The screen has said what it is. `None` if Windows did not tell.
+    pub has_edid: Option<bool>,
 }
 
 /// Whether the ids and names of the devices of this kind may be read at all. The ids of
@@ -212,7 +214,8 @@ pub fn detect_snapshot(snapshot: &Snapshot, data: &HardwareData) -> Detection {
     if snapshot.is_x86_64 == Some(false) {
         cpu.features.x86_64 = Tri::No;
     }
-    cpu.topology = topology(snapshot, cpu.vendor.or_unknown(), &mut issues);
+    let counted = topology(snapshot, cpu.vendor.or_unknown(), &mut issues);
+    cpu.topology = CpuTopology { thread_numbers: cpu.topology.thread_numbers, ..counted };
 
     let names = &snapshot.names;
     let name = |raw: &Option<String>| raw.as_deref().and_then(clean::name);
@@ -228,9 +231,12 @@ pub fn detect_snapshot(snapshot: &Snapshot, data: &HardwareData) -> Detection {
     // A backup power unit is on USB, and only the battery of a laptop is in ACPI.
     let is_battery = |device: &Device| device.is_on("ACPI") && devices::acpi_ids(device).iter().any(|id| id == "PNP0C0A");
     let battery = if devices.is_empty() { Tri::Unknown } else { devices.iter().any(is_battery).into() };
-    let screens = screens(snapshot, &gpus, &pci);
+    let mut screens = screens(snapshot, &gpus, &pci);
     let form_factor = facts::form_factor(names.chassis, battery, screens.internal_connected, &board, cpu.segment.or_unknown());
     let form = form_factor.or_unknown();
+    if facts::remove_ghosts(form, &mut screens.monitors) {
+        screens.internal_connected = facts::panel_seen(&screens.monitors);
+    }
     let portable = if form_factor.is_known() { form.is_portable().into() } else { Tri::Unknown };
     board.chipset = chipset(nodes, &ids, &board, &cpu, portable, data);
 
@@ -387,7 +393,7 @@ fn screens(snapshot: &Snapshot, gpus: &[Gpu], pci: &Pci) -> Screens {
         found.push((gpu, Monitor {
             name: screen.name.as_deref().and_then(clean::name).unwrap_or_else(|| usual.to_owned()),
             gpu: gpu.and_then(|at| gpus.get(at)).map(|gpu| gpu.key.clone()),
-            connector: Fact::measured(kind, "windows.displayConfig"),
+            connector: Fact::measured(kind, if internal && screen.has_edid == Some(false) { "windows.displayConfig.noEdid" } else { "windows.displayConfig" }),
             internal_panel: internal.into(),
             native_resolution: match screen.resolution {
                 Some((width, height)) if width > 0 && height > 0 => Fact::measured(Resolution { width, height }, "windows.displayConfig"),

@@ -74,6 +74,11 @@ pub trait Host: Send + Sync {
         let _ = folder;
         None
     }
+    /// `folder` is on the drive or partition with the home folder of the user, wherever that is.
+    fn is_beside_home(&self, folder: &Path) -> bool {
+        let _ = folder;
+        false
+    }
     /// `folder` is the top of a drive or partition.
     fn is_drive_root(&self, folder: &Path) -> Tri;
     /// Nobody but this user and the administrator can look into `folder`.
@@ -235,6 +240,22 @@ impl Host for RealHost {
     #[cfg(unix)]
     fn drive_name(&self, folder: &Path) -> Option<String> {
         system::drive_name(folder)
+    }
+
+    fn is_beside_home(&self, folder: &Path) -> bool {
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
+        let Some(home) = home.filter(|home| home.is_absolute()) else { return false };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let device = |path: &Path| fs::metadata(path).ok().map(|data| data.dev());
+            device(&home).is_some_and(|own| device(folder) == Some(own))
+        }
+        #[cfg(windows)]
+        {
+            let letter = |path: &Path| path.to_str()?.split_once(":\\").map(|(drive, _)| drive.to_ascii_lowercase());
+            letter(&home).is_some_and(|own| letter(folder) == Some(own))
+        }
     }
 
     fn is_drive_root(&self, folder: &Path) -> Tri {

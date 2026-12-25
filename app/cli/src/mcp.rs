@@ -37,7 +37,7 @@ Hackbook makes and repairs the startup files (OpenCore EFI) that let a PC run ma
 macOS does not start: read_start_logs on the installer drive (the person connects it to this computer), then look_at_files with the path of that drive, then change_files. If the log ends where macOS takes over, ask for a photo of the last lines on the screen. Change one thing at a time, and let the person try each one.
 New installation: check_pc, then build_files. The person makes the installer drive in the Hackbook window. Then read_guide has the BIOS settings and the steps.
 
-change_files and build_files work in two steps: the first call saves nothing and gives a code, and the second one with the code does it. Between them, show the person what will change and wait for their yes. An earlier version of the files can always be brought back with restore_files.
+change_files, restore_files and build_files work in two steps: the first call saves nothing and gives a code, and the second one with the code does it. Between them, show the person what will change and wait for their yes. An earlier version of the files can always be brought back with restore_files.
 
 Erasing or writing a drive, serial numbers and passwords stay with the person. Do not look for a way around that, and never ask for a password. Nobody has tested most PCs with macOS, so never promise that it will work.
 

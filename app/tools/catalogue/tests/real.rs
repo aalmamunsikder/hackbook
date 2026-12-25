@@ -210,6 +210,7 @@ fn the_list_of_amd_patches_is_for_the_pinned_file() {
             c if c.contains("IOPCIIsHotplugPort") => AmdPatchRole::Hotplug,
             c if c.contains("_mtrr_update_action") && c.starts_with("Shaneee") => AmdPatchRole::FastMemory,
             c if c.contains("_mtrr_update_action") => AmdPatchRole::Memory,
+            c if c.contains("non-monotonic time panic") => AmdPatchRole::Clocks,
             _ => AmdPatchRole::Other,
         };
         assert_eq!(own.role, expected, "{}: {comment}", own.id);

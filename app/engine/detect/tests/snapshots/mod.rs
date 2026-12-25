@@ -252,6 +252,7 @@ impl Pc {
             is_active: name.is_some(),
             name: name.and_then(text),
             resolution: name.map(|_| (2560, 1440)),
+            has_edid: None,
         });
     }
 

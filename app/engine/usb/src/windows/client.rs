@@ -86,6 +86,7 @@ impl Writer {
 
 impl WindowsDrives {
     pub fn of_this_computer(ours: &[PathBuf]) -> Self {
+        system::hold_own_program();
         WindowsDrives {
             ours: ours.to_vec(),
             images: false,
@@ -102,12 +103,17 @@ impl WindowsDrives {
         WindowsDrives { images: true, ..Self::of_this_computer(ours) }
     }
 
-    /// Asks the writer, and starts it if this is the first step of the job that needs it.
-    fn ask(&self, ask: &Ask) -> Answer {
+    /// The writer, started if this is the first step of the job that needs it.
+    fn writer(&self) -> Result<MutexGuard<'_, Option<Writer>>, DriveError> {
         let mut writer = lock(&self.writer);
         if writer.is_none() {
             *writer = Some(Writer::start(self.images)?);
         }
+        Ok(writer)
+    }
+
+    fn ask(&self, ask: &Ask) -> Answer {
+        let mut writer = self.writer()?;
         writer.as_mut().map_or(Err(DriveError::NotRunning), |writer| writer.ask(ask))
     }
 
@@ -154,6 +160,10 @@ impl Drives for WindowsDrives {
             gone: AtomicBool::new(false),
             looked: Mutex::new(None),
         })
+    }
+
+    fn ask_first(&self) -> Result<(), DriveError> {
+        self.writer().map(drop)
     }
 
     /// Windows can't open a volume only for reading. But nothing of it is left in the memory of the system after it was

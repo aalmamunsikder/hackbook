@@ -305,6 +305,11 @@ pub trait Drives: Send + Sync {
     /// Waits until something may have changed, or until `limit` is over.
     fn wait_for_change(&self, limit: Duration);
     fn watch(&self, drive: &Drive) -> Box<dyn Watch>;
+    /// Asks the person for everything that the system wants to know before a drive can be changed. Comes before the
+    /// last look at the drive, because files can arrive while the question is open.
+    fn ask_first(&self) -> Result<(), DriveError> {
+        Ok(())
+    }
     /// Without programs, devices and special rights.
     fn mount(&self, volume: &str, read_only: bool) -> Result<Mounted, DriveError>;
     /// Never by force.

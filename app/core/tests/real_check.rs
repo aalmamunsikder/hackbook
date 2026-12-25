@@ -744,24 +744,30 @@ fn nobody_is_told_that_the_stick_is_missing_where_hackbook_makes_it() {
     assert_eq!(View::from(hackbook_core::sample::ready()).limit, None);
 }
 
-/// The built-in graphics of the processor and a newer NVIDIA card: both can show macOS, so the person chooses.
-#[test]
-fn the_person_chooses_between_two_graphics() {
-    let (inside, card) = ("pci:0000:00:02.0", "pci:0000:01:00.0");
-    let two = |d: &mut Detection| {
+const CARD: &str = "pci:0000:01:00.0";
+
+/// The built-in graphics of the processor, and a card.
+fn two_graphics(id: PciId, name: &'static str) -> impl Fn(&mut Detection) {
+    move |d| {
         // The card sits where the Radeon was, and the built-in graphics are where they always are.
-        let place = d.profile.pci.iter().find(|one| one.key.as_str() == card).unwrap().key.clone();
+        let place = d.profile.pci.iter().find(|one| one.key.as_str() == CARD).unwrap().key.clone();
         let mut intel = d.profile.pci.iter().find(|one| one.key.as_str() == "pci:0000:00:14.0").unwrap().clone();
         intel = serde_json::from_str(&serde_json::to_string(&intel).unwrap().replace("00:14.0", "00:02.0").replace("Pci(0x14,", "Pci(0x2,").replace("[20,0]", "[2,0]").replace("8086-A36D", "8086-3E92")).unwrap();
         built_in_graphics(d);
         d.profile.gpus[0].key = intel.key.clone();
         d.profile.pci.push(intel);
-        let mut card = Gpu::new(place, PciId::new(0x10de, 0x2503));
+        let mut card = Gpu::new(place, id);
         card.kind = Fact::measured(GpuKind::Discrete, "test");
         card.family = Fact::measured(hackbook_data::HardwareData::bundled().unwrap().gpus.lookup(card.id).unwrap().family, "test");
-        card.name = "GeForce RTX 3060".into();
+        card.name = name.into();
         d.profile.gpus.push(card);
-    };
+    }
+}
+
+/// Both can show macOS, so the person chooses.
+#[test]
+fn the_person_chooses_between_two_graphics() {
+    let (inside, card, two) = ("pci:0000:00:02.0", CARD, two_graphics(PciId::new(0x10de, 0x2503), "GeForce RTX 3060"));
     let first = pc(two);
     let view = first.view();
     let now = |view: &View| view.displays.iter().filter(|one| one.now).map(|one| one.id.clone()).collect::<Vec<_>>();
@@ -780,4 +786,14 @@ fn the_person_chooses_between_two_graphics() {
     assert!(first.with_display("nobody").is_err());
     // One graphics chip is no choice.
     assert!(pc(built_in_graphics).view().displays.is_empty());
+}
+
+/// The reason is the driver, and not a built-in screen that a desktop doesn't have.
+#[test]
+fn a_card_with_a_closed_driver_gets_the_true_reason() {
+    let view = pc(two_graphics(PciId::new(0x1002, 0x73df), "AMD Radeon RX 6700 XT")).view();
+    let missing = view.missing.unwrap();
+    assert_eq!(missing.off, ["the AMD Radeon RX 6700 XT"]);
+    assert!(missing.body.contains("because the licence of its driver does not let Hackbook use it."), "{}", missing.body);
+    assert!(!missing.body.contains("built-in screen"));
 }

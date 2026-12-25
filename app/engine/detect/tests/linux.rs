@@ -369,6 +369,8 @@ fn windows_and_linux_agree_about_one_pc() {
         "drives.holdsWindows", "drives.inUse",
         // The tree of this test has no drivers.
         "pci.enabledInOs",
+        // The processor says it, and only Windows has one in this test.
+        "cpu.topology.threadNumbers",
         // Every system has names of its own.
         "audio.name", "gpus.name", "network.name", "pci.name", "storage.name", "usb.name",
     ];
@@ -487,6 +489,21 @@ fn an_ice_lake_laptop_with_its_drives_in_raid_mode() {
     assert_eq!((p.audio.len(), p.audio[0].role, p.audio[0].bus), (1, AudioRole::DspMicrophones, Bus::IntelSst));
     assert!(codes(&found).contains(&IssueCode::NoSoundChip));
     assert_eq!(asked(&found), []);
+}
+
+/// Some boards say that a screen is on the unused connector for a built-in one.
+#[test]
+fn a_screen_that_is_not_there_does_not_make_a_desktop_an_all_in_one() {
+    let inside = format!("{Z}/0000:00:02.0/drm/card0");
+    let scan = |name: &str, edid: &[u8]| {
+        let fake = intel_desktop(name);
+        fake.connector(&inside, "card0-LVDS-1", true, edid);
+        let found = fake.scan();
+        (found.profile.has_internal_panel, found.profile.monitors.iter().filter(|m| m.internal_panel.is_yes()).count())
+    };
+    assert_eq!(scan("ghost", &[]), (Tri::No, 0));
+    // A real one says what it is.
+    assert_eq!(scan("panel", &edid()), (Tri::Yes, 1));
 }
 
 #[test]

@@ -600,6 +600,7 @@ fn the_roles_of_amd_patches_belong_to_one_file() {
     assert_eq!(read(|i| i.patches.swap(4, 5)), AmdPatchError::MemoryPatches);
     assert_eq!(read(|i| i.patches[4].role = AmdPatchRole::Other), AmdPatchError::MemoryPatches);
     assert_eq!(read(|i| i.patches[6].role = AmdPatchRole::Other), AmdPatchError::HotplugPatch);
+    assert_eq!(read(|i| i.patches[7].role = AmdPatchRole::Other), AmdPatchError::ClockPatches);
 
     // The bundled index is for the pinned file only. `tools/catalogue` tests the two together.
     let bundled = AmdPatchIndex::bundled().unwrap();
@@ -1317,4 +1318,90 @@ fn laptops_get_the_arguments_for_their_screen() {
     assert!(ice.contains("-noDC9") && !ice.contains("applbkl"), "{ice}");
     let second = |case: Case| case.gpu((0x10de, 0x1c8d), GpuFamily::Pascal, Some("PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)"), GpuRole::Disabled);
     assert!(args(&second(ice_lake_laptop()).ok()).contains("applbkl=1"));
+}
+
+/// 13 to 19 inch laptops with an i5-1235U and its relatives: two fast cores, eight small ones.
+fn hybrid_laptop(threads: Option<u16>, numbers: Option<u8>) -> Case {
+    let mut case = ice_lake_laptop().cpu(CpuCodename::AlderLakeU, SkuLine::Core, "1235", "12th Gen Intel Core i5-1235U", 10);
+    case.profile.cpu.topology.logical_processors = threads;
+    case.profile.cpu.topology.thread_numbers = numbers;
+    case
+}
+
+/// What OpenCore does with an entry of `Kernel/Patch`, on the bytes behind its function.
+fn carry_out(patch: &hackbook_config::schema::KernelPatch, code: &mut [u8]) -> bool {
+    let (find, size) = (&patch.Find.0, patch.Find.len());
+    let fits = |at: usize| (0..size).all(|i| code[at + i] & patch.Mask[i] == find[i] & patch.Mask[i]);
+    let end = code.len().min(patch.Limit as usize);
+    let Some(at) = (0..=end - size).find(|at| fits(*at)) else { return false };
+    for i in 0..size {
+        code[at + i] = code[at + i] & !patch.ReplaceMask[i] | patch.Replace[i] & patch.ReplaceMask[i];
+    }
+    true
+}
+
+/// OpenCore 1.0.8 always writes 128. After our patch there are the bytes that the newer OpenCore writes.
+#[test]
+fn processors_with_two_kinds_of_core_get_their_own_number_of_threads() {
+    let output = hybrid_laptop(Some(12), Some(64)).ok();
+    let patches = &output.config.Kernel.Patch;
+    let ranges: Vec<_> = patches.iter().map(|p| (p.MinKernel.as_str(), p.MaxKernel.as_str())).collect();
+    assert_eq!(ranges, [("18.0.0", "20.99.99"), ("21.0.0", "22.3.99"), ("22.4.0", "")]);
+    for patch in patches {
+        assert_eq!((patch.Base.as_str(), patch.Identifier.as_str(), patch.Count, patch.Limit), ("_cpuid_set_info", "kernel", 1, 0x4000));
+        let sizes = [patch.Mask.len(), patch.Replace.len(), patch.ReplaceMask.len()];
+        assert_eq!(sizes, [patch.Find.len(); 3]);
+    }
+    // Before and after: `mov` into `eax` and `edx`, and the short form. Around it is what macOS 15.4 has there.
+    let around = |middle: &[u8]| [&[0x83, 0xe0, 0x07, 0x44, 0x89, 0xea], middle, &[0x15, 0xf8, 0xd6, 0xe6, 0x00]].concat();
+    let cases: [(usize, &[u8], &[u8]); 5] = [
+        (0, &[0xb8, 128, 0, 0, 0, 0x89], &[0xb8, 64, 0, 0, 0, 0x89]),
+        (0, &[0xba, 128, 0, 0, 0, 0x89], &[0xba, 64, 0, 0, 0, 0x89]),
+        (1, &[0xc1, 0xe8, 0x1a, 0x90, 0xb0, 128, 0x89], &[0xc1, 0xe8, 0x1a, 0x90, 0xb0, 64, 0x89]),
+        (1, &[0xc1, 0xea, 0x1a, 0x90, 0xb2, 128, 0x89], &[0xc1, 0xea, 0x1a, 0x90, 0xb2, 64, 0x89]),
+        (2, &[0xba, 128, 0, 0, 0, 0x89], &[0xba, 64, 0, 0, 0, 0x89]),
+    ];
+    for (patch, old, new) in cases {
+        let mut code = around(old);
+        assert!(carry_out(&patches[patch], &mut code));
+        assert_eq!(code, around(new));
+        // A newer OpenCore has written the right number, and then there is nothing to do.
+        assert!(!carry_out(&patches[patch], &mut code));
+    }
+    assert!(output.config.Kernel.Quirks.ProvideCurrentCpuInfo && !notice(&output, "config.threadNumbersUnknown"));
+}
+
+#[test]
+fn the_number_of_threads_is_left_alone_where_it_is_right() {
+    let patches = |case: Case| {
+        let output = case.ok();
+        (output.config.Kernel.Patch.len(), output.config.Kernel.Quirks.ProvideCurrentCpuInfo, notice(&output, "config.threadNumbersUnknown"))
+    };
+    assert_eq!(patches(hybrid_laptop(Some(12), Some(128))), (0, true, false));
+    // The small cores are off in the BIOS, so OpenCore takes the usual way.
+    assert_eq!(patches(hybrid_laptop(Some(20), Some(64))), (0, true, false));
+    // The newer OpenCore changes nothing if the numbers don't fit together.
+    assert_eq!(patches(hybrid_laptop(Some(12), Some(8))), (0, false, false));
+    // Made from a report.
+    assert_eq!(patches(hybrid_laptop(None, None)), (0, true, true));
+    assert_eq!(patches(hybrid_laptop(None, Some(32))), (3, true, false));
+    for case in [comet_lake_desktop(), ice_lake_laptop(), kaby_lake_laptop()] {
+        assert_eq!(patches(case), (0, false, false));
+    }
+}
+
+#[test]
+fn old_intel_clocks_get_only_the_clock_patches() {
+    let mut case = kaby_lake_laptop().cpu(CpuCodename::IvyBridge, SkuLine::Core, "3210", "Intel Core i5-3210M", 2);
+    case.plan.needs.insert(Need::ClockPatches);
+    // The rules of the kexts left the kext out.
+    let count = |output: &ConfigOutput| output.config.Kernel.Patch.len();
+    let before = case.ok();
+    assert_eq!(count(&before), 0);
+    case.kexts.ordered.push(kext("ForgedInvariant"));
+    assert_eq!(case.run().unwrap_err(), ConfigError::AmdPatchesMissing);
+    case.amd = Some(read_amd(|_| {}).unwrap());
+    let output = case.ok();
+    assert_eq!(count(&output), 1);
+    assert!(output.config.Kernel.Patch[0].Comment.contains("non-monotonic") && output.config.Kernel.Patch[0].Enabled);
 }

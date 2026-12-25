@@ -383,14 +383,20 @@ async function solved(app, works) {
   const { id, cards: all, name } = app.state.area.repair;
   if (works && all.some((card) => card.act.do === "drive")) return putOnDrive(app);
   if (works) return finished(app, id, "Good", `Hackbook remembers that ${name === "Sleep" ? "it sleeps well" : "this works"} now.`);
-  await app.hold(home.solved(id, false), id === "sound" ? "" : "Taking the change back...");
-  forget(app);
-  await refresh(app);
-  await openRepair(app, id);
+  if (!await settled(app)) return;
+  try {
+    await app.hold(home.solved(id, false), id === "sound" ? "" : "Taking the change back...");
+  } finally {
+    // Also if the change could not be taken back: the question is answered then, and the page begins anew.
+    forget(app);
+    await refresh(app);
+    await openRepair(app, id);
+  }
 }
 async function finished(app, id, title, body) {
   await app.hold(home.solved(id, true));
-  forget(app);
+  // Changes that wait in Startup stay. After a change of the drive there are none, and the files are closed.
+  if (!app.state.editor?.frame.changes) forget(app);
   await refresh(app);
   app.go("repairs");
   await app.sheet({ title, body, buttons: OK });

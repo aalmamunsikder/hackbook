@@ -486,7 +486,7 @@ const app = {
 };
 function chooseLast() {
   const { release, drive, advice, edited } = state.last;
-  Object.assign(state, { release, drive, agreed: true, tries: [], about: "next" });
+  Object.assign(state, { release, drive, agreed: true, making: false, wanted: null, tries: [], about: "next" });
   state.confirmed = choices();
   state.builds[choices()] ??= { advice, here: false, edited };
   app.sync();
@@ -746,7 +746,8 @@ async function closeWindow() {
     if (!state.pc.demo) return stopStick(app, true);
     await core.stop();
   }
-  if (page === editor) {
+  // Startup in macOS changes the same files on a page of its own.
+  if (page === editor || (state.editor && (state.editor.frame.changes || state.editor.typing))) {
     if (sheetOpen() || wait || asking) return;
     asking = true;
     const yes = await mayClose(app).finally(() => { asking = false; });
@@ -801,7 +802,8 @@ const offers = (t) => !locked() && tools().includes(t);
 function shortcut(e, k, mod) {
   if (page === editor && !wait) {
     if ((e.altKey && !mod && k === "arrowleft") || (mod && k === "[")) return () => editor.back(app);
-    const own = mod && !e.altKey && editor.keys(app, k, e.shiftKey);
+    // In a field, these keys belong to the text.
+    const own = mod && !e.altKey && !(writing(e.target) && EDIT.includes(k)) && editor.keys(app, k, e.shiftKey);
     if (own) return own;
   }
   if (e.altKey && !mod) return { arrowleft: ACTS.back, arrowright: ACTS.next }[k];

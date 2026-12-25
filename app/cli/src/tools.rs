@@ -213,8 +213,12 @@ pub const TOOLS: [Tool; 11] = [
     },
     Tool {
         name: "restore_files", title: "Bring back earlier files", looks: false, replaces: true, network: false,
-        about: "Puts an earlier version of the startup files back, also if the settings can't be read any more. The version of now is kept too, so this can be taken back. The ids are in look_at_files. Ask the person first.",
-        fields: &[FILES, needed("version", Form::Text, "The id of the earlier version.")],
+        about: "Puts an earlier version of the startup files back, also if the settings can't be read any more. The version of now is kept too, so this can be taken back. The ids are in look_at_files. The first call changes nothing and gives a code. After the person's yes, send the same request with the code as `confirm`.",
+        fields: &[
+            FILES,
+            needed("version", Form::Text, "The id of the earlier version."),
+            field("confirm", Form::Text, "The code from the first call. Only after the person has said yes."),
+        ],
         run: restore_files,
     },
     Tool {
@@ -914,12 +918,23 @@ fn restore_files(given: &Given, _: &Call) -> Answer {
         Place::Own(id) => Some(desk.open_own(&id)?),
         Place::Folder(folder) => desk.open_folder(&folder)?.frame,
     };
+    let versions = if opened.is_some() { desk.versions()? } else { Vec::new() };
+    let chosen = versions.iter().find(|one| one.id == version);
+    if opened.is_some() && chosen.is_none() {
+        return Err(Refused::new("There is no such version", "The ids of the earlier versions are in look_at_files."));
+    }
+    // Another change in the meantime makes a new version, and the code does not fit any more.
+    let code = code(&json!(["restore", given.text("files"), version, desk.id(), versions.iter().map(|one| &one.id).collect::<Vec<_>>()]));
+    if given.text("confirm") != Some(&code) {
+        let wrong = given.text("confirm").map(|_| "The code does not fit any more, because the files or the request are different now. Ask the person again.");
+        return answer(json!({
+            "restored": false, "why": wrong, "version_from": chosen.map(|one| &one.when), "confirm": code,
+            "next": "Nothing is changed yet. Tell the person that OpenCore, its drivers and the settings all go back to this version. After their yes, send the same request with this code as `confirm`.",
+        }));
+    }
     if opened.is_none() {
         let frame = desk.repair(version)?;
         return answer(json!({ "restored": true, "result": "The earlier files are back.", "now": overview(&frame) }));
-    }
-    if !desk.versions()?.iter().any(|one| one.id == version) {
-        return Err(Refused::new("There is no such version", "The ids of the earlier versions are in look_at_files."));
     }
     let (saved, _) = desk.restore(version)?;
     answer(json!({ "restored": true, "result": saved.body, "files": desk.id(), "now": overview(&saved.frame) }))

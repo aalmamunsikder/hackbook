@@ -313,6 +313,7 @@ pub fn amd_index() -> AmdPatchIndex {
     use AmdPatchRole as Role;
     let special = [
         Role::CoreCount, Role::CoreCount, Role::CoreCount, Role::CoreCount, Role::Memory, Role::FastMemory, Role::Hotplug,
+        Role::Clocks,
     ];
     let roles = special.into_iter().chain(std::iter::repeat(Role::Other)).take(EXPECTED_PATCHES);
     AmdPatchIndex {
@@ -374,6 +375,7 @@ pub fn amd_file(change: impl Fn(&mut Vec<KernelPatch>)) -> Vec<u8> {
         patch("algrey | _mtrr_update_action | PAT", "17.0.0", "25.99.99", &[1, 2, 3], true),
         patch("Shaneee | _mtrr_update_action | PAT", "17.0.0", "25.99.99", &[1, 2, 4], false),
         patch("CaseySJ | IOPCIIsHotplugPort", "20.0.0", "25.99.99", &[1, 2, 5], false),
+        patch("Visual | non-monotonic time panic", "21.0.0", "25.99.99", &[1, 2, 6], true),
     ];
     while patches.len() < EXPECTED_PATCHES {
         patches.push(patch("other", "17.0.0", "", &[7, 7, 7], true));

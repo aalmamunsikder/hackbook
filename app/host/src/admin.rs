@@ -90,8 +90,9 @@ impl AdminTables {
     }
 
     /// Only root can change the helper and the folders above it. `No` for a program in a
-    /// build folder or in a home folder: see "Security" in the docs of this crate. Windows
-    /// starts no helper, so there is nothing to protect.
+    /// build folder or in a home folder: see "Security" in the docs of this crate. On Windows,
+    /// this is about reading the tables, and that needs no helper. The writer for drives is one, and it
+    /// holds its own file instead: see `hold_own_program` in `hackbook-usb`.
     pub fn is_protected(&self) -> Tri {
         if cfg!(windows) {
             return Tri::Yes;

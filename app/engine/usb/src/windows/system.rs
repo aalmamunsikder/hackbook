@@ -7,6 +7,7 @@ use std::io::{self, Read, Write};
 use std::mem::{offset_of, size_of};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use windows_sys::core::GUID;
@@ -751,8 +752,37 @@ impl Listener {
     }
 }
 
+/// Our own program file, opened so that nobody can write, rename or delete it until this process ends.
+static OWN_PROGRAM: Mutex<Option<Handle>> = Mutex::new(None);
+
+/// Hackbook is installed for one person, so every program of this person could put another file in its place, and
+/// that one would become the administrator. From here on it can't, as long as Hackbook runs. Whoever changes
+/// the file before that has changed Hackbook itself.
+pub(crate) fn hold_own_program() -> bool {
+    let mut held = OWN_PROGRAM.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(path) = std::env::current_exe().ok().and_then(|path| wide_path(&path)) else { return false };
+    // A virus scanner can be in the way for a moment.
+    for _ in 0..20 {
+        if held.is_some() {
+            break;
+        }
+        // Others may only read it, and Windows reads it to start it again.
+        // SAFETY: the path ends with a zero.
+        let handle = unsafe { CreateFileW(path.as_ptr(), GENERIC_READ, FILE_SHARE_READ, null(), OPEN_EXISTING, 0, null_mut()) };
+        if handle == INVALID_HANDLE_VALUE {
+            std::thread::sleep(Duration::from_millis(50));
+        } else {
+            *held = Some(Handle(handle));
+        }
+    }
+    held.is_some()
+}
+
 /// Starts this program again, after Windows has asked the person.
 pub(crate) fn start_as_administrator(arguments: &str) -> Result<Handle, DriveError> {
+    if !hold_own_program() {
+        return Err(DriveError::NotRunning);
+    }
     let program = std::env::current_exe().ok().and_then(|path| wide_path(&path)).ok_or(DriveError::NotRunning)?;
     let (verb, arguments) = (wide("runas"), wide(arguments));
     let start = move || {

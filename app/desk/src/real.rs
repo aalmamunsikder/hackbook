@@ -110,6 +110,10 @@ pub fn build(
     let order = Order { ports: ports.as_ref().map(|kept| &kept.map), ..order };
     let made = make::make(pc, order, &tools, show, stop)?;
     remember(&store, pc, order.release, order.drive, &made);
+    // Old downloads that no list names any more. The files are finished, so nothing waits for this, and what can't be
+    // deleted now goes the next time.
+    let needed = catalogue.components.iter().map(|component| component.sha256).collect();
+    let _ = cache.clean(&needed, std::time::SystemTime::now());
     Ok(made)
 }
 

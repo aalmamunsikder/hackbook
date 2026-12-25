@@ -52,6 +52,11 @@ use crate::{
 use loader::{read_chunk, Loader, Tries};
 use protocol::{read_answer_bytes, Location};
 
+const IMAGE: &str = "BaseSystem.dmg";
+/// So often, with this pause, before a file counts as held by somebody else for good.
+const PATIENCE: u32 = 10;
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
+
 const MAX_LIST: u64 = 1024 * 1024;
 /// Worth one more try: plain `http` has no protection against a damaged part.
 const DAMAGED: FetchError = FetchError::AppleSignature("a part of the image");
@@ -338,6 +343,7 @@ impl RecoveryFetcher<'_> {
         self.not_revoked(&found.list_sha256())?;
         meter.set_total(found.list.total());
         let part = self.part(&found);
+        take_back(&part, IMAGE);
         let request = protocol::asset(&found.place.image, &found.place.image_token);
         let sha256 = self.loader().fill(&found.list, request, &part, tries, meter, cancel);
         self.store(row, &found, &part, sha256?)
@@ -358,15 +364,15 @@ impl RecoveryFetcher<'_> {
         fs::create_dir(&new)?;
         write_whole(&new.join("BaseSystem.chunklist"), &found.list_bytes)?;
         write_whole(&new.join("info.json"), &serde_json::to_vec(&info).unwrap_or_default())?;
-        fs::rename(part, new.join("BaseSystem.dmg"))?;
+        with_patience(|| fs::rename(part, new.join(IMAGE)))?;
         flush_folder(&new);
         let parent = self.cache.recovery_folder();
         make_folder(&parent)?;
         let folder = parent.join(&found.place.product);
-        remove_all(&folder)?;
-        fs::rename(&new, &folder)?;
+        give_name(part, IMAGE, &folder)?;
         flush_folder(&parent);
-        self.keep_newest(&folder)?;
+        // The new one is there. An old one that can't be deleted now goes the next time.
+        let _ = self.keep_newest(&folder);
         Ok(verified(&folder, row, &found.list_bytes, found.list.total(), dmg_sha256))
     }
 
@@ -436,6 +442,36 @@ fn hash(bytes: &[u8]) -> Sha256Hash {
 }
 
 /// Removes a folder and everything in it. A link goes away itself, and nothing else.
+/// A virus scanner reads new files, and on Windows nobody can rename them in that moment.
+fn with_patience(mut work: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    for _ in 0..PATIENCE {
+        if work().is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(PAUSE);
+    }
+    work()
+}
+
+/// The last step of a download: the folder with everything gets its real name. If that fails, the image goes back
+/// to its place among the unfinished ones, so that nobody has to download many gigabytes again.
+fn give_name(part: &Path, image: &str, folder: &Path) -> Result<(), FetchError> {
+    let new = part.with_extension("new");
+    let done = remove_all(folder).and_then(|()| Ok(with_patience(|| fs::rename(&new, folder))?));
+    if done.is_err() {
+        take_back(part, image);
+    }
+    done
+}
+
+/// Also for a PC that was switched off between the two steps. The image is checked again before it is used.
+fn take_back(part: &Path, image: &str) {
+    let moved = part.with_extension("new").join(image);
+    if fs::symlink_metadata(part).is_err() && is_plain_file(&moved) {
+        let _ = with_patience(|| fs::rename(&moved, part));
+    }
+}
+
 fn remove_all(path: &Path) -> Result<(), FetchError> {
     if !fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir()) {
         return remove(path);

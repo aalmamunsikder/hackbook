@@ -187,14 +187,8 @@ impl<'a> Facts<'a> {
                 whole(self.laptop && vendor == CpuVendor::Intel && profile.board.has_word_start("ASUS") && self.tsc_kext_helps())
             }
             When::OldIntelClocks => {
-                use CpuGeneration as G;
                 let asus = self.laptop && profile.board.has_word_start("ASUS");
-                let old = match cpu.generation() {
-                    G::SandyBridge | G::IvyBridge => asus || cpu.is_hedt().is_yes(),
-                    G::Penryn | G::Nehalem | G::Westmere => asus,
-                    _ => false,
-                };
-                whole(vendor == CpuVendor::Intel && old && !self.tsc_kext_helps())
+                whole(hackbook_types::has_old_clocks(cpu, asus) && !self.tsc_kext_helps())
             }
             When::AmdLaptopClocks => {
                 let noted = needs(hackbook_types::Need::GraphicsDriver(hackbook_types::GraphicsDriver::NootedRed));

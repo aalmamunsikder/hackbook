@@ -254,15 +254,15 @@ impl Home {
         self.put(&folder, &area.drive.name, &last.change).map(drop)
     }
 
-    /// Puts the files from before the last change back, if nobody has changed anything after it.
-    pub(super) fn take_back(&self, id: super::repairs::Problem) -> Result<(), Failure> {
-        let Some(last) = self.known().tries.get(&id).and_then(|tries| tries.last().cloned()) else { return Ok(()) };
+    /// Puts the files from before the last change back. False if something else was changed after it, because that must
+    /// not get lost.
+    pub(super) fn take_back(&self, id: super::repairs::Problem) -> Result<bool, Failure> {
+        let Some(last) = self.known().tries.get(&id).and_then(|tries| tries.last().cloned()) else { return Ok(true) };
         let folder = if last.stick { self.stick().and_then(|area| area.folder).ok_or_else(no_stick)? } else { self.used()?.1 };
         let spot = spot(&folder)?;
         match self.copies().list(&spot).first() {
-            Some(copy) if copy.reason.as_deref() == Some(last.change.reason()) => self.copies().restore(&spot, &copy.id).map_err(copy_failed),
-            // Something else was changed too, and that must not get lost.
-            _ => Err(failed("The files were changed again since then", "Open Backups and choose the files that you want to go back to.")),
+            Some(copy) if copy.reason.as_deref() == Some(last.change.reason()) => self.copies().restore(&spot, &copy.id).map_err(copy_failed).map(|()| true),
+            _ => Ok(false),
         }
     }
 

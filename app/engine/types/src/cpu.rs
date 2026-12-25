@@ -387,6 +387,9 @@ pub struct CpuTopology {
     /// Only on processors with two kinds of core.
     pub performance_cores: Option<u16>,
     pub efficiency_cores: Option<u16>,
+    /// How many thread numbers the processor keeps free for itself (CPUID leaf 1, `ebx` bits 23
+    /// to 16). macOS divides by it when it starts. `None` if nobody asked the processor.
+    pub thread_numbers: Option<u8>,
 }
 
 hw_enum! {

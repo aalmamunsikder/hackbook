@@ -67,10 +67,10 @@ fn stopped(stopped: BuildStopped) -> Stopped {
     Stopped { error: stopped.error.into(), kept: stopped.kept }
 }
 
-/// Downloads the files that a plan has to look into: the kernel patches for an AMD processor
-/// and for some network chips. Does nothing for other PCs.
+/// Downloads the files that a plan has to look into: the kernel patches for an AMD processor,
+/// for old Intel clocks and for some network chips. Does nothing for other PCs.
 pub fn fetch_for_plan(resolved: &ResolvedPlan, fetcher: &Fetcher<'_>, run: &Run) -> Result<(), PrepareError> {
-    let amd = resolved.needs.contains(&Need::AmdKernelPatches);
+    let amd = resolved.needs.contains(&Need::AmdKernelPatches) || resolved.needs.contains(&Need::ClockPatches);
     let network = resolved.needs.contains(&Need::NetworkPatches);
     if !amd && !network {
         return Ok(());

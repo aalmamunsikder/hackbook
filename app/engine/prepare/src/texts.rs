@@ -671,7 +671,7 @@ pub const TEXTS: &[Text] = &[
         "build.folderRefused",
         "We can't use this folder",
         "It has to be a normal folder of yours on this PC, not a system folder, a stick or a network drive.",
-        "Choose another folder.",
+        "Choose a folder inside your own user folder.",
     ),
     t(
         "build.notOffered",
@@ -1162,6 +1162,12 @@ pub const TEXTS: &[Text] = &[
         "We are not sure about your processor",
         "macOS does not know it, so the files make it look like an older one. We found no proof that this works in {macos}.",
         "If macOS does not start, choose another macOS if you can.",
+    ),
+    t(
+        "config.threadNumbersUnknown",
+        "One detail of your processor is missing",
+        "The files were made from a report, and it does not say how your processor numbers its cores. On some laptops, macOS then restarts right after the start.",
+        "Check this PC with Hackbook itself. Then the files fit.",
     ),
     t(
         "config.networkNeedsVtd",

@@ -251,6 +251,9 @@ pub(crate) fn answer_form_factor(found: &mut Detection, form: FormFactor) {
         return;
     }
     let live = matches!(profile.collection.origin, Origin::LiveLinux | Origin::LiveWindows);
+    if remove_ghosts(form, &mut profile.monitors) {
+        profile.has_internal_panel = panel_seen(&profile.monitors);
+    }
     profile.has_internal_panel = match profile.has_internal_panel {
         // Perhaps a graphics driver is missing. The screens that we see do not tell.
         Tri::Unknown if live => Tri::Unknown,
@@ -346,6 +349,21 @@ fn may_have_two_kinds(cpu: &CpuInfo) -> bool {
 pub(crate) fn panel_seen(monitors: &[Monitor]) -> Tri {
     let none_seen = if monitors.is_empty() { Tri::Unknown } else { Tri::No };
     monitors.iter().map(|monitor| monitor.internal_panel).fold(none_seen, Tri::or)
+}
+
+/// The end of the source of a [`Monitor::connector`] if the screen has not said what it is.
+pub(crate) const NO_EDID: &str = ".noEdid";
+
+/// Some desktop boards say that a screen is on the connector for a built-in one, and nothing is there. Such a screen
+/// never says what it is. A real one without a name is only believed if it is the only screen. True if one was removed.
+pub(crate) fn remove_ghosts(form: FormFactor, monitors: &mut Vec<Monitor>) -> bool {
+    let outside = monitors.iter().any(|monitor| monitor.internal_panel.is_no());
+    if !matches!(form, FormFactor::Desktop | FormFactor::MiniPc | FormFactor::Server) || !outside {
+        return false;
+    }
+    let before = monitors.len();
+    monitors.retain(|monitor| !(monitor.internal_panel.is_yes() && monitor.connector.source().0.ends_with(NO_EDID)));
+    monitors.len() < before
 }
 
 /// Built-in screens belong to laptops and all-in-one PCs by definition. A connector

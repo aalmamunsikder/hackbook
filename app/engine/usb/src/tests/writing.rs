@@ -210,6 +210,9 @@ impl<D: Drives> Drives for Faulty<D> {
     fn watch(&self, drive: &Drive) -> Box<dyn Watch> {
         self.drives.watch(drive)
     }
+    fn ask_first(&self) -> Result<(), DriveError> {
+        self.drives.ask_first()
+    }
     fn mount(&self, volume: &str, read_only: bool) -> Result<Mounted, DriveError> {
         self.drives.mount(volume, read_only)
     }
@@ -308,4 +311,74 @@ fn files_that_do_not_fit_are_refused() {
     let mut all = startup_files("one");
     all.remove(0);
     assert_eq!(refused(&Files::with(all, BuildProfile::Install)), Err(Problem::FilesDoNotFit));
+}
+
+/// As on Windows, where the question for administrator rights is open for as long as the person likes.
+struct Asking<D> {
+    drives: D,
+    meanwhile: Box<dyn Fn() -> Result<(), DriveError> + Send + Sync>,
+}
+
+impl<D: Drives> Drives for Asking<D> {
+    fn read(&self) -> Result<Reading, DriveError> {
+        self.drives.read()
+    }
+    fn wait_for_change(&self, limit: std::time::Duration) {
+        self.drives.wait_for_change(limit)
+    }
+    fn watch(&self, drive: &Drive) -> Box<dyn Watch> {
+        self.drives.watch(drive)
+    }
+    fn ask_first(&self) -> Result<(), DriveError> {
+        (self.meanwhile)()
+    }
+    fn mount(&self, volume: &str, read_only: bool) -> Result<Mounted, DriveError> {
+        self.drives.mount(volume, read_only)
+    }
+    fn unmount(&self, volume: &str) -> Result<(), DriveError> {
+        self.drives.unmount(volume)
+    }
+    fn erase(&self, drive: &Identity) -> Result<(), DriveError> {
+        self.drives.erase(drive)
+    }
+    fn make_volume(&self, drive: &Identity, new: &NewVolume, area: Option<&NewArea>) -> Result<String, DriveError> {
+        self.drives.make_volume(drive, new, area)
+    }
+    fn open_area(&self, drive: &Identity, area: &NewArea, volume: &str) -> Result<Box<dyn Area + '_>, DriveError> {
+        self.drives.open_area(drive, area, volume)
+    }
+    fn release(&self, drive: &Identity) -> Result<(), DriveError> {
+        self.drives.release(drive)
+    }
+    fn keep_awake(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        self.drives.keep_awake()
+    }
+}
+
+#[test]
+fn files_that_come_while_the_system_asks_are_not_erased() {
+    let with = |meanwhile: fn(&std::path::Path) -> Result<(), DriveError>| {
+        let mut rig = Rig::open(Fake::new());
+        let folder = Arc::new(std::sync::Mutex::new(std::path::PathBuf::new()));
+        let there = folder.clone();
+        let asking = Asking { drives: rig.fake.drives(), meanwhile: Box::new(move || meanwhile(&there.lock().unwrap())) };
+        rig.sticks = Sticks::with_clock(Box::new(asking), 0, Allowed::Sticks, Box::new(rig.clock.clone())).unwrap();
+        rig.fake.plug(stick("sdb", vec![fat(&["Old/a.txt"])]));
+        *folder.lock().unwrap() = rig.fake.world().folder("sdb");
+        let result = rig.make(&Files::new());
+        let left = contents(&rig.fake.world().folder("sdb"));
+        (result, left)
+    };
+    let (error, files) = with(|folder| {
+        write(&folder.join("Holiday/new.jpg"), "new");
+        Ok(())
+    });
+    let error = error.unwrap_err();
+    assert_eq!((&error.problem, error.state), (&Problem::NewFiles, StickState::NothingChanged));
+    assert!(files.contains_key("Holiday/new.jpg") && files.contains_key("Old/a.txt"));
+    // The person says no.
+    let (error, files) = with(|_| Err(DriveError::Refused));
+    assert_eq!(error.unwrap_err().state, StickState::NothingChanged);
+    assert!(files.contains_key("Old/a.txt"));
+    with(|_| Ok(())).0.unwrap();
 }

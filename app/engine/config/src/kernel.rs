@@ -7,6 +7,7 @@ use hackbook_types::{
 
 use crate::aquantia::NetworkPatchError;
 use crate::draft::{why, Draft, Why};
+use crate::needs::{loads, CLOCK_KEXT};
 use crate::pc::Pc;
 use crate::schema::{self, AcpiAdd, AcpiDelete, AcpiPatch, KernelAdd, KernelBlock};
 use crate::tables::{Maker, Tables};
@@ -330,6 +331,83 @@ pub(crate) fn cores_per_package(pc: &Pc) -> Result<u16, ConfigError> {
     let cores = pc.physical_cores().ok_or(missing.clone())?;
     let packages = pc.profile.cpu.topology.packages.value().copied().unwrap_or(1);
     if packages == 0 || cores % packages != 0 { Err(missing) } else { Ok(cores / packages) }
+}
+
+/// OpCore Simplify adds these beside ForgedInvariant on Intel: until the kext has loaded, the clocks still run apart.
+pub(crate) fn clock_patches(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(), ConfigError> {
+    // Without the kext, nothing would bring the clocks together later.
+    let kext = loads(input.kexts, CLOCK_KEXT, &input.plan.target);
+    if pc.is_amd() || !kext || !input.plan.needs.contains(&Need::ClockPatches) {
+        return Ok(());
+    }
+    let patches = input.amd_patches.ok_or(ConfigError::AmdPatchesMissing)?;
+    draft.config.Kernel.Patch.extend(patches.for_old_intel());
+    draft.note("Kernel/Patch", why("05.KP-13", "config.clockPatches", Evidence::ReferenceOnly));
+    Ok(())
+}
+
+/// `ProvideCurrentCpuInfo` of OpenCore 1.0.8 tells macOS that a processor with two kinds of core has 128 threads
+/// in a package. macOS divides the number that the processor itself gives by this one, and a smaller number,
+/// as many laptops have it, makes zero and stops the start. OpenCore wrote the right number in December 2026,
+/// after 1.0.8 (its commit 8087e27d). It carries out our patches after its own, so these turn its 128
+/// into the same bytes that the newer OpenCore writes. In a newer one, they find nothing.
+pub(crate) fn thread_numbers(draft: &mut Draft, pc: &Pc) {
+    let topology = &pc.profile.cpu.topology;
+    // The same question that OpenCore asks. What nobody counted may be such a processor.
+    let two_kinds = match (topology.logical_processors, pc.physical_cores()) {
+        (Some(threads), Some(cores)) => threads % cores != 0,
+        _ => topology.efficiency_cores != Some(0) && has_two_kinds(pc.generation),
+    };
+    if pc.is_amd() || !two_kinds || !draft.config.Kernel.Quirks.ProvideCurrentCpuInfo {
+        return;
+    }
+    let reason = || why("05.KQ-16", "config.threadNumbers", Evidence::ReferenceOnly);
+    let number = match topology.thread_numbers {
+        // Then OpenCore 1.0.8 is right.
+        Some(128) => return,
+        Some(number) if topology.logical_processors.is_none_or(|threads| threads <= u16::from(number)) => number,
+        // The newer OpenCore changes nothing on such a processor.
+        Some(_) => {
+            draft.config.Kernel.Quirks.ProvideCurrentCpuInfo = false;
+            draft.notes.retain(|note| note.path.last().is_none_or(|name| name != "ProvideCurrentCpuInfo"));
+            return;
+        }
+        None => {
+            draft.notice(Message::warning("config.threadNumbersUnknown"));
+            return;
+        }
+    };
+    // `mov eax, 128` or `mov edx, 128`, and from macOS 12 to 13.2 `mov al, 128` or `mov dl, 128`. The ranges are
+    // those of the AMD patches for the same place. The first bytes also stand elsewhere in the kernel, so
+    // the search starts at the function and ends soon after: in macOS 15.4, the place is 8181 bytes behind it.
+    let long: (&[u8], &[u8], usize) = (&[0xb8, 0x80, 0, 0, 0, 0x89], &[0xfd, 0xff, 0xff, 0xff, 0xff, 0xff], 1);
+    let short: (&[u8], &[u8], usize) =
+        (&[0xc1, 0xe8, 0x1a, 0x90, 0xb0, 0x80, 0x89], &[0xff, 0xfd, 0xff, 0xff, 0xfd, 0xff, 0xff], 5);
+    for ((find, mask, at), min, max) in [(long, "18.0.0", "20.99.99"), (short, "21.0.0", "22.3.99"), (long, "22.4.0", "")] {
+        let only = |byte: u8| Bytes((0..find.len()).map(|place| if place == at { byte } else { 0 }).collect());
+        draft.config.Kernel.Patch.push(schema::KernelPatch {
+            Arch: "x86_64".to_owned(),
+            Base: "_cpuid_set_info".to_owned(),
+            Comment: "Threads in a package as the processor counts them, not 128".to_owned(),
+            Count: 1,
+            Enabled: true,
+            Find: Bytes(find.to_vec()),
+            Identifier: "kernel".to_owned(),
+            Limit: 0x4000,
+            Mask: Bytes(mask.to_vec()),
+            MaxKernel: max.to_owned(),
+            MinKernel: min.to_owned(),
+            Replace: only(number),
+            ReplaceMask: only(0xff),
+            ..schema::KernelPatch::default()
+        });
+    }
+    draft.note("Kernel/Patch", reason());
+}
+
+fn has_two_kinds(generation: CpuGeneration) -> bool {
+    use CpuGeneration as G;
+    matches!(generation, G::Lakefield | G::AlderLake | G::RaptorLake | G::MeteorLake | G::LunarLake | G::PantherLake)
 }
 
 pub(crate) fn amd_patches(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Result<(), ConfigError> {

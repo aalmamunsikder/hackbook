@@ -201,6 +201,8 @@ pub enum Need {
     AmdKernelPatches,
     /// The kernel patches for Aquantia network chips.
     NetworkPatches,
+    /// The part of the AMD patches that lets old Intel clocks drift without stopping macOS.
+    ClockPatches,
     /// Present an 11th generation or newer Intel processor as Comet Lake.
     CometLakeCpuIdentity,
     /// For processors without AVX2 on Ventura and newer.

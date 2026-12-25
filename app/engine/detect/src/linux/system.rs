@@ -26,7 +26,7 @@ pub(super) fn cpu(tree: &Tree, root: &Path, igpu: Option<GpuFamily>, issues: &mu
     if text.contains("CPU implementer") {
         cpu.features.x86_64 = Tri::No;
     }
-    cpu.topology = topology(tree, issues);
+    cpu.topology = CpuTopology { thread_numbers: cpu.topology.thread_numbers, ..topology(tree, issues) };
     cpu
 }
 
@@ -288,7 +288,9 @@ pub(super) fn screens(tree: &Tree, gpus: &[Gpu]) -> Screens {
             continue;
         }
         connected |= internal;
-        let edid = tree.bytes(&format!("{dir}/edid"), 32 << 10).and_then(|bytes| edid::parse(&bytes)).unwrap_or_default();
+        let edid = tree.bytes(&format!("{dir}/edid"), 32 << 10).and_then(|bytes| edid::parse(&bytes));
+        let source = if internal && edid.is_none() { concat!("sysfs.drm", ".noEdid") } else { "sysfs.drm" };
+        let edid = edid.unwrap_or_default();
         let resolution = match edid.resolution {
             Some(resolution) => Fact::measured(resolution, "edid"),
             None => first_mode(tree, &dir).map_or(super::not_exposed(), |mode| Fact::measured(mode, "sysfs.modes")),
@@ -296,7 +298,7 @@ pub(super) fn screens(tree: &Tree, gpus: &[Gpu]) -> Screens {
         let monitor = Monitor {
             name: edid.name.unwrap_or_else(|| if internal { "Built-in screen" } else { "Screen" }.to_owned()),
             gpu: gpu.and_then(|index| gpus.get(index)).map(|gpu| gpu.key.clone()),
-            connector: Fact::measured(connector, "sysfs.drm"),
+            connector: Fact::measured(connector, source),
             internal_panel: internal.into(),
             native_resolution: resolution,
             active: match tree.text(&format!("{dir}/enabled")).as_deref() {

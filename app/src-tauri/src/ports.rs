@@ -40,12 +40,13 @@ impl Checking {
     fn wait(&self, root: &Path, pause: Duration, longest: Duration) -> Option<Page> {
         let mine = self.now()?;
         let until = Instant::now() + longest;
+        // An earlier call can still go on after the person has left the page. What it sees must not be lost for this one.
+        let before = open(&mine).page();
         loop {
-            let (before, after) = {
+            let after = {
                 let mut watch = open(&mine);
-                let before = watch.page();
                 watch.look(hackbook_ports::read(root));
-                (before, watch.page())
+                watch.page()
             };
             self.now().filter(|now| Arc::ptr_eq(now, &mine))?;
             if before != after || Instant::now() >= until {
@@ -113,4 +114,53 @@ pub fn skip_ports(pcs: State<Pcs>, pc: usize) -> Result<bool, String> {
     let key = PcKey::of(&real.detection.profile).map_err(|_| NOT_SAVED)?;
     let (_, store) = open_store().ok_or(NOT_SAVED)?;
     store.forget_ports(&key).map_err(|_| NOT_SAVED.into())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// The person leaves the page and comes back. The call of the first visit still goes on, and it sees the stick first.
+    #[test]
+    fn a_stick_is_told_to_every_page_that_waits() {
+        let root = std::env::temp_dir().join(format!("hackbook-ports-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let hub = "sys/devices/pci0000:00/0000:00:14.0/usb1";
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let pci = "sys/devices/pci0000:00/0000:00:14.0";
+        for (name, text) in [("class", "0x0c0330"), ("vendor", "0x8086"), ("device", "0xa36d")] {
+            write(&format!("{pci}/{name}"), text);
+        }
+        for (name, text) in [("speed", "480"), ("maxchild", "2"), ("busnum", "1")] {
+            write(&format!("{hub}/{name}"), text);
+        }
+        for n in 1..=2 {
+            write(&format!("{hub}/1-0:1.0/usb1-port{n}/connect_type"), "hotplug");
+            write(&format!("{hub}/1-0:1.0/usb1-port{n}/firmware_node/adr"), &format!("0x{n:08x}"));
+        }
+        for (link, to) in [("sys/bus/pci/devices/0000:00:14.0", pci), ("sys/bus/usb/devices/usb1", hub)] {
+            let link = root.join(link);
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(root.join(to), link).unwrap();
+        }
+        let checking = Arc::new(Checking::default());
+        assert_eq!(checking.begin(&root).expect("the ports can be told apart").found, 0);
+        let waits = |checking: &Arc<Checking>| {
+            let (checking, root) = (checking.clone(), root.clone());
+            std::thread::spawn(move || checking.wait(&root, Duration::from_millis(20), Duration::from_secs(5)).map(|page| page.found))
+        };
+        let (first, second) = (waits(&checking), waits(&checking));
+        std::thread::sleep(Duration::from_millis(200));
+        write(&format!("{hub}/1-1/product"), "Red Stick");
+        std::os::unix::fs::symlink(root.join(hub).join("1-1"), root.join(hub).join("1-0:1.0/usb1-port1/device")).unwrap();
+        let began = Instant::now();
+        assert_eq!([first.join().unwrap(), second.join().unwrap()], [Some(1); 2]);
+        assert!(began.elapsed() < Duration::from_secs(3), "one of them waited to the end");
+        let _ = fs::remove_dir_all(&root);
+    }
 }

@@ -32,6 +32,16 @@ pub(super) fn acpi_ids(device: &Device) -> Vec<String> {
     found
 }
 
+/// A stick that is newer than our table still says what it is, in its own words or in those of its driver.
+fn is_wifi_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ["802.11", "wireless", "wlan", "wi-fi", "wifi"].iter().any(|word| name.contains(word))
+}
+
+fn says_wifi(card: &Device) -> bool {
+    card.name.iter().chain(&card.product).any(|name| is_wifi_name(name))
+}
+
 /// Whether the plug of a cable is in is not read, because Windows only tells it together with
 /// the network address.
 pub(super) fn network(devices: &[Device], pci: &Pci, usb: &Usb, data: &HardwareData) -> Vec<NetworkDevice> {
@@ -53,8 +63,10 @@ pub(super) fn network(devices: &[Device], pci: &Pci, usb: &Usb, data: &HardwareD
     for device in &usb.list {
         let wifi = is_usb_wifi(device.id, data);
         if wifi || has_network(&device.key) {
+            let own = devices.iter().enumerate().filter(|(_, card)| card.is_on("USB") && card.has_class(NET));
+            let own = own.filter(|(at, _)| usb.above(devices, *at).is_some_and(|above| above.key == device.key)).map(|(_, card)| card);
             // Everything else that makes a network interface on USB behaves like a cable.
-            let kind = if wifi { NetKind::WiFi } else { NetKind::Ethernet };
+            let kind = if wifi || own.into_iter().any(says_wifi) || is_wifi_name(&device.name) { NetKind::WiFi } else { NetKind::Ethernet };
             found.push(NetworkDevice {
                 name: device.name.clone(),
                 removable: device.removable,

@@ -184,6 +184,27 @@ fn a_built_in_screen_may_be_hidden() {
 }
 
 #[test]
+fn a_screen_that_is_not_there_is_left_out_on_a_desktop() {
+    // 6: LVDS.
+    let panel = |has_edid: Option<bool>, other: bool| {
+        let mut pc = ryzen();
+        let card = pc.0.devices.iter().position(|device| device.service.is_some()).unwrap();
+        pc.0.devices[card].service = None;
+        pc.0.screens = Some(vec![]);
+        if other {
+            pc.screen(card, 5, Some("Example 27Q"));
+        }
+        pc.screen(card, 6, None);
+        let ghost = pc.0.screens.as_mut().unwrap().last_mut().unwrap();
+        (ghost.is_connected, ghost.has_edid) = (true, has_edid);
+        scan(&pc.0).profile.has_internal_panel
+    };
+    assert_eq!(panel(Some(false), true), Tri::No);
+    // A real one, one that Windows says nothing about, and the only screen of a PC.
+    assert_eq!([panel(Some(true), true), panel(None, true), panel(Some(false), false)], [Tri::Yes; 3]);
+}
+
+#[test]
 fn a_ps2_touchpad_is_no_mouse() {
     let mut both = laptop();
     let isa = both.0.devices.iter().position(|device| device.name.as_deref() == Some("Intel(R) LPC Controller")).unwrap();
@@ -416,6 +437,11 @@ fn network_on_usb() {
     pc.0.devices[cable].class = text(NET);
     let p = scan(&pc.0).profile;
     assert_eq!(p.network.iter().map(|card| (card.name.as_str(), card.kind, card.removable)).collect::<Vec<_>>(), [("Example USB LAN", NetKind::Ethernet, Tri::Unknown)]);
+    // Newer than every table.
+    for name in ["Example 802.11ax WLAN Adapter", "Example Wireless USB", "Example Wi-Fi 7"] {
+        pc.0.devices[cable].name = text(name);
+        assert_eq!(scan(&pc.0).profile.network[0].kind, NetKind::WiFi, "{name}");
+    }
 }
 
 #[test]

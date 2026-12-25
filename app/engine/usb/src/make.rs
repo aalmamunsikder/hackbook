@@ -116,6 +116,10 @@ impl Sticks {
 
     /// Checks that this is still the stick, begins to watch it, and unmounts its volumes.
     pub(crate) fn free_stick(&self, confirmed: &Confirmed, needed: impl Into<Room>) -> Result<Box<dyn Watch>, Problem> {
+        let needed = needed.into();
+        // First without a question: nobody should say yes to something that can't be done.
+        self.recheck(confirmed, needed)?;
+        self.drives.ask_first()?;
         let drive = self.recheck(confirmed, needed)?;
         let watch = self.drives.watch(&drive);
         // Files can come at any time, also after the question was answered.

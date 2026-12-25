@@ -56,11 +56,14 @@ pub fn detect_linux_with(root: &Path, data: &HardwareData) -> Result<Detection, 
     let mut issues = Vec::new();
     let cpu = system::cpu(&tree, root, igpu, &mut issues);
     let mut board = system::board(&tree);
-    let screens = system::screens(&tree, &gpus);
+    let mut screens = system::screens(&tree, &gpus);
     let battery = system::battery(&tree);
     let chassis = tree.number("sys/class/dmi/id/chassis_type").and_then(|value| u8::try_from(value).ok());
     let form_factor = facts::form_factor(chassis, battery, screens.internal_connected, &board, cpu.segment.or_unknown());
     let form = form_factor.or_unknown();
+    if facts::remove_ghosts(form, &mut screens.monitors) {
+        screens.internal_connected = facts::panel_seen(&screens.monitors);
+    }
     let portable = if form_factor.is_known() { form.is_portable().into() } else { Tri::Unknown };
     board.chipset = system::chipset(&nodes, &ids, &board, &cpu, portable, data);
 

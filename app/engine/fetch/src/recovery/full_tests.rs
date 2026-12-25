@@ -207,3 +207,38 @@ fn the_oldest_releases_have_no_such_installer() {
     let without: Vec<_> = MacRelease::ALL.into_iter().filter(|macos| !full_exists(*macos)).collect();
     assert_eq!(without, [MacRelease::HighSierra, MacRelease::Mojave, MacRelease::Catalina]);
 }
+
+/// Another program holds the folder right when the installer is complete.
+#[cfg(unix)]
+#[test]
+fn a_finished_installer_is_never_downloaded_twice() {
+    use std::os::unix::fs::PermissionsExt;
+    let refuse = || apple(|seen| seen.url.ends_with("InstallAssistant.pkg").then(|| Answer::new(404, b"")));
+    let pc = Pc::new();
+    pc.fetch(&apple(|_| None), MacRelease::Sequoia).unwrap();
+    let full = pc.cache.full_folder();
+    // An older one, of another macOS.
+    fs::rename(full.join("001-3"), full.join("001-4")).unwrap();
+    let info = fs::read_to_string(full.join("001-4/info.json")).unwrap().replace("sequoia", "tahoe");
+    assert!(info.contains("tahoe"));
+    fs::write(full.join("001-4/info.json"), info).unwrap();
+    let rights = |mode| fs::set_permissions(&full, fs::Permissions::from_mode(mode)).unwrap();
+    rights(0o555);
+    let error = pc.fetch(&apple(|_| None), MacRelease::Sequoia).unwrap_err();
+    rights(0o755);
+    assert!(error.code().starts_with("DL-"), "{}", error.code());
+    // The old one is still there, and the new one waits.
+    assert!(full.join("001-4").join("InstallAssistant.pkg").is_file());
+    pc.fetch(&refuse(), MacRelease::Sequoia).unwrap();
+    assert!(full.join("001-3").join("InstallAssistant.pkg").is_file() && !full.join("001-4").exists());
+
+    // The PC was switched off between the two last steps.
+    let names = ["InstallAssistant.pkg", "info.json", "parts.chunklist"].map(|name| format!("cache/full/001-3/{name}"));
+    assert_eq!(pc.files(), names);
+    let pc = Pc::new();
+    pc.fetch(&apple(|_| None), MacRelease::Sequoia).unwrap();
+    let (done, name) = (pc.cache.full_folder().join("001-3"), pc.cache.part(&format!("recovery-{}", sha(&parts(&package())))));
+    fs::rename(&done, name.with_extension("new")).unwrap();
+    pc.fetch(&refuse(), MacRelease::Sequoia).unwrap();
+    assert_eq!(pc.files(), names);
+}

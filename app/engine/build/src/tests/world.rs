@@ -358,6 +358,7 @@ pub struct TestHost {
     /// `Some(None)`: the system does not say.
     pub free: Option<Option<u64>>,
     pub drive: Option<DriveKind>,
+    pub beside_home: bool,
     pub private: Option<Tri>,
     pub now: Option<u64>,
     pub random: Mutex<VecDeque<u64>>,
@@ -473,6 +474,9 @@ impl Host for TestHost {
     }
     fn drive_kind(&self, folder: &Path) -> DriveKind {
         self.drive.unwrap_or_else(|| RealHost.drive_kind(folder))
+    }
+    fn is_beside_home(&self, _folder: &Path) -> bool {
+        self.beside_home
     }
     fn is_drive_root(&self, folder: &Path) -> Tri {
         RealHost.is_drive_root(folder)

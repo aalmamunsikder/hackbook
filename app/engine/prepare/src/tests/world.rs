@@ -159,6 +159,7 @@ fn amd_file() -> Vec<u8> {
         patch("17.0.0", "25.99.99", &[1, 2, 3], true),
         patch("17.0.0", "25.99.99", &[1, 2, 4], false),
         patch("20.0.0", "25.99.99", &[1, 2, 5], false),
+        patch("21.0.0", "25.99.99", &[1, 2, 6], true),
     ];
     patches.resize(EXPECTED_PATCHES, patch("17.0.0", "", &[7, 7, 7], true));
     format!(
@@ -193,7 +194,7 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 pub fn amd_index() -> AmdPatchIndex {
-    let roles = ["coreCount", "coreCount", "coreCount", "coreCount", "memory", "fastMemory", "hotplug"];
+    let roles = ["coreCount", "coreCount", "coreCount", "coreCount", "memory", "fastMemory", "hotplug", "clocks"];
     let patch = |at: usize| json!({ "id": format!("test-{at}"), "role": roles.get(at).unwrap_or(&"other") });
     serde_json::from_value(json!({
         "about": "made up",

@@ -199,7 +199,9 @@ def session(binary, home):
     check("it is saved with the code", saved["saved"] and saved["files"] != built["files"] and prints(folder) == before, saved)
     check("the window uses it from now on", next(f for f in agent.call("list_files")["made_by_hackbook"] if f.get("current"))["files"] == saved["files"])
     versions = agent.call("look_at_files")["earlier_versions"]
-    back = agent.call("restore_files", version=versions[0]["version"])
+    asked = agent.call("restore_files", version=versions[0]["version"])
+    check("going back needs a yes too", asked["restored"] is False and asked["confirm"] and next(f for f in agent.call("list_files")["made_by_hackbook"] if f.get("current"))["files"] == saved["files"], asked)
+    back = agent.call("restore_files", version=versions[0]["version"], confirm=asked["confirm"])
     check("the first files can come back", back["restored"] and back["files"] == built["files"], back)
     for name, one in {"a serial number": {"do": "set", "path": "PlatformInfo/Generic/MLB", "to": "X"}, "new numbers": {"do": "fix", "id": "serial"}}.items():
         check(f"an agent can't change {name}", "stay with the person" in agent.call("change_files", changes=[one]))
@@ -257,7 +259,9 @@ def session(binary, home):
     check("damaged settings lead to an earlier version", isinstance(text, str) and "restore_files" in text, text)
     if isinstance(text, str) and "(" in text:
         version = text.split("restore_files: ")[1].split(" ")[0]
-        back = agent.call("restore_files", files=str(stick), version=version)
+        asked = agent.call("restore_files", files=str(stick), version=version)
+        check("nothing is changed before the yes", asked["restored"] is False and (stick / "EFI/OC/config.plist").read_bytes() == b"<plist><dict><key>x", asked)
+        back = agent.call("restore_files", files=str(stick), version=version, confirm=asked["confirm"])
         check("they come back", isinstance(back, dict) and back["restored"] and plistlib.loads((stick / "EFI/OC/config.plist").read_bytes()), back)
 
     check("nothing private was ever said", not any(value and value in agent.all for value in private) and "11:22:33" not in agent.all)

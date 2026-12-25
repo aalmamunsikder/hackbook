@@ -107,7 +107,10 @@ pub fn decode(raw: &RawCpuid, igpu: Option<GpuFamily>) -> CpuInfo {
         hypervisor: bit(c1, 31),
     };
     let signature = leaf1.map(|r| decode_signature(r.eax));
-    describe(&maker, brand.as_deref().unwrap_or(""), signature, features, igpu, "cpuid")
+    let mut cpu = describe(&maker, brand.as_deref().unwrap_or(""), signature, features, igpu, "cpuid");
+    // Without the flag for more than one thread (`edx` bit 28), the field means nothing and there is one.
+    cpu.topology.thread_numbers = leaf1.map(|r| if r.edx >> 28 & 1 == 1 { (r.ebx >> 16) as u8 } else { 1 });
+    cpu
 }
 
 /// The same from the text of `/proc/cpuinfo`, for the Linux scan. Its `flags` line

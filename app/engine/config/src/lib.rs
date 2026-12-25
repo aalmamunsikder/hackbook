@@ -245,6 +245,8 @@ pub fn generate(input: &ConfigInput) -> Result<ConfigOutput, ConfigError> {
     memory::apply(&mut draft, input, &pc, tables)?;
     kernel::processor(&mut draft, input, &pc)?;
     kernel::amd_patches(&mut draft, input, &pc, tables)?;
+    kernel::clock_patches(&mut draft, input, &pc)?;
+    kernel::thread_numbers(&mut draft, &pc);
     kernel::aquantia(&mut draft, input, &pc)?;
     start::misc(&mut draft, input);
     start::uefi(&mut draft, input, &pc, tables);

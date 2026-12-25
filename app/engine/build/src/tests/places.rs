@@ -100,7 +100,18 @@ fn sticks_and_network_drives_are_refused() {
     ] {
         let host = TestHost { drive: Some(drive), ..TestHost::default() };
         assert_eq!(refused(&host, &test.0), problem);
+        // The home folder itself can be there: then there is no better place.
+        let host = TestHost { drive: Some(drive), beside_home: true, ..TestHost::default() };
+        assert_eq!(refused(&host, &test.0), None);
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_drive_of_the_home_folder_is_known() {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+    assert!(RealHost.is_beside_home(&home));
+    assert!(!RealHost.is_beside_home(std::path::Path::new("/proc")) && !RealHost.is_beside_home(&home.join("not/there")));
 }
 
 #[test]

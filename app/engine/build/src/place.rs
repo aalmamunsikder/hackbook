@@ -34,6 +34,9 @@ pub(crate) fn check_folder(host: &dyn Host, folder: &Path) -> Result<(), BuildEr
         return Err(BuildError::Folder(FolderProblem::Root));
     }
     match host.drive_kind(folder) {
+        // Linux on an external drive, or the home folders of a school on its network. The person has no other place,
+        // and everything else they have is there too.
+        DriveKind::Removable | DriveKind::Network if host.is_beside_home(folder) => Ok(()),
         DriveKind::Removable => Err(BuildError::Folder(FolderProblem::Removable)),
         DriveKind::Network => Err(BuildError::Folder(FolderProblem::Network)),
         // The result of the build says that the drive is unknown.

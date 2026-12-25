@@ -542,6 +542,8 @@ fn screen(target: &DISPLAYCONFIG_PATH_TARGET_INFO, is_active: bool, tree: &Tree)
         let (has_name, has_mode) = unsafe { (DisplayConfigGetDeviceInfo((&raw mut name).cast()) == 0, DisplayConfigGetDeviceInfo((&raw mut mode).cast()) == 0) };
         // The path in the same structure has the serial number of some screens. It is not used.
         result.name = text(&name.monitorFriendlyDeviceName).filter(|_| has_name);
+        // SAFETY: both sides of this union are the same 32 bits. Bit 2 is `edidIdsValid`.
+        result.has_edid = has_name.then(|| unsafe { name.flags.Anonymous.value } & 4 != 0);
         result.resolution = has_mode.then_some((mode.width, mode.height));
     }
     result

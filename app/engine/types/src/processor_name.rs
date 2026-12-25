@@ -18,6 +18,17 @@ pub fn needs_processor_name(cpu: &CpuInfo) -> bool {
     vendor != CpuVendor::Intel || !is_sold_as_core(cpu) || !is_known_to_macos(cpu.generation())
 }
 
+/// Intel processors from before Haswell whose clocks run apart: in laptops of ASUS, and the ones for workstations.
+pub fn has_old_clocks(cpu: &CpuInfo, asus_laptop: bool) -> bool {
+    use crate::CpuGeneration as G;
+    cpu.vendor.or_unknown() == CpuVendor::Intel
+        && match cpu.generation() {
+            G::SandyBridge | G::IvyBridge => asus_laptop || cpu.is_hedt().is_yes(),
+            G::Penryn | G::Nehalem | G::Westmere => asus_laptop,
+            _ => false,
+        }
+}
+
 fn is_sold_as_core(cpu: &CpuInfo) -> bool {
     match cpu.sku.as_ref().map(|sku| sku.line) {
         // A name that we could not take apart. The words decide.

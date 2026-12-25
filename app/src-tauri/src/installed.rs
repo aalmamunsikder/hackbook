@@ -112,11 +112,11 @@ pub fn home_change_drive(area: State<Area>, desk: State<Desk>, id: Problem) -> R
 
 #[tauri::command(async)]
 pub fn home_solved(area: State<Area>, desk: State<Desk>, id: Problem, works: bool) -> Result<(), Failure> {
-    home(&area)?.solved(id, works)?;
+    let done = home(&area)?.solved(id, works);
     if !works {
         desk.close();
     }
-    Ok(())
+    done
 }
 
 #[tauri::command(async)]

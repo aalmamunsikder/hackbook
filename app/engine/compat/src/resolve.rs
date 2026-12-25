@@ -226,6 +226,11 @@ fn needs(
     if there && release >= MacRelease::Monterey {
         needs.insert(Need::NetworkPatches);
     }
+    // The panic that these patches turn off came with macOS 12.
+    let asus = pc.profile.form_factor.or_unknown().is_portable() && pc.profile.board.has_word_start("ASUS");
+    if release >= MacRelease::Monterey && hackbook_types::has_old_clocks(&pc.profile.cpu, asus) {
+        needs.insert(Need::ClockPatches);
+    }
     needs
 }
 
