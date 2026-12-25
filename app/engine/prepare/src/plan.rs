@@ -17,8 +17,8 @@ use hackbook_kexts::{plan_kexts, KextCatalogue, KextChoices, KextInput, UsbMap};
 use hackbook_smbios::choose_model;
 use hackbook_smbios::identity::MacIdentity;
 use hackbook_types::{
-    AcpiPlan, BuildPlan, BuildProfile, Choices, CompatReport, ComponentId, FileKind, FilePlacement, FileSource,
-    HardwareProfile, KextPlan, MacModelId, Message, Need, Private, RelPath, ResolvedPlan, Severity, Sha256Hash,
+    AcpiPlan, BuildPlan, BuildProfile, Bus, Choices, CompatReport, ComponentId, DeviceKey, FileKind, FilePlacement, FileSource,
+    HardwareProfile, KextPlan, MacModelId, Message, Need, NetKind, Private, RelPath, ResolvedPlan, Severity, Sha256Hash,
     SmbiosDecision,
 };
 use sha2::{Digest, Sha256};
@@ -187,12 +187,28 @@ pub fn plan(input: &PlanInput<'_>, run: &Run) -> Result<Prepared, PrepareError> 
                 stay_asleep: input.extras.variants.contains(&VariantId::StayAsleep),
                 usb_hub_off: input.extras.variants.contains(&VariantId::FreshUsb),
             },
+            pretend_network: lacks_network(profile, &resolved, input.selection.data).then(|| input.identity.rom()),
         };
         let acpi = plan_unless(&ask, &|| run.is_stopped()).ok_or(PrepareError::Cancelled)?;
         if acpi.is_blocked() { Err(PrepareError::acpi(&acpi)) } else { Ok(acpi) }
     })?;
 
     complete(input, Selected { resolved, mac }, acpi, (&|| read_patches(input, run), &|| read_network_patches(input, run)), run)
+}
+
+/// macOS can use no network card inside this PC, on the version that was chosen. An adapter for a
+/// USB socket does not count. A Wi-Fi card whose driver Apple took away does,
+/// because OpenCore Legacy Patcher brings it back.
+fn lacks_network(profile: &HardwareProfile, resolved: &ResolvedPlan, data: &HardwareData) -> bool {
+    let off = |key: &DeviceKey| resolved.disable.iter().any(|request| request.device == *key);
+    !profile.network.iter().any(|card| {
+        let inside = card.bus != Bus::Usb && !card.removable.is_yes() && !off(&card.key);
+        let row = card.id.filter(|_| inside).and_then(|id| data.network_row(id));
+        row.is_some_and(|row| {
+            let here = row.releases.get(&resolved.target.release).is_some_and(|facts| !facts.support.works_in_macos.is_no());
+            here || (card.kind == NetKind::WiFi && row.releases.values().any(|facts| facts.support.works_in_macos.is_yes()))
+        })
+    })
 }
 
 type Reader<'a, T> = &'a dyn Fn() -> Result<(ComponentId, T), PrepareError>;

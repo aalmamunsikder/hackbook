@@ -168,7 +168,7 @@ async function leaveChoose(app) {
     const advice = best ? ` ${best.name} is the safer choice.` : "";
     const answer = await app.sheet({
       title: "Try an experimental version?",
-      body: `Tahoe may not start with your graphics card, and built-in sound does not work.${advice}`,
+      body: `Tahoe may not start with your graphics card, and built-in sound may stay silent.${advice}`,
       buttons: [
         { label: "Use Tahoe", kind: "", value: "keep" },
         best ? { label: `Use ${best.name}`, kind: "primary", value: "switch" } : { label: "Cancel", kind: "primary", value: null },

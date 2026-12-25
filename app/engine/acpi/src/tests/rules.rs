@@ -594,6 +594,33 @@ fn a_condition_that_cannot_grow_is_opened() {
     assert!(between(does).is_blocked());
 }
 
+/// macOS would run the second condition inside `_SB` as well, where `_SB.ABCD` is not found.
+#[test]
+fn two_conditions_that_touch_each_other_are_kept_apart() {
+    let first = opens("\\_SB", join([device(*b"ABCD", Vec::new()), when(int(1), name(*b"AAAA", int(1)))]));
+    let short = b".._SB_ABCD"[1..].to_vec();
+    let there = |root: &[u8]| join([vec![0x5B, 0x12], root.to_vec(), short.clone(), vec![0]]);
+    let inside = || {
+        let body = join([short.clone(), name(*b"XYZW", int(5))]);
+        join([vec![0x10, body.len() as u8 + 1], body])
+    };
+    let (plan, before, after) = main_table(join([first.clone(), when(there(b"\\"), inside())]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.patches.len()), (Generated, 1), "{:?}", plan.results);
+    let wanted = join([first.clone(), vec![0xA3], when(there(b""), inside())]);
+    assert!(after[36..].starts_with(&wanted) && after.len() == before.len(), "{after:02X?}");
+    // A byte that does nothing is there already, only in the wrong place.
+    let padded = when(there(b"\\"), join([vec![0xA3], inside()]));
+    let (_, _, after) = main_table(join([first.clone(), padded]));
+    assert!(after[36..].starts_with(&join([first.clone(), vec![0xA3], when(there(b"\\"), inside())])));
+    // Something between them, a full name, or a first condition outside of everything: no mistake.
+    let between = join([first.clone(), name(*b"ZZZZ", int(1)), when(there(b"\\"), inside())]);
+    let full = join([first, when(there(b"\\"), opens("\\_SB.ABCD", Vec::new()))]);
+    let outside = join([device_at_system(), when(int(1), name(*b"AAAA", int(1))), when(there(b"\\"), inside())]);
+    for body in [between, full, outside] {
+        assert_eq!(outcome(&main_table(body).0, "06.R3"), NotNeeded);
+    }
+}
+
 fn device_at_system() -> Vec<u8> {
     scope(&p("\\_SB"), device(*b"ABCD", Vec::new()))
 }

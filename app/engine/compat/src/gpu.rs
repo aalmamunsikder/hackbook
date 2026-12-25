@@ -138,24 +138,32 @@ fn intel(id: PciId, family: GpuFamily, kind: GpuKind, cpu: CpuFacts, data: &Hard
             .need(22..=25, Need::KabyLakeIdentity)
             .at_most(22..=25, Uncertain)
             .rule(22..=25, "00.C11"),
-        F::AmberLake => modern("02.I11", &[(18..=25, NS)]).minimum(10, 14, 1),
-        F::KabyLake if device == 0x87c0 => modern("02.I11", &[(18..=25, NS)]).minimum(10, 14, 1),
+        // Older versions than 10.14.1 know its elder sister, which has the same graphics.
+        F::AmberLake | F::KabyLake if family == F::AmberLake || device == 0x87c0 => {
+            as_older(modern("02.I11", &[(17..=17, TC), (18..=25, NS)]).minimum(10, 14, 1), 17)
+        }
         F::KabyLake => modern("02.I12", &[(17..=25, NS)]),
         // The reference tables call Comet Lake "Coffee Lake". The id tells them apart.
         F::CoffeeLake | F::CometLake if device >> 8 == 0x9b => {
-            modern("02.I14", &[(19..=25, NS)]).minimum(10, 15, 4)
+            as_older(modern("02.I14", &[(17..=18, TC), (19..=25, NS)]).minimum(10, 15, 4), 18)
         }
-        F::CoffeeLake | F::CometLake => {
-            // High Sierra needs the id of an older chip, and `config` has one for these only.
-            let skip = usize::from(!matches!(device, 0x3e91 | 0x3e92 | 0x3e98 | 0x3e9b));
-            modern("02.I13", &[(17..=17, TC), (18..=25, NS)][skip..]).need(17..=17, Need::GpuIdentity).at_most(17..=17, Uncertain)
-        }
+        F::CoffeeLake | F::CometLake => as_older(modern("02.I13", &[(17..=17, TC), (18..=25, NS)]), 17),
         F::IceLake if data.pci_in(PciGroup::GpuIceLakeSupported, id) => {
             modern("02.I15", &[(19..=25, NS)]).minimum(10, 15, 4)
+        }
+        // "UHD Graphics" without a number behind it. Apple's list has only the larger parts, but its driver
+        // also runs these under the id of one. Some owners report success, others a stop while starting.
+        F::IceLake => {
+            Cells::new("02.I15", Uncertain, &[(19..=25, TX)]).need(ALL, Need::GpuIdentity).minimum(10, 15, 4)
         }
         _ => Cells::none(),
     };
     Some(if cpu.unnamed { cells.at_most(ALL, Uncertain) } else { cells })
+}
+
+/// Up to this version, macOS needs the id of an older chip of the same family.
+fn as_older(cells: Cells, last: u8) -> Cells {
+    cells.need(17..=last, Need::GpuIdentity).at_most(17..=last, Uncertain)
 }
 
 /// Sold as RX 580 and RX 590, but another chip. The code name would mislead.
@@ -306,11 +314,11 @@ pub(crate) fn panel(profile: &HardwareProfile, gpus: &[GpuView], screen: Screen)
 }
 
 /// Nobody can make files that use one of these: some Lexa cards need another id, and we know none for them (05, DP-02).
-/// Navi 22 and the graphics inside Ryzen processors need a driver whose licence forbids what Hackbook does. So any other
-/// device comes first, and this one is off beside it.
+/// Navi 22 needs a driver whose licence forbids what Hackbook does. So any other device comes first, and this one is off
+/// beside it.
 fn can_not_be_set_up(view: &GpuView, release: MacRelease) -> bool {
     let open = |cell: &SupportCell| cell.needs.contains(&Need::GpuIdentity) && cell.evidence == Uncertain;
-    let closed = |need: &Need| matches!(need, Need::GraphicsDriver(GraphicsDriver::NootRx | GraphicsDriver::NootedRed));
+    let closed = |need: &Need| matches!(need, Need::GraphicsDriver(GraphicsDriver::NootRx));
     let hopeless = |cell: &SupportCell| open(cell) || cell.needs.iter().any(closed);
     view.gpu.vendor() == GpuVendor::Amd && view.cell(release).is_some_and(hopeless)
 }

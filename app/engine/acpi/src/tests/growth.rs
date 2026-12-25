@@ -199,6 +199,7 @@ fn planning_can_be_stopped_at_any_time() {
         resolved: &pcs[0].resolved,
         model: None,
         asked: Default::default(),
+        pretend_network: None,
     };
     assert_eq!(plan_unless(&input, &|| false), Some(crate::plan(&input)));
     let asked = Cell::new(0usize);

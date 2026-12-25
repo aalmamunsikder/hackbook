@@ -23,10 +23,7 @@ use hackbook_types::MacRelease;
 const SOURCES: &[u8] = include_bytes!("../../../engine/fetch/catalogue/sources.json");
 /// The kexts of our table that nobody can download, and why. If there is a good source one
 /// day, the kext goes into `sources.json` and its line goes away.
-const NO_SOURCE: [(&str, &str); 1] = [(
-    "realtekrtl8100",
-    "Its author closed the project without a release. The copies elsewhere can't be compared with an original.",
-)];
+const NO_SOURCE: [(&str, &str); 0] = [];
 const KEXT_TABLE: &str = include_str!("../../../engine/kexts/data/kexts.json");
 
 fn component(id: &str) -> Component {
@@ -190,7 +187,7 @@ fn the_planner_accepts_the_catalogue() {
         }));
     }
     let problems = check_catalogue(&KextCatalogue { bundles }).unwrap();
-    assert_eq!(problems, ["RealtekRTL8100.kext: not in the catalogue"]);
+    assert_eq!(problems, [""; 0]);
 }
 
 #[test]

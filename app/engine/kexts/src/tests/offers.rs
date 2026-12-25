@@ -81,8 +81,7 @@ fn what_comes_back_with_the_graphics() {
     }
     let (patched, plain) = (pc(Tahoe, true).plan(), pc(Tahoe, false).plan());
     assert!(has(&patched, "AppleALC") && notices(&patched).contains(&"audioAfterPatches") && !notices(&patched).contains(&"audioTahoe"));
-    assert!(!has(&plain, "AppleALC") && notices(&plain).contains(&"audioTahoe"));
-    assert!(offers(&pc(Tahoe, false)).contains(&"SimpleHDA".into()) && !offers(&pc(Tahoe, true)).contains(&"SimpleHDA".into()));
+    assert!(!has(&plain, "AppleALC") && has(&plain, "SimpleHDA") && !has(&patched, "SimpleHDA"));
     assert!(!has(&patched, "IOSkywalkFamily"));
 }
 
@@ -175,6 +174,9 @@ fn drives_on_a_port_that_apple_dropped() {
     assert!(has(&with(Sequoia, id, StorageMode::Ahci), "CtlnaAHCIPort") && !has(&with(Sequoia, id, StorageMode::Ahci), "SATA-unsupported"));
     assert!(has(&with(Catalina, id, StorageMode::Ahci), "SATA-unsupported") && !has(&with(Catalina, id, StorageMode::Ahci), "CtlnaAHCIPort"));
     assert!(!has(&with(Sequoia, id, StorageMode::RaidRst), "CtlnaAHCIPort"));
+    // The boards of AMD too.
+    assert!(has(&with(Sequoia, "1022-7901", StorageMode::Ahci), "CtlnaAHCIPort"));
+    assert!(has(&with(Catalina, "1022-43EB", StorageMode::Ahci), "SATA-unsupported"));
     let mut pc = Pc::desktop(Sequoia).nvme();
     assert!(!has(&pc.plan(), "PC711Probe"));
     pc.plan.needs.insert(Need::SkHynixDrive);

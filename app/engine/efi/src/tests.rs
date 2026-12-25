@@ -614,7 +614,7 @@ fn wrong_files_are_refused() {
 #[test]
 fn every_problem_is_found_and_its_repair_works() {
     type Break = fn(&mut Base, &Path);
-    let cases: [(&str, Break); 14] = [
+    let cases: [(&str, Break); 16] = [
         ("missing:Kexts", |_, root| fs::remove_dir_all(root.join("EFI/OC/Kexts/WhateverGreen.kext")).unwrap()),
         ("missing:ACPI", |_, root| fs::remove_file(root.join("EFI/OC/ACPI/SSDT-EC.aml")).unwrap()),
         ("extra:Drivers", |_, root| put(root, "EFI/OC/Drivers/OpenCanopy.efi", b"MZ")),
@@ -626,6 +626,19 @@ fn every_problem_is_found_and_its_repair_works() {
                 kext(name, id, "1", &[]).iter().for_each(|file| put(root, &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
             }
             set(config, "Kernel/Add", Base::Array(["Lilu", "WhateverGreen", "VirtualSMC", "FakeSMC"].map(|name| listed(name, true)).to_vec()));
+        }),
+        ("graphics", |config, root| {
+            kext("NootedRed", "org.ChefKiss.NootedRed", "1", &[LILU]).iter().for_each(|file| put(root, &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
+            set(config, "Kernel/Add", Base::Array(["Lilu", "WhateverGreen", "NootedRed"].map(|name| listed(name, true)).to_vec()));
+        }),
+        // The one for the graphics has to come first, although nothing in the files says so.
+        ("order", |config, root| {
+            for (name, id) in [("NootedRed", "org.ChefKiss.NootedRed"), ("AppleALC", "as.vit9696.AppleALC")] {
+                kext(name, id, "1", &[LILU]).iter().for_each(|file| put(root, &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
+            }
+            let mut list = ["Lilu", "AppleALC", "NootedRed"].map(|name| listed(name, true)).to_vec();
+            list.push(listed("WhateverGreen", false));
+            set(config, "Kernel/Add", Base::Array(list));
         }),
         ("keys:missing", |config, _| {
             dict(dict(config).get_mut("Misc").unwrap()).remove("Serial");

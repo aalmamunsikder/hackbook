@@ -2,7 +2,7 @@
 
 The app takes every version, address and hash from one file, the catalogue. It never asks GitHub "what is new?".
 
-**State today:** the catalogue has 74 downloads, with every kext of `kexts/data/kexts.json` except RealtekRTL8100. The app has the list, never the files: they are downloaded while the EFI is built. The list is not signed, no person has reviewed it, and nothing from it has started a PC.
+**State today:** the catalogue has 129 downloads, with every kext of `kexts/data/kexts.json`. The app has the list, never the files: they are downloaded while the EFI is built. The list is not signed, no person has reviewed it, and only a few of them have started a real PC.
 
 | File in `catalogue/` | What it is | Written by |
 |---|---|---|

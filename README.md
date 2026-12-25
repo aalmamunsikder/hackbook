@@ -185,11 +185,11 @@ The app gives the real answer for your exact parts. As a rough guide:
 
 | Part | Good | Experiment | Not possible |
 |---|---|---|---|
-| Processor | Intel Core up to 10th generation, AMD Ryzen desktop | Newer Intel, first Core i3, i5 and i7, small Intel processors | Very old processors without SSE4 |
-| Graphics | Intel graphics up to 10th generation, most AMD Radeon RX 400 to RX 6900 | Intel graphics of the 11th to 14th generation, some older Radeon cards that Apple dropped | Radeon RX 6400, 6500 XT and RX 7000 or newer, Intel Arc, AMD graphics inside a processor |
+| Processor | Intel Core up to 10th generation, AMD Ryzen desktop | Newer Intel, first Core i3, i5 and i7, small Intel processors, AMD Ryzen laptops | Very old processors without SSE4 |
+| Graphics | Intel graphics up to 10th generation, most AMD Radeon RX 400 to RX 6900 | Intel graphics of the 11th to 14th generation, Radeon graphics inside a Ryzen processor up to the 5000 series and its 7030 relatives, some older Radeon cards that Apple dropped | Radeon RX 6400, 6500 XT, 6700 and 6750, RX 7000 or newer, Intel Arc, Radeon graphics inside newer Ryzen processors |
 | NVIDIA | Older cards up to GTX 10, on old versions of macOS or with extra steps | GTX 16 and all RTX cards, on macOS Sequoia and Tahoe | The same newer cards on older versions |
-| Laptop | Intel graphics that show the picture | Microsoft Surface, and laptops whose screen hangs on the graphics card | Laptops with only the graphics of an AMD processor |
-| Wi-Fi | Most Intel cards | Newer Realtek cards, Atheros, and Broadcom on the newest macOS | Wi-Fi sticks for USB |
+| Laptop | Intel graphics that show the picture | AMD Ryzen laptops, Microsoft Surface, and laptops whose screen hangs on the graphics card | Laptops with only the graphics of a newer AMD processor |
+| Wi-Fi | Most Intel cards | Newer Realtek cards, Atheros, and Broadcom on the newest macOS | MediaTek and Qualcomm cards, Wi-Fi sticks for USB |
 
 An experiment can work, but nobody promises it. Hackbook says so before you choose it. Newer Intel processors can work together with a supported graphics card. Hackbook tells you for each part of your PC.
 

@@ -154,7 +154,8 @@ fn t06_two_processors_with_the_name_comet_lake_u() {
         .cpu(CpuCodename::CometLakeU, SkuLine::Core, "10710", "Intel Core i7-10710U", 6)
         .release(MacRelease::Sequoia, 6);
     case.profile.gpus[0].family = Fact::measured(GpuFamily::CometLake, "test");
-    assert_eq!(case.run().unwrap_err(), ConfigError::MissingFact { fact: "model number of the processor" });
+    // A report of another program does not say which one it is. This id fits both.
+    assert_eq!(case.ok().config.Kernel.Emulate.Cpuid1Data, hex("EC060800000000000000000000000000"));
     case.profile.cpu.signature = Some(CpuSignature { family: 6, model: 166, stepping: 0 });
     let emulate = case.ok().config.Kernel.Emulate;
     assert_eq!(emulate.Cpuid1Data, hex("EC060800000000000000000000000000"));
@@ -331,8 +332,8 @@ fn graphics_settings_have_the_evidence_of_their_source() {
     for key in ["enable-dbuf-early-optimizer", "enable-dvmt-calc-fix", "enable-cdclk-frequency-fix", "enable-backlight-registers-fix"] {
         assert_eq!(evidence(&output, key), [ReferenceOnly], "{key}");
     }
-    for case in [coffee_lake_desktop(), comet_lake_desktop()] {
-        assert_eq!(evidence(&case.clone().release(MacRelease::Mojave, 6).ok(), "AAPL,ig-platform-id"), [Verified]);
+    for (case, mojave) in [(coffee_lake_desktop(), Verified), (comet_lake_desktop(), Uncertain)] {
+        assert_eq!(evidence(&case.clone().release(MacRelease::Mojave, 6).ok(), "AAPL,ig-platform-id"), [mojave]);
         for release in [MacRelease::Catalina, MacRelease::Ventura] {
             let output = case.clone().release(release, 6).ok();
             assert_eq!(evidence(&output, "AAPL,ig-platform-id"), [ReferenceOnly], "{release}");
@@ -366,7 +367,7 @@ fn t10_ice_lake_laptop() {
     }
     assert!(!output.config.Booter.Quirks.SetupVirtualMap);
     assert_eq!(output.config.Booter.MmioWhitelist[0].Address, 4_284_481_536);
-    assert!(!args(&output).contains("-noDC9"));
+    assert!(args(&output).contains("-noDC9"));
 }
 
 #[test]
@@ -1077,10 +1078,18 @@ fn uhd_630_poses_as_hd_630_on_high_sierra() {
     let case = case.gpu((0x1002, 0x67df), GpuFamily::Polaris10, Some(CARD), GpuRole::Display);
     assert_eq!(properties(&case.ok(), IGPU), pairs(&[("AAPL,ig-platform-id", "03001259"), ("device-id", "12590000")]));
 
-    // The FAQ speaks only of UHD 630. An UHD 620 gets no guess.
-    let mut other = high_sierra(FormFactor::Laptop, &[Need::GpuIdentity]);
-    other.profile.gpus[0].id = PciId::new(0x8086, 0x3ea0);
-    assert_eq!(other.run().unwrap_err(), ConfigError::NoGraphicsIdentity { device: pci_key(2) });
+    // The FAQ speaks only of UHD 630. The others pose as the older chip of their own size.
+    for (device, platform, id) in
+        [(0x3ea0, "00001659", "16590000"), (0x9b41, "00001659", "16590000"), (0x3ea5, "02002659", "26590000")]
+    {
+        let mut other = high_sierra(FormFactor::Laptop, &[Need::GpuIdentity]);
+        other.profile.gpus[0].id = PciId::new(0x8086, device);
+        let family = if device == 0x9b41 { GpuFamily::CometLake } else { GpuFamily::CoffeeLake };
+        other.profile.gpus[0].family = Fact::measured(family, "test");
+        let output = other.ok();
+        assert_eq!(has(&output, IGPU, "AAPL,ig-platform-id").as_deref(), Some(platform), "{device:x}");
+        assert_eq!(has(&output, IGPU, "device-id").as_deref(), Some(id), "{device:x}");
+    }
     let mojave = coffee_lake_desktop().release(MacRelease::Mojave, 6).ok();
     assert_eq!(has(&mojave, IGPU, "device-id"), None);
 }
@@ -1092,12 +1101,13 @@ fn a_helper_without_settings_is_switched_off() {
     for (id, family, release, minor) in [
         (0x1616, GpuFamily::Broadwell, MacRelease::Monterey, 6),
         (0x3e96, GpuFamily::CoffeeLake, MacRelease::HighSierra, 7),
+        (0x9bc8, GpuFamily::CometLake, MacRelease::Mojave, 6),
     ] {
         let mut case = coffee_lake_desktop().release(release, minor);
         (case.profile.gpus[0].id, case.profile.gpus[0].family) = (PciId::new(0x8086, id), Fact::measured(family, "test"));
         // As the display it has to work, or there is no config.
         let alone = case.clone().run();
-        assert_eq!(alone.is_ok(), family == GpuFamily::Broadwell);
+        assert!(alone.is_ok(), "{alone:?}");
         case.plan.gpu.roles.insert(pci_key(2), GpuRole::HelperNoScreen);
         let case = case.gpu((0x1002, 0x67df), GpuFamily::Polaris10, Some(CARD), GpuRole::Display);
         let output = case.ok();
@@ -1299,4 +1309,12 @@ fn a_4k_screen_needs_an_argument_up_to_catalina() {
     let with = |release, width, height| args(&comet_lake_desktop().release(release, 6).screen(width, height, false).ok()).contains("-cdfon");
     assert!(with(MacRelease::Catalina, 3840, 2160) && !with(MacRelease::Catalina, 2560, 1440));
     assert!(!with(MacRelease::BigSur, 3840, 2160));
+}
+
+#[test]
+fn laptops_get_the_arguments_for_their_screen() {
+    let ice = args(&ice_lake_laptop().ok());
+    assert!(ice.contains("-noDC9") && !ice.contains("applbkl"), "{ice}");
+    let second = |case: Case| case.gpu((0x10de, 0x1c8d), GpuFamily::Pascal, Some("PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)"), GpuRole::Disabled);
+    assert!(args(&second(ice_lake_laptop()).ok()).contains("applbkl=1"));
 }

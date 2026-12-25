@@ -803,6 +803,9 @@ pub(crate) fn right_order(state: &State) -> Vec<usize> {
     let files = entries(&state.doc, List::Kexts);
     let on = |index: usize| matches!(state.doc.get(&below(&kext::entry_path(index), "Enabled")).ok().flatten().map(|entry| entry.value()), Some(Value::Bool(true)));
     let kexts: Vec<Option<&Kext>> = files.iter().enumerate().map(|(index, file)| state.kexts.iter().find(|kext| on(index) && kext.path.eq_ignore_ascii_case(file))).collect();
+    fn named(kext: Option<&Kext>, name: &str) -> bool {
+        kext.is_some_and(|kext| kext.name().eq_ignore_ascii_case(name))
+    }
     fn visit(at: usize, kexts: &[Option<&Kext>], seen: &mut [bool], order: &mut Vec<usize>) {
         if std::mem::replace(&mut seen[at], true) {
             return;
@@ -810,6 +813,12 @@ pub(crate) fn right_order(state: &State) -> Vec<usize> {
         for library in kexts[at].into_iter().flat_map(|kext| &kext.libraries) {
             // One of them is enough, if it is there twice.
             if let Some(other) = kexts.iter().position(|kext| kext.is_some_and(|kext| kext.identifier == *library)) {
+                visit(other, kexts, seen, order);
+            }
+        }
+        // It needs nothing from NootedRed, but the sound of the screen cable only works behind it.
+        if named(kexts[at], "AppleALC") {
+            if let Some(other) = kexts.iter().position(|kext| named(*kext, "NootedRed")) {
                 visit(other, kexts, seen, order);
             }
         }

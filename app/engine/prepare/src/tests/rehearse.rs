@@ -258,7 +258,6 @@ fn every_refusal_without_tables_is_foretold() {
         (no_cores, "prepare.factMissing"),
         (nameless_amd, "prepare.processorNotKnown"),
         // Drivers that volunteers wrote.
-        (card(TestPc::amd_desktop(), "1002-1636"), "kexts.gpuDriverNotYet"),
         (card(TestPc::intel_desktop(), "1002-73DF"), "kexts.gpuDriverNotYet"),
         // Cards of the family Polaris 12 without an id that fits.
         (card(TestPc::intel_desktop(), "1002-6986"), "prepare.noGraphicsSettings"),
@@ -342,10 +341,10 @@ fn coffee_lake_graphics_have_settings_wherever_they_are_offered() {
             old += usize::from(high_sierra != ReleaseStatus::NotPossible);
         }
     }
-    assert_eq!(old, 8);
+    assert_eq!(old, 32);
 }
 
-/// The Realtek chip for 100 Mbit has no driver that anybody can download. The plan is made
+/// One Realtek chip for 100 Mbit has no driver that anybody can download. The plan is made
 /// without it, and every part of the answer says the same.
 #[test]
 fn a_cable_without_a_driver_does_not_stop_the_real_plan() {
@@ -353,7 +352,7 @@ fn a_cable_without_a_driver_does_not_stop_the_real_plan() {
     let mut pc = TestPc::intel_desktop();
     pc.profile.network.clear();
     pc.profile.pci.retain(|function| function.class.is_none_or(|class| class.0 >> 16 != 2));
-    pc.network(3, NetKind::Ethernet, "10EC-8136");
+    pc.network(3, NetKind::Ethernet, "10EC-8137");
     assert_eq!(foretell(&pc, &files.0), BTreeMap::new());
     let prepared = pc.plan_with(&files, &pc.tables, &Run::quiet()).unwrap();
     assert!(matches!(prepared.summary().resolved.internet, InternetPlan::UsbAdapter | InternetPlan::NotSolved));
@@ -413,4 +412,27 @@ fn the_group_of_usb_controllers_is_that_of_the_driver() {
     let ids: std::collections::BTreeSet<_> = ids.collect();
     let group = &hackbook_data::HardwareData::bundled().unwrap().pci_groups[&hackbook_data::PciGroup::XhciUnsupported];
     assert_eq!(&ids, group);
+}
+
+/// Without a card that macOS can use, the App Store and iMessage get a pretended port with the
+/// address of the Mac. An adapter for a USB socket does not count, and one good card is enough.
+#[test]
+fn a_pc_without_a_usable_card_gets_a_pretended_port() {
+    let files = NoFiles(real());
+    let drivers = |cards: &[&str]| {
+        let mut pc = TestPc::intel_desktop();
+        pc.profile.network.clear();
+        pc.profile.pci.retain(|function| function.class.is_none_or(|class| class.0 >> 16 != 2));
+        cards.iter().zip(3..).for_each(|(id, bus)| pc.network(bus, NetKind::Ethernet, id));
+        let prepared = pc.plan_with(&files, &pc.tables, &Run::quiet()).unwrap();
+        let summary = prepared.summary();
+        let has = |name: &str| summary.kexts.ordered.iter().any(|kext| kext.bundle_path.as_str().starts_with(name));
+        let table = summary.acpi.tables.iter().any(|table| table.file_name.as_str() == "SSDT-NETWORK.aml");
+        assert_eq!(has("NullEthernet"), table);
+        (table, has("RealtekRTL8100"))
+    };
+    // MediaTek MT7902, as in some ASUS laptops.
+    assert_eq!(drivers(&["14C3-7902"]), (true, false));
+    assert_eq!(drivers(&[]), (true, false));
+    assert_eq!(drivers(&["14C3-7902", "10EC-8136"]), (false, true));
 }

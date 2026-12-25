@@ -1,6 +1,6 @@
 //! Screen brightness (R5.6) and the light sensor that macOS expects with it (R5.7).
 
-use hackbook_types::{AcpiOutcome, Evidence, FormFactor, GpuFamily, Message, Tri};
+use hackbook_types::{AcpiOutcome, Evidence, FormFactor, GpuFamily, GpuVendor, Message, Tri};
 
 use super::usb_hub::answers;
 use super::xosi::everywhere;
@@ -61,7 +61,9 @@ fn panel(pc: &Pc) -> Part {
     }
     // The resolved plan says what shows the picture. Nobody looks at monitors again.
     let gpu = pc.profile.integrated_gpu().filter(|gpu| gpu.key == pc.resolved.gpu.display);
-    let Some(gpu) = gpu.filter(|gpu| gpu.vendor() == hackbook_types::GpuVendor::Intel) else {
+    // The graphics inside Ryzen processors, with the driver NootedRed.
+    let amd = |family| family == GpuFamily::VegaApu;
+    let Some(gpu) = gpu.filter(|gpu| gpu.vendor() == GpuVendor::Intel || amd(gpu.family.or_unknown())) else {
         return Part::not_needed(RULE, "acpi.reason.panelOnOtherGpu");
     };
     let number = match gpu.family.or_unknown() {
@@ -71,10 +73,13 @@ fn panel(pc: &Pc) -> Part {
         GpuFamily::CoffeeLake | GpuFamily::CometLake | GpuFamily::IceLake => 19,
         // WhateverXe asks for this table too, and takes the number of the newest graphics.
         GpuFamily::IntelXeLp => 19,
+        // The number that the reference uses for them.
+        GpuFamily::VegaApu => 19,
         _ => return Part::failed(RULE, false, "acpi.reason.panelTypeNotKnown", "acpi.brightnessLimited"),
     };
     let failed = |reason| Part::failed(RULE, false, reason, "acpi.brightnessLimited");
-    let Some(igpu) = pc.igpu() else { return failed("acpi.reason.noGraphicsPath") };
+    let place_of = |amd| if amd { pc.profile.pci_function(&gpu.key).and_then(|function| pc.locate(function)).or(pc.root) } else { pc.igpu() };
+    let Some(igpu) = place_of(amd(gpu.family.or_unknown())) else { return failed("acpi.reason.noGraphicsPath") };
     // Something of the firmware with this name gets another one.
     let taken = match pc.has_member(igpu, b"PNLF") {
         Tri::No => None,
@@ -101,7 +106,7 @@ fn panel(pc: &Pc) -> Part {
     };
     let body = scope(&place(pc, igpu), join([settings, device(*b"PNLF", join(members))]));
     let sure = if gpu.family.or_unknown() == GpuFamily::IntelXeLp { Evidence::Uncertain } else { Evidence::Verified };
-    let sure = if old || taken.is_some() { Evidence::ReferenceOnly } else { sure };
+    let sure = if old || taken.is_some() || amd(gpu.family.or_unknown()) { Evidence::ReferenceOnly } else { sure };
     let part = Part::made(RULE, "acpi.reason.brightnessAdded", sure);
     let part = Part { renames: taken.into_iter().collect(), ..part };
     let part = part.table(pc, "PNLF", "PNLF", 0, "Screen brightness for macOS", body);

@@ -977,6 +977,12 @@ pub const TEXTS: &[Text] = &[
         "If you need the built-in sound, go back and choose macOS Sequoia.",
     ),
     t(
+        "kexts.audioUnofficial",
+        "Sound in macOS Tahoe is an experiment",
+        "Apple removed the driver that {device} needs. Hackbook adds SimpleHDA, an unofficial driver that brings it back. It does not work in every PC.",
+        "If there is no sound, use a USB headset or speakers. If macOS does not start, switch SimpleHDA off in the editor.",
+    ),
+    t(
         "kexts.audioAfterPatches",
         "Sound needs one more step",
         "Apple removed the driver that {device} needs. OpenCore Legacy Patcher can bring it back together with the graphics.",

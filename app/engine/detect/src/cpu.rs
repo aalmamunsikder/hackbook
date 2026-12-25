@@ -557,6 +557,7 @@ fn codename_from_sku(name: &SkuView) -> Option<CpuCodename> {
                 7 if extreme => C::SkylakeX,
                 7 => pick(h, C::KabyLakeH, C::KabyLake),
                 8 if name.suffix == "G" => C::KabyLakeG,
+                8 if y => C::AmberLakeY,
                 8 if name.number == 8121 => C::CannonLakeU,
                 8 if u && matches!(ending, 45 | 65) => C::WhiskeyLakeU,
                 8 if u => pick(is_coffee_lake_u(name.number), C::CoffeeLakeU, C::KabyLakeR),

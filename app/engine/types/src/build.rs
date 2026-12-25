@@ -327,6 +327,12 @@ pub struct AcpiHints {
     pub can_stay_asleep: bool,
     #[serde(default)]
     pub can_hide_hub: bool,
+    /// A fingerprint reader that is not on the USB bus, and that NativeTouchID knows.
+    #[serde(default)]
+    pub fingerprint_reader: bool,
+    /// Our tables have a pretended network port, which needs the driver NullEthernet.
+    #[serde(default)]
+    pub pretend_network: bool,
     /// Names of PCI devices, as far as the tables show them.
     pub paths: BTreeMap<DeviceKey, AcpiPath>,
 }

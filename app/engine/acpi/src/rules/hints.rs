@@ -23,6 +23,7 @@ pub(crate) fn hints(pc: &Pc) -> AcpiHints {
         gpio_trackpad_ready: gpio_ready(pc),
         lenovo_keys: there(pc, &["INT33D5", "INTC1051", "INTC1054", "LEN0068", "LEN0268", "VPC2004"]),
         light_sensor: there(pc, &["ACPI0008"]),
+        fingerprint_reader: there(pc, &["GXFP5A8B"]),
         paths: pc.all_paths(),
         ..AcpiHints::default()
     }

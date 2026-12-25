@@ -100,19 +100,14 @@ fn t08_ryzen_apu_with_navi_22() {
         .igpu("1002-1638")
         .card("1002-73DF")
         .monitor(card(), Connector::Hdmi);
-    let report = check("T8", &pc, "--WWWWWWX", Some(Sequoia), Outcome::Ready);
-    for release in [Catalina, BigSur] {
+    // Hackbook can't use the driver for the card, so the graphics in the processor take over everywhere.
+    let report = check("T8", &pc, "--WWWWWXX", Some(Sonoma), Outcome::Ready);
+    for release in [Catalina, BigSur, Monterey, Sequoia, Tahoe] {
         let plan = report.release(release).unwrap().gpu_plan.clone().unwrap();
         assert_eq!((plan.display.clone(), plan.role(&card())), (igpu(), Some(GpuRole::Disabled)));
         assert_eq!(plan.cable_move, Some(CableMove { from: card(), to: igpu() }));
         assert!(has_problem(&report, release, "compat.release.cableMove"));
     }
-    for release in [Monterey, Sequoia, Tahoe] {
-        let plan = report.release(release).unwrap().gpu_plan.clone().unwrap();
-        assert_eq!((plan.display.clone(), plan.role(&igpu())), (card(), Some(GpuRole::Disabled)));
-        assert_eq!(plan.cable_move, None);
-    }
-    // 00 B01: it may work, and still this app can't set it up.
     assert!(report.offered().next().is_none());
 }
 
@@ -142,7 +137,10 @@ fn t11_ice_lake_laptop() {
 
 #[test]
 fn t12_ice_lake_with_the_small_graphics() {
+    // Under the id of the larger graphics. OpCore Simplify does the same, and not everybody succeeded.
     let pc = Pc::laptop(C::IceLakeU, "Intel Core i3-1005G1").igpu("8086-8A56").panel(igpu());
+    check("T12", &pc, "--XXXXXXX", Some(Sequoia), Outcome::ExperimentalOnly);
+    let pc = Pc::laptop(C::KabyLakeR, "Intel Core i3-8130U").igpu("8086-5906").panel(igpu());
     let report = check("T12", &pc, "---------", None, Outcome::NotPossible);
     assert_eq!(codes(&report), [BlockerCode::NoSupportedGpu]);
     assert_eq!(report.blockers[0].message.key.as_str(), "compat.noSupportedGpuBuiltIn");
@@ -156,8 +154,7 @@ fn t13_laptop_with_broadcom_wifi_only() {
         .igpu("8086-3EA0")
         .panel(igpu());
     // Spec 02 had Ventura here. 00 C14: suggest the best release and solve the internet apart from it.
-    // For these graphics there are no settings that work in High Sierra.
-    let report = check("T13", &pc, "-WWWWWWWX", Some(Sequoia), Outcome::Ready);
+    let report = check("T13", &pc, "WWWWWWWWX", Some(Sequoia), Outcome::Ready);
     assert!(has_problem(&report, Sequoia, "compat.release.noInternet"));
     assert!(has_problem(&report, Sequoia, "compat.release.wifiRemoved"));
     assert!(!has_problem(&report, Ventura, "compat.release.noInternet"));
@@ -271,4 +268,23 @@ fn t24_sandy_bridge_with_kepler() {
     for release in MacRelease::ALL {
         assert_eq!(role(&report, release, &igpu()), Some(GpuRole::Disabled));
     }
+}
+
+/// An ASUS laptop that Hackbook 1.3 refused: only the graphics inside the Ryzen, Wi-Fi by MediaTek and no socket for a
+/// cable. The graphics work with a driver from volunteers, the Wi-Fi in no version.
+#[test]
+fn a_ryzen_laptop_with_nothing_but_its_own_graphics() {
+    let pc = Pc::laptop(C::BarceloR, "AMD Ryzen 7 7730U with Radeon Graphics").igpu("1002-15E7").panel(igpu());
+    let report = pc.no_network().wifi("14C3-7902").assess();
+    assert_eq!(majors(&report, &igpu()), (19..=25).collect::<Vec<_>>());
+    for release in [Catalina, BigSur, Monterey, Ventura, Sonoma, Sequoia, Tahoe] {
+        assert_ne!(report.release(release).unwrap().status, ReleaseStatus::NotPossible, "{release:?}");
+        assert!(has_problem(&report, release, "compat.release.communityGraphics"), "{release:?}");
+    }
+    for release in [HighSierra, Mojave] {
+        assert_eq!(report.release(release).unwrap().status, ReleaseStatus::NotPossible);
+    }
+    assert!(report.suggested.is_some_and(|release| release != Tahoe));
+    let wifi = report.devices.iter().find(|one| one.category == DeviceCategory::WiFi).unwrap();
+    assert!(majors(&report, &wifi.device).is_empty(), "{wifi:?}");
 }

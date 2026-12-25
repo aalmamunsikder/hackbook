@@ -33,8 +33,8 @@ EXTRACT = HERE / "sources" / "pci_ids_extract.json"
 REFERENCE = HERE.parents[2] / "OpCore-Simplify"
 APPLE_MODELS = HERE / "sources" / "apple_models_extract.json"
 APPLE_ALC = HERE / "sources" / "apple_alc_extract.json"
-COMMIT = "14a09b815a2125b6ac080542338a1117759098b8"
-AS_OF = "2026-12-22"
+COMMIT = "1e685980025c49a5203a54f19f70a2772be23782"
+AS_OF = "2026-12-25"
 
 OCS = {"project": "OpCore Simplify", "url": "https://github.com/lzhoang2801/OpCore-Simplify", "version": COMMIT,
        "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601", "licenceFile": "LICENSE-OpCore-Simplify.txt"}
@@ -62,7 +62,7 @@ COUNTS = {
     "RealtekRTL8111IDs": (4, 4), "RealtekRTL8125IDs": (3, 3), "RealtekRTL812xIDs": (5, 5), "EthernetIDs": (221, 217),
     "RealtekCardReaderIDs": (14, 14), "UnsupportedUSBControllerIDs": (17, 17), "UnsupportedSATAControllerIDs": (27, 27),
     "IntelVMDIDs": (15, 15), "UnsupportedNVMeSSDIDs": (9, 9), "SpoofGPUIDs": (19, 19), "IntelSSTIDs": (23, 23),
-    "ChromebookIDs": (13, 13), "ThinkPadTWX30IDs": (2, 2), "AMDUSB4NHIIDs": (14, 14), "FingerprintSensorIDs": (1, 1),
+    "ChromebookIDs": (13, 13), "ThinkPadTWX30IDs": (2, 2), "AMDUSB4NHIIDs": (14, 14), "FingerprintSensorIDs": (123, 123),
     "IntelChipsets": (184, 184), "AMDChipsets": (42, 42), "mac_devices": (77, 77),
 }
 
@@ -595,7 +595,8 @@ def device_groups(pci, gpu, extract):
     usb_groups |= {
         "bluetoothOther": sorted(set(pci["BluetoothIDs"]) - listed), "bluetoothCsr": ["0A12-0001"],
         "wifiRtw88": split(rtw88, "0BDA", True), "wifiRtw89": [], "wifiOther": sorted(set(pci["WirelessUSBIDs"])),
-        "cardReaderRealtek": split(reader, "0BDA", True), "fingerprint": pci["FingerprintSensorIDs"],
+        "cardReaderRealtek": split(reader, "0BDA", True), # GXFP5A8B is the name of a device in the ACPI tables. hackbook-acpi looks for it.
+        "fingerprint": [i for i in pci["FingerprintSensorIDs"] if i != "GXFP5A8B"],
     }
     need("0A12-0001" in usb_groups["bluetoothOther"], "the CSR Bluetooth id has moved")
     CORRECTIONS.apply("device_groups", groups)

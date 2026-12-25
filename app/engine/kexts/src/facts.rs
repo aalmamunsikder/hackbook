@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use hackbook_data::{NetworkFacts, PciGroup, SubsystemGroup, TouchpadGroup};
+use hackbook_data::{NetworkFacts, PciGroup, SubsystemGroup, TouchpadGroup, UsbGroup};
 use hackbook_types::{
     AudioDevice, AudioEndpoint, AudioRole, Bus, CpuGeneration, CpuVendor, DeviceKey, Evidence, FormFactor, HwId,
     InputDevice, InputKind, KernelRange, KextId, MacRelease, NetKind, NetworkDevice, StorageMode, Tri,
@@ -125,7 +125,8 @@ impl<'a> Facts<'a> {
                 _ => Touch::OtherI2c,
             }),
             Bus::Ps2 | Bus::Smbus if device.kind != InputKind::Keyboard => {
-                let smbus = device.smbus_capable.is_yes() || device.transport == Bus::Smbus;
+                // On a touchpad without the faster way, the driver finds nothing and stays away.
+                let smbus = !device.smbus_capable.is_no() || device.transport == Bus::Smbus;
                 match group {
                     Some(TouchpadGroup::ElanSmbus) => Some(Touch::ElanSmbus),
                     _ if smbus && hid.is_some_and(|hid| hid.starts_with("SYN")) => Some(Touch::SynapticsSmbus),
@@ -182,7 +183,23 @@ impl<'a> Facts<'a> {
                 Tri::Unknown => Tri::Unknown,
             }),
             When::IntelBigPlatform => whole(vendor == CpuVendor::Intel && cpu.is_hedt().is_yes() && self.tsc_kext_helps()),
-            When::AsusIceLakeLaptop => whole(self.laptop && cpu.generation() == CpuGeneration::IceLake && profile.board.has_word_start("ASUS")),
+            When::AsusIntelLaptop => {
+                whole(self.laptop && vendor == CpuVendor::Intel && profile.board.has_word_start("ASUS") && self.tsc_kext_helps())
+            }
+            When::OldIntelClocks => {
+                use CpuGeneration as G;
+                let asus = self.laptop && profile.board.has_word_start("ASUS");
+                let old = match cpu.generation() {
+                    G::SandyBridge | G::IvyBridge => asus || cpu.is_hedt().is_yes(),
+                    G::Penryn | G::Nehalem | G::Westmere => asus,
+                    _ => false,
+                };
+                whole(vendor == CpuVendor::Intel && old && !self.tsc_kext_helps())
+            }
+            When::AmdLaptopClocks => {
+                let noted = needs(hackbook_types::Need::GraphicsDriver(hackbook_types::GraphicsDriver::NootedRed));
+                whole(self.laptop && vendor == CpuVendor::Amd && (noted || profile.board.has_word_start("ASUS")))
+            }
             When::SandyBridge => whole(cpu.generation() == CpuGeneration::SandyBridge),
             When::SandyOrIvyBridge => whole(matches!(cpu.generation(), CpuGeneration::SandyBridge | CpuGeneration::IvyBridge)),
             When::HybridIntel => {
@@ -235,6 +252,11 @@ impl<'a> Facts<'a> {
                 let sata = profile.storage.iter().filter(|c| matches!(c.mode, StorageMode::Ahci | StorageMode::Other));
                 found(sata.filter(|c| c.id.is_some_and(listed)).map(|c| (&c.key, c.id.map(HwId::Pci))).collect())
             }
+            When::FingerprintReader => {
+                let usb = self.hits(&When::Usb(UsbGroup::Fingerprint));
+                if usb.is_empty() { whole(self.input.acpi.fingerprint_reader) } else { usb }
+            }
+            When::PretendNetwork => whole(self.input.acpi.pretend_network),
             When::WithOthers | When::ByHand => vec![],
             When::Asked(kext) => whole(self.input.choices.experimental.contains(kext) || self.input.choices.add.contains(kext)),
             When::AfterPatches(_) if !self.is_patched() => vec![],
@@ -245,7 +267,11 @@ impl<'a> Facts<'a> {
             When::I2cTouchpad => touch(&[Touch::SynapticsI2c, Touch::AlpsI2c, Touch::OtherI2c]),
             When::I2cHidTouchpad => touch(&[Touch::AlpsI2c, Touch::OtherI2c]),
             When::SynapticsOverI2c => touch(&[Touch::SynapticsI2c]),
-            When::SynapticsOverSmbus => touch(&[Touch::SynapticsSmbus]),
+            When::SynapticsOverSmbus => {
+                let sure = self.touch.iter().any(|(kind, d)| *kind == Touch::SynapticsSmbus && d.smbus_capable.is_yes());
+                let hits = touch(&[Touch::SynapticsSmbus]).into_iter();
+                hits.map(|hit| if sure { hit } else { Hit { sure: Evidence::ReferenceOnly, ..hit } }).collect()
+            }
             // If both kinds are reported, VoodooRMI already contains what is needed.
             When::ElanOverSmbus if self.has_touch(Touch::SynapticsSmbus) => vec![],
             When::ElanOverSmbus => match self.smbus_controller_known() {

@@ -101,7 +101,7 @@ impl<'a> Missing<'a> {
 
 fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
     match pick.row.id.as_str() {
-        "WhateverGreen" | "WhateverXe" | "AMFIAnchor" | "AMFIAnchorInjector" | "AMFIPass" => return Purpose::Graphics,
+        "WhateverGreen" | "WhateverXe" | "NootedRed" | "AMFIAnchor" | "AMFIAnchorInjector" | "AMFIPass" => return Purpose::Graphics,
         "USBToolBox" => return Purpose::Usb,
         "SMCBatteryManager" => return Purpose::Battery,
         "BrightnessKeys" => return Purpose::Brightness,
@@ -114,7 +114,7 @@ fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
     }
     let mut kinds = pick.row.rules.iter().map(|rule| match &rule.when {
         When::Always if pick.row.tier == KextTier::Boot => Purpose::Base,
-        When::ArrowLake | When::SeveralSockets | When::NoAvx2 | When::IntelBigPlatform | When::AsusIceLakeLaptop | When::SandyBridge | When::SandyOrIvyBridge | When::HybridIntel => Purpose::Processor,
+        When::ArrowLake | When::SeveralSockets | When::NoAvx2 | When::IntelBigPlatform | When::AsusIntelLaptop | When::OldIntelClocks | When::AmdLaptopClocks | When::SandyBridge | When::SandyOrIvyBridge | When::HybridIntel => Purpose::Processor,
         When::AmdCpu if pick.row.tier == KextTier::Boot => Purpose::Processor,
         When::UsbMap | When::NoUsbMap => Purpose::Usb,
         When::Pci(PciGroup::XhciUnsupported) => Purpose::Usb,
@@ -124,6 +124,7 @@ fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
         When::SoundChip | When::SoundAfterPatches | When::SoundWithoutPatches => Purpose::Sound,
         When::WideEcFields => Purpose::Battery,
         When::Usb(UsbGroup::CardReaderRealtek) => Purpose::CardReader,
+        When::FingerprintReader | When::PretendNetwork => Purpose::Other,
         When::Usb(_) => Purpose::Bluetooth,
         When::I2cTouchpad | When::I2cHidTouchpad | When::SynapticsOverI2c | When::SynapticsOverSmbus | When::ElanOverSmbus | When::AlpsTouchpad => {
             Purpose::Touchpad

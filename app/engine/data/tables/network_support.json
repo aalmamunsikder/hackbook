@@ -53,8 +53,9 @@
    {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "RealtekRTL8111", "evidence": "uncertain"}],
    "note": "The rest of that group. Only version 2.4.2 lists them."},
   {"rule": "ethRealtek8100", "groups": {"pci": ["ethernetRealtek8100"]}, "releases": [
-   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
-   "note": "The driver RealtekRTL8100 exists, but its author closed the project without a release, so our catalogue does not have it. Name it here only once the catalogue does."},
+   {"from": "highSierra", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "RealtekRTL8100", "evidence": "referenceOnly"},
+   {"from": "tahoe", "to": "tahoe", "installer": "yes", "macos": "yes", "driver": "RealtekRTL8100", "evidence": "uncertain"}],
+   "note": "The author closed the project without a release. The file in our catalogue is the one that the reference and others use."},
   {"rule": "ethRealtek812x", "groups": {"pci": ["ethernetRealtek812x"]}, "releases": [
    {"from": "highSierra", "to": "mojave", "installer": "no", "macos": "no", "evidence": "verified"},
    {"from": "catalina", "to": "sequoia", "installer": "yes", "macos": "yes", "driver": "RTL812xLucy", "evidence": "verified"},
@@ -121,6 +122,27 @@
    {"from": "highSierra", "to": "ventura", "installer": "no", "macos": "no", "evidence": "uncertain"},
    {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "unknown", "evidence": "uncertain"}],
    "note": "The driver AirPort_RTW89 is a preview, so it is only offered."},
+  {"rule": "wifiMediaTek", "ids": {"pci": ["14C3-0608", "14C3-0616", "14C3-0717", "14C3-7603", "14C3-7612", "14C3-7615", "14C3-7630", "14C3-7650", "14C3-7662", "14C3-7663",
+   "14C3-7902", "14C3-7915", "14C3-7916", "14C3-7922", "14C3-7925", "14C3-7927", "14C3-7961", "1814-0101", "1814-0200", "1814-0201",
+   "1814-0300", "1814-0301", "1814-0302", "1814-0401", "1814-0601", "1814-0681", "1814-0701", "1814-0781", "1814-3060", "1814-3062",
+   "1814-3090", "1814-3091", "1814-3092", "1814-3290", "1814-3592", "1814-359F", "1814-5360", "1814-5362", "1814-5390", "1814-5392",
+   "1814-539B", "1814-539F", "1814-5592", "1814-E932"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "MediaTek, and Ralink that is part of it. Neither Apple nor anybody else has a driver that we know. The names are from pci.ids."},
+  {"rule": "wifiQualcomm", "ids": {"pci": ["17CB-1101", "17CB-1103", "17CB-1104", "17CB-1107", "17CB-1109", "168C-003C", "168C-003E", "168C-0040", "168C-0041", "168C-0042",
+   "168C-0046", "168C-0050"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "Newer Wi-Fi of Qualcomm. No driver is known to us. The names are from pci.ids."},
+  {"rule": "wifiRealtekOther", "ids": {"pci": ["10EC-8171", "10EC-8172", "10EC-8173", "10EC-8174", "10EC-8176", "10EC-8177", "10EC-8178", "10EC-8179", "10EC-8180", "10EC-8185",
+   "10EC-818B", "10EC-8190", "10EC-8191", "10EC-8192", "10EC-8193", "10EC-8199", "10EC-8723", "10EC-8821", "10EC-B723"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "Realtek chips that neither Feixiao nor AirPort_RTW89 lists. The names are from pci.ids."},
+  {"rule": "wifiBroadcomNone", "ids": {"pci": ["14E4-4365"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "BCM43142. Neither Apple's drivers nor AirportBrcmFixup take it."},
+  {"rule": "ethRealtekFast", "ids": {"pci": ["10EC-8137"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "RTL8104E. The driver RealtekRTL8100 lists only 8136."},
   {"rule": "wifiRealtekUsb", "groups": {"usb": ["wifiRtw88", "wifiRtw89"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
    "note": "The drivers above know only cards inside the PC."},

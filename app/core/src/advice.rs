@@ -9,7 +9,7 @@ use crate::versions::Release;
 use crate::words::Question;
 use hackbook_config::variants::{Variant, VariantId};
 use hackbook_prepare::{try_words, Summary};
-use hackbook_types::{BootMode, CpuVendor, Evidence, GpuRole, Message, MessageKey, RuleId, SecureBoot, Severity, StorageMode, Tri};
+use hackbook_types::{BootMode, CpuVendor, Evidence, GpuRole, GraphicsDriver, Message, MessageKey, Need, RuleId, SecureBoot, Severity, StorageMode, Tri};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,6 +175,10 @@ fn bios(pc: &Pc, summary: &Summary, used: &[VariantId]) -> Bios {
     let driver = Driver::of(&summary.resolved.needs, summary.resolved.target.release);
     if driver == Some(Driver::WhateverXe) {
         check.push(line("DVMT Pre-Allocated", "Gives the graphics the memory that their driver needs. Many PCs don't have this setting.", Some("Set to 96 MB")));
+    }
+    // Its author asks for 512 MB at least, and for 1 GB or more to work well.
+    if summary.resolved.needs.contains(&Need::GraphicsDriver(GraphicsDriver::NootedRed)) {
+        check.push(line("UMA Frame Buffer Size", "Gives the graphics in your processor the memory that their driver needs, 512 MB at least. It can also be called VRAM or iGPU Memory. Many laptops don't have this setting.", Some("Set to 1 GB or more")));
     }
     if has(summary, "config.networkNeedsVtd") {
         must.push(line("VT-d", "Your network adapter works in macOS only with it.", ON));

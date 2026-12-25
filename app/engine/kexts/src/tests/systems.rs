@@ -166,13 +166,8 @@ fn t8_processor_without_avx2() {
 
 #[test]
 fn t9_sound_on_tahoe() {
-    let mut pc = t1(Tahoe);
-    let plan = pc.plan();
-    assert!(!has(&plan, "AppleALC") && !has(&plan, "SimpleHDA") && plan.audio.is_none());
-    assert!(notices(&plan).contains(&"audioTahoe"));
-    pc.choices.experimental.insert(kext("SimpleHDA"));
-    let plan = pc.plan();
-    assert!(!has(&plan, "AppleALC"));
+    let plan = t1(Tahoe).plan();
+    assert!(!has(&plan, "AppleALC") && notices(&plan).contains(&"audioUnofficial"));
     let names = names(&plan);
     let at = names.iter().position(|name| name == "SimpleHDA").unwrap();
     assert_eq!(names[at - 1], "WhateverGreen");
@@ -199,12 +194,13 @@ fn touchpads() {
         "PS2/VoodooPS2Keyboard", "PS2/VoodooPS2Mouse", "PS2/VoodooPS2Trackpad", "VoodooI2C", "RMI/RMII2C",
     ];
     assert_eq!(input_kexts(pc().touchpad("SYNA2B33", Bus::I2c, Tri::Unknown)), p2);
-    assert_eq!(input_kexts(pc().touchpad("SYN3054", Bus::Ps2, Tri::Unknown)), P1);
+    assert_eq!(input_kexts(pc().touchpad("SYN3054", Bus::Ps2, Tri::No)), P1);
     let p4 = [
         "VoodooRMI", "RMI/VoodooInput", "VoodooPS2Controller", "PS2/VoodooPS2Keyboard", "PS2/VoodooPS2Mouse",
         "PS2/VoodooPS2Trackpad", "VoodooSMBus-RMI", "RMI/RMISMBus",
     ];
     assert_eq!(input_kexts(pc().touchpad("SYN3054", Bus::Ps2, Tri::Yes)), p4);
+    assert_eq!(input_kexts(pc().touchpad("SYN3054", Bus::Ps2, Tri::Unknown)), p4);
     let p5 = ["PS2/VoodooInput", "VoodooPS2Controller", "PS2/VoodooPS2Keyboard", "PS2/VoodooPS2Trackpad", "VoodooSMBus"];
     assert_eq!(input_kexts(pc().touchpad("ELAN001D", Bus::Ps2, Tri::Unknown)), p5);
     // Both kinds at once: VoodooRMI has everything.

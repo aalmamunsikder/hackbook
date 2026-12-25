@@ -2,7 +2,7 @@
  "schema": 1,
  "table": "audio_codecs",
  "about": "Sound chips and the layouts that AppleALC 1.9.8 has for them.",
- "asOf": "2026-12-22",
+ "asOf": "2026-12-25",
  "madeBy": "convert.py",
  "sources": [
   {

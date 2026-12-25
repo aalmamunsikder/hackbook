@@ -2,7 +2,7 @@
  "schema": 1,
  "table": "codec_revisions",
  "about": "Sound chips that AppleALC 1.9.8 takes only in some versions, and these versions.",
- "asOf": "2026-12-22",
+ "asOf": "2026-12-25",
  "madeBy": "convert.py",
  "sources": [
   {

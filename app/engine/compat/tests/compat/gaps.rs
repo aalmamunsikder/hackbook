@@ -160,11 +160,10 @@ fn intel_wifi_says_the_result_for_each_macos() {
     assert!(text.contains(spans) && text.contains("USB network adapter made for Mac"), "{text}");
 }
 
-/// The Realtek chip for 100 Mbit has a driver that nobody can download. So it is like any other
-/// socket without a driver: every macOS stays possible, and the person needs an adapter.
+/// One Realtek chip for 100 Mbit has no driver. It is like any other socket without one: every macOS stays possible, and the person needs an adapter.
 #[test]
 fn a_cable_without_a_driver_needs_an_adapter() {
-    let report = desktop().no_network().cable("10EC-8136").assess();
+    let report = desktop().no_network().cable("10EC-8137").assess();
     let device = verdict(&report, DeviceCategory::Ethernet);
     assert_eq!(device.message.key.as_str(), "compat.device.cableNo");
     assert!(words(&device.message).contains("USB network adapter made for Mac"));
@@ -197,7 +196,7 @@ fn a_cable_with_an_unstable_driver_is_no_plain_yes() {
 /// The installer can't use this Wi-Fi, and the socket works nowhere. A cable is no advice then.
 #[test]
 fn nobody_is_sent_to_a_socket_that_does_not_work() {
-    let report = Pc::laptop(C::CometLakeU, "Intel Core i5-10210U").igpu("8086-9B41").cable("10EC-8136").wifi("8086-02F0").assess();
+    let report = Pc::laptop(C::CometLakeU, "Intel Core i5-10210U").igpu("8086-9B41").cable("10EC-8137").wifi("8086-02F0").assess();
     let problem = |key: &str| report.release(Sequoia).unwrap().problems.iter().find(|p| p.key.as_str() == key).unwrap();
     let text = words(problem("compat.release.noInternetInInstaller"));
     assert!(text.contains("Get a USB network adapter made for Mac") && !text.contains("cable"), "{text}");

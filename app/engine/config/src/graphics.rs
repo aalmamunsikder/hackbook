@@ -102,7 +102,7 @@ fn switch_off(
     // The property is read by WhateverGreen. Without it the device would stay on, and the
     // screen could stay black.
     if !has_bundle(input.kexts, "WhateverGreen") {
-        if !has_bundle(input.kexts, "WhateverXe") {
+        if !["WhateverXe", "NootedRed"].iter().any(|driver| has_bundle(input.kexts, driver)) {
             return Err(fail());
         }
         // The same values as in Dortania's table for a card that macOS has no driver for. No driver takes it then.
@@ -228,6 +228,16 @@ fn built_in_graphics(
     let coffee = matches!(case.family, GpuFamily::CoffeeLake | GpuFamily::CometLake);
     if role == IgpuRole::Display && !pc.is_laptop() && !pc.nuc && coffee && has_bundle(input.kexts, "WhateverGreen") {
         draft.argument("igfxonln=1", why("05.BA-04", "config.keepScreensOn", Evidence::ReferenceOnly))?;
+    }
+    if role == IgpuRole::Display && has_bundle(input.kexts, "WhateverGreen") {
+        if case.family == GpuFamily::IceLake {
+            // Not in the source of WhateverGreen, so it can only be for Apple's driver. It does no harm.
+            draft.argument("-noDC9", why("05.BA-14", "config.graphicsStaysAwake", Evidence::Uncertain))?;
+        }
+        if pc.is_laptop() && pc.profile.gpus.iter().any(|gpu| gpu.kind.or_unknown() == GpuKind::Discrete) {
+            // With a second graphics chip, WhateverGreen leaves the brightness alone unless told otherwise.
+            draft.argument("applbkl=1", why("05.BA-15", "config.backlight", Evidence::ReferenceOnly))?;
+        }
     }
     mixed_generations(draft, pc)
 }

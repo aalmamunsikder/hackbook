@@ -195,8 +195,10 @@ pub(crate) fn is_met(need: Need, draft: &Draft, has_kext: &dyn Fn(&str) -> bool)
         }
         Need::GraphicsDriver(GraphicsDriver::NullMoth) => has_kext("AMFIPass") && has("nvfb=1") && has("nvaccel=1"),
         Need::GraphicsDriver(GraphicsDriver::NvidiaWebDrivers) => has_kext("WhateverGreen") && has("nvda_drv=1"),
-        // Their licences don't allow us to use them (see `kexts.json`).
-        Need::GraphicsDriver(GraphicsDriver::NootedRed | GraphicsDriver::NootRx) => false,
+        // It conflicts with WhateverGreen (its author).
+        Need::GraphicsDriver(GraphicsDriver::NootedRed) => has_kext("NootedRed") && !has_kext("WhateverGreen"),
+        // Its licence doesn't allow us to use it (see `kexts.json`).
+        Need::GraphicsDriver(GraphicsDriver::NootRx) => false,
         Need::RootPatcher => has_kext("AMFIPass") && has_kext("RestrictEvents"),
         _ => false,
     }

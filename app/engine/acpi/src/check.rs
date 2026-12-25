@@ -166,7 +166,7 @@ fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(u
     let pairs: Vec<_> = renames.iter().filter(|(_, rename)| rename.change == Change::Name).filter_map(|(_, rename)| letters(rename)).collect();
     // A repaired scope: things move out of a condition or into one, but nothing comes or goes.
     let blocks = renames.iter().any(|(_, rename)| matches!(rename.change, Change::Block { .. }));
-    let faults = |ns: &Namespace| crate::rules::firmware::faults(ns).count();
+    let faults = |ns: &Namespace| crate::rules::firmware::faults(ns).count() + crate::rules::conditions::joined(ns).count();
     if blocks && faults(after) >= faults(before) {
         return false;
     }

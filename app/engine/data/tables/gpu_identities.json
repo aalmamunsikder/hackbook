@@ -2,13 +2,13 @@
  "schema": 1,
  "table": "gpu_identities",
  "about": "Graphics cards that macOS accepts only under the id of a sister model.",
- "asOf": "2026-12-22",
+ "asOf": "2026-12-25",
  "madeBy": "convert.py",
  "sources": [
   {
    "project": "OpCore Simplify",
    "url": "https://github.com/lzhoang2801/OpCore-Simplify",
-   "version": "14a09b815a2125b6ac080542338a1117759098b8",
+   "version": "1e685980025c49a5203a54f19f70a2772be23782",
    "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
    "licenceFile": "LICENSE-OpCore-Simplify.txt",
    "file": "Scripts/datasets/pci_data.py",

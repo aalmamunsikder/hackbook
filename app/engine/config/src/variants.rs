@@ -382,7 +382,9 @@ mod tests {
             let id = row["id"].as_str().unwrap();
             let by_hand = row["rules"][0]["when"] == "byHand";
             let extra = !by_hand && ["optional", "experimental"].contains(&row["tier"].as_str().unwrap());
-            assert_eq!(Extra::all().any(|extra| extra.kext().as_str() == id), extra, "{id}");
+            // PCs that need these get them by themselves now. Choices of Hackbook 1.3 may still name them.
+            let before = ["SimpleHDA", "GenericUSBXHCI"].contains(&id);
+            assert_eq!(Extra::all().any(|extra| extra.kext().as_str() == id), extra || before, "{id}");
         }
     }
 

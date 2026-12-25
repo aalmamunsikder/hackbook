@@ -528,12 +528,11 @@ fn nothing_about_a_version_is_said_if_none_can_be_made() {
 #[test]
 fn the_cores_are_asked_only_if_the_number_matters() {
     // An Intel laptop: the Mac model depends on it. A Ryzen: the changes for macOS do.
-    for name in ["Comet Lake laptop", "Ryzen 7 5800X on Linux"] {
-        // Such a report does not hold the model number, and without it the cores are no help.
+    for (name, model) in [("Comet Lake laptop", None), ("Comet Lake laptop", Some(0xa6)), ("Ryzen 7 5800X on Linux", None)] {
+        // A saved report does not hold the model number.
         let mut found = ordinary_pc(name).detection;
-        if name.contains("Comet") {
-            assert!(!ordinary_pc(name).view().asks_cores);
-            found.profile.cpu.signature = Some(CpuSignature { family: 6, model: 0xa6, stepping: 0 });
+        if let Some(model) = model {
+            found.profile.cpu.signature = Some(CpuSignature { family: 6, model, stepping: 0 });
         }
         let pc = from_detection(found).unwrap();
         let view = pc.view();

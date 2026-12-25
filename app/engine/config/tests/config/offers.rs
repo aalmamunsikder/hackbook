@@ -234,6 +234,7 @@ fn follow(pc: &HardwareProfile, plan: &ResolvedPlan) -> Vec<String> {
         resolved: plan,
         model: Some(&mac.model),
         asked: Default::default(),
+        pretend_network: None,
     });
     if acpi.is_blocked() {
         let blocked = acpi.results.iter().filter(|result| result.outcome == AcpiOutcome::Blocked);
@@ -293,7 +294,7 @@ fn follow(pc: &HardwareProfile, plan: &ResolvedPlan) -> Vec<String> {
 const NOT_YET: [&str; 5] = [
     // Boards for high-end desktops and servers.
     "acpi.reason.highEndDesktop",
-    // The licences of NootedRed and NootRX forbid what Hackbook does.
+    // The licence of NootRX forbids what Hackbook does.
     "kexts.gpuDriverNotYet",
     "config: NeedNotMet { need: GraphicsDriver(Noot",
     // Polaris 12 cards that no table lists, and Coffee Lake graphics other than UHD 630 on

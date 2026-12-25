@@ -212,7 +212,7 @@ fn a_device_with_metal_wins_over_a_card_without() {
 fn unknown_graphics_and_unknown_wiring_have_their_own_codes() {
     let unknown = Pc::desktop(C::CoffeeLakeS, "Intel Core i5-8400").card("1002-FFFE").assess();
     assert_eq!((codes(&unknown), unknown.suggested), (vec![BlockerCode::GpuNotKnown], None));
-    let laptop = Pc::laptop(C::IceLakeU, "Intel Core i7-1065G7").igpu("8086-8A56").card("1002-67DF").assess();
+    let laptop = Pc::laptop(C::IceLakeU, "Intel Core i7-1065G7").igpu("8086-5906").card("1002-67DF").assess();
     assert_eq!((codes(&laptop), laptop.suggested), (vec![BlockerCode::PanelWiringNotKnown], None));
 }
 
@@ -290,7 +290,7 @@ fn a_release_without_a_mac_model_is_not_possible() {
     assert_eq!(old.args["release"], BigSur.to_string());
     assert!(report.consents.iter().all(|request| !request.releases.contains(&Monterey)));
     // A release with another reason keeps it.
-    let none = Pc::laptop(C::IceLakeU, "Intel Core i5-1035G1").igpu("8086-8A56");
+    let none = Pc::laptop(C::IceLakeU, "Intel Core i5-1035G1").igpu("8086-5906");
     assert_eq!(with_models(&none, |_, _| false), none.assess());
 }
 
@@ -478,7 +478,7 @@ fn the_reason_for_the_whole_pc_is_the_most_useful_one() {
     let hidden = |pc: Pc| pc.no_drives().behind(2, StorageMode::Vmd, "");
     assert_eq!(key(&hidden(desktop())), "compat.intelVmd");
     // No setting helps these.
-    let laptop = Pc::laptop(C::IceLakeU, "Intel Core i5-1035G1").igpu("8086-8A56");
+    let laptop = Pc::laptop(C::IceLakeU, "Intel Core i5-1035G1").igpu("8086-5906");
     assert_eq!(key(&hidden(laptop.clone())), "compat.noSupportedGpuBuiltIn");
     assert_eq!(key(&hidden(desktop().edit(|p| p.cpu.features.sse4_2 = Tri::No))), "compat.cpuTooOld");
     // The scan may describe a disguise.

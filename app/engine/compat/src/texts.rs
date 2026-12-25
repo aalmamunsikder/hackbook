@@ -513,8 +513,8 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.release.tahoeSound",
         "Speakers and headphone socket may stay silent",
-        "Apple removed the driver for built-in PC sound in macOS Tahoe. Sound through HDMI, DisplayPort and USB should still work.",
-        "Use a USB headset or speakers, or choose macOS Sequoia.",
+        "Apple removed the driver for built-in PC sound in macOS Tahoe. Hackbook adds an unofficial one that does not work in every PC. Sound through HDMI, DisplayPort and USB does not need it.",
+        "Have a USB headset or speakers ready, or choose macOS Sequoia.",
     ),
     t(
         "compat.release.tahoeSoundPatched",

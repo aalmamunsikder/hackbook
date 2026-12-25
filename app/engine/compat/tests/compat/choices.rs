@@ -41,13 +41,13 @@ fn a_card_without_an_id_leaves_the_picture_to_another_device() {
     assert_eq!(listed.gpu.display, card());
 }
 
-/// These two need a driver that Hackbook can't use. With another device in the PC, they must not cost any version.
+/// Navi 22 needs a driver that Hackbook can't use. With another device in the PC, it must not cost any version.
 #[test]
 fn a_device_that_nobody_can_set_up_leaves_the_picture_to_another_one() {
     let alder = Pc::desktop(C::AlderLakeS, "Intel Core i5-12400").igpu("8086-4692").card("1002-73DF");
-    let apu = Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638").card("10DE-1C03");
-    for (pc, display) in [(alder, igpu()), (apu, card())] {
-        let other = if display == card() { igpu() } else { card() };
+    let apu = Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638").card("1002-73DF");
+    for pc in [alder, apu] {
+        let (display, other) = (igpu(), card());
         let report = pc.assess();
         for release in [Monterey, Ventura, Sonoma, Sequoia] {
             let plan = report.release(release).unwrap().gpu_plan.as_ref().unwrap_or_else(|| panic!("{release}"));

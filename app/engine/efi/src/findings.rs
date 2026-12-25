@@ -128,6 +128,9 @@ impl Editor {
         if on("VirtualSMC") && on("FakeSMC") {
             add("smc", Level::Stop, "Two drivers for the same thing".into(), "VirtualSMC and FakeSMC both answer in the place of a Mac's chip. Use only one of them.".into(), Some("Switch FakeSMC Off"), way("Kernel/Add"));
         }
+        if on("NootedRed") && on("WhateverGreen") {
+            add("graphics", Level::Stop, "Two drivers for the graphics".into(), "NootedRed and WhateverGreen change the same parts of macOS. For the graphics of an AMD processor, use only NootedRed.".into(), Some("Switch WhateverGreen Off"), way("Kernel/Add"));
+        }
 
         // Drivers of OpenCore.
         let efi_on = |name: &str| {
@@ -403,9 +406,10 @@ impl Editor {
                 next.doc.apply(&[Change::Remove { path: kext::entry_path(second) }])?;
             }
             ("order", _) => edit::reorder(&mut next.doc, &right_order(&self.now))?,
-            ("smc", _) => {
+            (two @ ("smc" | "graphics"), _) => {
+                let other = if two == "smc" { "FakeSMC" } else { "WhateverGreen" };
                 for (path, _) in self.items("Kernel/Add") {
-                    if self.kext(&self.text_in(&path, "BundlePath")).is_some_and(|kext| kext.name().eq_ignore_ascii_case("FakeSMC")) {
+                    if self.kext(&self.text_in(&path, "BundlePath")).is_some_and(|kext| kext.name().eq_ignore_ascii_case(other)) {
                         off(next, &path)?;
                     }
                 }

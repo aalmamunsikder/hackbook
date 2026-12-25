@@ -28,6 +28,8 @@ pub struct AcpiInput<'a> {
     /// The chosen Mac model. It sets the USB power values.
     pub model: Option<&'a MacModelId>,
     pub asked: Asked,
+    /// The address for a pretended network port, if macOS can use no card inside this PC.
+    pub pretend_network: Option<[u8; 6]>,
 }
 
 /// Changes that nobody gets without asking. [`AcpiHints`] says which of them fit this PC.
@@ -145,6 +147,8 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     ]);
     parts.extend(rules::backlight::rules(&pc));
     parts.push(rules::surface::rule(&pc));
+    let network = parts.len();
+    parts.push(rules::pretend_network::rule(&pc, input.pretend_network));
     parts.push(rules::xosi::rule(&pc));
     let hub = parts.len();
     parts.push(rules::usb_hub::rule(&pc, input.asked.usb_hub_off));
@@ -167,6 +171,7 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     let made = |at: usize| parts.get(at).is_some_and(|part| part.result.outcome == AcpiOutcome::Generated);
     let is_made = |part: Part| part.result.outcome == AcpiOutcome::Generated;
     hints.rhub_disabled = made(hub);
+    hints.pretend_network = made(network);
     // A fault that is there anyway is mended without asking.
     let needless = !input.asked.usb_hub_off && made(hub);
     hints.can_hide_hub = !needless && (made(hub) || (!input.asked.usb_hub_off && is_made(rules::usb_hub::rule(&pc, true))));
@@ -213,6 +218,7 @@ fn finish(parts: Vec<Part>, hints: AcpiHints) -> AcpiPlan {
         plan.deletes.clear();
         plan.patches.clear();
         plan.hints.rhub_disabled = false;
+        plan.hints.pretend_network = false;
         plan.hints.can_hide_hub = false;
         plan.hints.can_stay_asleep = false;
         plan.hints.switched_off.clear();

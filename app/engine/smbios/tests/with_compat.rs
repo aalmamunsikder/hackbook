@@ -259,6 +259,8 @@ const CPUS: &[Cpu] = &[
     (CpuCodename::Skylake, "6700K", 4, true, "8086-1912"),
     (CpuCodename::Skylake, "6700HQ", 4, true, "8086-191B"),
     (CpuCodename::KabyLakeR, "8250U", 4, true, "8086-5917"),
+    // Its small graphics have no driver in macOS.
+    (CpuCodename::KabyLake, "4415U", 2, true, "8086-5906"),
     (CpuCodename::CoffeeLakeS, "8400", 6, true, "8086-3E92"),
     (CpuCodename::CoffeeLakeS, "9400F", 6, true, ""),
     (CpuCodename::CoffeeLakeH, "9750H", 6, true, "8086-3E9B"),

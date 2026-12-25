@@ -123,8 +123,12 @@ pub(crate) enum When {
     SeveralSockets,
     NoAvx2,
     IntelBigPlatform,
-    /// Its BIOS changes the clocks of the cores.
-    AsusIceLakeLaptop,
+    /// Their BIOS changes the clocks of the cores. From Haswell on, and older ones before macOS 12.
+    AsusIntelLaptop,
+    /// The same laptops and the big platforms, where CpuTscSync does not work: older processors from macOS 12 on.
+    OldIntelClocks,
+    /// Laptops with an AMD processor by ASUS, or with the driver NootedRed (the reference).
+    AmdLaptopClocks,
     SandyBridge,
     SandyOrIvyBridge,
     /// Fast and slow cores together, and many of them.
@@ -157,8 +161,12 @@ pub(crate) enum When {
     LightSensor,
     /// USB controllers of some AMD laptops, by the maker of the laptop.
     AmdLaptopUsb,
+    /// By its USB id, or by its name in the tables of the PC.
+    FingerprintReader,
     /// A SATA controller that newer versions of macOS don't know, not in RAID mode.
     SataOnList,
+    /// Our tables have a pretended network port, because macOS can use no card in this PC.
+    PretendNetwork,
     /// Never by itself, only because another kext requires it.
     WithOthers,
     /// Never by itself. It is only in the list of the editor.

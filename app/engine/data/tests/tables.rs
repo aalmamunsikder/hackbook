@@ -26,7 +26,7 @@ fn json(text: &str) -> Value {
 fn the_tables_load_and_agree() {
     assert_eq!(data().check(), Ok(()));
     assert!(std::ptr::eq(data(), data()), "read once only");
-    assert_eq!(data().as_of, "2026-12-22");
+    assert_eq!(data().as_of, "2026-12-25");
     assert!(HardwareData::default().check().is_err(), "an empty table is not a good table");
 }
 
@@ -134,7 +134,7 @@ fn counts_match_the_reference() {
         (U::WifiRtw89, 0),
         (U::WifiOther, 485),
         (U::CardReaderRealtek, 3),
-        (U::Fingerprint, 1),
+        (U::Fingerprint, 122),
     ];
     assert_eq!(groups.len(), data.usb_groups.len());
     for (group, count) in groups {

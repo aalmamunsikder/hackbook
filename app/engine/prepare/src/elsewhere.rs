@@ -49,7 +49,7 @@ const STEPS: &[(&str, Way, &str)] = &[
     ("compat.release.tahoeProcessor", Way::Only(Sequoia), ""),
     ("compat.release.oldProcessor", Way::UpTo(Monterey), ""),
     ("compat.release.tahoe", Way::Another, "Don't use it for important work."),
-    ("compat.release.tahoeSound", Way::Only(Sequoia), "Use a USB headset or speakers."),
+    ("compat.release.tahoeSound", Way::Only(Sequoia), "Have a USB headset or speakers ready."),
     ("compat.release.tahoeSoundPatched", Way::Only(Sequoia), "Have a USB headset or speakers ready."),
     ("compat.release.wifiRemoved", Way::UpTo(Ventura), CABLE_OR_ADAPTER),
     ("compat.consent.rootPatching", Way::Older, "Say no if you don't want that."),

@@ -154,10 +154,11 @@ fn pretended_cpu(pc: &Pc, release: MacRelease) -> Result<Option<([u8; 4], Why)>,
         C::BroadwellE | C::BroadwellD => return row([0xd4, 0x06, 0x03, 0x00], "05.CE-03", Verified),
         C::CometLakeU => {
             // Two chips have this name. macOS knows only one, and only CPUID tells which it is.
-            let signature = pc.profile.cpu.signature;
-            let signature = signature.ok_or(ConfigError::MissingFact { fact: "model number of the processor" })?;
-            if signature.model == 0xa6 {
-                return row([0xec, 0x06, 0x08, 0x00], "05.CE-04", Verified);
+            match pc.profile.cpu.signature {
+                Some(signature) if signature.model == 0xa6 => return row([0xec, 0x06, 0x08, 0x00], "05.CE-04", Verified),
+                Some(_) => {}
+                // A report of another program does not say it. On the chip that macOS knows, this is its own id.
+                None => return row([0xec, 0x06, 0x08, 0x00], "05.CE-04", ReferenceOnly),
             }
         }
         _ => {}

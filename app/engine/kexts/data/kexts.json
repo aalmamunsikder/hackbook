@@ -150,6 +150,18 @@
       ]
     },
     {
+      "id": "NootedRed", "order": 66, "tier": "boot", "kernel": {"min": "19.0.0", "max": "25.99.99"}, "group": "graphics", "priority": 30, "requires": ["Lilu"],
+      "source": "github.com/ChefKissInc/NootedRed", "licence": "Thou Shalt Not Profit License 1.5", "evidence": "referenceOnly", "note": "Only this release: the licence of newer ones forbids any use with artificial intelligence. It must not run beside WhateverGreen or NootRX, and has to load before AppleALC (its author, discussion 422).",
+      "rules": [
+        {"rule": "04.GPU-2", "when": {"need": {"graphicsDriver": "nootedRed"}}, "reason": "kexts.why.graphics", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "nootedred", "bundles": [
+          {"path": "NootedRed.kext", "identifier": "org.ChefKiss.NootedRed"}
+        ]}
+      ]
+    },
+    {
       "id": "AppleALC", "order": 70, "tier": "feature", "kernel": {"min": "", "max": "25.99.99"}, "group": "audio", "priority": 10, "requires": ["Lilu"],
       "source": "github.com/acidanthera/AppleALC", "licence": "BSD style", "evidence": "verified", "note": "macOS 26 no longer has the driver that this kext patches (Dortania). OpenCore Legacy Patcher brings it back, so there the kext is of use if the PC needs that tool anyway.",
       "rules": [
@@ -163,10 +175,10 @@
       ]
     },
     {
-      "id": "SimpleHDA", "order": 80, "tier": "experimental", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "group": "audio", "priority": 20, "requires": ["Lilu"],
-      "source": "github.com/laobamac/SimpleHDA", "licence": null, "evidence": "verified", "note": "Contains the AppleALC settings, so AppleALC is not added as well. No licence for the whole, and its author says that it holds parts made by Apple. Its README says that sound was not checked on a real PC.",
+      "id": "SimpleHDA", "order": 80, "tier": "feature", "kernel": {"min": "25.0.0", "max": "25.99.99"}, "group": "audio", "priority": 20, "requires": ["Lilu"],
+      "source": "github.com/laobamac/SimpleHDA", "licence": null, "evidence": "verified", "note": "Contains the AppleALC settings, so AppleALC is not added as well. No licence for the whole, and its author says that it holds parts made by Apple. Its README says that sound was not checked on a real PC, but the reference adds it by itself, so we do too and say what it is.",
       "rules": [
-        {"rule": "04.AUDIO-3", "when": "soundWithoutPatches", "first": "tahoe", "reason": "kexts.why.soundExperimental", "evidence": "verified"}
+        {"rule": "04.AUDIO-3", "when": "soundWithoutPatches", "first": "tahoe", "reason": "kexts.why.soundExperimental", "evidence": "uncertain"}
       ],
       "builds": [
         {"component": "simplehda", "bundles": [
@@ -229,14 +241,27 @@
     },
     {
       "id": "CpuTscSync", "order": 130, "tier": "boot", "group": "tsc", "priority": 10, "requires": ["Lilu"],
-      "source": "github.com/acidanthera/CpuTscSync", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For high-end desktop and server boards, never for AMD (Dortania). Also for ASUS laptops with Ice Lake: seen on one, where macOS did not start without it. Processors without MSR 03Bh are not supported from macOS 12 on (its README).",
+      "source": "github.com/acidanthera/CpuTscSync", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For high-end desktop and server boards, never for AMD (Dortania). Also for ASUS laptops from Haswell on, as in the reference: seen on one with Ice Lake, where macOS did not start without it. Processors without MSR 03Bh are not supported from macOS 12 on (its README).",
       "rules": [
         {"rule": "04.CPU-6", "when": "intelBigPlatform", "reason": "kexts.why.clocks", "evidence": "referenceOnly"},
-        {"rule": "04.CPU-7", "when": "asusIceLakeLaptop", "reason": "kexts.why.clocks", "evidence": "uncertain"}
+        {"rule": "04.CPU-7", "when": "asusIntelLaptop", "reason": "kexts.why.clocks", "evidence": "uncertain"}
       ],
       "builds": [
         {"component": "cputscsync", "bundles": [
           {"path": "CpuTscSync.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "ForgedInvariant", "order": 131, "tier": "boot", "group": "tsc", "priority": 20, "requires": ["Lilu"],
+      "source": "github.com/ChefKissInc/ForgedInvariant", "licence": "Thou Shalt Not Profit License 1.5", "evidence": "referenceOnly", "note": "Only this release: the licence of newer ones forbids any use with artificial intelligence. Matches the clocks of processors that CpuTscSync can't: those of AMD, and those of Intel before Haswell from macOS 12 on.",
+      "rules": [
+        {"rule": "04.CPU-11", "when": "amdLaptopClocks", "reason": "kexts.why.clocks", "evidence": "referenceOnly"},
+        {"rule": "04.CPU-12", "when": "oldIntelClocks", "reason": "kexts.why.clocks", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "forgedinvariant", "bundles": [
+          {"path": "ForgedInvariant.kext", "identifier": "org.ChefKiss.ForgedInvariant"}
         ]}
       ]
     },
@@ -385,8 +410,8 @@
       ]
     },
     {
-      "id": "GenericUSBXHCI", "order": 185, "tier": "experimental", "kernel": {"min": "22.0.0", "max": "25.99.99"},
-      "source": "github.com/RattletraPM/GUX-RyzenXHCIFix", "licence": null, "evidence": "referenceOnly", "note": "For laptops with some AMD processors whose USB sockets stay dead. Its author calls it an experimental workaround.",
+      "id": "GenericUSBXHCI", "order": 185, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"},
+      "source": "github.com/RattletraPM/GUX-RyzenXHCIFix", "licence": null, "evidence": "referenceOnly", "note": "For laptops with some AMD processors. Without it, many of them stop while macOS starts its USB sockets. It only prepares the chip and then leaves it to the driver of Apple. Its author calls it a workaround, and the reference adds it by itself.",
       "rules": [
         {"rule": "04.USB-6", "when": "amdLaptopUsb", "reason": "kexts.why.usbController", "evidence": "referenceOnly"}
       ],
@@ -438,7 +463,7 @@
     },
     {
       "id": "RealtekRTL8100", "order": 220, "tier": "feature", "checksDevice": true,
-      "source": "github.com/Mieze/RealtekRTL8100", "licence": null, "evidence": "verified", "note": "Not in the catalogue: the project was closed without a release, and the copy that the reference uses can't be compared with an original. So the network table does not name it, and no plan asks for it.",
+      "source": "github.com/Mieze/RealtekRTL8100", "licence": "GPL-2.0", "evidence": "verified", "note": "The project was closed without a release. The copy is the same as in two independent repositories.",
       "rules": [
         {"rule": "04.NET-5", "when": {"network": "RealtekRTL8100"}, "reason": "kexts.why.network", "evidence": "verified"}
       ],
@@ -1172,10 +1197,22 @@
       ]
     },
     {
-      "id": "NativeTouchID", "order": 460, "tier": "optional", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "requires": ["Lilu"],
-      "source": "github.com/lzhoang2801/NativeTouchID", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For one fingerprint reader from Goodix. Needs a program in macOS that the person installs.",
+      "id": "NullEthernet", "order": 259, "tier": "feature",
+      "source": "github.com/RehabMan/OS-X-Null-Ethernet", "licence": "GPL-2.0", "evidence": "referenceOnly", "note": "A pretended port with an address, for the App Store and iMessage. Our own table SSDT-NETWORK describes it, so the driver is only there together with the table.",
       "rules": [
-        {"rule": "04.TOUCH-1", "when": {"usb": "fingerprint"}, "first": "ventura", "reason": "kexts.why.fingerprint", "evidence": "verified"}
+        {"rule": "04.NET-26", "when": "pretendNetwork", "reason": "kexts.why.pretendNetwork", "evidence": "referenceOnly"}
+      ],
+      "builds": [
+        {"component": "nullethernet", "bundles": [
+          {"path": "NullEthernet.kext", "identifier": "org.rehabman.driver.NullEthernet"}
+        ]}
+      ]
+    },
+    {
+      "id": "NativeTouchID", "order": 460, "tier": "optional", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/lzhoang2801/NativeTouchID", "licence": "BSD-3-Clause", "evidence": "verified", "note": "For fingerprint readers from ELAN and Goodix. Needs a program in macOS that the person installs.",
+      "rules": [
+        {"rule": "04.TOUCH-1", "when": "fingerprintReader", "first": "ventura", "reason": "kexts.why.fingerprint", "evidence": "verified"}
       ],
       "builds": [
         {"component": "nativetouchid", "bundles": [
@@ -1185,8 +1222,6 @@
     }
   ],
   "later": [
-    {"id": "NootRX", "why": "Its licence forbids any use for or with artificial intelligence, and Hackbook works with AI agents."},
-    {"id": "NootedRed", "why": "Its licence forbids any use for or with artificial intelligence, and Hackbook works with AI agents."},
-    {"id": "ForgedInvariant", "why": "Its licence forbids any use for or with artificial intelligence, and Hackbook works with AI agents."}
+    {"id": "NootRX", "why": "Its licence forbids any use for or with artificial intelligence, and Hackbook works with AI agents. Unlike NootedRed, it has no release from before that licence."}
   ]
 }

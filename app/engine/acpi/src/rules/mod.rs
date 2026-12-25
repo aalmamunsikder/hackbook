@@ -15,6 +15,7 @@ pub(crate) mod interrupts;
 pub(crate) mod old_cpu;
 pub(crate) mod plug;
 pub(crate) mod pmc;
+pub(crate) mod pretend_network;
 pub(crate) mod smbus;
 pub(crate) mod surface;
 pub(crate) mod uncore;

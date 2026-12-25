@@ -21,15 +21,40 @@ fn other_processors() {
     assert_eq!(find(&two.plan(), "AppleMCEReporterDisabler").kernel, range("19.0.0", ""));
 }
 
-/// Seen on one ASUS laptop with Ice Lake. Nobody knows more about others, so nobody else gets it.
+/// Seen on one ASUS laptop with Ice Lake, and the reference adds such a driver on every ASUS laptop.
 #[test]
-fn an_asus_laptop_with_ice_lake_gets_the_clock_driver() {
+fn an_asus_laptop_gets_a_clock_driver() {
     let brand = "Intel(R) Core(TM) i5-1035G1 CPU @ 1.00GHz";
-    let pc = |form, maker: &str| Pc::new(form, brand, CpuCodename::IceLakeU, Ventura).board(maker, "Example").plan();
-    let asus = pc(FormFactor::Laptop, "ASUSTeK COMPUTER INC.");
-    assert_eq!(find(&asus, "CpuTscSync").evidence, Evidence::Uncertain);
-    assert!(!has(&pc(FormFactor::Laptop, "LENOVO"), "CpuTscSync") && !has(&pc(FormFactor::Desktop, "ASUSTeK COMPUTER INC."), "CpuTscSync"));
-    assert!(!has(&Pc::laptop(Ventura).board("ASUSTeK COMPUTER INC.", "Example").plan(), "CpuTscSync"));
+    let pc = |form, maker: &str, codename, release| Pc::new(form, brand, codename, release).board(maker, "Example").plan();
+    let (asus, laptop) = ("ASUSTeK COMPUTER INC.", FormFactor::Laptop);
+    for codename in [CpuCodename::IceLakeU, CpuCodename::KabyLakeR, CpuCodename::HaswellUlt] {
+        let plan = pc(laptop, asus, codename, Ventura);
+        assert!(has(&plan, "CpuTscSync") && !has(&plan, "ForgedInvariant"), "{codename:?}");
+        assert_eq!(find(&plan, "CpuTscSync").evidence, Evidence::Uncertain);
+    }
+    // Processors without the register get the other driver, but never both.
+    for (release, driver, other) in [(BigSur, "CpuTscSync", "ForgedInvariant"), (Monterey, "ForgedInvariant", "CpuTscSync")] {
+        let plan = pc(laptop, asus, CpuCodename::IvyBridge, release);
+        assert!(has(&plan, driver) && !has(&plan, other), "{release:?}");
+    }
+    let old_big = pc(FormFactor::Desktop, "Example", CpuCodename::SandyBridgeE, Monterey);
+    assert!(has(&old_big, "ForgedInvariant"));
+    for plan in [pc(laptop, "LENOVO", CpuCodename::IceLakeU, Ventura), pc(FormFactor::Desktop, asus, CpuCodename::IceLakeU, Ventura)] {
+        assert!(!has(&plan, "CpuTscSync") && !has(&plan, "ForgedInvariant"));
+    }
+}
+
+/// The driver of the pretended port is there only together with our table.
+#[test]
+fn a_pretended_port_and_a_reader_in_the_tables_get_their_drivers() {
+    let mut pc = Pc::laptop(Ventura);
+    assert!(!has(&pc.plan(), "NullEthernet") && !has(&pc.plan(), "NativeTouchID"));
+    pc.acpi.pretend_network = true;
+    pc.acpi.fingerprint_reader = true;
+    assert!(has(&pc.plan(), "NullEthernet") && !has(&pc.plan(), "NativeTouchID"));
+    // This one also needs a program in macOS, so the person decides.
+    pc.choices.add.insert(kext("NativeTouchID"));
+    assert!(has(&pc.plan(), "NativeTouchID"));
 }
 
 /// 00, C03: the kext is there whenever `config` writes a name, on every macOS. The rule
@@ -129,7 +154,7 @@ fn an_intel_wifi_card_has_one_note() {
     assert_eq!(notes(Sequoia, None), one("wifiAfterwards", Severity::Warning));
     assert_eq!(notes(Sequoia, Some("10EC-8168")), one("wifiAfterwards", Severity::Info));
     // A socket without a driver is no help.
-    assert_eq!(notes(Sequoia, Some("10EC-8136")), one("wifiAfterwards", Severity::Warning));
+    assert_eq!(notes(Sequoia, Some("10EC-8137")), one("wifiAfterwards", Severity::Warning));
     assert_eq!(notes(Tahoe, None), one("wifiMaybeAfterwards", Severity::Warning));
 }
 
@@ -143,7 +168,7 @@ fn a_pc_without_internet_in_the_installer_is_told_before() {
         }
         notices(&pc.plan()).contains(&"netNoneInstalling")
     };
-    assert!(told(Sequoia, None) && told(Sequoia, Some("10EC-8136")));
+    assert!(told(Sequoia, None) && told(Sequoia, Some("10EC-8137")));
     assert!(!told(Sequoia, Some("10EC-8168")) && !told(Ventura, None));
     // Nobody knows about Wi-Fi in the installer of Sonoma, and that has a note of its own.
     assert!(!told(Sonoma, None));
@@ -367,4 +392,16 @@ fn choices_work_without_a_catalogue() {
     let choice = choose_kexts(&pc.input()).unwrap();
     assert_eq!(choice.kexts.iter().map(|kext| kext.id.clone()).collect::<BTreeSet<_>>(), ids);
     assert!(matches!(pc.try_plan(), Err(KextError::NotYet { .. })));
+}
+
+/// Without it, many of these laptops stop while macOS starts the USB sockets.
+#[test]
+fn laptops_with_an_amd_processor_get_help_with_usb() {
+    let gets = |pc: Pc, id: &str| {
+        let mut pc = pc.usb(id);
+        pc.data = hackbook_data::HardwareData::bundled().unwrap().clone();
+        has(&pc.plan(), "GenericUSBXHCI")
+    };
+    assert!(gets(Pc::laptop(Sequoia), "1022-1639") && !gets(Pc::laptop(Sequoia), "8086-02ED"));
+    assert!(!gets(Pc::desktop(Sequoia), "1022-1639"));
 }

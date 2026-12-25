@@ -1,8 +1,8 @@
 {
   "format": 1,
   "status": "published",
-  "sequence": 10,
-  "publishedUtc": "2026-12-24T18:00:00Z",
+  "sequence": 12,
+  "publishedUtc": "2026-12-25T21:00:00Z",
   "minAppVersion": "0.1.0",
   "opencoreVersion": "1.0.8",
   "configSchema": "1.0.8",
@@ -6514,17 +6514,17 @@
     {
       "id": "nativetouchid",
       "displayName": "NativeTouchID",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "origin": {
         "kind": "officialRelease",
         "repo": "lzhoang2801/NativeTouchID",
-        "tag": "1.0.0"
+        "tag": "1.0.1"
       },
       "urls": [
-        "https://github.com/lzhoang2801/NativeTouchID/releases/download/1.0.0/NativeTouchID-1.0.0-RELEASE.zip"
+        "https://github.com/lzhoang2801/NativeTouchID/releases/download/1.0.1/NativeTouchID-1.0.1-RELEASE.zip"
       ],
-      "size": 1802156,
-      "sha256": "2902240c2898f290cee0b68ba7173c2c937661be518ecbcaa4af02da343f2a29",
+      "size": 2856290,
+      "sha256": "2c82177d214d328d98bd2a4151d4f501fed17c9463cb2723503c2e7392eb8fd5",
       "payload": {
         "kind": "zipArchive",
         "extract": [
@@ -6533,28 +6533,75 @@
             "source": "NativeTouchID.kext",
             "output": "NativeTouchID.kext",
             "isDir": true,
-            "treeSha256": "21c39241464a2916ce7ac9ee5b8017edfeebb7caf9e8577e38c32ccdc94632e4"
+            "treeSha256": "72541e2a8bf31e5e8c6321f152ea6ad855bd2a075faa4ee8a54dc9c80073c6d9"
           }
         ],
         "kexts": [
           {
             "path": "NativeTouchID.kext",
             "identifier": "com.lzhoang2801.NativeTouchID",
-            "bundleVersion": "1.0.0",
+            "bundleVersion": "1.0.1",
             "executable": "Contents/MacOS/NativeTouchID",
             "libraries": {
               "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0",
+              "com.apple.iokit.IOPCIFamily": "2.9",
               "com.apple.kpi.iokit": "12.0.0",
-              "com.apple.kpi.libkern": "12.0.0"
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0"
             },
             "lowestKernel": "22.0.0",
-            "pciMatches": []
+            "pciMatches": [
+              "0x02aa8086",
+              "0x02ab8086",
+              "0x02fb8086",
+              "0x06aa8086",
+              "0x06ab8086",
+              "0x06fb8086",
+              "0x34aa8086",
+              "0x34ab8086",
+              "0x34fb8086",
+              "0x43aa8086",
+              "0x43ab8086",
+              "0x43fb8086",
+              "0x43fd8086",
+              "0x4daa8086",
+              "0x4dab8086",
+              "0x4dfb8086",
+              "0x51aa8086",
+              "0x51ab8086",
+              "0x51fb8086",
+              "0x54aa8086",
+              "0x54ab8086",
+              "0x54fb8086",
+              "0x7a2a8086",
+              "0x7a2b8086",
+              "0x7a798086",
+              "0x7a7b8086",
+              "0x7aaa8086",
+              "0x7aab8086",
+              "0x7af98086",
+              "0x7afb8086",
+              "0x9daa8086",
+              "0x9dab8086",
+              "0x9dfb8086",
+              "0xa0aa8086",
+              "0xa0ab8086",
+              "0xa0de8086",
+              "0xa0df8086",
+              "0xa0fb8086",
+              "0xa0fd8086",
+              "0xa0fe8086",
+              "0xa32a8086",
+              "0xa32b8086",
+              "0xa37b8086"
+            ]
           }
         ]
       },
       "licence": {
         "spdx": "BSD-3-Clause",
-        "textUrl": "https://github.com/lzhoang2801/NativeTouchID/blob/1.0.0/LICENSE",
+        "textUrl": "https://github.com/lzhoang2801/NativeTouchID/blob/1.0.1/LICENSE",
         "mayMirror": false,
         "notice": null
       },
@@ -7454,6 +7501,118 @@
       ]
     },
     {
+      "id": "nootedred",
+      "displayName": "NootedRed",
+      "version": "0.8.10",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "ChefKissInc/NootedRed",
+        "tag": "v0.8.10"
+      },
+      "urls": [
+        "https://github.com/ChefKissInc/NootedRed/releases/download/v0.8.10/NootedRed-0.8.10-RELEASE.zip"
+      ],
+      "size": 1257970,
+      "sha256": "28767001f2bbe12d648313e0e3b0c5adb1ac2c2d1f844e4212ee2f88d486da66",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "NootedRed.kext",
+            "output": "NootedRed.kext",
+            "isDir": true,
+            "treeSha256": "f605b994e5d60dfeac420a0a66913fa61c651aae495ab50007df0fbfd5dd0d18"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "NootedRed.kext",
+            "identifier": "org.ChefKiss.NootedRed",
+            "bundleVersion": "0.8.10",
+            "executable": "Contents/MacOS/NootedRed",
+            "libraries": {
+              "as.vit9696.Lilu": "1.7.0",
+              "com.apple.iokit.IOPCIFamily": "1.0.0b1",
+              "com.apple.kpi.bsd": "10.0.0",
+              "com.apple.kpi.dsep": "10.0.0",
+              "com.apple.kpi.iokit": "10.0.0",
+              "com.apple.kpi.libkern": "10.0.0",
+              "com.apple.kpi.mach": "10.0.0",
+              "com.apple.kpi.unsupported": "10.0.0"
+            },
+            "lowestKernel": "18.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": "https://github.com/ChefKissInc/NootedRed/blob/v0.8.10/LICENSE",
+        "mayMirror": false,
+        "notice": "Thou Shalt Not Profit License 1.5. Not for commercial use."
+      },
+      "notes": [
+        "From the release that came with the Thou Shalt Not Profit License 1.5. The author changed the licence on 10 October 2026, and the new one forbids any use with artificial intelligence. So never take a newer version without reading its licence."
+      ]
+    },
+    {
+      "id": "forgedinvariant",
+      "displayName": "ForgedInvariant",
+      "version": "1.5.0",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "ChefKissInc/ForgedInvariant",
+        "tag": "v1.5.0"
+      },
+      "urls": [
+        "https://github.com/ChefKissInc/ForgedInvariant/releases/download/v1.5.0/ForgedInvariant-1.5.0-RELEASE.zip"
+      ],
+      "size": 10451,
+      "sha256": "e684d3bf4c8a10e2b5e1d42ac5c9760e26ed2add8e40e319f3951ea8d41b04c7",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "ForgedInvariant.kext",
+            "output": "ForgedInvariant.kext",
+            "isDir": true,
+            "treeSha256": "ce7be34846413c8ce886dfd34bf37999a9e3535b0c3dc2ce7c546322fcb1273b"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "ForgedInvariant.kext",
+            "identifier": "org.ChefKiss.ForgedInvariant",
+            "bundleVersion": "1.5.0",
+            "executable": "Contents/MacOS/ForgedInvariant",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOACPIFamily": "1.0.0d1",
+              "com.apple.kpi.bsd": "10.0.0",
+              "com.apple.kpi.dsep": "10.0.0",
+              "com.apple.kpi.iokit": "10.0.0",
+              "com.apple.kpi.libkern": "10.0.0",
+              "com.apple.kpi.mach": "10.0.0",
+              "com.apple.kpi.unsupported": "10.0.0"
+            },
+            "lowestKernel": "10.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": null,
+        "textUrl": "https://github.com/ChefKissInc/ForgedInvariant/blob/v1.5.0/LICENSE",
+        "mayMirror": false,
+        "notice": "Thou Shalt Not Profit License 1.5. Not for commercial use."
+      },
+      "notes": [
+        "From the release that came with the Thou Shalt Not Profit License 1.5. The author changed the licence on 10 October 2026, and the new one forbids any use with artificial intelligence. So never take a newer version without reading its licence."
+      ]
+    },
+    {
       "id": "smcradeonsensors",
       "displayName": "SMCRadeonSensors",
       "version": "2.4.0",
@@ -7745,15 +7904,15 @@
       "version": "341.0.2",
       "origin": {
         "kind": "pinnedCommit",
-        "repo": "dortania/OpenCore-Install-Guide",
-        "commit": "6680f2df86de1283083b0208e8a8042fa1952b2c",
-        "path": "extra-files/CtlnaAHCIPort.kext.zip"
+        "repo": "lzhoang2801/lzhoang2801.github.io",
+        "commit": "819ac0d4b49dba10eaee5edbed0b6b53087133f8",
+        "path": "public/extra-files/CtlnaAHCIPort-v3.4.1.zip"
       },
       "urls": [
-        "https://raw.githubusercontent.com/dortania/OpenCore-Install-Guide/6680f2df86de1283083b0208e8a8042fa1952b2c/extra-files/CtlnaAHCIPort.kext.zip"
+        "https://raw.githubusercontent.com/lzhoang2801/lzhoang2801.github.io/819ac0d4b49dba10eaee5edbed0b6b53087133f8/public/extra-files/CtlnaAHCIPort-v3.4.1.zip"
       ],
-      "size": 46085,
-      "sha256": "d55d6372f459488d56a39bef178421f2fda84a169034227faec31b36f61d9a39",
+      "size": 46095,
+      "sha256": "c8cf54f8b98995d076f365765025068e3d612f6337e279774203441c06f1a474",
       "payload": {
         "kind": "zipArchive",
         "extract": [
@@ -7762,7 +7921,7 @@
             "source": "CtlnaAHCIPort.kext",
             "output": "CtlnaAHCIPort.kext",
             "isDir": true,
-            "treeSha256": "674af32b3a4af6d8833796c186448af55648bc732d61922a0faa3917624a7917"
+            "treeSha256": "fc0a530b8035f00f30a170e7e9db615421fd05de9bf05feccfa98a98bfe3a766"
           }
         ],
         "kexts": [
@@ -7790,6 +7949,11 @@
               "0x3b228086",
               "0x3b298086",
               "0x3b2f8086",
+              "0x43eb1022",
+              "0x78011022",
+              "0x78041022",
+              "0x79011022",
+              "0x79041022",
               "0x8c028086",
               "0x8c038086",
               "0x8c838086",
@@ -7811,10 +7975,10 @@
         "spdx": null,
         "textUrl": null,
         "mayMirror": false,
-        "notice": "No licence of its own was found. Only from the original repository."
+        "notice": "No licence of its own was found. Only from this repository."
       },
       "notes": [
-        "Dortania's guide tells people to use it from Big Sur on."
+        "The program file is the same, byte for byte, as in Dortania's guide. This copy lists the SATA controllers of AMD as well."
       ]
     },
     {
@@ -7823,15 +7987,15 @@
       "version": "0.9.2",
       "origin": {
         "kind": "pinnedCommit",
-        "repo": "khronokernel/Legacy-Kexts",
-        "commit": "4dfc274111abdc94e94498d1e76d9354f3700fc9",
-        "path": "Injectors/Zip/SATA-unsupported.kext.zip"
+        "repo": "lzhoang2801/lzhoang2801.github.io",
+        "commit": "819ac0d4b49dba10eaee5edbed0b6b53087133f8",
+        "path": "public/extra-files/SATA-unsupported-v0.9.2.zip"
       },
       "urls": [
-        "https://raw.githubusercontent.com/khronokernel/Legacy-Kexts/4dfc274111abdc94e94498d1e76d9354f3700fc9/Injectors/Zip/SATA-unsupported.kext.zip"
+        "https://raw.githubusercontent.com/lzhoang2801/lzhoang2801.github.io/819ac0d4b49dba10eaee5edbed0b6b53087133f8/public/extra-files/SATA-unsupported-v0.9.2.zip"
       ],
-      "size": 2381,
-      "sha256": "319bba55113888fe58b57cc6bcb1fda506929a370996d7e067fc5578e9c61b84",
+      "size": 1316,
+      "sha256": "942395056afa1e1d0e06fb501ab7c0130bf687d00e08b02c271844769056a57c",
       "payload": {
         "kind": "zipArchive",
         "extract": [
@@ -7840,7 +8004,7 @@
             "source": "SATA-unsupported.kext",
             "output": "SATA-unsupported.kext",
             "isDir": true,
-            "treeSha256": "e30edfbceadd3e82e39ac23225dd3268c1f3fe19d8888340e3edcc4078cc7885"
+            "treeSha256": "27a9d70fdeb00d14d26e814cac04230bac36fe9d0d4c089787c44ada1d28c193"
           }
         ],
         "kexts": [
@@ -7854,6 +8018,11 @@
             "pciMatches": [
               "0x28228086",
               "0x282a8086",
+              "0x43eb1022",
+              "0x78011022",
+              "0x78041022",
+              "0x79011022",
+              "0x79041022",
               "0x9d038086",
               "0x9dd38086",
               "0xa1038086",
@@ -7867,10 +8036,122 @@
         "spdx": null,
         "textUrl": null,
         "mayMirror": false,
-        "notice": "No licence of its own was found. Only from the original repository."
+        "notice": "No licence of its own was found. Only from this repository."
       },
       "notes": [
-        "Dortania's guide tells people to use it up to Catalina."
+        "A list without a program. This copy has the SATA controllers of AMD as well as those of Dortania's guide."
+      ]
+    },
+    {
+      "id": "realtekrtl8100",
+      "displayName": "RealtekRTL8100",
+      "version": "2.0.1",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "lzhoang2801/lzhoang2801.github.io",
+        "commit": "819ac0d4b49dba10eaee5edbed0b6b53087133f8",
+        "path": "public/extra-files/RealtekRTL8100-v2.0.1.zip"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/lzhoang2801/lzhoang2801.github.io/819ac0d4b49dba10eaee5edbed0b6b53087133f8/public/extra-files/RealtekRTL8100-v2.0.1.zip"
+      ],
+      "size": 56031,
+      "sha256": "7fa6624e771ae08fd60db52338b2374226d983e43433c7ec4d8e48375f96aeb8",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RealtekRTL8100.kext",
+            "output": "RealtekRTL8100.kext",
+            "isDir": true,
+            "treeSha256": "98b8de2b23330ba370c7ea3df4478152d90597eabec0afc51208d13413c56f90"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RealtekRTL8100.kext",
+            "identifier": "com.insanelymac.RealtekRTL8100",
+            "bundleVersion": "2.0.1",
+            "executable": "Contents/MacOS/RealtekRTL8100",
+            "libraries": {
+              "com.apple.iokit.IONetworkingFamily": "1.5.0",
+              "com.apple.iokit.IOPCIFamily": "1.7",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "8.10.0",
+            "pciMatches": [
+              "0x813610ec"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": null,
+        "mayMirror": false,
+        "notice": "The licence says GPL-2.0. Nobody publishes the binary with a release of its own."
+      },
+      "notes": [
+        "Mieze never published a finished file. The program file is the same, byte for byte, as in two independent repositories (kkzzhizhou/Dell-3443-Hackintosh, verfasor/X230-Hackintosh)."
+      ]
+    },
+    {
+      "id": "nullethernet",
+      "displayName": "NullEthernet",
+      "version": "1.0.6",
+      "origin": {
+        "kind": "pinnedCommit",
+        "repo": "5T33Z0/OC-Little-Translated",
+        "commit": "11127f15075bbce13bd510a4995dec87a9fbdca6",
+        "path": "Content/01_Adding_missing_Devices_and_enabling_Features/Fake_Ethernet_Controller_(LAN)/NullEthernet.kext.zip"
+      },
+      "urls": [
+        "https://raw.githubusercontent.com/5T33Z0/OC-Little-Translated/11127f15075bbce13bd510a4995dec87a9fbdca6/Content/01_Adding_missing_Devices_and_enabling_Features/Fake_Ethernet_Controller_(LAN)/NullEthernet.kext.zip"
+      ],
+      "size": 10471,
+      "sha256": "5661432af81d0fb6e31963d52a5a04c9f69b851801c150b04e920de935657787",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "NullEthernet.kext",
+            "output": "NullEthernet.kext",
+            "isDir": true,
+            "treeSha256": "b0a79dc228e3a5b3b3c8f2da2a28eb7e9c1e1105a6b2e8e812e2d76ac600fe9f"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "NullEthernet.kext",
+            "identifier": "org.rehabman.driver.NullEthernet",
+            "bundleVersion": "1.0.6",
+            "executable": "Contents/MacOS/NullEthernet",
+            "libraries": {
+              "com.apple.iokit.IOACPIFamily": "1.0d1",
+              "com.apple.iokit.IONetworkingFamily": "1.1.0",
+              "com.apple.kpi.bsd": "8.10.0",
+              "com.apple.kpi.iokit": "8.10.0",
+              "com.apple.kpi.libkern": "8.10.0",
+              "com.apple.kpi.mach": "8.10.0"
+            },
+            "lowestKernel": "8.10.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-2.0-only",
+        "textUrl": "https://github.com/RehabMan/OS-X-Null-Ethernet/blob/master/README.md",
+        "mayMirror": false,
+        "notice": "The licence says GPL-2.0. Nobody publishes the binary with a release of its own."
+      },
+      "notes": [
+        "RehabMan published it on Bitbucket only. The program file is the same, byte for byte, in six independent repositories."
       ]
     },
     {

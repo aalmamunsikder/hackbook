@@ -256,3 +256,23 @@ fn a_finished_pc_can_stay_asleep_too() {
     assert!(crate::stay_asleep(&TestPc::desktop(CpuCodename::CoffeeLakeS, pci0([lpcb([clock()])])).tables).is_none());
     assert!(crate::stay_asleep(&[]).is_none());
 }
+
+const NETWORK: &str = "06.R5.26";
+
+#[test]
+fn a_pretended_network_port_has_the_address_of_the_mac() {
+    let mut pc = TestPc::laptop(CpuCodename::IceLakeU, pci0([lpcb([clock()])]));
+    let plan = pc.plan();
+    assert_eq!((outcome(&plan, NETWORK), plan.hints.pretend_network), (NotNeeded, false));
+    pc.pretend_network = Some([0x02, 0x4B, 0xA1, 0x00, 0xFF, 0x7E]);
+    let plan = pc.plan();
+    assert_eq!((outcome(&plan, NETWORK), plan.hints.pretend_network), (Generated, true));
+    let table = bytes(&plan, "NETWORK");
+    assert!(contains(table, b"NULE0000") && contains(table, &[0x02, 0x4B, 0xA1, 0x00, 0xFF, 0x7E]));
+    // Only macOS sees it.
+    assert!(contains(table, b"Darwin"));
+    // Something of the PC has our name already.
+    let mut taken = TestPc::laptop(CpuCodename::IceLakeU, join([pci0([lpcb([clock()])]), scope(&crate::aml::Path(vec![*b"_SB_"]), device(*b"HKNE", adr(0)))]));
+    taken.pretend_network = pc.pretend_network;
+    assert!(!taken.plan().hints.pretend_network);
+}

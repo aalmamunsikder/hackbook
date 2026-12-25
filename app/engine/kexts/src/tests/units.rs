@@ -184,10 +184,8 @@ fn the_table_is_checked() {
     assert!(changed("\"evidence\": \"verified\"", "\"evidence\": \"hardwareTested\""));
     assert!(changed("{\"network\": \"IntelMausi\"}", "{\"network\": \"Nobody\"}"));
     assert!(changed("\"rule\"", "\"unknownField\": 1, \"rule\""));
-    // Their licences forbid what Hackbook does.
-    for id in ["NootRX", "NootedRed", "ForgedInvariant"] {
-        assert!(Table::bundled().unwrap().row(&kext(id)).is_none());
-    }
+    // Its licence forbids what Hackbook does.
+    assert!(Table::bundled().unwrap().row(&kext("NootRX")).is_none());
 }
 
 /// The real tables of the other crate.
@@ -200,7 +198,7 @@ fn works_with_the_bundled_tables() {
         pc.data = data.clone();
         let plan = pc.plan();
         assert!(has(&plan, "VoodooRMI") && has(&plan, "IntelBluetoothFirmware"));
-        assert_eq!(plan.audio.is_some(), release < Tahoe);
+        assert!(plan.audio.is_some());
         assert!(!notices(&plan).contains(&"netUnknown"));
     }
     // For every driver that the network table names, one of our kexts is chosen without being

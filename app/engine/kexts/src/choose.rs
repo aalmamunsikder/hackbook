@@ -385,8 +385,9 @@ fn sound(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) -> Option<Aud
         return None;
     };
     let codec = chip.id.and_then(|id| id.codec())?;
-    if facts.release == MacRelease::Tahoe && driver.row.id.as_str() == "AppleALC" {
-        notices.push(Message::warning("kexts.audioAfterPatches").with("device", &chip.name));
+    if facts.release == MacRelease::Tahoe {
+        let own = driver.row.id.as_str() == "AppleALC";
+        notices.push(Message::warning(if own { "kexts.audioAfterPatches" } else { "kexts.audioUnofficial" }).with("device", &chip.name));
     }
     let ranked = rank_layouts(facts.input.data.codecs.get(&codec)?, &profile.board, facts.laptop);
     let asked = facts.input.choices.audio_layout;
@@ -412,13 +413,13 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
     let (profile, plan) = (facts.input.profile, facts.input.plan);
     let display = profile.gpu(&plan.gpu.display);
     let name = display.map(|gpu| gpu.name.as_str()).unwrap_or_default();
-    // The licences of these two forbid what Hackbook does (see `kexts.json`).
-    let kext_missing = |need: &Need| matches!(need, Need::GraphicsDriver(GraphicsDriver::NootedRed | GraphicsDriver::NootRx));
-    if plan.needs.iter().any(kext_missing) {
+    // Its licence forbids what Hackbook does (see `kexts.json`).
+    if plan.needs.contains(&Need::GraphicsDriver(GraphicsDriver::NootRx)) {
         // The picture depends on a driver that this version does not add (00, B01).
         notices.push(Message::blocker("kexts.gpuDriverNotYet").with("device", name));
     }
-    if facts.release == MacRelease::Tahoe && display.is_some_and(|gpu| gpu.vendor() == GpuVendor::Amd) {
+    // What it says is about WhateverGreen.
+    if facts.release == MacRelease::Tahoe && picks.contains_key(&id("WhateverGreen")) && display.is_some_and(|gpu| gpu.vendor() == GpuVendor::Amd) {
         notices.push(Message::warning("kexts.tahoeAmdGraphics").with("device", name));
     }
     if facts.surface {

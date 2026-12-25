@@ -151,7 +151,7 @@ fn u16_the_panel_decides_on_a_laptop() {
 
 #[test]
 fn u17_a_good_second_chip_does_not_help_the_panel() {
-    let report = laptop().igpu("8086-8A56").card("1002-67DF").panel(igpu()).assess();
+    let report = laptop().igpu("8086-5906").card("1002-67DF").panel(igpu()).assess();
     assert_eq!((states(&report).as_str(), report.outcome), ("---------", Outcome::NotPossible));
     assert_eq!(codes(&report), [BlockerCode::LaptopPanelGpuUnsupported]);
 }
@@ -160,7 +160,7 @@ fn u17_a_good_second_chip_does_not_help_the_panel() {
 
 #[test]
 fn a_guess_about_the_panel_is_not_a_no() {
-    let report = laptop().igpu("8086-8A56").card("1002-67DF").assess();
+    let report = laptop().igpu("8086-5906").card("1002-67DF").assess();
     assert_eq!(report.outcome, Outcome::NeedsUserFix);
     assert_eq!(report.blockers[0].message.key.as_str(), "compat.panelNotKnown");
 }

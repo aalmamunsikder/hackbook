@@ -25,15 +25,20 @@ const SCOPE: u8 = 0x10;
 /// What is left of it, the rule for scopes reports.
 pub(crate) fn repair(original: &Namespace, tables: &mut Vec<Table>) -> Option<Part> {
     let (mut renames, mut evidence, mut tries) = (Vec::new(), Evidence::ReferenceOnly, 0);
-    if faults(original).next().is_none() {
-        return None;
+    if faults(original).next().is_some() {
+        while let Some((made, after, sure)) = next(tables, original.stop, &mut tries) {
+            renames.extend(made);
+            *tables = after;
+            if sure == Evidence::Uncertain {
+                evidence = sure;
+            }
+        }
     }
-    while let Some((made, after, sure)) = next(tables, original.stop, &mut tries) {
+    // One by one, because every change needs places that are still the same as before.
+    while renames.len() < MOST_TRIES {
+        let Some((made, after)) = separated(tables, original.stop) else { break };
         renames.extend(made);
         *tables = after;
-        if sure == Evidence::Uncertain {
-            evidence = sure;
-        }
     }
     let part = Part::made(RULE, "acpi.reason.scopeRepaired", evidence).essential(true);
     (!renames.is_empty()).then_some(Part { renames, ..part })
@@ -61,6 +66,80 @@ fn next(tables: &[Table], stop: &Stop, tries: &mut usize) -> Option<(Vec<Rename>
         }
     }
     None
+}
+
+/// macOS joins two conditions that touch each other and runs both where the first one stands. If
+/// that is inside a scope, a name in the second one without the sign for the root is looked for in
+/// the wrong place. One byte that does nothing between the two keeps them apart.
+fn separated(tables: &[Table], stop: &Stop) -> Option<(Vec<Rename>, Vec<Table>)> {
+    let ns = read(tables, stop).ok()?;
+    let mut places = joined(&ns).filter_map(|(second, name)| Some((name, (second.at, moved(&ns, second)?))));
+    places.find_map(|(name, edit)| {
+        let (made, after) = patches(&ns, &[edit], &name)?;
+        read(&after, stop).is_ok_and(|new| new.dark.len() <= ns.dark.len()).then_some((made, after))
+    })
+}
+
+/// Every condition that macOS would run in the scope of the one before it, and the name in it.
+pub(crate) fn joined<'n>(ns: &'n Namespace) -> impl Iterator<Item = (&'n Block, String)> {
+    ns.blocks.iter().filter_map(|second| {
+        let name = guarded(ns, second)?;
+        let touches = |first: &&Block| {
+            let alone = around(ns, first.at).all(|outer| outer.at == first.at);
+            let inside = first.limit < ns.bytes(0).len();
+            first.table == 0 && first.op != SCOPE && first.end == second.at && inside && alone
+        };
+        ns.blocks.iter().find(touches).map(|_| (second, name))
+    })
+}
+
+/// The name in `If (CondRefOf (\_SB.X)) { Scope (_SB.X) { … } }`, if `block` is that and nothing
+/// else, outside of everything.
+fn guarded(ns: &Namespace, block: &Block) -> Option<String> {
+    let bytes = ns.bytes(0);
+    if block.table != 0 || block.op != IF || block.limit != bytes.len() {
+        return None;
+    }
+    let scope = inner_scope(ns, block)?;
+    let name = bytes.get(length_end(bytes, scope.at + 1)?..scope.start)?;
+    // More than one part, and named from the place where it stands.
+    let several = matches!(name.first(), Some(0x2E | 0x2F));
+    let question = bytes.get(length_end(bytes, block.at + 1)?..block.start)?;
+    let same = question.strip_prefix(&[0x5B, 0x12, b'\\'])?.strip_suffix(&[0])? == name;
+    let path = ns.nodes.iter().find(|node| node.table == 0 && (scope.at..scope.start).contains(&node.name_at))?.path;
+    (several && same).then(|| ns.acpi_path(path).map(|path| path.to_string()).unwrap_or_default())
+}
+
+/// The scope that fills `block`, after bytes that do nothing.
+fn inner_scope<'n>(ns: &'n Namespace, block: &Block) -> Option<&'n Block> {
+    let first = ns.bytes(0).get(block.start..block.end)?.iter().position(|byte| *byte != NOTHING)?;
+    let fills = |one: &&Block| one.table == 0 && one.op == SCOPE && one.at == block.start + first && one.end == block.end;
+    ns.blocks.iter().find(fills)
+}
+
+fn length_end(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(at + 1 + usize::from(bytes.get(at)? >> 6))
+}
+
+/// The start of `block`, as long as before, with a byte that does nothing in front.
+fn moved(ns: &Namespace, block: &Block) -> Option<Vec<u8>> {
+    let (bytes, scope) = (ns.bytes(0), inner_scope(ns, block)?);
+    let question = length_end(bytes, block.at + 1)?;
+    let question = if scope.at > block.start {
+        // There is a spare byte already.
+        bytes.get(question..scope.at - 1)?.to_vec()
+    } else {
+        // Outside of everything the name means the same without the sign for the root. That is
+        // only sure if it is always there.
+        let node = ns.nodes.iter().find(|node| node.table == 0 && (scope.at..scope.start).contains(&node.name_at))?;
+        let sure = |one: &crate::aml::reader::Node| {
+            one.table == 0 && one.kind == Kind::Device && !one.conditional && one.name_at < block.at
+        };
+        ns.at(node.path).find(|one| sure(one))?;
+        [&[0x5B, 0x12], bytes.get(question + 3..block.start)?].concat()
+    };
+    let (_, length) = length(ns, block, block.end - 1)?;
+    Some([&[NOTHING, IF], &length[..], &question].concat())
 }
 
 /// New bytes for a place.

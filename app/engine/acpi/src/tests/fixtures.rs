@@ -148,6 +148,7 @@ pub struct TestPc {
     pub source: TableSource,
     pub confirmed: bool,
     pub asked: crate::Asked,
+    pub pretend_network: Option<[u8; 6]>,
     pub profile: HardwareProfile,
     pub resolved: ResolvedPlan,
     pub model: Option<MacModelId>,
@@ -188,7 +189,7 @@ impl TestPc {
             not_working: Vec::new(),
             decisions: Vec::new(),
         };
-        TestPc { tables, source: TableSource::LivePc, confirmed: false, asked: Default::default(), profile, resolved, model: None }
+        TestPc { tables, source: TableSource::LivePc, confirmed: false, asked: Default::default(), pretend_network: None, profile, resolved, model: None }
     }
 
     pub fn desktop(codename: CpuCodename, body: Vec<u8>) -> TestPc {
@@ -253,6 +254,7 @@ impl TestPc {
             resolved: &self.resolved,
             model: self.model.as_ref(),
             asked: self.asked,
+            pretend_network: self.pretend_network,
         };
         let plan = plan_with(&input, maker, &Stop::never());
         plan.tables.iter().for_each(|table| super::compare::check_own_table(&table.bytes));
