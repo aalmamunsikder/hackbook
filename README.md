@@ -44,6 +44,17 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
 
 <a href="https://github.com/aalmamunsikder/hackbook/releases/tag/v1.3.0"><img alt="What's new in Hackbook 1.3: it now runs inside macOS and looks after your hackintosh, says which updates fit your PC, keeps a copy before every change, looks for what woke the PC at night, and checks seven parts" src="docs/images/whats-new.webp" width="100%"></a>
 
+<p align="center">
+<img alt="It checks your hackintosh by itself: seven parts, from the picture to the start without the stick, and one of them needs a look" src="docs/images/new-in-1.3/inside-macos.webp" width="32.5%">
+<img alt="Safe to update? OpenCore 1.0.8 and macOS Sequoia 15.8.5 fit this PC. With macOS Tahoe it is better to wait" src="docs/images/new-in-1.3/updates.webp" width="32.5%">
+<img alt="See what wakes your PC at night: something on USB, three times. The repair lets only the power button wake it" src="docs/images/new-in-1.3/sleep.webp" width="32.5%">
+<img alt="Something broke? Go back. There is a copy of the startup files from before every change" src="docs/images/new-in-1.3/backups.webp" width="32.5%">
+<img alt="macOS is installed. What now? The new last step on Windows and Linux goes through seven parts and helps with each" src="docs/images/new-in-1.3/after-installing.webp" width="32.5%">
+<img alt="macOS and Windows on one drive: the start menu comes first, then you choose" src="docs/images/new-in-1.3/next-to-windows.webp" width="32.5%">
+</p>
+
+These are real pages of the app, with a made-up PC. Nobody has tried these new parts on a real hackintosh yet. [What was tried and what was not](docs/tested.md)
+
 ## What it does
 
 <table>
