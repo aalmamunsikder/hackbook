@@ -115,6 +115,19 @@ fn an_untested_macos_is_built_only_after_a_yes() {
 
 // --- the ACPI tables ---------------------------------------------------------
 
+/// A picture of the message is often all that we get.
+#[test]
+fn the_code_of_a_mistake_in_the_tables_has_its_place() {
+    let blocked = |notice: Message| {
+        let (rule, reason) = (RuleId::from_static("06.R3"), MessageKey::from_static("acpi.reason.scopeFault"));
+        let result = AcpiResult { rule, outcome: AcpiOutcome::Blocked, reason, evidence: Evidence::ReferenceOnly, notice: Some(notice) };
+        PrepareError::Acpi(vec![result]).user_error().code
+    };
+    let notice = Message::blocker("acpi.firmwareFault");
+    assert_eq!(blocked(notice.clone()), "PR-ACPI");
+    assert_eq!(blocked(notice.with("place", "\\_SB.PC00.XYZW")), "PR-ACPI, \\_SB.PC00.XYZW");
+}
+
 #[test]
 fn without_tables_there_is_no_plan() {
     let (pc, net) = (TestPc::intel_desktop(), Net::new());

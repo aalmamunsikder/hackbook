@@ -1,11 +1,14 @@
 //! The main table opens a scope of something that it declares only under a condition (R3).
-//! If the condition fails, macOS stops at that scope and does not start. Windows does not mind.
+//! macOS stops at that scope and does not start, whether the condition is true or not. Windows does not
+//! mind. Seen on 2026-12-26 with macOS Sequoia in a virtual PC, also with a scope of something that is
+//! nowhere, and both start after the repair.
 
-use hackbook_types::Evidence;
+use hackbook_types::{Bytes, Evidence, GeneratedTable};
 
 use super::firmware::faults;
 use super::{Change, Part, Rename};
-use crate::aml::reader::{read, Block, Kind, Namespace, Orphan};
+use crate::aml::reader::{read, Block, Kind, Namespace, Orphan, NEVER};
+use crate::aml::writer::{join, path, scope, table, when, Maker};
 use crate::aml::Stop;
 use crate::rename::replaced;
 use crate::simulate::apply;
@@ -14,17 +17,23 @@ use crate::table::Table;
 const RULE: &str = "06.R3";
 /// Every try reads the tables once more, so somebody could make us busy for a long time.
 const MOST_TRIES: usize = 64;
+/// So many scopes can go into our own table.
+const MOST_ASIDE: usize = 256;
 /// So many scopes in a row go into one condition.
 const MOST_SCOPES: usize = 16;
 const NOTHING: u8 = 0xA3;
+/// The name of our table with what was in the main table, in its header.
+const MOVED: &str = "SCOPES";
+pub(crate) const MOVED_ID: &[u8; 8] = b"SCOPES\0\0";
 const IF: u8 = 0xA0;
 const ELSE: u8 = 0xA1;
 const SCOPE: u8 = 0x10;
 
 /// Repairs `tables`, as far as it can, and says how. Nothing if there is no such mistake.
 /// What is left of it, the rule for scopes reports.
-pub(crate) fn repair(original: &Namespace, tables: &mut Vec<Table>) -> Option<Part> {
+pub(crate) fn repair(original: &Namespace, tables: &mut Vec<Table>, maker: Maker) -> Option<Part> {
     let (mut renames, mut evidence, mut tries) = (Vec::new(), Evidence::ReferenceOnly, 0);
+    let mut own = None;
     if faults(original).next().is_some() {
         while let Some((made, after, sure)) = next(tables, original.stop, &mut tries) {
             renames.extend(made);
@@ -32,6 +41,11 @@ pub(crate) fn repair(original: &Namespace, tables: &mut Vec<Table>) -> Option<Pa
             if sure == Evidence::Uncertain {
                 evidence = sure;
             }
+        }
+        if let Some((made, after, table)) = aside(tables, original.stop, maker).filter(|(made, ..)| !made.is_empty()) {
+            renames.extend(made);
+            *tables = after;
+            (own, evidence) = (table, Evidence::Uncertain);
         }
     }
     // One by one, because every change needs places that are still the same as before.
@@ -41,7 +55,60 @@ pub(crate) fn repair(original: &Namespace, tables: &mut Vec<Table>) -> Option<Pa
         *tables = after;
     }
     let part = Part::made(RULE, "acpi.reason.scopeRepaired", evidence).essential(true);
-    (!renames.is_empty()).then_some(Part { renames, ..part })
+    (!renames.is_empty()).then_some(Part { renames, table: own, ..part })
+}
+
+/// Every scope that is still without a target becomes a condition that is never true, in the same
+/// place and as long as before. If something could have its name after all, what was in the scope
+/// goes into a table of our own, which is read later and asks first. Otherwise no system has ever
+/// seen it. All or nothing: `None` if one of them can't be repaired like this.
+fn aside(tables: &[Table], stop: &Stop, maker: Maker) -> Option<(Vec<Rename>, Vec<Table>, Option<GeneratedTable>)> {
+    let (mut tables, firmware) = (tables.to_vec(), tables.len());
+    let (mut renames, mut moved) = (Vec::new(), Vec::new());
+    for _ in 0..=MOST_ASIDE {
+        let ns = read(&tables, stop).ok()?;
+        // The first one is in no other one.
+        let Some(fault) = faults(&ns).next() else {
+            let own = tables.get(firmware).zip("SSDT-SCOPES.aml".parse().ok()).map(|(own, file_name)| GeneratedTable {
+                file_name,
+                comment: "Parts of the main table that macOS reads too early".into(),
+                bytes: Bytes(own.bytes.clone()),
+            });
+            return Some((renames, tables, own));
+        };
+        let (bytes, at, end) = (ns.bytes(0), fault.at, fault.end);
+        let block = ns.blocks.iter().find(|one| one.table == 0 && one.op == SCOPE && one.at == at)?;
+        let name = length_end(bytes, at + 1)?;
+        // The byte in front keeps the conditions before and after it apart, see `separated`. It takes
+        // one byte of the name, which has at least four.
+        let (_, size) = length(&ns, block, end - 1)?;
+        let mut start = [&[NOTHING, IF], &size[..], &[0]].concat();
+        start.resize(block.start - at, NOTHING);
+        if block.start - name < NEVER.len() + 1 {
+            return None;
+        }
+        let target = ns.path_of(fault.path);
+        if !ns.exists(&target).is_no() {
+            // Our own tables hold nothing that we can't read.
+            let unread = |(table, area): &(usize, std::ops::Range<usize>)| *table == 0 && area.start < end && area.end > at;
+            if ns.dark.iter().chain(&ns.uses.dark).any(unread) {
+                return None;
+            }
+            let question = join([vec![0x5B, 0x12], path(&target), vec![0]]);
+            // The byte between two of them keeps them apart, see `separated`.
+            moved.extend(join([when(question, scope(&target, bytes.get(block.start..end)?.to_vec())), vec![NOTHING]]));
+        }
+        let comment = format!("Scope {} is read later", target.to_acpi().map(|path| path.to_string()).unwrap_or_default());
+        let rename = replaced(&tables, 0, at, &start, &ns.uses.volatile, &comment)?;
+        let rename = Rename { order: 0, change: Change::Aside { at, end }, ..rename };
+        apply(&rename.patch, &mut tables);
+        renames.push(rename);
+        tables.truncate(firmware);
+        if !moved.is_empty() {
+            tables.push(Table::read(&table(maker, MOVED, 0, moved.clone()))?);
+        }
+    }
+    None
 }
 
 /// One change after which there are fewer mistakes than before.

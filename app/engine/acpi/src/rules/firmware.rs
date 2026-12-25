@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use hackbook_types::{AcpiPatch, Bytes, Evidence, TableFilter};
+use hackbook_types::{AcpiPatch, Bytes, Evidence, Message, TableFilter};
 
 use super::{Change, Part, Rename};
 use crate::aml::reader::{Block, Kind, Namespace, Orphan, PathId};
@@ -22,7 +22,9 @@ pub(crate) fn scopes(ns: &Namespace) -> Part {
         let unread = ns.path_of(path);
         let reason =
             if ns.exists(&unread).is_unknown() { "acpi.reason.scopeNotCertain" } else { "acpi.reason.scopeFault" };
-        return Part::failed(SCOPE_RULE, true, reason, "acpi.firmwareFault").evidence(Evidence::ReferenceOnly);
+        let place = unread.to_acpi().map(|path| path.to_string()).unwrap_or_default();
+        let notice = Message::blocker("acpi.firmwareFault").with("place", place);
+        return Part::failed(SCOPE_RULE, true, reason, "acpi.firmwareFault").evidence(Evidence::ReferenceOnly).notice(notice);
     }
     let reason =
         if orphans.next().is_some() { "acpi.reason.scopeFaultElsewhere" } else { "acpi.reason.noScopeFault" };

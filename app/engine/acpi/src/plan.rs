@@ -1,18 +1,18 @@
 //! From tables to the finished plan.
 
 use hackbook_types::{
-    AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, CpuGeneration, CpuVendor, DarwinVersion, DeviceKey, Evidence,
-    GpuPlan, HardwareProfile, InternetPlan, MacModelId, MacRelease, MacTarget, Offer, ResolvedPlan, Tri,
+    AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, Bytes, CpuGeneration, CpuVendor, DarwinVersion, DeviceKey, Evidence,
+    GeneratedTable, GpuPlan, HardwareProfile, InternetPlan, MacModelId, MacRelease, MacTarget, Offer, ResolvedPlan, Tri,
 };
 
 use crate::aml::reader::{read, Namespace};
 use crate::aml::writer::{int, name, Maker};
 use crate::aml::Stop;
-use crate::check::{bad_parts, in_order};
+use crate::check::{bad_parts, has_moved, in_order, is_for_moved, settled};
 use crate::pc::Pc;
 use crate::rules::{self, Part};
 use crate::simulate::apply;
-use crate::table::{has_known_maker, load, LoadError, Loaded, RawTable, TableSource, PATCHED_NAMES};
+use crate::table::{has_known_maker, load, LoadError, Loaded, RawTable, Table, TableSource, PATCHED_NAMES};
 
 /// Everything the plan depends on.
 #[derive(Clone, Copy, Debug)]
@@ -125,7 +125,7 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     let repairs = rules::firmware::repairs(&original);
     let mut repaired = tables.clone();
     repairs.iter().flat_map(|part| &part.renames).for_each(|rename| apply(&rename.patch, &mut repaired));
-    let scopes = rules::conditions::repair(&original, &mut repaired);
+    let scopes = rules::conditions::repair(&original, &mut repaired, maker);
     let Ok(ns) = read(&repaired, stop) else { return refuse("acpi.reason.tablesTooLarge", "acpi.tablesDamaged") };
     let pc = Pc::new(input.profile, input.resolved, input.model, &ns, maker);
     let mut hints = rules::hints::hints(&pc);
@@ -206,10 +206,15 @@ pub(crate) fn keep_only_good(original: &Namespace, parts: &mut [Part]) {
 
 /// Puts the parts together. A blocked plan has no files that somebody could use.
 fn finish(parts: Vec<Part>, hints: AcpiHints) -> AcpiPlan {
-    let patches = in_order(&parts).into_iter().map(|(_, rename)| rename.patch).collect();
+    let renames = in_order(&parts);
+    let for_opencore = renames.iter().filter(|(_, rename)| !is_for_moved(rename));
+    let patches = for_opencore.map(|(_, rename)| rename.patch.clone()).collect();
     let mut plan = AcpiPlan { patches, quirks: AcpiQuirks::default(), hints, ..AcpiPlan::default() };
     for part in parts {
-        plan.tables.extend(part.table);
+        // OpenCore does not change the tables that it adds.
+        let after = part.table.as_ref().filter(|_| has_moved(&part)).and_then(|table| Table::read(&table.bytes));
+        let after = after.map(|table| Bytes(settled(&table, &renames).0.bytes));
+        plan.tables.extend(part.table.map(|table| GeneratedTable { bytes: after.unwrap_or(table.bytes.clone()), ..table }));
         plan.deletes.extend(part.deletes);
         plan.results.push(part.result);
     }

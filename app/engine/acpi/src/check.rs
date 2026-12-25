@@ -3,14 +3,15 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use hackbook_types::AcpiOutcome;
+use hackbook_types::{AcpiOutcome, AcpiPatch};
 
 use crate::aml::reader::{read, segment_places, Kind, Namespace, Node, Value};
 use crate::aml::Seg;
+use crate::rules::conditions::MOVED_ID;
 use crate::rules::interrupts::{interrupt_items, without_taken};
 use crate::rules::{Change, Part, Rename};
 use crate::simulate::{apply, deleted, places};
-use crate::table::Table;
+use crate::table::{checksum, Table};
 
 /// The places in `parts` that must not be used. Empty means that all is well.
 /// `original` are the tables as they were read, before any repair.
@@ -23,6 +24,16 @@ pub(crate) fn bad_parts(original: &Namespace, parts: &[Part]) -> BTreeSet<usize>
             // Repairs and deletes have no table of their own.
             None if !part.renames.is_empty() || !part.deletes.is_empty() => {}
             _ => drop(bad.insert(at)),
+        }
+    }
+
+    // OpenCore adds our tables after its changes, so what moved needs them from us.
+    let renames = in_order(parts);
+    for (at, own) in &mut ours {
+        if parts.get(*at).is_some_and(has_moved) {
+            let (after, missed) = settled(own, &renames);
+            *own = after;
+            bad.extend(missed);
         }
     }
 
@@ -39,10 +50,9 @@ pub(crate) fn bad_parts(original: &Namespace, parts: &[Part]) -> BTreeSet<usize>
         }
     }
     let unpatched = tables.clone();
-    let renames = in_order(parts);
     if !renames.is_empty() {
         let (names, interrupts) = (segment_places(original), interrupt_places(original));
-        for (at, rename) in &renames {
+        for (at, rename) in renames.iter().filter(|(_, rename)| !is_for_moved(rename)) {
             if !is_clean(rename, &tables, &names, &interrupts) {
                 bad.insert(*at);
             }
@@ -62,10 +72,15 @@ pub(crate) fn bad_parts(original: &Namespace, parts: &[Part]) -> BTreeSet<usize>
     // Our tables: readable, every parent there, every name new.
     let unclear = result.dark.iter().chain(&result.uses.dark).map(|(table, _)| *table);
     let orphans = result.orphan_scopes.iter().map(|one| one.table);
-    bad.extend(unclear.chain(orphans).chain(result.uses.unresolved.iter().copied()).filter_map(owner));
+    // What moves out of the main table is no better there than it was before.
+    let is_moved = |part: &usize| parts.get(*part).is_some_and(has_moved);
+    let unresolved = result.uses.unresolved.iter().copied().filter_map(owner).filter(|part| !is_moved(part));
+    bad.extend(unclear.chain(orphans).filter_map(owner).chain(unresolved));
     for node in result.nodes.iter().filter(|node| node.kind != Kind::Scope) {
         if let Some(part) = owner(node.table) {
-            if result.objects(node.path) != 1 {
+            let before = original.id(&result.path_of(node.path)).map_or(0, |id| original.objects(id));
+            let most = if is_moved(&part) { before.max(1) } else { 1 };
+            if result.objects(node.path) > most {
                 bad.insert(part);
             }
         }
@@ -133,12 +148,12 @@ fn is_clean(
 ) -> bool {
     let patch = &rename.patch;
     let place = match rename.change {
-        Change::Block { at } => Some((0, at)),
+        Change::Block { at } | Change::Aside { at, .. } => Some((0, at)),
         Change::Value { table, at } => Some((table, at)),
         Change::Name | Change::Interrupts => None,
     };
     if let Some(place) = place {
-        let unlimited = hackbook_types::AcpiPatch { count: 0, ..patch.clone() };
+        let unlimited = AcpiPatch { count: 0, ..patch.clone() };
         let hit = |(table, content): (usize, &Table)| {
             places(&unlimited, content).into_iter().map(move |hit| (table, hit + rename.name_at)).collect::<Vec<_>>()
         };
@@ -149,7 +164,7 @@ fn is_clean(
     let only_name = patch.find.len() == patch.replace.len()
         && letters(rename).is_some()
         && patch.find.iter().zip(patch.replace.iter()).enumerate().all(|(at, (a, b))| a == b || !outside(at));
-    let unlimited = hackbook_types::AcpiPatch { count: 0, ..patch.clone() };
+    let unlimited = AcpiPatch { count: 0, ..patch.clone() };
     let hits: Vec<_> = (tables.iter().enumerate())
         .flat_map(|(at, table)| places(&unlimited, table).into_iter().map(move |hit| (at, hit)))
         .collect();
@@ -162,10 +177,46 @@ fn is_clean(
         && hits.iter().all(|(table, hit)| names.contains(&(*table, hit + rename.name_at)))
 }
 
+/// Has this part a table with things that were in the main table?
+pub(crate) fn has_moved(part: &Part) -> bool {
+    part.table.is_some() && !asides(part.renames.iter()).is_empty()
+}
+
+/// A change only for that table. OpenCore can't do it, so it never gets it.
+pub(crate) fn is_for_moved(rename: &Rename) -> bool {
+    rename.patch.table.signature == *b"SSDT" && rename.patch.table.oem_table_id == *MOVED_ID
+}
+
+/// That table after all changes that are for it or for every table, and the parts whose change does
+/// not fit in it at exactly one place.
+pub(crate) fn settled(moved: &Table, renames: &[(usize, Rename)]) -> (Table, BTreeSet<usize>) {
+    let (mut tables, mut missed) = ([moved.clone()], BTreeSet::new());
+    for (at, rename) in renames {
+        if is_for_moved(rename) && places(&AcpiPatch { count: 0, ..rename.patch.clone() }, &tables[0]).len() != 1 {
+            missed.insert(*at);
+        }
+        apply(&rename.patch, &mut tables);
+    }
+    let [mut table] = tables;
+    let sum = checksum(&table.bytes);
+    if let Some(byte) = table.bytes.get_mut(9) {
+        *byte = byte.wrapping_sub(sum);
+    }
+    (table, missed)
+}
+
+/// Where the scopes were whose contents are somewhere else now.
+fn asides<'r>(renames: impl Iterator<Item = &'r Rename>) -> Vec<std::ops::Range<usize>> {
+    let area = |rename: &Rename| if let Change::Aside { at, end } = rename.change { Some(at..end) } else { None };
+    renames.filter_map(area).collect()
+}
+
 fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(usize, Rename)]) -> bool {
     let pairs: Vec<_> = renames.iter().filter(|(_, rename)| rename.change == Change::Name).filter_map(|(_, rename)| letters(rename)).collect();
     // A repaired scope: things move out of a condition or into one, but nothing comes or goes.
-    let blocks = renames.iter().any(|(_, rename)| matches!(rename.change, Change::Block { .. }));
+    let blocks = renames.iter().any(|(_, rename)| matches!(rename.change, Change::Block { .. } | Change::Aside { .. }));
+    let moved = asides(renames.iter().map(|(_, rename)| rename));
+    let stays = |node: &&Node| node.table != 0 || !moved.iter().any(|area| area.contains(&node.name_at));
     let faults = |ns: &Namespace| crate::rules::firmware::faults(ns).count() + crate::rules::conditions::joined(ns).count();
     if blocks && faults(after) >= faults(before) {
         return false;
@@ -186,7 +237,8 @@ fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(u
     };
     let dark = |ns: &Namespace| ns.dark.iter().chain(&ns.uses.dark).filter(|(table, _)| *table < firmware).count();
     let own = after.nodes.iter().filter(|node| node.table < firmware);
-    before.nodes.len() == own.clone().count()
-        && before.nodes.iter().zip(own).all(node_ok)
+    let stayed = before.nodes.iter().filter(stays);
+    stayed.clone().count() == own.clone().count()
+        && stayed.zip(own).all(node_ok)
         && dark(after) <= dark(before)
 }

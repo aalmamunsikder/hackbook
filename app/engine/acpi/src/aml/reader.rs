@@ -288,6 +288,8 @@ pub(crate) struct Namespace<'t> {
     pub dark: Vec<(usize, Range<usize>)>,
     dark_names: HashSet<Seg>,
     pub orphan_scopes: Vec<Orphan>,
+    /// Areas that our repair has switched off. What is there never happens.
+    pub dead: Vec<(usize, Range<usize>)>,
     pub blocks: Vec<Block>,
     /// Statements outside methods that do something instead of declaring something.
     pub actions: Vec<(usize, usize)>,
@@ -295,6 +297,10 @@ pub(crate) struct Namespace<'t> {
     /// The devices with their ids. Many rules look for one.
     device_ids: OnceCell<Vec<(PathId, Vec<String>)>>,
 }
+
+/// How a condition starts that our repair has made out of a scope: `Zero`, and nothing in place of the
+/// name, which had at least four letters, one of them for the byte in front. What follows never happens, so nobody needs to read it.
+pub(crate) const NEVER: [u8; 3] = [0, 0xA3, 0xA3];
 
 /// The names that every system has at the root.
 const PREDEFINED: [&Seg; 9] = [b"_SB_", b"_PR_", b"_GPE", b"_SI_", b"_TZ_", b"_REV", b"_OS_", b"_GL_", b"_OSI"];
@@ -317,6 +323,7 @@ pub(crate) fn read<'t>(tables: &'t [Table], stop: &'t Stop<'t>) -> Result<Namesp
         dark: Vec::new(),
         dark_names: HashSet::new(),
         orphan_scopes: Vec::new(),
+        dead: Vec::new(),
         blocks: Vec::new(),
         actions: Vec::new(),
         uses: Uses::default(),
@@ -346,6 +353,7 @@ impl<'t> Namespace<'t> {
         self.by_path.clear();
         self.dark.clear();
         self.orphan_scopes.clear();
+        self.dead.clear();
         self.blocks.clear();
         self.actions.clear();
         self.uses = Uses { on: collect, ..Uses::default() };
@@ -951,6 +959,10 @@ impl Reader<'_, '_> {
             }
             // If and While have a condition, Else has none.
             0xA0..=0xA2 => self.block(at + 1, end, place, |reader, body, place| {
+                if op == 0xA0 && reader.data.get(body.start..body.end).is_some_and(|inside| inside.starts_with(&NEVER)) {
+                    reader.ns.dead.push((reader.table, body.clone()));
+                    return Ok(());
+                }
                 let start = if op == 0xA1 { body.start } else { reader.term(body.start, body.end, place)? };
                 reader.note_block(op, at, start..body.end, end, place);
                 reader.list(start, body.end, Place { conditional: true, ..place });

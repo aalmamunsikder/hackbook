@@ -59,12 +59,45 @@ fn a_table_may_end_at_every_byte() {
     }
 }
 
+/// The same laptop, but the main table opens scopes too early, with nearly everything in them that our
+/// other rules change. OpenCore changes only the firmware's tables, so our own one has to have it already.
+fn early_pc() -> TestPc {
+    let hub = device(*b"RHUB", join([adr(0), method(*b"_STA", 0, give(int(15)))]));
+    let touch = device(*b"TPD0", join([name(*b"_HID", text("TEST0001")), name(*b"_CID", eisa("PNP0C50"))]));
+    let init = method(*b"_INI", 0, join([asks_for("Windows 2015"), asks_for("Windows 2013")]));
+    let does = |parent: &str, device: Vec<u8>| when(int(1), join([scope(&p(parent), device), vec![0x70, 0x01, 0x5B, 0x31]]));
+    let body = join([
+        switch(),
+        processors(3),
+        pci0([device(*b"GFX0", adr(0x2_0000)), lpcb(two_clocks().into_iter().chain([controller(None)]))]),
+        does("\\_SB.PCI0", device(*b"I2C0", adr(0x15_0000))),
+        does("\\_SB.PCI0", device(*b"XHC_", adr(0x14_0000))),
+        scope(&p("\\_SB.PCI0.I2C0"), join([touch, init])),
+        scope(&p("\\_SB.PCI0.XHC_"), hub),
+    ]);
+    let mut pc = busy_pc();
+    pc.tables[0] = dsdt(body);
+    pc
+}
+
+#[test]
+fn what_moves_into_our_table_gets_the_other_changes_too() {
+    let plan = early_pc().plan();
+    assert!(!plan.is_blocked(), "{:?}", plan.results);
+    let table = plan.tables.iter().find(|table| table.file_name.as_str() == "SSDT-SCOPES.aml").unwrap();
+    let count = |seg: &[u8; 4]| table.bytes.windows(4).filter(|four| four == seg).count();
+    assert_eq!((count(b"_OSI"), count(b"XOSI")), (0, 2), "{:?} {:?}", files(&plan), plan.results);
+    assert!(files(&plan).contains(&"XOSI"));
+    // No change that OpenCore could not make.
+    assert!(plan.patches.iter().all(|patch| patch.table.oem_table_id != *b"SCOPES\0\0"));
+}
+
 #[test]
 fn random_changes_do_no_harm() {
     let mut random = Random(0x4841_434B_424F_4F4B);
     let clean = busy_pc();
-    for round in 0..3000 {
-        let mut pc = busy_pc();
+    for round in 0..4500 {
+        let mut pc = if round % 3 == 2 { early_pc() } else { busy_pc() };
         let bytes = &mut pc.tables[0].0;
         for _ in 0..1 + round % 8 {
             let at = 36 + random.next(bytes.len() - 36);

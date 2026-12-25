@@ -316,6 +316,11 @@ impl Parser<'_> {
             }
             0xA0 | 0xA2 => {
                 let area = self.area(first, end)?;
+                // Made by our own repair: never true, and what follows is no code any more.
+                if op == 0xA0 && self.data[area.clone()].starts_with(&[0, 0xA3, 0xA3]) {
+                    let (test, _) = self.term_arg(area.start, area.end, scope)?;
+                    return Ok((Item { at, end: area.end, what: What::If(Box::new(test), Vec::new()) }, area.end));
+                }
                 let (test, next) = self.term_arg(area.start, area.end, scope)?;
                 let body = self.term_list(next..area.end, scope);
                 (if op == 0xA0 { What::If(Box::new(test), body) } else { What::While(Box::new(test), body) }, area.end)

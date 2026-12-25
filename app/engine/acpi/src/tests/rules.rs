@@ -536,17 +536,85 @@ fn opens(name: &str, body: Vec<u8>) -> Vec<u8> {
 }
 
 #[test]
-fn t23_a_scope_of_something_that_nobody_declares_blocks() {
-    let (plan, ..) = main_table(opens("\\_SB.ABCD", Vec::new()));
-    assert_eq!((outcome(&plan, "06.R3"), notice(&plan, "06.R3")), (Blocked, Some("acpi.firmwareFault")));
+fn t23_a_scope_of_something_that_nobody_declares_is_switched_off() {
+    let inside = name(*b"XYZW", int(5));
+    let (plan, before, after) = main_table(opens("\\_SB.ABCD", inside.clone()));
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked(), plan.patches.len()), (Generated, false, 1), "{:?}", plan.results);
+    assert_eq!(result(&plan, "06.R3").evidence, Evidence::Uncertain);
+    // `If (Zero)`, as long as before. The name was nine letters and a sign for the root.
+    assert_eq!(after[36..], [&[0xA3, 0xA0, before[37] - 1, 0], &[0xA3; 8][..], &before[48..]].concat());
+    // Nobody has ever seen what is in it.
+    assert!(moved(&plan).is_none());
     let (plan, ..) = main_table(join([device_at_system(), opens("\\_SB.ABCD", Vec::new())]));
     assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (NotNeeded, false));
-    // Declared, but only afterwards.
-    let (plan, ..) = main_table(join([opens("\\_SB.ABCD", Vec::new()), when(int(1), device_at_system())]));
-    assert!(plan.is_blocked());
+    // Declared, but only afterwards. Our table is read when all of it is there, and asks.
+    let (plan, _, after) = main_table(join([opens("\\_SB.ABCD", inside.clone()), when(int(1), device_at_system())]));
+    assert!(!plan.is_blocked() && after[36..38] == [0xA3, 0xA0]);
+    assert_eq!(moved(&plan), Some(asks(inside)));
     // The same mistake in another table only loses that table.
     let other = simple(CpuCodename::Haswell, []).with_table(ssdt("OTHER", scope(&p("\\_SB.ABCD"), Vec::new())));
     assert!(!other.plan().is_blocked());
+}
+
+/// What is in our table with the scopes that macOS reads too early.
+fn moved(plan: &AcpiPlan) -> Option<Vec<u8>> {
+    let table = plan.tables.iter().find(|table| table.file_name.as_str() == "SSDT-SCOPES.aml")?;
+    Some(table.bytes[36..].to_vec())
+}
+
+/// `If (CondRefOf (\_SB.ABCD)) { Scope (\_SB.ABCD) { … } }`, and a byte that does nothing.
+fn asks(inside: Vec<u8>) -> Vec<u8> {
+    let question = join([vec![0x5B, 0x12], b"\\._SB_ABCD\0".to_vec()]);
+    join([when(question, opens("\\_SB.ABCD", inside)), vec![0xA3]])
+}
+
+/// What a laptop can have: many scopes of devices that are there only under a condition, one in the other,
+/// used by a second table, and with things in them that other rules look for.
+#[test]
+fn many_scopes_that_come_too_early_go_into_our_table() {
+    let does = |body: Vec<u8>| when(int(1), join([body, vec![0x70, 0x01, 0x5B, 0x31]]));
+    let there = |name: Seg| does(scope(&p("\\_SB"), device(name, Vec::new())));
+    let first = join([method(*b"ASKS", 0, give(int(1))), device(*b"DEEP", adr(7))]);
+    let body = join([
+        there(*b"ABCD"),
+        there(*b"EFGH"),
+        opens("\\_SB.ABCD", first.clone()),
+        opens("\\_SB.ABCD.DEEP", name(*b"XYZW", int(5))),
+        opens("\\_SB.EFGH", name(*b"XYZW", int(6))),
+        opens("\\_SB.NONE", name(*b"XYZW", int(7))),
+    ]);
+    let pc = simple(CpuCodename::RaptorLakeP, []).with_table(ssdt("OTHER", opens("\\_SB.ABCD.DEEP", name(*b"MORE", int(1)))));
+    let pc = TestPc { tables: std::iter::once(dsdt(join([body, pci0([lpcb([clock()])])]))).chain(pc.tables.iter().skip(1).cloned()).collect(), ..pc };
+    let plan = pc.plan();
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (Generated, false), "{:?}", plan.results);
+    let own = moved(&plan).unwrap();
+    assert!(own.starts_with(&asks(first)));
+    // The scope of a device in the first one, and the third. What was never there is not.
+    assert_eq!(own.windows(4).filter(|seg| seg == b"XYZW").count(), 2);
+}
+
+/// The scope kept the conditions around it apart, and so does what it becomes. Its name is as short as names get.
+#[test]
+fn a_scope_that_is_switched_off_joins_nothing() {
+    let first = opens("\\_SB", join([device(*b"ABCD", Vec::new()), when(int(1), name(*b"AAAA", int(1)))]));
+    let early = vec![0x10, 11, b'N', b'O', b'N', b'E', 0x08, b'X', b'Y', b'Z', b'W', 0x01];
+    let next = when(int(1), name(*b"BBBB", int(1)));
+    let (plan, _, after) = main_table(join([first.clone(), early, next.clone()]));
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked(), plan.patches.len()), (Generated, false, 1), "{:?}", plan.results);
+    let off = [0xA3, 0xA0, 10, 0, 0xA3, 0xA3, 0x08, b'X', b'Y', b'Z', b'W', 0x01];
+    assert!(after[36..].starts_with(&join([first, off.to_vec(), next])), "{after:02X?}");
+}
+
+/// If it can't be repaired, the message says where the mistake is.
+#[test]
+fn a_mistake_that_stays_says_its_place() {
+    // What is in the scope is no code, so it does not go into our table.
+    let unread = vec![0x5B, 0xEE, 0x02];
+    let does = when(int(1), join([device_at_system(), vec![0x70, 0x01, 0x5B, 0x31]]));
+    let (plan, ..) = main_table(join([does, name(*b"ZZZZ", int(1)), opens("\\_SB.ABCD", unread)]));
+    assert_eq!((outcome(&plan, "06.R3"), notice(&plan, "06.R3")), (Blocked, Some("acpi.firmwareFault")));
+    let notice = result(&plan, "06.R3").notice.as_ref().unwrap();
+    assert_eq!(notice.args["place"], "\\_SB.ABCD");
 }
 
 #[test]
@@ -587,11 +655,15 @@ fn a_condition_that_cannot_grow_is_opened() {
     // The same name in both is always there: no mistake at all.
     let plan = between(join([when(int(1), device_at_system()), other(*b"ABCD")]));
     assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (NotNeeded, false));
-    // Two conditions with the same device, or a condition that does something, stay as they are.
+    // Two conditions with the same device, or a condition that does something, stay as they are. The scope
+    // goes into our own table.
     let twice = join([when(int(1), device_at_system()), when(int(0), device_at_system())]);
-    assert!(between(twice).is_blocked());
     let does = when(int(1), join([device_at_system(), vec![0x70, 0x01, 0x5B, 0x31]]));
-    assert!(between(does).is_blocked());
+    let inside = join((0..9).map(|n| name([b'X', b'Y', b'0', b'0' + n], int(5))));
+    for first in [twice, does] {
+        let plan = between(first);
+        assert_eq!((plan.is_blocked(), plan.patches.len(), moved(&plan)), (false, 1, Some(asks(inside.clone()))));
+    }
 }
 
 /// macOS would run the second condition inside `_SB` as well, where `_SB.ABCD` is not found.

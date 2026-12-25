@@ -13,6 +13,7 @@ use crate::aml::eval::is_present;
 use crate::aml::reader::{read, Kind, Namespace, Node, PathId, Value};
 use crate::aml::writer::*;
 use crate::aml::Stop;
+use crate::simulate::apply;
 use crate::table::{RawTable, Table};
 
 // --- the comparison ------------------------------------------------------------
@@ -105,6 +106,21 @@ pub fn check_own_table(bytes: &[u8]) {
     let paths: BTreeSet<_> = result.objects.iter().filter(|one| one.kind != "Scope").map(|one| &one.path).collect();
     let objects = result.objects.iter().filter(|one| one.kind != "Scope").count();
     assert_eq!(paths.len(), objects, "a name twice in one table");
+}
+
+/// Our table with parts of the main table. It calls what the firmware has, so both are read together, after
+/// the changes. If the firmware has something that is no code, that is not better in our table.
+pub fn check_moved(firmware: &[RawTable], plan: &AcpiPlan) {
+    let mut tables = loaded(firmware);
+    if !decoded(&tables).unread.is_empty() {
+        return;
+    }
+    plan.patches.iter().for_each(|patch| apply(patch, &mut tables));
+    let own = tables.len();
+    tables.extend(plan.tables.iter().map(|table| Table::read(&table.bytes).unwrap()));
+    let result = decoded(&tables);
+    assert!(result.unread.is_empty(), "{:?}: {}", result.unread, asl(&result.trees[own], &tables[own].bytes));
+    assert!(result.orphans.iter().all(|(table, _)| *table != 0), "{:?}", result.orphans);
 }
 
 // --- made-up programs ------------------------------------------------------------

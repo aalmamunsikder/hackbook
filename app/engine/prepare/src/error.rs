@@ -243,8 +243,10 @@ impl PrepareError {
             PrepareError::Internal { .. } => (Message::blocker("prepare.ourMistake"), "saveReport"),
             PrepareError::Cancelled => (Message::info("prepare.cancelled"), "tryAgain"),
         };
+        // The place of a mistake in the PC's tables, so that a picture of the message is enough to find it.
+        let place = message.args.get("place").filter(|place| !place.is_empty());
         UserError {
-            code: self.code().to_owned(),
+            code: place.map_or_else(|| self.code().to_owned(), |place| format!("{}, {place}", self.code())),
             message,
             data_state: DataState::NothingChanged,
             action: ActionKey::from_static(action),

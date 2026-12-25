@@ -257,7 +257,13 @@ impl TestPc {
             pretend_network: self.pretend_network,
         };
         let plan = plan_with(&input, maker, &Stop::never());
-        plan.tables.iter().for_each(|table| super::compare::check_own_table(&table.bytes));
+        for table in &plan.tables {
+            if table.file_name.as_str() == "SSDT-SCOPES.aml" {
+                super::compare::check_moved(&self.tables, &plan);
+            } else {
+                super::compare::check_own_table(&table.bytes);
+            }
+        }
         plan
     }
 

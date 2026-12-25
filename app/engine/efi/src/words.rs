@@ -662,6 +662,7 @@ pub(crate) const TABLES: &[(&str, &str)] = &[
     ("SSDT-UNC", "Keeps some large Intel boards from stopping macOS."),
     ("SSDT-NETWORK", "A network socket that does not exist, so that the App Store and iMessage can work."),
     ("SSDT-SURFACE", "Battery, charger and touch screen of a Microsoft Surface."),
+    ("SSDT-SCOPES", "Parts of the main table that macOS would read too early."),
     ("DSDT", "Replaces the main table. It fits only one PC and one BIOS version."),
 ];
 

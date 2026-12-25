@@ -44,6 +44,9 @@ pub(crate) enum Change {
     /// The start of a block of the main table: its length, or the whole condition. `at` is
     /// the place of the first byte that changes.
     Block { at: usize },
+    /// The start of a scope of the main table, which becomes a condition that is never true. What was
+    /// in it, up to `end`, is in our own table or was never there.
+    Aside { at: usize, end: usize },
     /// One number, at this place of this table.
     Value { table: usize, at: usize },
 }

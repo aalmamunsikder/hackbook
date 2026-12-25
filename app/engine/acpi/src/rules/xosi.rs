@@ -2,6 +2,9 @@
 //! touchpads (R5.10). It renames `_OSI` everywhere, so it is strict: every place that
 //! would change must be a name that we have read.
 
+use std::collections::HashSet;
+use std::ops::Range;
+
 use hackbook_types::{AcpiPatch, Bus, Bytes, Evidence, InputKind, Message};
 
 use super::{Change, Part, Rename};
@@ -70,7 +73,7 @@ fn answer(known: &[&str]) -> Vec<u8> {
 /// `_OSI` to `XOSI`. The same letters can also arise where one name ends in `_` and
 /// the next one is `OSID` or `OSIF`. Then those are renamed first.
 fn renames(pc: &Pc) -> Option<Vec<Rename>> {
-    let names = segment_places(pc.ns);
+    let names = Places::of(pc);
     let mut tables = pc.ns.tables.to_vec();
     let mut renames = Vec::new();
     let main = rename(b"_OSI", NAME, Some(Path(vec![*NAME])));
@@ -82,7 +85,7 @@ fn renames(pc: &Pc) -> Option<Vec<Rename>> {
             })
         };
         if tables.iter().enumerate().any(crosses) {
-            let taken = names.iter().any(|(at, place)| pc.ns.bytes(*at).get(*place..place + 4) == Some(&to[..]));
+            let taken = names.names.iter().any(|(at, place)| pc.ns.bytes(*at).get(*place..place + 4) == Some(&to[..]));
             let first = rename(from, to, None);
             if taken || !only_names(&first, &tables, &names) {
                 return None;
@@ -98,7 +101,21 @@ fn renames(pc: &Pc) -> Option<Vec<Rename>> {
     Some(renames)
 }
 
-type Places = std::collections::HashSet<(usize, usize)>;
+/// Where names are, and where nothing matters.
+struct Places<'n> {
+    names: HashSet<(usize, usize)>,
+    dead: &'n [(usize, Range<usize>)],
+}
+
+impl<'n> Places<'n> {
+    fn of(pc: &Pc<'n>) -> Self {
+        Places { names: segment_places(pc.ns), dead: &pc.ns.dead }
+    }
+
+    fn contains(&self, place: &(usize, usize)) -> bool {
+        self.names.contains(place) || self.dead.iter().any(|(table, area)| *table == place.0 && area.contains(&place.1))
+    }
+}
 
 fn only_names(rename: &Rename, tables: &[crate::table::Table], names: &Places) -> bool {
     let hits = tables.iter().enumerate().flat_map(|(at, table)| {
@@ -112,7 +129,7 @@ fn only_names(rename: &Rename, tables: &[crate::table::Table], names: &Places) -
 pub(super) fn everywhere(pc: &Pc, from: &Seg, to: &Seg) -> Option<Rename> {
     let one = Rename { order: 1, ..rename(from, to, None) };
     let new = |table: &crate::table::Table| table.bytes.windows(4).any(|four| four == to);
-    (only_names(&one, pc.ns.tables, &segment_places(pc.ns)) && !pc.ns.tables.iter().any(new)).then_some(one)
+    (only_names(&one, pc.ns.tables, &Places::of(pc)) && !pc.ns.tables.iter().any(new)).then_some(one)
 }
 
 fn rename(from: &Seg, to: &Seg, replacement: Option<Path>) -> Rename {
