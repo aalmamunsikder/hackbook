@@ -5,6 +5,7 @@
 //! - The missing internet does not change the suggestion (00 C14): T13.
 //! - The PC711 drive is not supported (00 B12): T15.
 //! - Skylake graphics from Ventura up are untried (00 C11): T18.
+//! - Graphics that hang on a driver from volunteers are an experiment in every version: T8, T20.
 
 use hackbook_types::CpuCodename as C;
 use hackbook_types::MacRelease::*;
@@ -101,7 +102,7 @@ fn t08_ryzen_apu_with_navi_22() {
         .card("1002-73DF")
         .monitor(card(), Connector::Hdmi);
     // Hackbook can't use the driver for the card, so the graphics in the processor take over everywhere.
-    let report = check("T8", &pc, "--WWWWWXX", Some(Sonoma), Outcome::Ready);
+    let report = check("T8", &pc, "--XXXXXXX", Some(Sonoma), Outcome::ExperimentalOnly);
     for release in [Catalina, BigSur, Monterey, Sequoia, Tahoe] {
         let plan = report.release(release).unwrap().gpu_plan.clone().unwrap();
         assert_eq!((plan.display.clone(), plan.role(&card())), (igpu(), Some(GpuRole::Disabled)));
@@ -230,7 +231,7 @@ fn t19_ivy_bridge_laptop() {
 #[test]
 fn t20_ryzen_apu_only() {
     let pc = Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638");
-    check("T20", &pc, "--WWWWWXX", Some(Sonoma), Outcome::Ready);
+    check("T20", &pc, "--XXXXXXX", Some(Sonoma), Outcome::ExperimentalOnly);
 }
 
 #[test]
@@ -278,13 +279,13 @@ fn a_ryzen_laptop_with_nothing_but_its_own_graphics() {
     let report = pc.no_network().wifi("14C3-7902").assess();
     assert_eq!(majors(&report, &igpu()), (19..=25).collect::<Vec<_>>());
     for release in [Catalina, BigSur, Monterey, Ventura, Sonoma, Sequoia, Tahoe] {
-        assert_ne!(report.release(release).unwrap().status, ReleaseStatus::NotPossible, "{release:?}");
+        assert_eq!(report.release(release).unwrap().status, ReleaseStatus::Experimental, "{release:?}");
         assert!(has_problem(&report, release, "compat.release.communityGraphics"), "{release:?}");
     }
     for release in [HighSierra, Mojave] {
         assert_eq!(report.release(release).unwrap().status, ReleaseStatus::NotPossible);
     }
-    assert!(report.suggested.is_some_and(|release| release != Tahoe));
+    assert_eq!(report.suggested, Some(Sonoma));
     let wifi = report.devices.iter().find(|one| one.category == DeviceCategory::WiFi).unwrap();
     assert!(majors(&report, &wifi.device).is_empty(), "{wifi:?}");
 }

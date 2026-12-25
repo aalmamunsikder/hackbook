@@ -204,8 +204,10 @@ pub(crate) fn status(
     drive: Option<&SupportCell>,
 ) -> ReleaseStatus {
     let untried = |cell: &SupportCell| cell.stability == Stability::Experimental;
-    // Decided by the owner: Tahoe is experimental on every PC (00, section 10).
-    if release == MacRelease::Tahoe || untried(cpu) || untried(display) || drive.is_some_and(untried) {
+    // Decided by the owner: Tahoe is experimental on every PC (00, section 10). Graphics that hang on
+    // a driver from volunteers are it too: nobody has told us of a PC on which they work.
+    let volunteers = display.path == SupportPath::InjectedKext;
+    if release == MacRelease::Tahoe || volunteers || untried(cpu) || untried(display) || drive.is_some_and(untried) {
         ReleaseStatus::Experimental
     } else if matches!(display.path, SupportPath::RootPatch | SupportPath::PostInstall) {
         ReleaseStatus::ExtraSteps
