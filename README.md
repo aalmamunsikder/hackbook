@@ -42,7 +42,11 @@ A PC needs OpenCore and a set of files made for its exact parts before macOS can
   <img alt="The window of Hackbook after it has checked a PC: five parts work, and Wi-Fi works after installing" src="docs/images/app-light.webp" width="100%">
 </picture>
 
-<a href="https://github.com/aalmamunsikder/hackbook/releases/tag/v1.3.0"><img alt="What's new in Hackbook 1.3: it now runs inside macOS and looks after your hackintosh, says which updates fit your PC, keeps a copy before every change, looks for what woke the PC at night, and checks seven parts" src="docs/images/whats-new.webp" width="100%"></a>
+<a href="https://github.com/aalmamunsikder/hackbook/releases/tag/v1.3.1"><img alt="What's new in Hackbook 1.3.1: the offline installer is fixed, and a stick from 1.3.0 or older has to be made again. Laptops with a Ryzen processor as an experiment, a USB map with the port names of macOS Tahoe, a start menu that shows only what can start, and more drivers" src="docs/images/whats-new.webp" width="100%"></a>
+
+**Did you make a stick "Without internet" with 1.3.0 or older?** Make it again with 1.3.1. On the old one, macOS says that the installer is damaged.
+
+New since [version 1.3](https://github.com/aalmamunsikder/hackbook/releases/tag/v1.3.0):
 
 <p align="center">
 <img alt="It checks your hackintosh by itself: seven parts, from the picture to the start without the stick, and one of them needs a look" src="docs/images/new-in-1.3/inside-macos.webp" width="32.5%">
