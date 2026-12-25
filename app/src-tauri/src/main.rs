@@ -53,6 +53,7 @@ fn main() {
             frame::prepare(app, frame::HACKBOOK)?;
             frame::never_hidden(app)?;
             redraw::prepare(app)?;
+            ports::remember_in_background(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

@@ -336,16 +336,16 @@ fn picture(seen: &Seen, known: &Known, around: &Around) -> Found {
 fn usb(seen: &Seen) -> Found {
     if seen.usb.is_some_and(|usb| usb.too_many) {
         return found("There are more sockets than macOS can use", "macOS uses 15 on each controller and leaves out the others. Fast sockets count twice.", Vec::new(), vec![
-            step("Open Hackbook in Windows or Linux", "Choose Check, then the USB sockets. It shows each one while you plug in a stick."),
-            step("Make the startup files again", "They keep the sockets that you use."),
+            step("Open Hackbook in Windows or Linux", "Plug your things into the sockets that you use, and choose Check. Hackbook remembers them."),
+            step("Make the startup files again", "Hackbook makes the list of the sockets by itself. The ones that you use come first."),
             step("Update the stick, and start macOS from it", "Then open Backups here, and copy its files to the drive."),
         ]);
     }
     let ports = seen.usb.map(|usb| format!("macOS knows {} of them and leaves none out.", usb.ports)).unwrap_or_else(|| "macOS did not say anything about them.".into());
     found("A socket is missing in the list", &ports, Vec::new(), vec![
         step("Try the socket in Windows or Linux", "If it does nothing there either, its cable inside the PC is loose."),
-        step("Check the USB sockets there with Hackbook", "Plug a stick into each of them, also into the ones at the front."),
-        step("Make the startup files again", "The sockets that you have tried are in them."),
+        step("Plug something into it while Hackbook is open there", "Choose Check before that. Hackbook sees the socket and remembers it."),
+        step("Make the startup files again", "The sockets that you have used are in them."),
     ])
 }
 

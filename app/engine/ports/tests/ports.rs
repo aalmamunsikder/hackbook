@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use hackbook_kexts::{usb_map_plist, ControllerMatch, UsbPlug, MAX_PORTS};
-use hackbook_ports::{read, PortCheck, SocketKind};
+use hackbook_ports::{read, PortCheck, SocketKind, Used};
 use hackbook_types::MacRelease;
 
 static COUNT: AtomicU32 = AtomicU32::new(0);
@@ -406,8 +406,13 @@ fn a_pc_that_names_its_sockets_needs_no_help() {
     all_unused.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("not used", 1, 16));
     assert!(!all_unused.check().sure());
 
-    // Too many sockets: the person has to say which ones count.
-    assert!(!big().check().sure());
+    // Too many sockets, but each of them works, some without their fast half.
+    let check = big().check();
+    assert!(check.sure() && check.outcome(false).only_slow.len() == 2);
+    // 16 sockets with one slow port each: one of them would be dead, so the person has to say which.
+    let dead = Pc::new();
+    dead.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("hotplug", 1, 16));
+    assert!(!dead.check().sure());
 
     // 18 ports, as in many laptops, but only some are sockets. The others fill what is left.
     let laptop = Pc::new();
@@ -442,4 +447,67 @@ fn without_help_no_socket_is_dead() {
     // 11 slow halves of sockets, and four of the six fast ones.
     assert!((1..=11).all(|n| kept.contains(&n)), "{kept:?}");
     assert_eq!((outcome.left_out.iter().filter(|id| outcome.only_slow.contains(id)).count(), kept.iter().filter(|n| **n >= 15).count()), (2, 4));
+}
+
+/// Hackbook saw them in use on an earlier day, so nobody has to try them again.
+#[test]
+fn sockets_in_use_are_remembered() {
+    let pc = big();
+    pc.plug(XHC, 1, 14, "Bluetooth", ["e0", "01", "01"]);
+    let mut check = pc.check();
+    for own in [5, 6] {
+        pc.plug(XHC, 2, own, "Secret Stick", STICK);
+        check.update(read(&pc.0));
+        pc.unplug(XHC, 2, own);
+        check.update(read(&pc.0));
+    }
+    let used = check.used(&Used::default());
+    let text = serde_json::to_string(&used).unwrap();
+    assert!(!text.contains("Secret") && !text.contains("Bluetooth"), "{text}");
+    let used: Used = serde_json::from_str(&text).unwrap();
+
+    // The next day everything is unplugged, and Bluetooth is off.
+    pc.unplug(XHC, 1, 14);
+    let next = PortCheck::start_with(read(&pc.0), &used);
+    let without = indexes(&pc.check(), false);
+    assert!(!without.contains(&19) && !without.contains(&20), "{without:?}");
+    let ports = indexes(&next, false);
+    assert!((1..=11).all(|n| ports.contains(&n)), "every socket still works: {ports:?}");
+    assert!([14, 19, 20].iter().all(|n| ports.contains(n)), "{ports:?}");
+    assert_eq!(next.outcome(false).map.unwrap().controllers[0].ports.iter().find(|p| p.index == 14).unwrap().plug, UsbPlug::Internal);
+    assert_eq!(next.sockets().iter().filter(|s| s.tried).count(), 3);
+    assert_eq!(next.used(&used), used, "nothing new");
+
+    // What is tried now still comes before it.
+    let mut next = next;
+    for own in 1..=4 {
+        pc.plug(XHC, 2, own, "Stick", STICK);
+        next.update(read(&pc.0));
+    }
+    let ports = indexes(&next, false);
+    assert!((15..=18).all(|n| ports.contains(&n)) && !ports.contains(&20), "{ports:?}");
+
+    // Another card in the same place has other sockets.
+    fs::write(pc.pci(XHC).join("device"), "0x2222\n").unwrap();
+    assert!(PortCheck::start_with(read(&pc.0), &used).sockets().iter().filter(|s| s.tried).count() == 4, "only what is plugged in now");
+}
+
+/// A mouse that always stays in looks built in, if the firmware does not name the socket. Once it was somewhere else, it is not.
+#[test]
+fn a_socket_that_was_used_once_is_never_built_in() {
+    let pc = Pc::new();
+    pc.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("unknown", 1, 3));
+    pc.plug(XHC, 1, 1, "Mouse", ["03", "01", "02"]);
+    let mut check = pc.check();
+    let used = check.used(&Used::default());
+    assert_eq!(check.sockets()[0].kind, SocketKind::BuiltIn);
+    pc.unplug(XHC, 1, 1);
+    // Hackbook was closed when somebody took it out.
+    assert_eq!(PortCheck::start_with(read(&pc.0), &used).sockets()[0].kind, SocketKind::Outside);
+    check.update(read(&pc.0));
+    let used = check.used(&used);
+    pc.plug(XHC, 1, 1, "Mouse", ["03", "01", "02"]);
+    let next = PortCheck::start_with(read(&pc.0), &used);
+    assert_eq!(next.sockets()[0].kind, SocketKind::Outside);
+    assert_eq!(next.used(&used), used);
 }

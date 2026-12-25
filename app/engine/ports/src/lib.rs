@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! read(root) -> Scan          reads files, changes nothing
-//! PortCheck::start(scan)      then update(scan) again and again
+//! PortCheck::start_with(scan, used)   then update(scan) again and again
 //! PortCheck::sockets()        what the person sees
 //! PortCheck::outcome(all)     the map for HackbookUSB.kext
 //! ```
@@ -16,5 +16,5 @@ mod read;
 mod windows;
 
 pub use hackbook_kexts::{UsbMap, MAX_PORTS};
-pub use check::{Outcome, PortCheck, Socket, SocketKind};
+pub use check::{Outcome, PortCheck, Socket, SocketKind, Used};
 pub use read::{read, Controller, Firmware, Plugged, Port, PortKey, Scan};

@@ -2,7 +2,7 @@
 //! Runs on a thread of its own, never on the one that draws the window.
 
 use hackbook_core::advice::Advice;
-use hackbook_core::ports::{Kept, Watch};
+use hackbook_core::ports::{Kept, Told, Watch};
 use hackbook_core::renew::{Gain, Old};
 use hackbook_core::make::{self, Failure, FailureKind, Made, Now, Order, Tools};
 use hackbook_core::{advice, pc, pc::Pc, versions::Release};
@@ -10,10 +10,11 @@ use hackbook_build::{BuildFolder, Host, RealHost};
 use hackbook_fetch::{Cache, Catalogue, DiskSpace, FetchFailure, Fetcher, SystemClock, UreqHttp};
 use hackbook_host::{drive_mark, AdminTables, Folders, FoldersError, IdentityStore, LastFiles, PcKey, SettingsChecker};
 use hackbook_prepare::{AcpiTables, PcTables, PrepareError, Stop, TableFolder};
-use hackbook_ports::UsbMap;
+use hackbook_ports::{Scan, UsbMap, Used};
 use hackbook_types::{Tri, UserError};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The description of this PC, so that a second try does not ask for the password again.
 #[derive(Default)]
@@ -139,7 +140,55 @@ fn usb_map(store: &IdentityStore, pc: &Pc, root: &Path) -> Option<UsbMap> {
     if pc.opened {
         return None;
     }
-    kept_ports(store, pc, root).map(|kept| kept.map).or_else(|| Watch::start(hackbook_ports::read(root))?.map())
+    kept_ports(store, pc, root).map(|kept| kept.map).or_else(|| watch_ports(store, pc, hackbook_ports::read(root))?.map())
+}
+
+/// Begins a check that knows which sockets were in use before, and remembers the ones that are in use now.
+pub fn watch_ports(store: &IdentityStore, pc: &Pc, scan: Scan) -> Option<Watch> {
+    let before = used_ports(store, pc);
+    let watch = Watch::start_with(scan, &before)?;
+    remember_used(store, pc, &watch, &before);
+    Some(watch)
+}
+
+/// The sockets of this PC, for an agent.
+pub struct UsbPorts {
+    pub told: Told,
+    /// The person has checked them in the window, and that result is used.
+    pub chosen: bool,
+}
+
+/// Looks at the sockets for some time and remembers the ones that are used. `None` if they can't be told apart.
+pub fn usb_ports(pc: &Pc, root: &Path, time: Duration, stopped: &dyn Fn() -> bool, show: &dyn Fn(f64, &str)) -> Option<UsbPorts> {
+    let (_, store) = open_store()?;
+    let mut watch = watch_ports(&store, pc, hackbook_ports::read(root))?;
+    let start = Instant::now();
+    while start.elapsed() < time && !stopped() {
+        show(start.elapsed().as_secs_f64() / time.as_secs_f64(), "Watching the USB sockets");
+        std::thread::sleep(Duration::from_millis(300).min(time.saturating_sub(start.elapsed())));
+        watch.look(hackbook_ports::read(root));
+    }
+    remember_used(&store, pc, &watch, &used_ports(&store, pc));
+    Some(UsbPorts { told: watch.told(), chosen: kept_ports(&store, pc, root).is_some() })
+}
+
+fn used_ports(store: &IdentityStore, pc: &Pc) -> Used {
+    PcKey::of(&pc.detection.profile).ok().and_then(|key| store.sockets(&key)).unwrap_or_default()
+}
+
+/// If this can't be saved, the person has to show a socket again. Nothing else is lost.
+fn remember_used(store: &IdentityStore, pc: &Pc, watch: &Watch, before: &Used) {
+    let now = watch.used(before);
+    if let Some(key) = PcKey::of(&pc.detection.profile).ok().filter(|_| now != *before) {
+        let _ = store.remember_sockets(&key, &now);
+    }
+}
+
+/// Everything that a check has seen, for the next time.
+pub fn remember_sockets(pc: &Pc, watch: &Watch) {
+    if let Some((_, store)) = open_store() {
+        remember_used(&store, pc, watch, &used_ports(&store, pc));
+    }
 }
 
 pub fn open_store() -> Option<(Folders, IdentityStore)> {

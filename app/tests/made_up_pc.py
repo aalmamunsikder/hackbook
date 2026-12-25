@@ -166,34 +166,35 @@ XHC = f"sys/devices/{Z}/0000:00:14.0"
 SOCKETS = [(1, 1), (2, 2), (3, 3), (4, None), (5, None)]     # five sockets: their port on the slow hub and on the fast one
 
 
-def sockets(root, numbers=True, sure=True):
+def sockets(root, numbers=True, sure=True, pairs=SOCKETS, count=(10, 6)):
     """USB ports for the controller: five sockets, a camera, and ports that lead nowhere. 16 of them, so not all can be used.
     `numbers` = False: the firmware does not say which port is which. `sure` = False: it does not say what the ports that
     lead nowhere are, so the person has to try the sockets."""
     root = Path(root)
+    camera = max(slow for slow, _ in pairs) + 1
 
     def put(path, text):
         file = root / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(f"{text}\n")
 
-    for bus, speed, count, first in ((1, 480, 10, 1), (2, 5000, 6, 11)):
+    for bus, speed, count, first in ((1, 480, count[0], 1), (2, 5000, count[1], count[0] + 1)):
         hub = f"{XHC}/usb{bus}"
         put(f"{hub}/speed", speed)
         put(f"{hub}/maxchild", count)
         for own in range(1, count + 1):
             port = f"{hub}/{bus}-0:1.0/usb{bus}-port{own}"
-            socket = any(own == pair[bus - 1] for pair in SOCKETS)
-            put(f"{port}/connect_type", "hotplug" if socket else "hardwired" if (bus, own) == (1, 6) else "not used" if sure else "unknown")
+            socket = any(own == pair[bus - 1] for pair in pairs)
+            put(f"{port}/connect_type", "hotplug" if socket else "hardwired" if (bus, own) == (1, camera) else "not used" if sure else "unknown")
             if numbers:
                 put(f"{port}/firmware_node/adr", f"0x{first + own - 1:08x}")
         (root / "sys/bus/usb/devices").mkdir(parents=True, exist_ok=True)
         (root / f"sys/bus/usb/devices/usb{bus}").symlink_to(f"../../../devices/{Z}/0000:00:14.0/usb{bus}")
-    for slow, fast in SOCKETS:
+    for slow, fast in pairs:
         if fast:
             for bus, own, other, its in ((1, slow, 2, fast), (2, fast, 1, slow)):
                 (root / f"{XHC}/usb{bus}/{bus}-0:1.0/usb{bus}-port{own}/peer").symlink_to(f"../../../usb{other}/{other}-0:1.0/usb{other}-port{its}")
-    plug(root, 1, 6, "Made Up Camera", "0e")
+    plug(root, 1, camera, "Made Up Camera", "0e")
     return root
 
 

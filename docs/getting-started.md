@@ -27,7 +27,9 @@ It gets OpenCore and the drivers and puts them together with settings for your p
 
 Your files are kept in one folder. **Don't share them**, because they hold serial numbers.
 
-**USB ports.** macOS can use only 15 ports of each USB controller. Hackbook makes a map of the right ones. If the BIOS of your PC names its sockets, this happens by itself. Otherwise you plug a stick into each socket once, or skip that and do it later.
+**USB ports.** macOS can use only 15 ports of each USB controller. Hackbook makes a map of the right ones. If the BIOS of your PC names its sockets, this happens by itself. While Hackbook is open, it also remembers which sockets you use, and those come first. On a PC with very many sockets, a few that you have never used can be slower in macOS, and Hackbook tells you which kind. If the BIOS does not name them, you plug a stick into each socket once, or skip that and do it later.
+
+Nothing lifts the limit of 15 safely. If you need more fast sockets, a USB hub counts as one, and a USB card that works in macOS brings 15 ports of its own.
 
 ## 4. Make the USB stick
 

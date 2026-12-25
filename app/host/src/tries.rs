@@ -100,6 +100,19 @@ impl IdentityStore {
         saved_in(&self.ports_file(pc))
     }
 
+    fn sockets_file(&self, pc: &PcKey) -> PathBuf {
+        self.folder.join(format!("{}.sockets", pc.0))
+    }
+
+    /// The USB sockets that were ever in use on this PC. Hackbook sees them while its window is open.
+    pub fn remember_sockets<P: Serialize>(&self, pc: &PcKey, sockets: &P) -> Result<(), StoreError> {
+        self.write_whole(&self.sockets_file(pc), &SavedFiles { format: FORMAT, files: sockets })
+    }
+
+    pub fn sockets<P: DeserializeOwned>(&self, pc: &PcKey) -> Option<P> {
+        saved_in(&self.sockets_file(pc))
+    }
+
     /// True if there was a result.
     pub fn forget_ports(&self, pc: &PcKey) -> Result<bool, StoreError> {
         match fs::remove_file(self.ports_file(pc)) {

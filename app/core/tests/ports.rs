@@ -1,7 +1,7 @@
 //! The page for the USB ports, with made-up ports.
 
 use hackbook_core::ports::{Kept, Page, State, Watch};
-use hackbook_ports::{Controller, Firmware, Plugged, Port, PortKey, Scan};
+use hackbook_ports::{Controller, Firmware, Plugged, Port, PortKey, Scan, Used};
 use hackbook_types::{PciAddress, PciId, UsbHostKind, UsbSpeed};
 
 const PLACE: PciAddress = PciAddress { segment: 0, bus: 0, device: 0x14, function: 0 };
@@ -93,7 +93,7 @@ fn the_page_follows_the_stick_from_socket_to_socket() {
 #[test]
 fn a_mouse_that_was_there_from_the_start_counts() {
     let page = Watch::start(with(pc(0, 3, Firmware::Socket), &[(false, 2)])).unwrap().page();
-    assert_eq!((page.found, page.live.title.as_str()), (1, "1 socket in use"));
+    assert_eq!((page.found, page.live.title.as_str()), (1, "1 socket known already"));
     assert_eq!(page.rows[1].title, "2 more sockets");
 }
 
@@ -178,7 +178,7 @@ fn ports_that_the_firmware_calls_unused_fill_the_free_places() {
 fn a_pc_that_names_its_sockets_needs_no_page() {
     let watch = Watch::start(pc(3, 2, Firmware::Socket)).unwrap();
     let page = watch.known().unwrap();
-    assert!(page.by_itself && page.saved && page.enough && page.ask.is_none());
+    assert!(page.by_itself && page.skip && page.saved && page.enough && page.ask.is_none() && page.tip.is_none());
     let rows: Vec<(&str, &str)> = page.rows.iter().map(|row| (row.title.as_str(), row.detail.as_str())).collect();
     assert_eq!(rows[..2], [("3 sockets", "USB 3"), ("2 sockets", "USB 2")]);
     assert_eq!((page.rows.len(), page.found, page.live.title.as_str()), (3, 5, "5 sockets found"));
@@ -189,10 +189,24 @@ fn a_pc_that_names_its_sockets_needs_no_page() {
     let page = Watch::start(pc(0, 3, Firmware::Unknown)).unwrap().known().unwrap();
     assert!(page.live.title == "All ports fit" && page.body.contains("no more than 15"));
 
-    // 17 ports that all belong to sockets: the person has to choose. Until then the best guess is taken.
-    let full = Watch::start(pc(8, 0, Firmware::Socket)).unwrap();
-    assert!(full.known().is_none());
+    // 17 ports that all belong to sockets: each of them works, and the person may choose the fast ones.
+    let empty = || pc(8, 0, Firmware::Socket);
+    let full = Watch::start(empty()).unwrap();
+    let page = full.known().unwrap();
+    assert!(page.by_itself && !page.skip && page.enough && page.tip.is_some());
+    assert_eq!(states(&page), [State::Found, State::Care, State::BuiltIn]);
+    assert_eq!((page.rows[0].title.as_str(), page.rows[1].title.as_str(), page.status.as_str()), ("6 sockets", "2 sockets", "2 sockets are slower in macOS. You can go on."));
     assert_eq!(full.map().unwrap().controllers[0].ports.len(), 15);
+    // The last socket was in use on an earlier day, so it is a fast one now.
+    let mut watch = Watch::start(empty()).unwrap();
+    watch.look(with(empty(), &[(true, 8)]));
+    let used = watch.used(&Used::default());
+    let fast = |watch: &Watch| watch.map().unwrap().controllers[0].ports.iter().any(|port| port.index == 17);
+    let next = Watch::start_with(empty(), &used).unwrap();
+    assert!(!fast(&full) && fast(&next) && next.known().is_some());
+    // Without names from the firmware, the person sees at least that one.
+    let next = Watch::start_with(pc(8, 0, Firmware::Unknown), &used).unwrap();
+    assert!(next.known().is_none() && next.page().enough && next.page().live.title == "1 socket known already");
 }
 
 /// A result that an older Hackbook has kept says nothing about names that Apple uses too.

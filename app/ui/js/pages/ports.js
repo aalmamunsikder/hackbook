@@ -1,5 +1,5 @@
 // The check of the USB ports, between the choice of macOS and the build. Most PCs name their sockets, and then nobody
-// sees this page before the build. Otherwise the person tries one socket after the other, and Hackbook watches. Nobody
+// sees this page before the build, or only if some sockets have to be slower. Otherwise the person tries one socket after the other, and Hackbook watches. Nobody
 // has to do it: without it Hackbook takes the ports that are most likely sockets.
 import * as core from "../core.js";
 import { dot, esc, heading, icon, note, single, usbStick, words } from "../parts.js";
@@ -16,7 +16,7 @@ const caption = ({ found, expected, live }) => `<div class="pills" aria-hidden="
 
 /** Goes to the page, or straight to the build if nobody has to try anything on this PC. */
 export async function toPorts(app) {
-  if (await open(app) && !app.state.ports.by_itself) app.go("ports");
+  if (await open(app) && !app.state.ports.skip) app.go("ports");
   else await startBuild(app);
 }
 /** From the finished files, because a socket does not work. */
@@ -71,6 +71,10 @@ const skip = single(async (app) => {
   await onward(app, true);
 });
 
+const hint = (page) => page.tip ? note("usb", page.tip.title, page.tip.detail)
+  : page.by_itself ? note("usb", "Does a socket not work in macOS?", "Then try them yourself, one after the other.")
+  : page.saved ? "" : note("eye", "Any stick, mouse or keyboard will do", "Plug it straight into the PC, not into a hub. Hackbook only watches the ports and doesn't open your files.");
+
 export const ports = {
   id: "ports",
   step: 2,
@@ -92,7 +96,7 @@ export const ports = {
       <div class="side">
         ${heading(page.title, page.body)}
         <div class="group sockets" role="list">${page.rows.map(row).join("")}</div>
-        ${page.by_itself ? note("usb", "Does a socket not work in macOS?", "Then try them yourself, one after the other.") : page.saved ? "" : note("eye", "Any stick, mouse or keyboard will do", "Plug it straight into the PC, not into a hub. Hackbook only watches the ports and doesn't open your files.")}
+        ${hint(page)}
       </div></div>`;
   },
   mount(el, app) {
@@ -104,6 +108,7 @@ export const ports = {
       state.ports = page;
       $(".caption").innerHTML = caption(page);
       $(".sockets").innerHTML = page.rows.map(row).join("");
+      if (hint(page) !== hint(old)) $(".sockets").nextElementSibling.outerHTML = hint(page);
       app.refresh();
       if (page.live.title !== old.live.title) app.say(`${page.live.title}. ${page.live.detail}`);
     }

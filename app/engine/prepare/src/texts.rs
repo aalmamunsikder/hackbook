@@ -1038,9 +1038,9 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "kexts.usbPortsLeftOut",
-        "Some USB ports stay off",
-        "macOS allows only 15 connections for each USB controller. We left out {count}.",
-        "If you need one of these ports, go back to the USB ports, check them again and try only the sockets that you use.",
+        "Not every USB socket is fast",
+        "macOS allows only 15 connections for each USB controller, and a USB 3 socket needs two. There is not enough room for {count}.",
+        "If a fast drive is slow in one of them, use another socket. To choose the fast ones, go back to the USB ports and try only the sockets that you use.",
     ),
     t(
         "kexts.experimentalChosen",

@@ -112,7 +112,7 @@ def session(binary, home):
         data = cache = home / "Local/Hackbook"
         (home / "Local").mkdir()
     else:
-        made_up_pc.desktop(home / "system", skylake=True, wifi="8086:2723")
+        made_up_pc.sockets(made_up_pc.desktop(home / "system", skylake=True, wifi="8086:2723"), sure=False)
     for var in ("DATA_HOME", "CONFIG_HOME", "CACHE_HOME", "STATE_HOME", "RUNTIME_DIR"):
         (home / var).mkdir(mode=0o700)
         env[f"XDG_{var}"] = str(home / var)
@@ -145,6 +145,18 @@ def session(binary, home):
     pc = agent.call("check_pc")
     check("the PC is checked", pc["verdict"] == "ready" and pc["drives"] and any(v["release"] == "sequoia" and v["possible"] for v in pc["versions"]), pc)
     drive = next(d["id"] for d in pc["drives"] if "EXAMPLE DATA" in d["name"])
+    if not WINDOWS:
+        ports = agent.call("check_usb_ports")["usb"]
+        check("the USB sockets are shown, and the person is needed", ports["needs_the_person"] is True and ports["most_ports_of_a_controller"] == 16 and sum(s["was_used"] for s in ports["sockets"]) == 1, ports)
+        stick_in = threading.Timer(1, lambda: made_up_pc.plug(home / "system", 2, 1))
+        stick_in.start()
+        watched = agent.call("check_usb_ports", watch=3)["usb"]
+        stick_in.join()
+        check("a stick is seen while the agent watches", sum(s["in_use"] for s in watched["sockets"]) == 2 and "Made Up" not in json.dumps(watched), watched)
+        made_up_pc.unplug(home / "system", 2, 1)
+        later = agent.call("check_usb_ports")["usb"]["sockets"]
+        check("and the socket is remembered", sum(s["in_use"] for s in later) == 1 and sum(s["was_used"] for s in later) == 2, later)
+        check("nobody waits too long", "50 seconds" in agent.call("check_usb_ports", watch=51))
     text = agent.call("look_at_files")
     check("without files it says so", isinstance(text, str) and "no startup files yet" in text, text)
     check("a drive that is not there gets a no", "not" in str(agent.call("build_files", release="sequoia", drive="x")))
@@ -171,6 +183,10 @@ def session(binary, home):
     check("the start menu has its pictures", config["Misc"]["Boot"]["PickerVariant"].endswith("BsxM1") and list((folder / "EFI/OC/Resources").rglob("*.icns")))
 
     # Look.
+    if not WINDOWS:
+        usb = plistlib.loads((folder / "EFI/OC/Kexts/HackbookUSB.kext/Contents/Info.plist").read_bytes())["IOKitPersonalities"]["Controller 1"]["IOProviderMergeProperties"]["ports"]
+        mapped = {port["usb-port-number"][0] for port in usb.values()}
+        check("the files have the USB map, with the socket that was tried", len(mapped) == 15 and {1, 6, 11} <= mapped, mapped)
     look = agent.call("look_at_files")
     check("fresh files have no mistakes", look.get("result") and not look.get("findings") and look["start_logs"] == "full", look)
     page = agent.call("read_settings", path="Kernel/Quirks")

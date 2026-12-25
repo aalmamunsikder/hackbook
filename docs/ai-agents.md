@@ -37,6 +37,7 @@ Plug the installer drive in and write in your own words:
 | `list_drivers` | `list-drivers` | Drivers that can be added |
 | `read_start_logs` | `read-start-logs` | How far the start came, and what stopped it |
 | `what_to_try` | `what-to-try` | Other ways for this PC, in order |
+| `check_usb_ports` | `check-usb-ports` | The USB sockets, and which of them macOS will use. With `watch` it sees what is plugged in |
 | `read_guide` | `read-guide` | BIOS settings and the steps |
 | `change_files` | `change-files` | Changes several things at once, all or none |
 | `restore_files` | `restore-files` | Goes back to an earlier version |

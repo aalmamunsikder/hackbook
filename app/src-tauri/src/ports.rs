@@ -3,14 +3,15 @@
 //! kept beside the other things that Hackbook remembers about this PC.
 
 use crate::commands::{open, root, Pcs, Source};
-use crate::real::{kept_ports, open_store};
+use crate::real::{kept_ports, open_store, remember_sockets, watch_ports};
 use hackbook_core::pc::Pc;
 use hackbook_core::ports::{Page, Watch};
 use hackbook_host::PcKey;
+use hackbook_ports::Scan;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 /// The check that has begun. It ends when its result is kept.
 #[derive(Default)]
@@ -21,9 +22,11 @@ type Shared<'a> = State<'a, Arc<Checking>>;
 const NOT_SAVED: &str = "Hackbook could not save what it has found. Check that your drive has free space, and try again.";
 
 impl Checking {
-    /// `again`: the person wants to try the sockets, whatever the firmware says.
-    fn begin(&self, root: &Path, again: bool) -> Option<Page> {
-        let watch = Watch::start(hackbook_ports::read(root))?;
+    /// `again`: the person wants to try the sockets, whatever the firmware says. Nothing from earlier days counts then,
+    /// or it would say that a socket was tried already.
+    fn begin(&self, root: &Path, known: impl FnOnce(Scan) -> Option<Watch>, again: bool) -> Option<Page> {
+        let scan = hackbook_ports::read(root);
+        let watch = if again { Watch::start(scan) } else { known(scan) }?;
         if let Some(page) = watch.known().filter(|_| !again) {
             return Some(page);
         }
@@ -48,6 +51,13 @@ impl Checking {
         }
     }
 
+    /// Keeps the sockets that the check has seen for later days.
+    fn remember(&self, pc: &Pc) {
+        if let Some(watch) = self.now() {
+            remember_sockets(pc, &open(&watch));
+        }
+    }
+
     /// Looks again and again until something changes or `longest` is over. `None` if there is no check any more.
     fn wait(&self, root: &Path, pause: Duration, longest: Duration) -> Option<Page> {
         let mine = self.now()?;
@@ -67,6 +77,41 @@ impl Checking {
             std::thread::sleep(pause);
         }
     }
+}
+
+/// How often Hackbook looks which sockets are in use. In Windows, a look can wake up a hub that is asleep.
+const PAUSE: Duration = Duration::from_secs(if cfg!(windows) { 30 } else { 10 });
+
+/// While the window is open, Hackbook remembers which sockets are in use. Then most people never have to show them, and
+/// the ones that they use get a place in the map first. It only reads, and keeps the numbers of the ports, no names.
+pub fn remember_in_background(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last = Scan::default();
+        let mut watch: Option<Watch> = None;
+        loop {
+            std::thread::sleep(PAUSE);
+            let Some(source) = app.state::<Pcs>().newest() else { continue };
+            let Some(real) = mine(&source) else { continue };
+            let checking = app.state::<Arc<Checking>>();
+            if checking.now().is_some() {
+                checking.remember(real);
+                continue;
+            }
+            let now = hackbook_ports::read(&root());
+            if now == last {
+                continue;
+            }
+            // The same check goes on, because it sees what is pulled out: that was not built in.
+            match &mut watch {
+                Some(watch) => watch.look(now.clone()),
+                None => watch = Watch::start(now.clone()),
+            }
+            if let Some(watch) = &watch {
+                remember_sockets(real, watch);
+            }
+            last = now;
+        }
+    });
 }
 
 /// The ports of a report or a made-up PC are not in this computer.
@@ -92,7 +137,11 @@ pub fn ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize, again: bool) -> R
             return Ok(Some(kept.page()));
         }
     }
-    Ok(checking.begin(&root(), again))
+    let known = |scan: Scan| match open_store() {
+        Some((_, store)) => watch_ports(&store, real, scan),
+        None => Watch::start(scan),
+    };
+    Ok(checking.begin(&root(), known, again))
 }
 
 /// The same page as soon as something is plugged in or pulled out, and otherwise after a few
@@ -113,6 +162,7 @@ pub fn keep_ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize) -> Result<()
     let key = PcKey::of(&real.detection.profile).map_err(|_| NOT_SAVED)?;
     let (_, store) = open_store().ok_or(NOT_SAVED)?;
     store.remember_ports(&key, &kept).map_err(|_| NOT_SAVED)?;
+    checking.remember(real);
     checking.close();
     Ok(())
 }
@@ -121,8 +171,11 @@ pub fn keep_ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize) -> Result<()
 /// was one. What the firmware says goes into the files.
 #[tauri::command(async)]
 pub fn skip_ports(checking: Shared<'_>, pcs: State<Pcs>, pc: usize) -> Result<bool, String> {
-    checking.skip();
     let source = pcs.get(pc)?;
+    if let Some(real) = mine(&source) {
+        checking.remember(real);
+    }
+    checking.skip();
     let Some(real) = mine(&source) else { return Ok(false) };
     let key = PcKey::of(&real.detection.profile).map_err(|_| NOT_SAVED)?;
     let (_, store) = open_store().ok_or(NOT_SAVED)?;
@@ -163,11 +216,11 @@ mod tests {
         }
         let checking = Arc::new(Checking::default());
         // Two sockets that the firmware names: nothing begins until the person wants to try them.
-        assert!(checking.begin(&root, false).is_some_and(|page| page.by_itself) && checking.now().is_none());
-        assert!(checking.begin(&root, true).is_some() && checking.now().is_some());
+        assert!(checking.begin(&root, Watch::start, false).is_some_and(|page| page.by_itself) && checking.now().is_none());
+        assert!(checking.begin(&root, Watch::start, true).is_some() && checking.now().is_some());
         checking.skip();
         assert!(checking.now().is_none());
-        assert_eq!(checking.begin(&root, true).expect("the ports can be told apart").found, 0);
+        assert_eq!(checking.begin(&root, Watch::start, true).expect("the ports can be told apart").found, 0);
         let waits = |checking: &Arc<Checking>| {
             let (checking, root) = (checking.clone(), root.clone());
             std::thread::spawn(move || checking.wait(&root, Duration::from_millis(20), Duration::from_secs(5)).map(|page| page.found))

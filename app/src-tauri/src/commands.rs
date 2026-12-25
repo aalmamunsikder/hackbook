@@ -221,6 +221,11 @@ impl Pcs {
         Checked { id: list.len() - 1, demo, view }
     }
 
+    /// The PC that the person looks at now.
+    pub fn newest(&self) -> Option<Arc<Source>> {
+        self.list().last().cloned()
+    }
+
     pub fn get(&self, id: usize) -> Result<Arc<Source>, String> {
         self.list().get(id).cloned().ok_or_else(|| "Check the PC again first.".into())
     }

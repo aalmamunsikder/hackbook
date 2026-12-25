@@ -96,7 +96,7 @@ impl After<'_> {
         let check = self.checks().into_iter().find(|check| check.id == id).ok_or_else(not_saved)?;
         let advice = self.advice().unwrap_or_else(after::no_advice);
         let ports = !self.pc.opened && open_store().is_some_and(|(_, store)| {
-            kept_ports(&store, self.pc, &crate::root()).is_some() || hackbook_core::ports::Watch::start(hackbook_ports::read(&crate::root())).is_some()
+            kept_ports(&store, self.pc, &crate::root()).is_some() || crate::real::watch_ports(&store, self.pc, hackbook_ports::read(&crate::root())).is_some()
         });
         Ok(self.pc.fix(self.release, &check, &self.answers(), &advice, ports, crate::first::here().filter(|_| !self.pc.opened).as_deref()))
     }

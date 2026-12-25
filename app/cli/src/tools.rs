@@ -146,7 +146,7 @@ const CORES: Field = field("cores", Form::Whole, "The number of real cores. Only
 const CORES_SURE: Field = field("cores_sure", Form::Switch, "true after the person was told why the number is probably wrong, and has said that it is right all the same.");
 const GRAPHICS: Field = field("graphics", Form::Text, "The id from `graphics_choices` in check_pc, if the person wants macOS to use other graphics than the ones that Hackbook takes.");
 
-pub const TOOLS: [Tool; 11] = [
+pub const TOOLS: [Tool; 12] = [
     Tool {
         name: "check_pc", title: "Check this PC", looks: true, replaces: false, network: false,
         about: "Looks at the parts of this PC and says whether macOS can run, which versions fit, what will not work, and which drives there are. With `release` and `drive` it also gives the questions that the person has to answer before the files are built.",
@@ -197,6 +197,12 @@ pub const TOOLS: [Tool; 11] = [
         fields: &[], run: what_to_try,
     },
     Tool {
+        name: "check_usb_ports", title: "Check the USB sockets", looks: true, replaces: false, network: false,
+        about: "Shows the USB sockets of this PC and which of them macOS will use. macOS allows 15 ports for each USB controller, and a USB 3 socket needs two. Hackbook makes the map by itself when it builds the files. Sockets that were ever in use get a place first. If `needs_the_person` is true, or a socket that the person needs is slower or off, ask them to plug a USB stick into one socket after the other, and call this with `watch` meanwhile. Then build the files again. Never switch XhciPortLimit on for this: it is not safe.",
+        fields: &[field("watch", Form::Whole, "For how many seconds to watch what is plugged in, at most 50. Call it again to go on. What it sees is remembered.")],
+        run: check_usb_ports,
+    },
+    Tool {
         name: "read_guide", title: "Read the install guide", looks: true, replaces: false, network: false,
         about: "The BIOS settings and the steps of the installation for this PC and the last files that Hackbook built for it. The person has to do these.",
         fields: &[], run: read_guide,
@@ -242,7 +248,7 @@ pub const TOOLS: [Tool; 11] = [
 ];
 
 pub fn tool(name: &str) -> Option<&'static Tool> {
-    static ALL: [Tool; 11] = TOOLS;
+    static ALL: [Tool; 12] = TOOLS;
     ALL.iter().find(|tool| tool.name == name)
 }
 
@@ -473,6 +479,22 @@ fn what_to_try(given: &Given, _: &Call) -> Answer {
         "id": one.id, "change": one.title, "about": one.body, "helps_when": one.symptom, "more": one.symptom_text, "in_the_files_now": one.used,
     })).collect();
     answer(json!({ "release": last.release, "drive": last.drive, "tries": tries, "how": "Build the files again with the ids of the ones that are in the files now and one more. Take one out again if it did not help." }))
+}
+
+fn check_usb_ports(given: &Given, call: &Call) -> Answer {
+    let watch = match given.whole("watch") {
+        Some(seconds) if seconds > 50 => return Err("`watch` can be 50 seconds at most. Call it again to go on.".to_owned().into()),
+        seconds => Duration::from_secs(seconds.unwrap_or_default()),
+    };
+    let pc = this_pc(given)?;
+    let ports = real::usb_ports(&pc, &root(), watch, &|| call.stop.is_stopped(), &|part, what| (call.show)(part, what))
+        .ok_or_else(|| Refused::new("The USB ports can't be told apart here", "Hackbook then uses the general USB set-up, and some sockets may not work in macOS. This also happens in macOS itself and in a virtual PC."))?;
+    answer(json!({
+        "usb": value(&ports.told),
+        "chosen_in_the_window": ports.chosen,
+        "note": ports.chosen.then_some("The person has checked the sockets in the Hackbook window before, and the next files use that result. New sockets count only after they check them there again."),
+        "next": "The files that exist already stay as they are. Build them again to use this.",
+    }))
 }
 
 fn no_last() -> Refused {
@@ -981,7 +1003,7 @@ mod tests {
     #[test]
     fn no_tool_erases_a_drive_or_shows_a_serial_number() {
         let names: Vec<_> = TOOLS.iter().map(|tool| tool.name).collect();
-        assert_eq!(names, ["check_pc", "list_files", "look_at_files", "read_settings", "list_drivers", "read_start_logs", "what_to_try", "read_guide", "change_files", "restore_files", "build_files"]);
+        assert_eq!(names, ["check_pc", "list_files", "look_at_files", "read_settings", "list_drivers", "read_start_logs", "what_to_try", "check_usb_ports", "read_guide", "change_files", "restore_files", "build_files"]);
         assert!(!changes_schema().to_string().contains("newNumbers"));
         for one in [json!({ "do": "newNumbers" }), json!({ "do": "fix", "id": "serial" })] {
             assert!(change(&Arc::new(Desk::default()), &one).unwrap_err().title.contains("stay with the person"));

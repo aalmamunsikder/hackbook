@@ -12,6 +12,7 @@ unexpected_cfgs = { level = "deny", check-cfg = ["cfg(hackbook_check_windows)"] 
 [dependencies]
 hackbook-types = { path = "../types" }
 hackbook-kexts = { path = "../kexts" }
+serde = { version = "1", features = ["derive"] }
 
 # Declarations of Windows functions, only for `src/windows/system.rs`.
 [target.'cfg(any(windows, hackbook_check_windows))'.dependencies]
@@ -24,3 +25,6 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
 ] }
+
+[dev-dependencies]
+serde_json = "1"

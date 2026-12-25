@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use hackbook_kexts::{is_name_of_apple, ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS};
-use hackbook_types::UsbHostKind;
+use hackbook_types::{PciAddress, PciId, UsbHostKind};
+use serde::{Deserialize, Serialize};
 
 use crate::read::{Controller, Firmware, Plugged, Port, PortKey, Scan};
 
@@ -15,6 +16,31 @@ pub struct PortCheck {
     since_start: BTreeSet<PortKey>,
     /// Ports that had a device at any time.
     seen: BTreeSet<PortKey>,
+    /// Ports that had a device on an earlier day.
+    before: BTreeMap<PortKey, Spot>,
+}
+
+/// Ports that ever had something in them, so that nobody has to show them again. It names no device.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Used(Vec<UsedPort>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct UsedPort {
+    controller: PciAddress,
+    id: PciId,
+    number: u8,
+    spot: Spot,
+}
+
+/// Where a port is, as far as its use shows. If two looks do not agree, the smaller one is right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Spot {
+    /// Somebody has plugged something in or pulled it out, or the firmware calls it a socket.
+    Outside,
+    /// Something was in it all the time. It can be a chip, or a mouse that nobody has touched.
+    Unclear,
+    BuiltIn,
 }
 
 /// A place where something can be plugged in, or a built-in device.
@@ -63,8 +89,38 @@ struct Group<'a> {
 
 impl PortCheck {
     pub fn start(scan: Scan) -> Self {
+        PortCheck::start_with(scan, &Used::default())
+    }
+
+    /// A check that knows which ports were in use on an earlier day.
+    pub fn start_with(scan: Scan, before: &Used) -> Self {
         let used: BTreeSet<PortKey> = used(&scan).map(|port| port.key).collect();
-        PortCheck { now: scan, since_start: used.clone(), seen: used }
+        let known = scan.controllers.iter().flat_map(|controller| {
+            let same = |old: &&UsedPort| old.controller == controller.place && old.id == controller.id;
+            let old: BTreeMap<u8, Spot> = before.0.iter().filter(same).map(|old| (old.number, old.spot)).collect();
+            controller.ports.iter().filter_map(move |port| Some((port.key, *old.get(&port.number?)?)))
+        });
+        PortCheck { before: known.collect(), since_start: used.clone(), seen: used, now: scan }
+    }
+
+    /// What is known now about the ports in use, together with what was known before. A port that somebody has used from
+    /// the outside once is never built in again. Controllers that are not there now are kept: a card can come back.
+    pub fn used(&self, before: &Used) -> Used {
+        let mut all: BTreeMap<_, UsedPort> = before.0.iter().map(|old| ((old.controller, old.id, old.number), *old)).collect();
+        for group in self.groups() {
+            let sure = self.often_built_in(&group) || group.ports.iter().any(|port| port.firmware == Firmware::BuiltIn);
+            let spot = match self.rank(&group) {
+                Rank::BuiltIn if sure => Spot::BuiltIn,
+                Rank::BuiltIn => Spot::Unclear,
+                _ => Spot::Outside,
+            };
+            for port in group.ports.iter().filter(|port| self.seen.contains(&port.key)) {
+                let Some(number) = port.number else { continue };
+                let new = UsedPort { controller: group.controller.place, id: group.controller.id, number, spot };
+                all.entry((new.controller, new.id, number)).and_modify(|old| old.spot = old.spot.min(spot)).or_insert(new);
+            }
+        }
+        Used(all.into_values().collect())
     }
 
     /// Takes a new look at the ports. Gives the sockets in which something is new.
@@ -104,13 +160,16 @@ impl PortCheck {
         self.mine().any(numbered)
     }
 
-    /// The firmware names the sockets and all of them fit, so nobody has to try anything. A controller whose ports all
-    /// fit needs no names: it keeps every port.
+    /// The firmware names the sockets and each of them works, so nobody has to try anything. Some may have lost their fast
+    /// half: see `Outcome::only_slow`. A controller whose ports all fit needs no names: it keeps every port.
     pub fn sure(&self) -> bool {
         let names = |controller: &Controller| controller.ports.iter().any(|port| port.firmware == Firmware::Socket);
         self.can_map()
             && self.mine().filter(|controller| numbered(controller)).all(|controller| controller.ports.len() <= MAX_PORTS || names(controller))
-            && self.outcome(false).left_out.is_empty()
+            && {
+                let (sockets, outcome) = (self.sockets(), self.outcome(false));
+                outcome.left_out.iter().all(|id| outcome.only_slow.contains(id) || (sockets[*id].kind == SocketKind::BuiltIn && !sockets[*id].in_use))
+            }
     }
 
     /// macOS has a map of its own for a controller with such a name.
@@ -130,24 +189,22 @@ impl PortCheck {
                 map.open.push(matcher);
                 continue;
             }
-            let mut wanted: Vec<(Rank, usize, usize, &Port, &Group)> = groups
+            let mut wanted: Vec<(Turn, Rank, usize, &Port, &Group)> = groups
                 .iter()
                 .enumerate()
                 .filter(|(_, group)| group.controller.place == controller.place)
                 .flat_map(|(id, group)| {
                     let rank = self.rank(group);
-                    // The slow half comes first, so it is the one that stays. A socket that nobody has tried gets its fast
-                    // half only after the slow halves of all the others: then each of them works at least.
-                    let whole = matches!(rank, Rank::BuiltIn | Rank::Tried);
-                    group.ports.iter().enumerate().map(move |(half, port)| (rank, if whole { 0 } else { half }, id, *port, group))
+                    // The slow half comes first, so it is the one that stays.
+                    group.ports.iter().enumerate().map(move |(half, port)| (rank.turn(half), rank, id, *port, group))
                 })
-                .filter(|(rank, ..)| !(all_tried && *rank == Rank::Unused))
+                .filter(|(_, rank, ..)| !(all_tried && *rank == Rank::Unused))
                 .collect();
-            wanted.sort_by_key(|(rank, half, id, ..)| (*rank, *half, *id));
+            wanted.sort_by_key(|(turn, _, id, ..)| (*turn, *id));
             let mut ports = Vec::new();
-            for (at, (rank, _, id, port, group)) in wanted.into_iter().enumerate() {
+            for (at, (_, rank, id, port, group)) in wanted.into_iter().enumerate() {
                 if let Some(index) = port.number.filter(|_| at < MAX_PORTS) {
-                    ports.push(UsbMapPort { index, speed: port.speed, plug: self.plug(group), used_in_check: group.any(&self.seen) });
+                    ports.push(UsbMapPort { index, speed: port.speed, plug: self.plug(group), used_in_check: group.any(&self.seen) || self.known(group).is_some() });
                 } else if rank != Rank::Unused && !left_out.contains(&id) {
                     left_out.push(id);
                     // Its slow half has come before, so it is in the map if this port is not that half.
@@ -200,11 +257,11 @@ impl PortCheck {
             id,
             kind: match self.rank(group) {
                 Rank::BuiltIn | Rank::EmptyBuiltIn => SocketKind::BuiltIn,
-                Rank::Tried | Rank::Socket => SocketKind::Outside,
+                Rank::Tried | Rank::Before | Rank::Socket => SocketKind::Outside,
                 Rank::Unknown | Rank::Unused => SocketKind::Unclear,
             },
             type_c: group.type_c(),
-            tried: group.any(&self.seen),
+            tried: group.any(&self.seen) || self.known(group).is_some(),
             usb3: group.ports.iter().any(|port| port.key.usb3),
             usb3_seen: group.ports.iter().filter(fast).any(|port| self.seen.contains(&port.key)),
             device: devices.iter().find_map(|device| device.name.clone()),
@@ -219,7 +276,10 @@ impl PortCheck {
             let stayed = group.any(&self.since_start);
             // A device that arrived during the check was plugged in, whatever the firmware says.
             let fixed = !says(Firmware::Socket) || self.often_built_in(group);
-            return if stayed && fixed { Rank::BuiltIn } else { Rank::Tried };
+            return if stayed && fixed && self.known(group) != Some(Spot::Outside) { Rank::BuiltIn } else { Rank::Tried };
+        }
+        if let Some(spot) = self.known(group) {
+            return if spot == Spot::BuiltIn { Rank::BuiltIn } else { Rank::Before };
         }
         if says(Firmware::Socket) {
             Rank::Socket
@@ -230,6 +290,11 @@ impl PortCheck {
         } else {
             Rank::Unused
         }
+    }
+
+    /// Something was in here on an earlier day.
+    fn known(&self, group: &Group) -> Option<Spot> {
+        group.ports.iter().filter_map(|port| self.before.get(&port.key)).copied().min()
     }
 
     /// A Bluetooth chip or a camera that was there from the start and never went away.
@@ -269,15 +334,38 @@ impl PortCheck {
     }
 }
 
-/// The order in which ports get a place among the 15.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Rank {
     BuiltIn,
+    /// In use now, or tried in this check.
     Tried,
+    /// In use on an earlier day.
+    Before,
     Socket,
     EmptyBuiltIn,
     Unknown,
     Unused,
+}
+
+/// The order in which ports get a place among the 15.
+type Turn = (u8, usize);
+
+impl Rank {
+    /// What is in use comes first, with all its halves. The slow halves of all other sockets come before their fast ones:
+    /// then each of them works at least. The fast ones begin with the sockets that were in use before.
+    fn turn(self, half: usize) -> Turn {
+        match (self, half) {
+            (Rank::BuiltIn, _) => (0, 0),
+            (Rank::Tried, _) => (1, 0),
+            (Rank::Before, 0) => (2, 0),
+            (Rank::Socket, 0) => (3, 0),
+            (Rank::Before, half) => (4, half),
+            (Rank::Socket, half) => (5, half),
+            (Rank::EmptyBuiltIn, half) => (6, half),
+            (Rank::Unknown, half) => (7, half),
+            (Rank::Unused, half) => (8, half),
+        }
+    }
 }
 
 fn used(scan: &Scan) -> impl Iterator<Item = &Port> {

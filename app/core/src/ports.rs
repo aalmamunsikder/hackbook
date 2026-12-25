@@ -3,7 +3,7 @@
 //! never saved.
 
 use crate::words::Question;
-use hackbook_ports::{PortCheck, Scan, Socket, SocketKind, UsbMap, MAX_PORTS};
+use hackbook_ports::{PortCheck, Scan, Socket, SocketKind, UsbMap, Used, MAX_PORTS};
 use serde::{Deserialize, Serialize};
 
 /// The page, whole after every change.
@@ -13,8 +13,12 @@ pub struct Page {
     pub body: String,
     /// The result of a check from before, or what the firmware says. Nothing is watched.
     pub saved: bool,
-    /// Hackbook has found everything without the person, so nobody has to see this page.
+    /// Hackbook has found everything without the person.
     pub by_itself: bool,
+    /// There is nothing to choose either, so nobody has to see this page.
+    pub skip: bool,
+    /// What helps if there is not enough room.
+    pub tip: Option<Line>,
     pub rows: Vec<Row>,
     pub found: usize,
     pub expected: usize,
@@ -66,6 +70,26 @@ struct KeptSocket {
     type_c: bool,
 }
 
+/// What an agent gets to know about the sockets.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Told {
+    pub sockets: Vec<ToldSocket>,
+    pub most_ports_of_a_controller: usize,
+    pub limit: usize,
+    /// The firmware does not say which ports are sockets, or not each of them works.
+    pub needs_the_person: bool,
+    pub more_room: Option<Line>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToldSocket {
+    pub place: &'static str,
+    pub kind: &'static str,
+    pub in_use: bool,
+    pub was_used: bool,
+    pub in_macos: &'static str,
+}
+
 /// One running check.
 #[derive(Clone, Debug)]
 pub struct Watch {
@@ -88,7 +112,12 @@ enum Last {
 impl Watch {
     /// `None` if the ports of this PC can't be told apart. The usual set-up stays then.
     pub fn start(scan: Scan) -> Option<Watch> {
-        let check = PortCheck::start(scan);
+        Watch::start_with(scan, &Used::default())
+    }
+
+    /// The same, with the sockets that were in use on an earlier day.
+    pub fn start_with(scan: Scan, before: &Used) -> Option<Watch> {
+        let check = PortCheck::start_with(scan, before);
         if !check.can_map() {
             return None;
         }
@@ -130,17 +159,23 @@ impl Watch {
             return None;
         }
         let (sockets, map) = (self.check.sockets(), self.map()?);
-        let mut kinds: Vec<(&'static str, usize)> = Vec::new();
+        let slower = self.check.outcome(false).only_slow;
+        let mut kinds: Vec<(&'static str, bool, usize)> = Vec::new();
         for socket in sockets.iter().filter(|s| s.kind == SocketKind::Outside) {
-            let what = kind(socket.usb3, socket.type_c);
-            match kinds.iter_mut().find(|(name, _)| *name == what) {
-                Some((_, n)) => *n += 1,
-                None => kinds.push((what, 1)),
+            let (what, slow) = (kind(socket.usb3, socket.type_c), slower.contains(&socket.id));
+            match kinds.iter_mut().find(|(name, other, _)| (*name, *other) == (what, slow)) {
+                Some((_, _, n)) => *n += 1,
+                None => kinds.push((what, slow, 1)),
             }
         }
-        kinds.sort_by_key(|(name, _)| ["USB 3", "USB-C", "USB 2"].iter().position(|known| known == name));
-        let n: usize = kinds.iter().map(|(_, n)| n).sum();
-        let mut rows: Vec<Row> = kinds.into_iter().map(|(what, n)| Row { title: format!("{n} {}", plural(n, "socket")), detail: what.into(), state: State::Found }).collect();
+        kinds.sort_by_key(|(name, slow, _)| (["USB 3", "USB-C", "USB 2"].iter().position(|known| known == name), *slow));
+        let count = |slow: Option<bool>| kinds.iter().filter(|(_, other, _)| slow.is_none_or(|slow| slow == *other)).map(|(_, _, n)| n).sum::<usize>();
+        let (n, slow) = (count(None), count(Some(true)));
+        let mut rows: Vec<Row> = kinds.iter().map(|(what, slow, n)| Row {
+            title: format!("{n} {}", plural(*n, "socket")),
+            detail: if *slow { format!("{what}. No room for the fast half, so {} slower in macOS.", if *n == 1 { "it is" } else { "they are" }) } else { (*what).into() },
+            state: if *slow { State::Care } else { State::Found },
+        }).collect();
         rows.extend(built_in(sockets.iter().filter(|s| s.kind == SocketKind::BuiltIn && s.in_use).count()));
         let live = if n > 0 {
             Line { title: format!("{n} {} found", plural(n, "socket")), detail: format!("{} into the startup files.", if n == 1 { "It goes" } else { "They go" }) }
@@ -150,18 +185,22 @@ impl Watch {
         let used = map.controllers.iter().map(|controller| controller.ports.len()).max().unwrap_or_default();
         Some(Page {
             title: "Your USB sockets are known",
-            body: if n > 0 {
+            body: if slow > 0 {
+                format!("Every socket works, but macOS has only {MAX_PORTS} ports for each USB controller. The ones that you use get the fast places first. If you want to choose them, try them yourself.")
+            } else if n > 0 {
                 "The BIOS of this PC names them, so Hackbook has found them by itself. You don't have to try anything.".into()
             } else {
                 format!("This PC has no more than {MAX_PORTS} ports on a USB controller, so macOS can use them all. You don't have to try anything.")
             },
             saved: true,
             by_itself: true,
+            skip: slow == 0,
+            tip: (slow > 0).then(more_room),
             rows,
             found: n,
             expected: n,
             live,
-            status: if map.controllers.len() == 1 { format!("{used} of {MAX_PORTS} ports are used. Everything fits.") } else { "Everything fits.".into() },
+            status: if slow > 0 { format!("{slow} {} slower in macOS. You can go on.", if slow == 1 { "socket is" } else { "sockets are" }) } else if map.controllers.len() == 1 { format!("{used} of {MAX_PORTS} ports are used. Everything fits.") } else { "Everything fits.".into() },
             enough: true,
             ask: None,
         })
@@ -170,6 +209,32 @@ impl Watch {
     /// The best map without the help of the person. Sockets that don't fit have at least their slow half where possible.
     pub fn map(&self) -> Option<UsbMap> {
         self.check.outcome(false).map
+    }
+
+    /// Every socket and what the map does with it, for an agent. It names no device.
+    pub fn told(&self) -> Told {
+        let outcome = self.check.outcome(false);
+        let sockets = self.check.sockets().iter().map(|socket| ToldSocket {
+            place: match socket.kind {
+                SocketKind::BuiltIn => "built in",
+                SocketKind::Outside => "socket",
+                SocketKind::Unclear => "not known",
+            },
+            kind: kind(socket.usb3, socket.type_c),
+            in_use: socket.in_use,
+            was_used: socket.tried,
+            in_macos: match (outcome.left_out.contains(&socket.id), outcome.only_slow.contains(&socket.id)) {
+                (false, _) => "works",
+                (true, true) => "works, but slower",
+                (true, false) => "off",
+            },
+        }).collect();
+        Told { sockets, most_ports_of_a_controller: self.check.most_ports(), limit: MAX_PORTS, needs_the_person: !self.check.sure(), more_room: (!outcome.left_out.is_empty()).then(more_room) }
+    }
+
+    /// The ports in use, for the next time.
+    pub fn used(&self, before: &Used) -> Used {
+        self.check.used(before)
     }
 
     pub fn page(&self) -> Page {
@@ -213,6 +278,8 @@ impl Watch {
             body: self.why(),
             saved: false,
             by_itself: false,
+            skip: false,
+            tip: lost_found.then(more_room),
             rows,
             found,
             expected,
@@ -249,7 +316,7 @@ impl Watch {
             Some(Last::New(_)) if waiting == 0 && self.counted && n > 1 => line(format!("All {n} sockets found"), next),
             Some(Last::New(at)) => line(format!("Found socket {at}"), next),
             None if self.at_start > 0 => line(
-                format!("{n} {} in use", plural(n, "socket")),
+                format!("{n} {} known already", plural(n, "socket")),
                 "Now plug a stick into the ones that are free.",
             ),
             None => line("Waiting for the first socket".into(), "Plug in a USB stick now."),
@@ -288,6 +355,8 @@ impl Kept {
             body: "You have checked them on this PC before. Check again if a card or a BIOS setting has changed since then.".into(),
             saved: true,
             by_itself: false,
+            skip: false,
+            tip: (self.map.left_out > 0).then(more_room),
             rows,
             found: n,
             expected: n,
@@ -300,6 +369,11 @@ impl Kept {
             ask: None,
         }
     }
+}
+
+/// The limit is one of macOS, and nothing lifts it safely. But it counts for each controller on its own.
+fn more_room() -> Line {
+    Line { title: "Do you need more fast sockets?".into(), detail: "Plug a USB hub into a fast one: everything in it counts as one socket. Or add a USB card that works in macOS. It has its own 15 ports.".into() }
 }
 
 fn built_in(n: usize) -> Option<Row> {

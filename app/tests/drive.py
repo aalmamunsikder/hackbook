@@ -2761,6 +2761,40 @@ def real_ports_known(a):
     a.check("it is in new files", len(made()) == 2 and 11 in numbers(1), len(made()))
 
 
+def real_ports_many(a):
+    """Eight fast sockets and a camera are 17 ports. All of them work, two are slower, and the ones in use are fast."""
+    pc = a.home / "system"
+    files = lambda: list((a.home / "DATA_HOME/hackbook").rglob("*.sockets"))
+    to_ports(a)
+    a.expect("the page says once that some are slower", "text('.head h2') === 'Your USB sockets are known' && /Every socket works/.test(text('.head p')) && on('Continue') && on('Try Them Yourself') && /2 sockets are slower/.test(text('#foot'))")
+    rows = a.js("return $$('.sockets .row').map((r) => plain(r.querySelector('b').textContent) + ': ' + plain(r.querySelector('small').textContent))")
+    a.check("it tells how many", rows == ["6 sockets: USB 3", "2 sockets: USB 3. No room for the fast half, so they are slower in macOS.", "1 built-in device: Such as a camera or Bluetooth. Hackbook keeps them too."], rows)
+    a.expect("and what gives more room", "/USB hub/.test(text('.note')) && /15 ports/.test(text('.note'))")
+    fits_window(a, "ports some slower")
+    a.press("Back", "choose")
+
+    # Nobody is on the page. The stick goes in and out again.
+    made_up_pc.plug(pc, 2, 8)
+    until = time.time() + 25
+    while time.time() < until and not any('"number":17' in f.read_text().replace(" ", "") for f in files()):
+        time.sleep(.5)
+    made_up_pc.unplug(pc, 2, 8)
+    a.check("a socket in use is remembered by itself, without a name", len(files()) == 1 and '"number":17' in files()[0].read_text().replace(" ", "") and "Made Up" not in files()[0].read_text(), [f.read_text() for f in files()])
+
+    a.press("Continue", "sheet")
+    a.press("Use This Drive", "ports")
+    a.press("Continue", "sheet")
+    if a.js("return /usual way|Did this PC/.test(text('.panel h2'))"):
+        a.press("Yes, It Did")
+    a.sheet("Build the startup files")
+    a.press("Build", "build")
+    built(a, "the build")
+    made = next((a.home / "DATA_HOME/hackbook/builds").glob("*/EFI/OC/Kexts/HackbookUSB.kext/Contents/Info.plist"))
+    ports = plistlib.loads(made.read_bytes())["IOKitPersonalities"]["Controller 1"]["IOProviderMergeProperties"]["ports"]
+    numbers = sorted(p["usb-port-number"][0] for p in ports.values())
+    a.check("every socket is in the map, and the one that was used is fast", len(numbers) == 15 and set(range(1, 10)) <= set(numbers) and 17 in numbers, numbers)
+
+
 def real_ports_unknown(a):
     """The firmware does not number the ports, so there is nothing to check and nothing in the way."""
     to_build(a)
@@ -2976,7 +3010,7 @@ STICKS = ("real-return", "real-stick", "real-offline", "real-editor-stick", "rea
 DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"], "real-editor-update": ["drives/SanDisk Ultra"], "mac-files": ["drives/SanDisk Ultra"]}
 EDITS = ("mac-files", "real-why", "real-editor-update", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
 MACS = {"mac": {}, "mac-files": {}}   # macOS runs already: what is different there
-OFFLINE = (*STICKS, *EDITS, "mac-files", "real-ports", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
+OFFLINE = (*STICKS, *EDITS, "mac-files", "real-ports", "real-ports-known", "real-ports-many", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
 REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723") for name in STICKS}, "real-desktop": made_up_pc.desktop, "real-build": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), "real-raid": lambda root: made_up_pc.desktop(root, raid=True), "this-pc": "/",
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
         "real-cores": lambda root: made_up_pc.desktop(root, amd=True, count=False),
@@ -2992,6 +3026,7 @@ REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:
         "real-missing": lambda root: made_up_pc.desktop(root, usb=[("06cb:00bd", "Example Fingerprint Sensor"), ("0cf3:3004", "Example Bluetooth Radio")]),
         "real-ports": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), sure=False),
         "real-ports-known": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723")),
+        "real-ports-many": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), pairs=[(n, n) for n in range(1, 9)], count=(9, 8)),
         "real-ports-unknown": lambda root: made_up_pc.sockets(made_up_pc.desktop(root), numbers=False),
         "real-no-way-around": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), sure=False),
         "real-editor": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
@@ -3851,7 +3886,7 @@ def mac_files(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, mac_files, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_known, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, mac_files, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_known, real_ports_many, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):
