@@ -72,10 +72,10 @@ def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False,
         for key, value in values.items():
             write(f"{folder}/{key.replace('__', '/')}", f"{value}\n")
 
-    def link(path, to):  # absolute, as if the folder were the whole system
+    def link(path, to):  # relative like the real ones: a path from "/" would lead into the PC that runs the test
         file = root / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.symlink_to("/" + to)
+        file.symlink_to("../" * path.count("/") + to)
 
     def pci(where, ids, kind):
         vendor, device = ids.split(":")
