@@ -524,6 +524,7 @@ pub fn overview(seen: &Seen, known: &Known, now: u64) -> Overview {
             None => card.name.clone(),
         })),
         ("AppleVTD", seen.vtd.map(|v| format!("Active ({} DRHD)", v.drhd_units))),
+        ("Thunderbolt / USB4", seen.thunderbolt.as_ref().map(|tb| format!("Active ({})", tb.driver))),
         ("NVMe TRIM", seen.nvme_trim.map(|on| if on { "Enabled".into() } else { "Disabled".into() })),
         ("Thermals", seen.thermal_limit.map(|pct| if pct >= 100 { "100% (No throttling)".into() } else { format!("{pct}% (Throttled)") })),
     ];
@@ -576,6 +577,7 @@ mod tests {
             vtd: None,
             thermal_limit: None,
             nvme_trim: None,
+            thunderbolt: None,
         }
     }
 

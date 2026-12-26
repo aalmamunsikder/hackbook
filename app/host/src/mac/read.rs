@@ -1,6 +1,6 @@
 //! Reads the answers of the programs. Pure: text in, values out.
 
-use super::{Drive, Graphics, Sound, Usb, Vtd};
+use super::{Drive, Graphics, Sound, Thunderbolt, Usb, Vtd};
 use plist::Value as Plist;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -277,4 +277,16 @@ pub fn nvme_trim(profile: &Value) -> Option<bool> {
         }
     }
     None
+}
+
+/// Parses `ioreg -a -r -c <AppleThunderboltNHI|OpenUSB4> -d 1` to report Thunderbolt/USB4 driver status.
+pub fn thunderbolt(answer: &[u8], fallback_driver: &str) -> Option<Thunderbolt> {
+    let list = Plist::from_reader_xml(answer).ok()?.into_array()?;
+    let entry = list.first()?.as_dictionary()?;
+    let driver = entry
+        .get("IOObjectClass")
+        .and_then(Plist::as_string)
+        .and_then(clean)
+        .unwrap_or_else(|| fallback_driver.to_owned());
+    Some(Thunderbolt { active: true, driver })
 }

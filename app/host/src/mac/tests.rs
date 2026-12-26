@@ -280,4 +280,7 @@ fn wake_requests_are_not_wakes_and_ioaudiohda_reports_codec() {
     let nvme_yes = json(r#"{"SPNVMeDataType": [{"_items": [{"spnvme_trim_support": "spnvme_trim_yes"}]}]}"#);
     assert_eq!(read::nvme_trim(&nvme_yes), Some(true));
     assert_eq!(read::nvme_trim(&serde_json::Value::Null), None);
+    let tb_xml = r#"<plist version="1.0"><array><dict><key>IOObjectClass</key><string>AppleThunderboltNHIType3</string></dict></array></plist>"#;
+    assert_eq!(read::thunderbolt(tb_xml.as_bytes(), "AppleThunderboltNHI"), Some(Thunderbolt { active: true, driver: "AppleThunderboltNHIType3".into() }));
+    assert_eq!(read::thunderbolt(b"<plist version=\"1.0\"><array/></plist>", "OpenUSB4"), None);
 }

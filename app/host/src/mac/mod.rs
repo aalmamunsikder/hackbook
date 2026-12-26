@@ -50,6 +50,14 @@ pub struct Seen {
     pub thermal_limit: Option<u32>,
     /// Whether NVMe TRIM is enabled on the primary NVMe drive.
     pub nvme_trim: Option<bool>,
+    /// Native Thunderbolt (`AppleThunderboltNHI`) or `OpenUSB4` controller status.
+    pub thunderbolt: Option<Thunderbolt>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Thunderbolt {
+    pub active: bool,
+    pub driver: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +186,14 @@ pub fn look(programs: &dyn Programs) -> Seen {
         vtd: programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleVTD", "-d", "1"]).and_then(|bytes| read::vtd(&bytes)),
         thermal_limit: text("/usr/bin/pmset", &["-g", "therm"]).and_then(|out| read::thermal_limit(&out)),
         nvme_trim: read::nvme_trim(&profile),
+        thunderbolt: programs
+            .ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleThunderboltNHI", "-d", "1"])
+            .and_then(|bytes| read::thunderbolt(&bytes, "AppleThunderboltNHI"))
+            .or_else(|| {
+                programs
+                    .ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "OpenUSB4", "-d", "1"])
+                    .and_then(|bytes| read::thunderbolt(&bytes, "OpenUSB4"))
+            }),
     }
 }
 
