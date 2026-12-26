@@ -1,5 +1,5 @@
 // Made by design/start_menu_pack.py.
-pub(crate) const FILES: &[(&str, &[u8])] = &[
+pub(crate) static FILES: &[(&str, &[u8])] = &[
     ("Font/Font_1x.bin", include_bytes!("../files/Font/Font_1x.bin")),
     ("Font/Font_1x.png", include_bytes!("../files/Font/Font_1x.png")),
     ("Font/Font_2x.bin", include_bytes!("../files/Font/Font_2x.bin")),

@@ -477,7 +477,8 @@ impl<'h> Copies<'h> {
 
 fn no_copy(error: io::Error) -> SaveError {
     match error.kind() {
-        io::ErrorKind::StorageFull => SaveError::NoSpace { needed: RESERVE },
+        // The second one: this person may not use more of the drive.
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => SaveError::NoSpace { needed: RESERVE },
         kind => SaveError::Copy(kind),
     }
 }

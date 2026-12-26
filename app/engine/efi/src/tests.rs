@@ -36,6 +36,7 @@ struct Bad {
     step: AtomicU64,
     fail: u64,
     for_good: bool,
+    kind: io::ErrorKind,
     free: Option<u64>,
     /// The name of the stick. "" means that the system does not say.
     stick: Option<&'static str>,
@@ -43,14 +44,14 @@ struct Bad {
 
 impl Bad {
     fn never() -> Bad {
-        Bad { step: AtomicU64::new(0), fail: u64::MAX, for_good: false, free: None, stick: None }
+        Bad { step: AtomicU64::new(0), fail: u64::MAX, for_good: false, kind: io::ErrorKind::Other, free: None, stick: None }
     }
     fn at(fail: u64, for_good: bool) -> Bad {
         Bad { fail, for_good, ..Bad::never() }
     }
     fn write(&self) -> io::Result<()> {
         let step = self.step.fetch_add(1, Ordering::Relaxed);
-        if step == self.fail || (self.for_good && step > self.fail) { Err(io::ErrorKind::Other.into()) } else { Ok(()) }
+        if step == self.fail || (self.for_good && step > self.fail) { Err(self.kind.into()) } else { Ok(()) }
     }
 }
 
@@ -1041,6 +1042,13 @@ fn nothing_is_written_over_the_work_of_others_or_without_room() {
     let folder = world.copies();
     let full = Bad { free: Some(10), ..Bad::never() };
     assert!(matches!(Copies::new(&full, &folder).save(&editor), Err(SaveError::NoSpace { needed }) if needed > 1000));
+    // Nobody knew it before: the copy does not fit. Also where each person may use only a part of the drive.
+    for kind in [io::ErrorKind::StorageFull, io::ErrorKind::QuotaExceeded] {
+        let full = Bad { kind, ..Bad::at(3, true) };
+        let before = world.files();
+        assert!(matches!(Copies::new(&full, &folder).save(&editor), Err(SaveError::NoSpace { .. })), "{kind:?}");
+        assert_eq!(world.files(), before);
+    }
     put(&world.root(), "EFI/OC/config.plist", b"other");
     let before = world.files();
     let copies = Copies::new(&RealHost, &folder);
