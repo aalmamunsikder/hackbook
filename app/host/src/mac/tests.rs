@@ -14,7 +14,7 @@ fn json(text: &str) -> serde_json::Value {
 fn the_real_lists_of_macos_15_and_26() {
     for text in PROFILES {
         let profile = json(text);
-        assert_eq!(graphics(&profile), [Graphics { name: "Apple Paravirtualized Graphics Device".into(), driver: true }]);
+        assert_eq!(graphics(&profile), [Graphics { name: "Apple Paravirtualized Graphics Device".into(), driver: true, vram: Some("64 MB".into()) }]);
         assert_eq!(sound(&profile), Some(Sound { own: false, output: Some("Null Audio Device".into()) }));
         assert_eq!(bluetooth(&profile), None);
     }
@@ -245,4 +245,42 @@ fn the_sound_chip_the_tables_and_the_start() {
     assert!(read::tables(b"").is_empty());
     assert_eq!(boot_time("{ sec = 1766570000, usec = 551233 } Thu Dec 24 09:53:20 2026"), Some(1_766_570_000));
     assert_eq!(boot_time("?"), None);
+}
+
+#[test]
+fn wake_requests_are_not_wakes_and_ioaudiohda_reports_codec() {
+    let log = "\
+2026-12-22 00:19:00 -0300 Sleep               \tEntering Sleep state due to 'Idle Sleep': Using AC (Charge:100%) 290 secs
+2026-12-22 00:19:02 -0300 Wake Requests       \t[process=PowerUIAgent request=Maintenance deltaSecs=298 wakeAt=2026-12-22 00:24:00]
+2026-12-22 00:23:50 -0300 DarkWake            \tDarkWake from Normal Sleep [CDN] : due to RTC/Maintenance Using AC (Charge:100%) 45 secs
+2026-12-22 00:24:35 -0300 Sleep               \tEntering Sleep state due to 'Maintenance Sleep': Using AC (Charge:100%) 258 secs
+2026-12-22 00:24:36 -0300 Wake Requests       \t[process=powerd request=UserWake deltaSecs=252 wakeAt=2026-12-22 00:28:49]
+2026-12-22 00:32:30 -0300 Wake                \tWake from Normal Sleep [CDNVA] : due to PBTN/User Using AC (Charge:100%)
+";
+    let rest = sleep::last_rest(log).unwrap();
+    assert_eq!(rest.day, "2026-12-22");
+    assert_eq!(rest.asleep, 13);
+    assert_eq!(rest.long, 13);
+    assert_eq!(rest.moments.len(), 2);
+    assert_eq!(rest.moments[0].woke, None);
+    assert_eq!(rest.moments[1].woke, Some(Cause::PowerButton));
+    assert!(!rest.moments[1].alone);
+
+    let ioaudiohda = r#"<plist version="1.0"><array><dict><key>IOAudioHDACodecs</key><array>
+        <dict><key>Address</key><integer>2</integer><key>VendorID</key><string>0x8086280b</string></dict>
+        <dict><key>Address</key><integer>0</integer><key>VendorID</key><string>0x10ec0295</string></dict>
+    </array></dict></array></plist>"#;
+    assert_eq!(read::sound_chip_ioaudiohda(ioaudiohda.as_bytes()), Some((0x10EC, 0x0295)));
+
+    let vtd_xml = r#"<plist version="1.0"><array><dict><key>IOInterruptControllers</key><array><string>IOPCIMessagedInterruptController</string><string>IOPCIMessagedInterruptController</string></array></dict></array></plist>"#;
+    assert_eq!(read::vtd(vtd_xml.as_bytes()), Some(Vtd { active: true, drhd_units: 2 }));
+    assert_eq!(read::vtd(b"<plist version=\"1.0\"><array/></plist>"), None);
+    assert_eq!(read::thermal_limit("2026-12-25 CPU Power notify\n\tCPU_Speed_Limit \t= 100\n"), Some(100));
+    assert_eq!(read::thermal_limit("Note: No thermal warning level has been recorded"), None);
+    let nvme_yes = json(r#"{"SPNVMeDataType": [{"_items": [{"spnvme_trim_support": "spnvme_trim_yes"}]}]}"#);
+    assert_eq!(read::nvme_trim(&nvme_yes), Some(true));
+    assert_eq!(read::nvme_trim(&serde_json::Value::Null), None);
+    let tb_xml = r#"<plist version="1.0"><array><dict><key>IOObjectClass</key><string>AppleThunderboltNHIType3</string></dict></array></plist>"#;
+    assert_eq!(read::thunderbolt(tb_xml.as_bytes(), "AppleThunderboltNHI"), Some(Thunderbolt { active: true, driver: "AppleThunderboltNHIType3".into() }));
+    assert_eq!(read::thunderbolt(b"<plist version=\"1.0\"><array/></plist>", "OpenUSB4"), None);
 }

@@ -618,7 +618,7 @@ mod tests {
         assert_eq!(look(Problem::Picture, &seen, &known, &Around::default()).title, "The graphics driver is running");
         known.saw(&seen);
         seen.macos = Some("15.8.5".into());
-        seen.graphics = vec![Graphics { name: "NVIDIA GeForce GTX 760".into(), driver: false }];
+        seen.graphics = vec![Graphics { name: "NVIDIA GeForce GTX 760".into(), driver: false, vram: None }];
         known.saw(&seen);
         let view = look(Problem::Picture, &seen, &known, &Around { patcher: true, ..Around::default() });
         assert_eq!((view.title.as_str(), &view.cards[0].act), ("Bring back the graphics driver", &Do::Patcher));

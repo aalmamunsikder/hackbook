@@ -44,6 +44,26 @@ pub struct Seen {
     pub booted: Option<u64>,
     /// OpenCore Legacy Patcher has put a driver for the graphics into this macOS.
     pub patched: bool,
+    /// Native Intel VT-d (`AppleVTD`) status, if loaded.
+    pub vtd: Option<Vtd>,
+    /// Thermal CPU speed limit percentage from `pmset -g therm` (`100` = no throttling).
+    pub thermal_limit: Option<u32>,
+    /// Whether NVMe TRIM is enabled on the primary NVMe drive.
+    pub nvme_trim: Option<bool>,
+    /// Native Thunderbolt (`AppleThunderboltNHI`) or `OpenUSB4` controller status.
+    pub thunderbolt: Option<Thunderbolt>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Thunderbolt {
+    pub active: bool,
+    pub driver: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Vtd {
+    pub active: bool,
+    pub drhd_units: usize,
 }
 
 impl Seen {
@@ -58,6 +78,8 @@ pub struct Graphics {
     pub name: String,
     /// The driver of macOS runs. Without it everything is slow.
     pub driver: bool,
+    /// Reported VRAM (e.g. `2048 MB`), if present in `SPDisplaysDataType`.
+    pub vram: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -109,7 +131,14 @@ pub fn offers(programs: &dyn Programs) -> Option<Vec<Offer>> {
 
 /// The sound chip of the PC: vendor and device.
 pub fn sound_chip(programs: &dyn Programs) -> Option<(u16, u16)> {
-    read::sound_chip(&programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-n", "IOHDACodecDevice", "-d", "1"])?)
+    programs
+        .ask("/usr/sbin/ioreg", &["-a", "-r", "-n", "IOHDACodecDevice", "-d", "1"])
+        .and_then(|bytes| read::sound_chip(&bytes))
+        .or_else(|| {
+            programs
+                .ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "IOAudioHDAController", "-d", "1"])
+                .and_then(|bytes| read::sound_chip_ioaudiohda(&bytes))
+        })
 }
 
 /// The number of the settings that the sound driver uses now.
@@ -131,7 +160,7 @@ pub fn tables(programs: &dyn Programs) -> Vec<Vec<u8>> {
 pub fn look(programs: &dyn Programs) -> Seen {
     let text = |program: &str, arguments: &[&str]| programs.ask(program, arguments).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
     let nvram = |name: &str| text("/usr/sbin/nvram", &[&format!("{OPENCORE}:{name}")]);
-    let profile = programs.ask("/usr/sbin/system_profiler", &["-json", "SPDisplaysDataType", "SPAudioDataType", "SPBluetoothDataType"]);
+    let profile = programs.ask("/usr/sbin/system_profiler", &["-json", "SPDisplaysDataType", "SPAudioDataType", "SPBluetoothDataType", "SPNVMeDataType"]);
     let profile = profile.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(serde_json::Value::Null);
     let wifi = text("/usr/sbin/networksetup", &["-listallhardwareports"]).and_then(|ports| read::wifi_device(&ports));
     let drive_of = |id: &str| programs.ask("/usr/sbin/diskutil", &["info", "-plist", id]).and_then(|bytes| read::drive(&bytes));
@@ -154,6 +183,17 @@ pub fn look(programs: &dyn Programs) -> Seen {
         place,
         booted: text("/usr/sbin/sysctl", &["-n", "kern.boottime"]).and_then(|line| read::boot_time(&line)),
         patched: is_there(programs, "/System/Library/CoreServices/OpenCore-Legacy-Patcher.plist"),
+        vtd: programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleVTD", "-d", "1"]).and_then(|bytes| read::vtd(&bytes)),
+        thermal_limit: text("/usr/bin/pmset", &["-g", "therm"]).and_then(|out| read::thermal_limit(&out)),
+        nvme_trim: read::nvme_trim(&profile),
+        thunderbolt: programs
+            .ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleThunderboltNHI", "-d", "1"])
+            .and_then(|bytes| read::thunderbolt(&bytes, "AppleThunderboltNHI"))
+            .or_else(|| {
+                programs
+                    .ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "OpenUSB4", "-d", "1"])
+                    .and_then(|bytes| read::thunderbolt(&bytes, "OpenUSB4"))
+            }),
     }
 }
 
