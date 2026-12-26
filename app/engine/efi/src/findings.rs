@@ -299,6 +299,23 @@ impl Editor {
                 way("Kernel/Add"),
             );
         }
+        // OpenUSB4 vs legacy LNLUSB4 conflict audit (Intel 11th Gen–Core Ultra USB4/TB4).
+        let has_openusb4 = self.items("Kernel/Add").into_iter().any(|(path, _)| {
+            self.is_on(&path) && self.text_in(&path, "BundlePath").eq_ignore_ascii_case("OpenUSB4.kext")
+        });
+        let has_lnlusb4 = self.items("Kernel/Add").into_iter().any(|(path, _)| {
+            self.is_on(&path) && self.text_in(&path, "BundlePath").eq_ignore_ascii_case("LNLUSB4.kext")
+        });
+        if has_openusb4 && has_lnlusb4 {
+            add(
+                "usb4:both",
+                Level::Problem,
+                "OpenUSB4 and legacy LNLUSB4 are both enabled".into(),
+                "OpenUSB4.kext replaces LNLUSB4.kext for Intel 11th Gen–Core Ultra Thunderbolt 4 / USB4 controllers. Remove LNLUSB4.kext to avoid driver conflicts.".into(),
+                None,
+                way("Kernel/Add"),
+            );
+        }
         // S4 Safe Sleep / HibernationFixup check.
         let has_hibernation_fixup = self.items("Kernel/Add").into_iter().any(|(path, _)| {
             self.is_on(&path) && self.text_in(&path, "BundlePath").eq_ignore_ascii_case("HibernationFixup.kext")

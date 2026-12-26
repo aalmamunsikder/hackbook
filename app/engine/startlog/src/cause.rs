@@ -251,6 +251,12 @@ const CRASH: &[Rule] = &[
         text: "macOS Tahoe 26 removed AppleHDA. Use IOAudioHDA instead of AppleALC for onboard HD Audio.",
         settings: &["Kernel/Add"], fixes: &[], tries: &[],
     },
+    Rule {
+        id: "crashOpenUsb4", sure: Sure::Likely, any: &[&["OpenUSB4"], &["TBReportNodes"]],
+        title: "OpenUSB4 conflicted with Thunderbolt or USB4 initialization",
+        text: "OpenUSB4 is for Intel 11th Gen–Core Ultra integrated USB4 controllers and must not run alongside Apple's IOThunderboltFamily. Add -openusb4_off to boot-args to bypass it.",
+        settings: &["NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82/boot-args", "Kernel/Add"], fixes: &[], tries: &[],
+    },
 ];
 
 /// The words of OpenCore that this crate looks for. A test finds them in the real program, so
