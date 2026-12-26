@@ -1,8 +1,8 @@
 //! From tables to the finished plan.
 
 use hackbook_types::{
-    AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, Bytes, CpuGeneration, CpuVendor, DarwinVersion, DeviceKey, Evidence,
-    GeneratedTable, GpuPlan, HardwareProfile, InternetPlan, MacModelId, MacRelease, MacTarget, Offer, ResolvedPlan, Tri,
+    AcpiDelete, AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, Bytes, CpuGeneration, CpuVendor, DarwinVersion, DeviceKey, Evidence,
+    GeneratedTable, GpuPlan, HardwareProfile, InternetPlan, MacModelId, MacRelease, MacTarget, Offer, ResolvedPlan, TableFilter, Tri,
 };
 
 use crate::aml::reader::{read, Namespace};
@@ -39,6 +39,11 @@ pub struct Asked {
     pub stay_asleep: bool,
     /// USB sockets don't work.
     pub usb_hub_off: bool,
+    /// Generate a surgical `SSDT-DMAR.aml` for native Intel VT-d (`AppleVTD`),
+    /// preserving any iGPU (`00:02.0`) RMRR and stripping conflicting USB/ME RMRRs.
+    pub apple_vtd: bool,
+    /// Generate additional laptop SSDTs (`SSDT-GPI0`, `SSDT-I2C`, `SSDT-ALSD`, `SSDT-FixShutdown`).
+    pub laptop_extras: bool,
 }
 
 const TABLES_RULE: &str = "06.R0";
@@ -163,6 +168,19 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     parts.push(rules::old_cpu::rule(&pc));
     parts.push(rules::interrupts::rule(&pc));
     parts.push(rules::hints::two_batteries(&pc));
+    if input.asked.apple_vtd {
+        if let Some(dmar_part) = dmar_rule(&tables) {
+            parts.push(dmar_part);
+        }
+    }
+    if input.asked.laptop_extras {
+        parts.extend([
+            rules::laptop_extras::gpio_rule(&pc),
+            rules::laptop_extras::i2c_rule(&pc),
+            rules::laptop_extras::alsd_rule(&pc),
+            rules::laptop_extras::fix_shutdown_rule(&pc),
+        ]);
+    }
     if parts.iter().all(|part| part.table.is_none()) {
         parts.push(mark(&pc));
     }
@@ -291,4 +309,23 @@ fn mark(pc: &Pc) -> Part {
     }
     let part = Part::made(MARK_RULE, "acpi.reason.markAdded", Evidence::Uncertain).essential(true);
     part.table(pc, "HACKBOOK", "HACKBOOK", 0, "Mark of the app, without any effect", name(*MARK, int(1)))
+}
+
+/// Generates a surgical `SSDT-DMAR.aml` from an OEM `DMAR` table when native `AppleVTD` is requested.
+fn dmar_rule(tables: &[Table]) -> Option<Part> {
+    let oem = tables.iter().find(|t| t.signature == *b"DMAR")?;
+    let patched = crate::dmar::patch(&oem.bytes, crate::dmar::DmarPolicy::default()).ok()?;
+    let file_name = "SSDT-DMAR.aml".parse().ok()?;
+    let mut part = Part::made("06.R5.DMAR", "acpi.reason.dmarPatched", Evidence::Verified);
+    part.table = Some(GeneratedTable {
+        file_name,
+        comment: "Surgical DMAR for native AppleVTD (preserves iGPU RMRR, strips conflicting RMRRs)".into(),
+        bytes: Bytes(patched.bytes),
+    });
+    part.deletes.push(AcpiDelete {
+        comment: "Drop OEM DMAR before loading patched SSDT-DMAR.aml".into(),
+        table: TableFilter { signature: *b"DMAR", oem_table_id: [0; 8], length: 0 },
+        all: true,
+    });
+    Some(part)
 }

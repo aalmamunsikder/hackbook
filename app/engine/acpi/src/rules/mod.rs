@@ -12,6 +12,7 @@ pub(crate) mod hide_nvme;
 pub(crate) mod hints;
 pub(crate) mod imei;
 pub(crate) mod interrupts;
+pub(crate) mod laptop_extras;
 pub(crate) mod old_cpu;
 pub(crate) mod plug;
 pub(crate) mod pmc;

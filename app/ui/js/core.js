@@ -139,6 +139,8 @@ export const editor = {
   redo: () => invoke("editor_redo"),
   /** Files from this computer. `list` is kexts, tables, drivers or tools. False if the person closes the dialog. */
   add: (list) => invoke("editor_add", { list }),
+  /** Picks an OEM dmar.aml, patches it surgically for AppleVTD, and adds SSDT-DMAR.aml to the open EFI. */
+  patchDmar: (keepIgpuRmrr = true) => invoke("editor_patch_dmar", { keepIgpuRmrr }),
   /** What Hackbook can download: [{file, name, version, note, versions, here}]. */
   drivers: (list) => invoke("editor_drivers", { list }),
   /** `files` as in the list, such as "Lilu.kext". */

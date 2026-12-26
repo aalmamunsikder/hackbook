@@ -1546,6 +1546,7 @@ name = "hackbook"
 version = "1.4.0"
 dependencies = [
  "gtk",
+ "hackbook-acpi",
  "hackbook-build",
  "hackbook-core",
  "hackbook-desk",

@@ -232,9 +232,15 @@ pub(crate) fn processor(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Resu
         let why = why("05.KQ-03", "config.workstationProcessor", Evidence::ReferenceOnly);
         on(&mut quirks.AppleXcpmExtraMsrs, "AppleXcpmExtraMsrs", why);
     }
+    let has_surgical_dmar = input.acpi.tables.iter().any(|t| t.file_name.as_str().eq_ignore_ascii_case("SSDT-DMAR.aml"));
     if !pc.is_amd() {
-        let why = why("05.KQ-06", "config.deviceIsolation", Evidence::Verified);
-        on(&mut quirks.DisableIoMapper, "DisableIoMapper", why);
+        if has_surgical_dmar {
+            let why = why("05.KQ-06", "config.deviceIsolation", Evidence::Verified);
+            on(&mut quirks.DisableIoMapperMapping, "DisableIoMapperMapping", why);
+        } else {
+            let why = why("05.KQ-06", "config.deviceIsolation", Evidence::Verified);
+            on(&mut quirks.DisableIoMapper, "DisableIoMapper", why);
+        }
     }
     let cpu_info = |evidence| why("05.KQ-12", "config.tellMacProcessorSpeed", evidence);
     match pc.generation {

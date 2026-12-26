@@ -117,6 +117,50 @@ pub async fn editor_add(app: AppHandle, window: WebviewWindow, desk: State<'_, D
     desk.add_file(list, &picked).map(|()| true)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DmarSummary {
+    pub input_bytes: usize,
+    pub output_bytes: usize,
+    pub checksum: String,
+    pub drhd_units: usize,
+    pub kept_rmrr_ranges: Vec<String>,
+    pub stripped_rmrr_count: usize,
+    pub flags: String,
+}
+
+/// Picks an OEM `dmar.aml`, builds a surgical `SSDT-DMAR.aml`, and adds it to the open EFI.
+#[tauri::command]
+pub async fn editor_patch_dmar(app: AppHandle, window: WebviewWindow, desk: State<'_, Desk>, keep_igpu_rmrr: bool) -> Result<Option<DmarSummary>, Failure> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Choose OEM DMAR Table (.aml)")
+        .add_filter("ACPI DMAR table", &["aml", "AML", "bin"])
+        .blocking_pick_file()
+        .and_then(|p| p.into_path().ok());
+    let Some(picked) = picked else { return Ok(None) };
+    let raw = std::fs::read(&picked).map_err(|e| Failure::new(hackbook_core::make::FailureKind::Other, "Could not read DMAR table", e.to_string()))?;
+    let policy = hackbook_acpi::dmar::DmarPolicy { keep_igpu_rmrr, clear_opt_in_flag: true };
+    let patched = hackbook_acpi::dmar::patch(&raw, policy).map_err(|e| Failure::new(hackbook_core::make::FailureKind::Other, "Could not patch DMAR table", e.to_string()))?;
+    let tmp = std::env::temp_dir().join("SSDT-DMAR.aml");
+    std::fs::write(&tmp, &patched.bytes).map_err(|e| Failure::new(hackbook_core::make::FailureKind::Other, "Could not write SSDT-DMAR.aml", e.to_string()))?;
+    let add_res = desk.add_file(List::Tables, &tmp);
+    let _ = std::fs::remove_file(&tmp);
+    add_res?;
+    let checksum = patched.bytes.get(9).copied().unwrap_or(0);
+    Ok(Some(DmarSummary {
+        input_bytes: raw.len(),
+        output_bytes: patched.bytes.len(),
+        checksum: format!("0x{checksum:02x}"),
+        drhd_units: patched.drhd_count,
+        kept_rmrr_ranges: patched.kept_rmrr_ranges.iter().map(|(b, l)| format!("0x{b:08x}..0x{l:08x}")).collect(),
+        stripped_rmrr_count: patched.stripped_rmrr_count,
+        flags: format!("0x{:02x} -> 0x{:02x}", patched.original_flags, patched.patched_flags),
+    }))
+}
+
 #[tauri::command(async)]
 pub fn editor_drivers(desk: State<Desk>, list: List) -> Result<Vec<Offer>, Failure> {
     desk.offers(list)

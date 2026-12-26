@@ -233,6 +233,30 @@ const CRASH: &[Rule] = &[
         title: "macOS crashed while it read the hardware tables", text: "Check the tables in ACPI/Add. In macOS High Sierra the setting NormalizeHeaders helps.",
         settings: &["ACPI/Add", "ACPI/Quirks/NormalizeHeaders"], fixes: &[], tries: &[],
     },
+    Rule {
+        id: "crashVtd", sure: Sure::Likely, any: &[&["AppleVTD"], &["IOMMU"], &["DMAR fault"]],
+        title: "Intel VT-d (AppleVTD) caused a DMA fault or panic",
+        text: "When VT-d is on with an Intel iGPU, enable DisableIoMapperMapping and preserve the iGPU RMRR (00:02.0) in SSDT-DMAR.aml, or turn DisableIoMapper on to disable VT-d.",
+        settings: &["Kernel/Quirks/DisableIoMapperMapping", "Kernel/Quirks/DisableIoMapper", "ACPI/Add"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "crashCodesign", sure: Sure::Likely, any: &[&["CODESIGNING: Invalid Page"], &["bluetoothd", "Invalid Page"]],
+        title: "A background service crashed with a codesigning page fault",
+        text: "On macOS Tahoe 26, older SharedCacheWire builds wire non-shared-cache binaries like bluetoothd. Update SharedCacheWire so wireChunk() filters to dyld_shared_cache only.",
+        settings: &["Kernel/Add"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "crashTahoeAudio", sure: Sure::Possible, any: &[&["AppleHDA", "not found"], &["AppleALC", "failed to route"]],
+        title: "Legacy AppleHDA audio is unavailable on macOS Tahoe",
+        text: "macOS Tahoe 26 removed AppleHDA. Use IOAudioHDA instead of AppleALC for onboard HD Audio.",
+        settings: &["Kernel/Add"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "crashOpenUsb4", sure: Sure::Likely, any: &[&["OpenUSB4"], &["TBReportNodes"]],
+        title: "OpenUSB4 conflicted with Thunderbolt or USB4 initialization",
+        text: "OpenUSB4 is for Intel 11th Gen–Core Ultra integrated USB4 controllers and must not run alongside Apple's IOThunderboltFamily. Add -openusb4_off to boot-args to bypass it.",
+        settings: &["NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82/boot-args", "Kernel/Add"], fixes: &[], tries: &[],
+    },
 ];
 
 /// The words of OpenCore that this crate looks for. A test finds them in the real program, so
