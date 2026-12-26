@@ -1,6 +1,7 @@
 // Dialogs inside the window: the general sheet, Settings and Help.
 import { esc, button, folds, icon, note, onPick, radio, words } from "./parts.js";
 import * as core from "./core.js";
+import { getSetting, setLang } from "./i18n.js";
 
 const TABBABLE = "button:not(:disabled), input:not(:disabled), select, textarea, summary, [tabindex='0']";
 
@@ -245,6 +246,8 @@ async function settings(app) {
       <div class="parts"><div class="part" id="part-general" ${before ? "" : 'role="tabpanel" aria-labelledby="tab-general"'}>
       <h3 id="look">Appearance</h3>
       <div class="seg" role="group" aria-labelledby="look">${LOOKS.map(([id, label]) => `<button data-look="${id}" aria-pressed="${id === app.appearance}">${label}</button>`).join("")}</div>
+      <h3 id="lang">Language</h3>
+      <div class="seg" role="group" aria-labelledby="lang">${[["auto", "System"], ["en", "English"], ["pt-BR", "Português (BR)"]].map(([id, label]) => `<button data-lang="${id}" aria-pressed="${id === getSetting()}">${label}</button>`).join("")}</div>
       ${before ? `<h3 id="sample">Sample PC for this demo</h3>
       <div class="group" role="radiogroup" aria-labelledby="sample">${SAMPLES.map(([id, title, detail]) =>
         `<label class="row">${radio("sample", id, id === before)}<span class="radio"></span><div><b>${title}</b><small>${detail}</small></div></label>`).join("")}</div></div></div>`
@@ -257,7 +260,9 @@ async function settings(app) {
       <div class="part" id="part-files" role="tabpanel" aria-labelledby="tab-files">
       <h3>For the next files you make</h3>
       <div class="group settings">${choice("pictures", "Start menu with pictures", "Off shows a plain list of words, for screens that have trouble with pictures.", app)}
-        ${choice("logs", "Write start logs", "OpenCore writes a file about every start to the installer drive. It shows why macOS does not start.", app)}</div>
+        ${choice("logs", "Write start logs", "OpenCore writes a file about every start to the installer drive. It shows why macOS does not start.", app)}
+        ${choice("appleVtd", "Surgical AppleVTD (SSDT-DMAR.aml)", "Preserves Intel iGPU RMRR (00:02.0), strips conflicting USB/ME RMRRs, and enables DisableIoMapperMapping.", app)}
+        ${choice("laptopSsdt", "Laptop SSDT Pack (GPI0, I2C, ALSD, FixShutdown)", "Adds SSDTs for I2C interrupt-mode touchpad/touchscreen, ambient light sensor, and clean shutdown.", app)}</div>
       ${onThisPc(app, kept)}</div></div>`}
       ${kept ? `<p class="version-of">Hackbook ${esc(kept.version)}</p>` : ""}`,
     buttons: [{ label: "Done", kind: "primary", value: "done" }],
@@ -282,17 +287,22 @@ async function settings(app) {
           next.focus();
         });
       });
-      const looks = el.querySelectorAll("[data-look]"), samples = el.querySelectorAll('[name="sample"]');
+      const looks = el.querySelectorAll("[data-look]"), langs = el.querySelectorAll("[data-lang]"), samples = el.querySelectorAll('[name="sample"]');
       looks.forEach((b) => b.addEventListener("click", () => {
         app.setAppearance(b.dataset.look);
         looks.forEach((other) => other.setAttribute("aria-pressed", other === b));
+      }));
+      langs.forEach((b) => b.addEventListener("click", () => {
+        setLang(b.dataset.lang);
+        langs.forEach((other) => other.setAttribute("aria-pressed", other === b));
+        app.redraw();
       }));
       samples.forEach((input) => {
         input.disabled = app.locked();      // not while a check or a job runs
         input.addEventListener("change", () => { picked = input.value; });
       });
       el.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => {
-        if (["pictures", "logs", "news"].includes(b.dataset.act)) {
+        if (["pictures", "logs", "news", "appleVtd", "laptopSsdt"].includes(b.dataset.act)) {
           app.choose(b.dataset.act, !app[b.dataset.act]);
           return b.setAttribute("aria-checked", String(app[b.dataset.act]));
         }

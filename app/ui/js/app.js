@@ -1,5 +1,6 @@
 // Starts Hackbook: the window, navigation, sidebar, toolbar, bottom bar and keyboard.
 import * as core from "./core.js";
+import * as i18n from "./i18n.js";
 import { esc, icon, button, kindOf, loadArt, single } from "./parts.js";
 import { createSheets, openSettings, openHelp, askShape, askStart, needDrive, tellCores, tellDisplay } from "./sheets.js";
 import { welcome, check, goOn } from "./pages/start.js";
@@ -292,6 +293,8 @@ const app = {
     if (top) pageEl.scrollTop = 0;
     if (inside) ((!top && spots()[at]) || pageEl).focus({ preventScroll: true });
     mount();
+    i18n.startObserver();
+    i18n.translateTree(document.body);
   },
   /** Something would be lost if the window closed now. */
   guard: (on) => guardClose(on).catch(console.error),
@@ -666,7 +669,7 @@ app.setAppearance = (look) => {
 };
 /** Switches in the settings that count for the next files that are made. `pictures`: the start menu has pictures; off: OpenCore's list of words.
  *  `logs`: OpenCore writes a file about every start to the stick. `news` counts for Hackbook itself: ask for new versions. */
-const CHOICES = { pictures: ["menu", "pictures", "words"], logs: ["logs", "on", "off"], news: ["news", "on", "off"] };
+const CHOICES = { pictures: ["menu", "pictures", "words"], logs: ["logs", "on", "off"], news: ["news", "on", "off"], appleVtd: ["appleVtd", "on", "off"], laptopSsdt: ["laptopSsdt", "on", "off"] };
 for (const [name, [key, , off]] of Object.entries(CHOICES)) {
   app[name] = true;
   try { app[name] = localStorage.getItem(key) !== off; } catch { /* then it is on */ }
