@@ -108,7 +108,8 @@ fn event(line: &str) -> Option<Event> {
     let (kind, text) = rest.trim_start().split_once(char::is_whitespace)?;
     let woke = match kind {
         "Sleep" if text.contains("Entering Sleep") => None,
-        "Wake" => Some(cause(text)),
+        // `Wake Requests` lines appear right after `Entering Sleep` and are not real wakes.
+        "Wake" if !text.trim_start().starts_with("Requests") => Some(cause(text)),
         "DarkWake" => return Some(Event::Dark),
         _ => return None,
     };

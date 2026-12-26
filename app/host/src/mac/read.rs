@@ -1,6 +1,6 @@
 //! Reads the answers of the programs. Pure: text in, values out.
 
-use super::{Drive, Graphics, Sound, Usb};
+use super::{Drive, Graphics, Sound, Usb, Vtd};
 use plist::Value as Plist;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -44,7 +44,10 @@ pub fn graphics(profile: &Value) -> Vec<Graphics> {
         // Older versions say `spdisplays_metal`, newer ones name the family.
         let driver = ["spdisplays_mtlgpufamilysupport", "spdisplays_metalfamily", "spdisplays_metal"].iter()
             .filter_map(|key| word(row, key)).any(|says| !says.contains("notsupported") && !says.contains("not_supported"));
-        Some(Graphics { name, driver })
+        let vram = ["spdisplays_vram", "spdisplays_vram_shared"].iter()
+            .filter_map(|key| word(row, key))
+            .find_map(clean);
+        Some(Graphics { name, driver, vram })
     }).collect()
 }
 
@@ -172,6 +175,22 @@ pub fn sound_chip(chips: &[u8]) -> Option<(u16, u16)> {
         .map(|id| ((id >> 16) as u16, (id & 0xFFFF) as u16)).find(|(vendor, _)| !SCREENS.contains(vendor))
 }
 
+/// The first analog sound chip exposed by `IOAudioHDA` (macOS Tahoe 26+, where `AppleHDA` was removed).
+pub fn sound_chip_ioaudiohda(controllers: &[u8]) -> Option<(u16, u16)> {
+    let list = Plist::from_reader_xml(controllers).ok()?.into_array()?;
+    const SCREENS: [u16; 3] = [0x8086, 0x1002, 0x10DE];
+    list.iter()
+        .filter_map(|node| node.as_dictionary()?.get("IOAudioHDACodecs")?.as_array())
+        .flatten()
+        .filter_map(|codec| {
+            let raw = codec.as_dictionary()?.get("VendorID")?.as_string()?;
+            let hex = raw.trim().strip_prefix("0x").or_else(|| raw.trim().strip_prefix("0X"))?;
+            u32::from_str_radix(hex, 16).ok()
+        })
+        .map(|id| ((id >> 16) as u16, (id & 0xFFFF) as u16))
+        .find(|(vendor, _)| !SCREENS.contains(vendor))
+}
+
 /// The tables of the firmware as this macOS got them, by name.
 pub fn tables(answer: &[u8]) -> Vec<Vec<u8>> {
     let list = Plist::from_reader_xml(answer).ok().and_then(Plist::into_array).unwrap_or_default();
@@ -225,4 +244,37 @@ pub fn sound_number(answer: &[u8]) -> Option<u16> {
     let found = found.as_array()?.first()?.as_dictionary()?;
     let bytes = ["alc-layout-id", "layout-id"].iter().find_map(|key| found.get(key)?.as_data())?;
     u16::try_from(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?)).ok()
+}
+
+/// Parses `ioreg -a -r -c AppleVTD -d 1` to report native Intel VT-d status and DRHD count.
+pub fn vtd(answer: &[u8]) -> Option<Vtd> {
+    let list = Plist::from_reader_xml(answer).ok()?.into_array()?;
+    let entry = list.first()?.as_dictionary()?;
+    let drhd_units = entry.get("IOInterruptControllers").and_then(Plist::as_array).map_or(0, Vec::len);
+    Some(Vtd { active: true, drhd_units })
+}
+
+/// Parses `CPU_Speed_Limit = 100` from `pmset -g therm`.
+pub fn thermal_limit(text: &str) -> Option<u32> {
+    text.lines().find_map(|line| {
+        let (_, rhs) = line.split_once("CPU_Speed_Limit")?;
+        rhs.split_once('=')?.1.trim().parse::<u32>().ok()
+    })
+}
+
+/// Parses NVMe TRIM support from `SPNVMeDataType`.
+pub fn nvme_trim(profile: &Value) -> Option<bool> {
+    let items = rows(profile, "SPNVMeDataType").iter().flat_map(|bus| rows(bus, "_items"));
+    for item in items {
+        if let Some(val) = word(item, "spnvme_trim_support") {
+            let low = val.to_ascii_lowercase();
+            if low.contains("yes") {
+                return Some(true);
+            }
+            if low.contains("no") {
+                return Some(false);
+            }
+        }
+    }
+    None
 }

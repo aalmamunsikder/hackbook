@@ -519,7 +519,13 @@ pub fn overview(seen: &Seen, known: &Known, now: u64) -> Overview {
     let facts = [
         ("Started by", seen.opencore.as_ref().map(|version| format!("OpenCore {version}"))),
         ("Started from", seen.started.as_ref().map(|drive| drive.name.clone())),
-        ("Graphics", cards.map(|card| card.name.clone())),
+        ("Graphics", cards.map(|card| match &card.vram {
+            Some(vram) => format!("{} ({vram})", card.name),
+            None => card.name.clone(),
+        })),
+        ("AppleVTD", seen.vtd.map(|v| format!("Active ({} DRHD)", v.drhd_units))),
+        ("NVMe TRIM", seen.nvme_trim.map(|on| if on { "Enabled".into() } else { "Disabled".into() })),
+        ("Thermals", seen.thermal_limit.map(|pct| if pct >= 100 { "100% (No throttling)".into() } else { format!("{pct}% (Throttled)") })),
     ];
     Overview {
         macos,
@@ -551,7 +557,7 @@ mod tests {
             opencore: Some("1.0.7".into()),
             cpu: Some("Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz".into()),
             model: Some("iMac20,1".into()),
-            graphics: vec![Graphics { name: "AMD Radeon RX 6600".into(), driver: true }],
+            graphics: vec![Graphics { name: "AMD Radeon RX 6600".into(), driver: true, vram: None }],
             sound: Some(Sound { own: true, output: Some("Headphones".into()) }),
             wifi: Some(true),
             bluetooth: Some(true),
@@ -567,6 +573,9 @@ mod tests {
             place: Some("69A8AF57".into()),
             booted: Some(NOW - 3600),
             patched: false,
+            vtd: None,
+            thermal_limit: None,
+            nvme_trim: None,
         }
     }
 
