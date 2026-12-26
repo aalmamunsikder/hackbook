@@ -8,6 +8,7 @@ license.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+hackbook-acpi = { path = "../engine/acpi" }
 hackbook-core = { path = "../core" }
 hackbook-desk = { path = "../desk" }
 hackbook-build = { path = "../engine/build" }

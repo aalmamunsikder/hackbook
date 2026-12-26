@@ -8,6 +8,7 @@
 
 mod aml;
 mod check;
+pub mod dmar;
 mod fingerprint;
 mod pc;
 mod plan;

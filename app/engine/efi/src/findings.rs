@@ -222,6 +222,98 @@ impl Editor {
         if self.at(&format!("NVRAM/Add/{APPLE_NVRAM}/boot-args")).is_some() && !self.clears_boot_args() {
             add("bootargs", Level::Advice, "Changed start options may not count".into(), "The PC keeps the old options, because they are not cleared at the start.".into(), Some("Clear Them at the Start"), way("NVRAM/Delete"));
         }
+        // AppleVTD / DMAR anti-panic audit.
+        let dmar_entry = self.items("ACPI/Add").into_iter().find(|(path, _)| {
+            self.is_on(path) && self.text_in(path, "Path").to_ascii_uppercase().contains("DMAR")
+        });
+        if let Some((dmar_path, _)) = dmar_entry {
+            let drops_dmar = self.items("ACPI/Delete").into_iter().any(|(path, _)| {
+                let mut sig_path = path.clone();
+                sig_path.push(Step::Key("TableSignature".into()));
+                self.is_on(&path)
+                    && matches!(self.get(&sig_path).map(|e| e.value()), Some(Value::Data(sig)) if sig.as_slice() == b"DMAR")
+            });
+            if !drops_dmar {
+                add(
+                    "dmar:no-delete",
+                    Level::Problem,
+                    "OEM DMAR table is not dropped".into(),
+                    "A patched DMAR table is enabled in ACPI/Add, but ACPI/Delete does not drop the OEM DMAR table. OpenCore must drop the original DMAR before loading SSDT-DMAR.aml.".into(),
+                    None,
+                    way("ACPI/Delete"),
+                );
+            }
+            let disable_mapper = matches!(self.at("Kernel/Quirks/DisableIoMapper").map(|e| e.value()), Some(Value::Bool(true)));
+            let disable_mapping = matches!(self.at("Kernel/Quirks/DisableIoMapperMapping").map(|e| e.value()), Some(Value::Bool(true)));
+            if !disable_mapper && !disable_mapping {
+                let file_name = self.text_in(&dmar_path, "Path");
+                let full = self.spot.inside(List::Tables.folder(), &file_name);
+                let missing_igpu_rmrr = self
+                    .file(&full)
+                    .and_then(|key| self.now.files.get(key).and_then(Option::as_deref))
+                    .is_some_and(|bytes| !dmar_has_igpu_rmrr(bytes));
+                if missing_igpu_rmrr {
+                    add(
+                        "dmar:igpu-rmrr",
+                        Level::Problem,
+                        "AppleVTD may corrupt Intel iGPU DMA".into(),
+                        "DisableIoMapper and DisableIoMapperMapping are both off while SSDT-DMAR.aml has no iGPU (00:02.0) RMRR. On Intel UHD graphics this can cause pixel corruption or kernel panics. Enable DisableIoMapperMapping and preserve the iGPU RMRR in SSDT-DMAR.aml.".into(),
+                        Some("Turn On DisableIoMapperMapping"),
+                        way("Kernel/Quirks/DisableIoMapperMapping"),
+                    );
+                }
+            }
+        }
+        // Intel iGPU properties audit (igfxfw / AAPL,GfxYTile / force-online / 2048 MB VRAM).
+        let igpu_base = "DeviceProperties/Add/PciRoot(0x0)/Pci(0x2,0x0)";
+        if self.at(&format!("{igpu_base}/AAPL,ig-platform-id")).is_some() {
+            let stale: Vec<&str> = ["igfxfw", "AAPL,GfxYTile", "force-online"]
+                .into_iter()
+                .filter(|k| self.at(&format!("{igpu_base}/{k}")).is_some())
+                .collect();
+            if !stale.is_empty() {
+                add(
+                    "igpu:stale",
+                    Level::Advice,
+                    "Intel iGPU has unnecessary legacy properties".into(),
+                    format!("{} can increase idle GPU utilization, heat, or artifacts on Intel UHD graphics. Removing them improves thermal and video stability.", stale.join(", ")),
+                    Some("Remove Legacy iGPU Properties"),
+                    way(igpu_base),
+                );
+            }
+        }
+        // Audio driver conflict audit (IOAudioHDA vs AppleALC on macOS Tahoe 26+).
+        let has_ioaudiohda = self.items("Kernel/Add").into_iter().any(|(path, _)| {
+            self.is_on(&path) && self.text_in(&path, "BundlePath").eq_ignore_ascii_case("IOAudioHDA.kext")
+        });
+        let has_applealc = self.items("Kernel/Add").into_iter().any(|(path, _)| {
+            self.is_on(&path) && self.text_in(&path, "BundlePath").eq_ignore_ascii_case("AppleALC.kext")
+        });
+        if has_ioaudiohda && has_applealc {
+            add(
+                "audio:both",
+                Level::Problem,
+                "IOAudioHDA and AppleALC are both enabled".into(),
+                "Running IOAudioHDA and AppleALC at the same time causes HD Audio controller conflicts. Use IOAudioHDA alone on macOS Tahoe 26+, or AppleALC alone on Sequoia 15 and older.".into(),
+                None,
+                way("Kernel/Add"),
+            );
+        }
+        // S4 Safe Sleep / HibernationFixup check.
+        let has_hibernation_fixup = self.items("Kernel/Add").into_iter().any(|(path, _)| {
+            self.is_on(&path) && self.text_in(&path, "BundlePath").eq_ignore_ascii_case("HibernationFixup.kext")
+        });
+        let power_timeout_panic = matches!(self.at("Kernel/Quirks/PowerTimeoutKernelPanic").map(|e| e.value()), Some(Value::Bool(true)));
+        if has_hibernation_fixup && power_timeout_panic {
+            add(
+                "sleep:power-timeout",
+                Level::Advice,
+                "PowerTimeoutKernelPanic is on with HibernationFixup".into(),
+                "Turning PowerTimeoutKernelPanic off prevents spurious wake timeout kernel panics during S3/S4 sleep transitions on laptops.".into(),
+                Some("Turn Off PowerTimeoutKernelPanic"),
+                way("Kernel/Quirks/PowerTimeoutKernelPanic"),
+            );
+        }
         for finding in &mut found {
             finding.get = self.downloads_for(&finding.id);
         }
@@ -463,8 +555,47 @@ impl Editor {
                     _ => set(next, &list, NewValue::Array(vec![word]))?,
                 }
             }
+            ("dmar", "igpu-rmrr") => set(next, &way("Kernel/Quirks/DisableIoMapperMapping"), NewValue::Bool(true))?,
+            ("igpu", "stale") => {
+                for key in ["igfxfw", "AAPL,GfxYTile", "force-online"] {
+                    let p = way(&format!("DeviceProperties/Add/PciRoot(0x0)/Pci(0x2,0x0)/{key}"));
+                    if next.doc.get(&p).ok().flatten().is_some() {
+                        next.doc.apply(&[Change::Remove { path: p }])?;
+                    }
+                }
+            }
+            ("sleep", "power-timeout") => set(next, &way("Kernel/Quirks/PowerTimeoutKernelPanic"), NewValue::Bool(false))?,
             _ => return Err(EditError::NotThere),
         }
         Ok(())
     }
+}
+
+/// Returns `true` if a raw `DMAR` table contains an `RMRR` scoped to Intel iGPU `00:02.0`.
+fn dmar_has_igpu_rmrr(raw: &[u8]) -> bool {
+    if raw.len() < 48 || raw.get(..4) != Some(b"DMAR") {
+        return false;
+    }
+    let Some(len_bytes) = raw.get(4..8).and_then(|s| <[u8; 4]>::try_from(s).ok()) else { return false };
+    let total = (u32::from_le_bytes(len_bytes) as usize).min(raw.len());
+    let mut at = 48usize;
+    while at + 4 <= total {
+        let Some(kind_b) = raw.get(at..at + 2).and_then(|s| <[u8; 2]>::try_from(s).ok()) else { break };
+        let Some(elen_b) = raw.get(at + 2..at + 4).and_then(|s| <[u8; 2]>::try_from(s).ok()) else { break };
+        let kind = u16::from_le_bytes(kind_b);
+        let elen = u16::from_le_bytes(elen_b) as usize;
+        if elen < 4 || at + elen > total {
+            break;
+        }
+        if kind == 1 && elen >= 32 {
+            // RMRR device scopes start at offset 24; single PCI endpoint 00:02.0 has [0x01, 8, _, _, _, 0x00, 0x02, 0x00].
+            if let Some(scope) = raw.get(at + 24..at + 32) {
+                if scope[0] == 0x01 && scope[1] == 8 && scope[5] == 0x00 && scope[6] == 0x02 && scope[7] == 0x00 {
+                    return true;
+                }
+            }
+        }
+        at += elen;
+    }
+    false
 }

@@ -146,7 +146,7 @@ function overview({ frame }) {
     ${frame.updates && !frame.readOnly && !newer ? `<div class="group rows">${deed(`${count(frame.updates, "driver")} ${frame.updates === 1 ? "has" : "have"} a newer version`, "Hackbook gets them from GitHub. You can undo it.", frame.updates === 1 ? "Update" : "Update All", "updates")}</div>` : ""}
     <div class="over"><h3>In these files</h3></div>
     <div class="group rows">${fact("OpenCore", frame.version ?? newer?.from ?? "Another version")}${fact("Mac model", frame.model ?? "Not set")}${fact("Drivers", `${frame.drivers}${frame.updates ? `, and ${frame.updates} ${frame.updates === 1 ? "has" : "have"} a newer version` : ""}`)}</div>
-    <div class="group rows">${deed("Earlier versions", "Hackbook keeps the files from before each save.", "Show...", "versions")}${deed("The files themselves", "In the file manager of this computer.", "Show Folder", "folder")}</div>`;
+    <div class="group rows">${deed("Earlier versions", "Hackbook keeps the files from before each save.", "Show...", "versions")}${deed("The files themselves", "In the file manager of this computer.", "Show Folder", "folder")}${!frame.readOnly ? deed("Patch OEM DMAR (AppleVTD)", "Build a surgical SSDT-DMAR.aml preserving iGPU RMRR (00:02.0) and stripping conflicting USB/ME RMRRs.", "Patch DMAR...", "patchDmar") : ""}</div>`;
 }
 
 const numbers = ({ section, trail, words, frame, reveal, page }) => {
@@ -496,10 +496,22 @@ const rowAt = (ed, node) => {
   return at && ed.page.groups.flatMap((g) => g.rows).find(same);
 };
 
+async function patchDmar(app) {
+  const res = await shift(app, () => app.hold(core.editor.patchDmar(true), "Patching DMAR table..."));
+  if (!res) return;
+  const kept = res.keptRmrrRanges.length ? res.keptRmrrRanges.join(", ") : "None";
+  await app.sheet({
+    title: "SSDT-DMAR.aml added",
+    body: `Patched OEM DMAR (${res.inputBytes} B -> ${res.outputBytes} B, checksum ${res.checksum}).\n\nDRHD units: ${res.drhdUnits}\nPreserved iGPU RMRR: ${kept}\nStripped conflicting RMRRs: ${res.strippedRmrrCount}\nFlags: ${res.flags}\n\nRemember to drop OEM DMAR in ACPI/Delete and enable DisableIoMapperMapping = True (with DisableIoMapper = False).`,
+    buttons: [{ label: "OK", kind: "primary", value: null }],
+  });
+}
+
 const ACTS = {
   versions,
   opencore: updateOpenCore,
   folder: () => core.editor.show(),
+  patchDmar,
   updates: (app) => getting(app, "Getting newer drivers", () => core.editor.updateDrivers(null)),
   reveal: (app) => visit(app, { reveal: !app.state.editor.reveal }),
   numbers: newNumbers,

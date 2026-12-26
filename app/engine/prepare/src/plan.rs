@@ -190,6 +190,8 @@ pub fn plan(input: &PlanInput<'_>, run: &Run) -> Result<Prepared, PrepareError> 
             asked: Asked {
                 stay_asleep: input.extras.variants.contains(&VariantId::StayAsleep),
                 usb_hub_off: input.extras.variants.contains(&VariantId::FreshUsb),
+                apple_vtd: false,
+                laptop_extras: false,
             },
             pretend_network: lacks_network(profile, &resolved, input.selection.data).then(|| input.identity.rom()),
         };

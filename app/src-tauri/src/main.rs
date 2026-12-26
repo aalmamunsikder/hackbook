@@ -118,6 +118,7 @@ fn main() {
             editor::editor_undo,
             editor::editor_redo,
             editor::editor_add,
+            editor::editor_patch_dmar,
             editor::editor_drivers,
             editor::editor_get_drivers,
             editor::editor_update_drivers,
