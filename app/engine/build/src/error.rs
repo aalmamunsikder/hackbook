@@ -43,9 +43,12 @@ pub enum BuildError {
     /// The files of a download are not the ones in the catalogue.
     #[error("a download is damaged: {0}")]
     DamagedPart(ComponentId),
-    /// `ocvalidate` is not there or could not run.
-    #[error("the check program for config.plist could not run")]
+    /// `ocvalidate` is not there.
+    #[error("the check program for config.plist is missing")]
     NoValidator,
+    /// It is there and gave no answer: it was not allowed to start, it took too long, or it says something unknown.
+    #[error("the check program for config.plist could not run")]
+    CheckerDidNotRun,
     #[error("{needed} bytes are needed")]
     NoSpace {
         needed: u64,
@@ -75,13 +78,14 @@ impl BuildError {
         }
     }
 
-    /// The codes of 07, section 8. `BD-FOLDER`, `BD-OFFER`, `BD-DISK` and
+    /// The codes of 07, section 8. `BD-FOLDER`, `BD-OFFER`, `BD-DISK`, `BD-CHECKER` and
     /// `BD-CANCELLED` are new.
     pub fn code(&self) -> &'static str {
         match self {
             BuildError::Folder(_) => "BD-FOLDER",
             BuildError::NotOffered => "BD-OFFER",
             BuildError::MissingPart(_) | BuildError::NoValidator => "BD-MISSING",
+            BuildError::CheckerDidNotRun => "BD-CHECKER",
             BuildError::DamagedPart(_) => "DL-UNPACK",
             BuildError::NoSpace { .. } => "DL-SPACE",
             BuildError::Check(_) => "BD-CHECK",
@@ -97,6 +101,7 @@ impl BuildError {
             BuildError::Folder(_) => ("build.folderRefused", "chooseFolder"),
             BuildError::NotOffered => ("build.notOffered", "goBack"),
             BuildError::MissingPart(_) | BuildError::NoValidator => ("build.missingPart", "tryAgain"),
+            BuildError::CheckerDidNotRun => ("build.checkerDidNotRun", "tryAgain"),
             BuildError::DamagedPart(_) => ("build.damagedPart", "tryAgain"),
             BuildError::NoSpace { .. } => ("build.noSpace", "tryAgain"),
             BuildError::Check(_) => ("build.checkFailed", "saveReport"),

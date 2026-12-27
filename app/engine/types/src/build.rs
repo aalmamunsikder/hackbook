@@ -219,6 +219,18 @@ pub struct AcpiPlan {
     pub hints: AcpiHints,
     /// One for every rule that was looked at, "not needed" included.
     pub results: Vec<AcpiResult>,
+    /// The repair for a PC that wakes up by itself, if nobody has asked for it yet. It goes into the files switched off:
+    /// newer versions of macOS don't give out the tables, so nobody can make it there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<WaitingRepair>,
+}
+
+/// A table and its patches that are good only together, so they are always switched on and off together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingRepair {
+    pub table: GeneratedTable,
+    pub patches: Vec<AcpiPatch>,
 }
 
 impl AcpiPlan {
@@ -309,6 +321,9 @@ pub struct AcpiHints {
     pub ec_has_wide_fields: Tri,
     /// The touchpad can use its interrupt line. Otherwise it has to be polled.
     pub gpio_trackpad_ready: Tri,
+    /// It could, but a second touch device is on the bus, so it is polled to be safe.
+    #[serde(default)]
+    pub gpio_trackpad_shared: bool,
     /// A device for the special keys of a Lenovo laptop is there.
     pub lenovo_keys: bool,
     /// A sensor for the light of the room is there.
@@ -574,8 +589,8 @@ pub struct BuildPlan {
     pub tables: Vec<GeneratedTable>,
     /// In load order, as in [`KextPlan::ordered`].
     pub kexts: Vec<PlannedKext>,
-    /// All other files: OpenCore, drivers, tools, pictures, guide and
-    /// [`KextPlan::generated`].
+    /// All other files: OpenCore, drivers, tools, pictures, guide, [`KextPlan::generated`], and the
+    /// table of [`AcpiPlan::waiting`], which is switched off.
     pub files: Vec<FilePlacement>,
     /// Downloads that are used but not copied to the stick, such as the AMD kernel
     /// patches that `config` was written from.
@@ -754,6 +769,7 @@ mod tests {
                 evidence: Evidence::Verified,
                 notice: Some(Message::info("acpi.example")),
             }],
+            waiting: Some(WaitingRepair { table: table(), patches: vec![AcpiPatch { find: (*b"GPRW").into(), ..AcpiPatch::default() }] }),
         }
     }
 

@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod after;
+mod card;
 mod commands;
 mod editor;
+mod firmware;
 mod frame;
 mod installed;
 mod ports;
@@ -14,6 +16,8 @@ mod stick;
 mod why;
 
 use hackbook_desk::{real, system};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
 fn main() {
@@ -47,6 +51,7 @@ fn main() {
         .manage(editor::Desk::default())
         .manage(hackbook_desk::why::Visit::default())
         .manage(after::Samples::default())
+        .manage(card::Prepared::default())
         .manage(installed::Area(hackbook_desk::installed::Home::open().map(std::sync::Arc::new)))
         .manage(redraw::Redrawn::default())
         .setup(|app| {
@@ -65,6 +70,9 @@ fn main() {
                 } else if window.state::<hackbook_desk::why::Visit>().holds() {
                     // It takes a few seconds, and then the window closes by itself.
                     api.prevent_close();
+                } else if hackbook_efi::Writing::is_going_on() {
+                    api.prevent_close();
+                    close_later(window.clone());
                 }
             }
         })
@@ -83,10 +91,15 @@ fn main() {
             commands::tries_so_far,
             commands::last_files,
             commands::guide,
+            firmware::way_into_the_bios,
+            firmware::restart_into_the_bios,
+            firmware::back_from_the_bios,
             ports::ports,
             ports::wait_for_ports,
+            ports::choose_ports,
             ports::keep_ports,
             ports::skip_ports,
+            ports::choice_without_use,
             commands::build,
             commands::show_files,
             commands::stop,
@@ -135,6 +148,9 @@ fn main() {
             after::change_start_list,
             after::plan_sound,
             after::put_sound,
+            card::prepare_card,
+            card::card_text,
+            card::open_card,
             installed::in_macos,
             installed::look_at_macos,
             installed::tell_home,
@@ -152,8 +168,11 @@ fn main() {
             installed::home_change,
             installed::home_change_drive,
             installed::home_solved,
+            installed::home_no_wake,
+            installed::home_hibernation,
             installed::home_backups,
             installed::home_update_stick,
+            installed::home_update_drive,
             installed::home_export,
             installed::home_settings,
             installed::home_patcher,
@@ -165,6 +184,12 @@ fn main() {
             why::choose_drive,
             why::why_it_stopped,
             why::start_log,
+            why::screen_showed,
+            why::next_answer,
+            why::did_not_help,
+            why::installer_appeared,
+            why::passed_by,
+            why::how_to_restart,
             why::plan_change,
             why::stop_plan,
             why::make_change,
@@ -180,8 +205,35 @@ fn main() {
                 installed::stop_music(app.state());
                 app.state::<commands::Jobs>().wind_down();
                 while app.state::<hackbook_desk::why::Visit>().holds() {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    std::thread::sleep(PAUSE);
                 }
+                wait_until_written();
             }
         });
+}
+
+const PAUSE: Duration = Duration::from_millis(50);
+/// Longer than startup files take on a slow drive. One that hangs must not keep the program for ever.
+const FILES_LIMIT: Duration = Duration::from_secs(60);
+
+/// Closes the window as soon as no startup files are being changed. A drive could not start with half of them.
+fn close_later(window: tauri::Window) {
+    static WAITS: AtomicBool = AtomicBool::new(false);
+    if WAITS.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        wait_until_written();
+        WAITS.store(false, Ordering::SeqCst);
+        // Asking to close again would never end with a drive that hangs.
+        let _ = if hackbook_efi::Writing::is_going_on() { window.destroy() } else { window.close() };
+    });
+}
+
+/// Also the last moment of the program, whatever has ended it. A download is not waited for.
+fn wait_until_written() {
+    let begin = Instant::now();
+    while hackbook_efi::Writing::is_going_on() && begin.elapsed() < FILES_LIMIT {
+        std::thread::sleep(PAUSE);
+    }
 }

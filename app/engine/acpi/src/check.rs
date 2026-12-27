@@ -148,8 +148,8 @@ fn is_clean(
 ) -> bool {
     let patch = &rename.patch;
     let place = match rename.change {
-        Change::Block { at } | Change::Aside { at, .. } => Some((0, at)),
-        Change::Value { table, at } => Some((table, at)),
+        Change::Block { at } => Some((0, at)),
+        Change::Aside { table, at, .. } | Change::Value { table, at } => Some((table, at)),
         Change::Name | Change::Interrupts => None,
     };
     if let Some(place) = place {
@@ -205,9 +205,9 @@ pub(crate) fn settled(moved: &Table, renames: &[(usize, Rename)]) -> (Table, BTr
     (table, missed)
 }
 
-/// Where the scopes were whose contents are somewhere else now.
-fn asides<'r>(renames: impl Iterator<Item = &'r Rename>) -> Vec<std::ops::Range<usize>> {
-    let area = |rename: &Rename| if let Change::Aside { at, end } = rename.change { Some(at..end) } else { None };
+/// Where the scopes were whose contents are somewhere else now, each with its table.
+fn asides<'r>(renames: impl Iterator<Item = &'r Rename>) -> Vec<(usize, std::ops::Range<usize>)> {
+    let area = |rename: &Rename| if let Change::Aside { table, at, end } = rename.change { Some((table, at..end)) } else { None };
     renames.filter_map(area).collect()
 }
 
@@ -216,7 +216,8 @@ fn is_same(before: &Namespace, after: &Namespace, firmware: usize, renames: &[(u
     // A repaired scope: things move out of a condition or into one, but nothing comes or goes.
     let blocks = renames.iter().any(|(_, rename)| matches!(rename.change, Change::Block { .. } | Change::Aside { .. }));
     let moved = asides(renames.iter().map(|(_, rename)| rename));
-    let stays = |node: &&Node| node.table != 0 || !moved.iter().any(|area| area.contains(&node.name_at));
+    // A name never stands at the very start. That is the place of a scope around it whose name has no letters.
+    let stays = |node: &&Node| !moved.iter().any(|(table, area)| *table == node.table && area.start < node.name_at && node.name_at < area.end);
     let faults = |ns: &Namespace| crate::rules::firmware::faults(ns).count() + crate::rules::conditions::joined(ns).count();
     if blocks && faults(after) >= faults(before) {
         return false;

@@ -1,12 +1,12 @@
-use crate::save::{Copies, SaveError};
+use crate::save::{Copies, Goal, SaveError};
 use crate::view::Control;
 use crate::*;
 use hackbook_build::{DriveKind, Host, Kind as FileKind, RealHost};
 use hackbook_config::plist::{write, Value as Base};
 use hackbook_smbios::identity::{MacIdentity, RANDOM_LEN};
-use hackbook_types::Tri;
+use hackbook_types::{AcpiPatch, AcpiPlan, GeneratedTable, Tri};
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -263,7 +263,7 @@ impl World {
     fn known(&self) -> Known {
         let driver = KnownDriver { list: List::Kexts, file: "Lilu.kext".into(), name: "Lilu".into(), version: "1.7.3".into(), note: String::new(), component: "Lilu".into(), min: String::new(), max: String::new() };
         let main = |bytes: &[u8], logs| KnownOpenCore { hash: place::file_hash(OPENCORE_FILE, bytes), version: "1.0.8".into(), logs };
-        Known { opencore: vec![main(b"MZ OpenCore", true), main(b"MZ without logs", false)], drivers: vec![driver] }
+        Known { opencore: vec![main(b"MZ OpenCore", true), main(b"MZ without logs", false)], drivers: vec![driver], no_rdrand: false }
     }
 
     fn open(&self) -> Editor {
@@ -509,6 +509,19 @@ fn the_sound_gets_another_number_where_it_has_one() {
     assert_eq!(World::new(&config).open().edit(&Edit::Sound { number: 12 }, &random), Err(EditError::NotThere));
 }
 
+/// The place of a screen socket has a number in its name, and all of them have the same words.
+#[test]
+fn every_screen_socket_has_its_words() {
+    const DEVICE: &str = "PciRoot(0x0)/Pci(0x2,0x0)";
+    let keys = ["framebuffer-con0-type", "framebuffer-con5-enable", "framebuffer-con6-type"];
+    let mut config = good_config();
+    let values = keys.map(|key| (key.to_owned(), Base::Data(vec![0, 8, 0, 0].into())));
+    set(&mut config, "DeviceProperties/Add", Base::Dict([(DEVICE.to_owned(), Base::Dict(values.into()))].into()));
+    let editor = World::new(&config).open();
+    let title = |key: &str| editor.row(&[Step::from("DeviceProperties"), Step::from("Add"), Step::from(DEVICE), Step::from(key)], false).title;
+    assert_eq!(keys.map(title), ["Kind of screen socket", "Use the changes for this screen socket", "framebuffer-con6-type"]);
+}
+
 #[test]
 fn start_options_keep_the_others() {
     let mut editor = good().open();
@@ -673,7 +686,7 @@ fn the_usb_map_follows_the_mac_model() {
 #[test]
 fn every_problem_is_found_and_its_repair_works() {
     type Break = fn(&mut Base, &Path);
-    let cases: [(&str, Break); 18] = [
+    let cases: [(&str, Break); 21] = [
         ("missing:Kexts", |_, root| fs::remove_dir_all(root.join("EFI/OC/Kexts/WhateverGreen.kext")).unwrap()),
         ("missing:ACPI", |_, root| fs::remove_file(root.join("EFI/OC/ACPI/SSDT-EC.aml")).unwrap()),
         ("extra:Drivers", |_, root| put(root, "EFI/OC/Drivers/OpenCanopy.efi", b"MZ")),
@@ -686,18 +699,29 @@ fn every_problem_is_found_and_its_repair_works() {
             }
             set(config, "Kernel/Add", Base::Array(["Lilu", "WhateverGreen", "VirtualSMC", "FakeSMC"].map(|name| listed(name, true)).to_vec()));
         }),
+        ("bluetooth", |config, root| {
+            for (name, id) in [("IntelBTPatcher", "com.zxystd.IntelBTPatcher"), ("RealtekBTPatcher", "com.realtek.RealtekBTPatcher")] {
+                kext(name, id, "1", &[LILU]).iter().for_each(|file| put(root, &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
+            }
+            set(config, "Kernel/Add", Base::Array(["Lilu", "WhateverGreen", "IntelBTPatcher", "RealtekBTPatcher"].map(|name| listed(name, true)).to_vec()));
+        }),
         ("graphics", |config, root| {
             kext("NootedRed", "org.ChefKiss.NootedRed", "1", &[LILU]).iter().for_each(|file| put(root, &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
             set(config, "Kernel/Add", Base::Array(["Lilu", "WhateverGreen", "NootedRed"].map(|name| listed(name, true)).to_vec()));
         }),
         // The one for the graphics has to come first, although nothing in the files says so.
-        ("order", |config, root| {
+        ("sound", |config, root| {
             for (name, id) in [("NootedRed", "org.ChefKiss.NootedRed"), ("AppleALC", "as.vit9696.AppleALC")] {
                 kext(name, id, "1", &[LILU]).iter().for_each(|file| put(root, &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
             }
             let mut list = ["Lilu", "AppleALC", "NootedRed"].map(|name| listed(name, true)).to_vec();
             list.push(listed("WhateverGreen", false));
             set(config, "Kernel/Add", Base::Array(list));
+        }),
+        ("blank", |config, _| {
+            let mut lilu = listed("Lilu", true);
+            ["ExecutablePath", "PlistPath"].iter().for_each(|key| set(&mut lilu, key, Base::Text(String::new())));
+            set(config, "Kernel/Add", Base::Array(vec![lilu, listed("WhateverGreen", true)]));
         }),
         ("keys:missing", |config, _| {
             dict(dict(config).get_mut("Misc").unwrap()).remove("Serial");
@@ -717,6 +741,7 @@ fn every_problem_is_found_and_its_repair_works() {
         ("scan", |config, _| set(config, "Misc/Security/ScanPolicy", Base::Integer(17_760_515))),
         ("serial", |config, _| set(config, "PlatformInfo/Generic/SystemSerialNumber", Base::Text("W00000000001".into()))),
         ("bootargs", |config, _| set(config, "NVRAM/Delete", Base::Dict(BTreeMap::new()))),
+        ("reports", |config, _| ["Misc/Debug/ApplePanic", SHORT_CRASH].iter().for_each(|place| set(config, place, Base::Bool(true)))),
         ("usb:old", |config, root| with_map(config, root, &port_map("USBToolBox", None, false))),
         ("usb:model", |config, root| with_map(config, root, &port_map("AppleUSBHostMergeProperties", Some("iMac19,1"), true))),
     ];
@@ -1046,8 +1071,12 @@ fn nothing_is_written_over_the_work_of_others_or_without_room() {
     for kind in [io::ErrorKind::StorageFull, io::ErrorKind::QuotaExceeded] {
         let full = Bad { kind, ..Bad::at(3, true) };
         let before = world.files();
-        assert!(matches!(Copies::new(&full, &folder).save(&editor), Err(SaveError::NoSpace { .. })), "{kind:?}");
+        assert_eq!(Copies::new(&full, &folder).save(&editor), Err(SaveError::NoSpaceForCopy), "{kind:?}");
         assert_eq!(world.files(), before);
+        // All files into a folder that the person has chosen: that drive is the full one, and not this computer's.
+        let out = world.temp.0.join(format!("{kind:?}"));
+        fs::create_dir(&out).unwrap();
+        assert_eq!(Copies::new(&full, &folder).export(&editor.spot, &out), Err(SaveError::NoSpaceThere), "{kind:?}");
     }
     put(&world.root(), "EFI/OC/config.plist", b"other");
     let before = world.files();
@@ -1057,6 +1086,122 @@ fn nothing_is_written_over_the_work_of_others_or_without_room() {
     fs::remove_dir_all(world.root()).unwrap();
     assert_eq!(copies.save(&editor), Err(SaveError::Gone));
     assert!(copies.list(&editor.spot).is_empty());
+}
+
+/// The window and an agent are two programs. The second one is refused, and nothing of it is done.
+#[test]
+fn only_one_program_changes_the_files_of_a_place() {
+    let (world, other) = (good(), good());
+    put(&other.root(), "EFI/OC/Drivers/Other.efi", b"MZ other");
+    let folder = world.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    let spots = [&world, &other].map(|world| find(&RealHost, &world.root()).unwrap());
+    let mut editor = world.open();
+    on(&mut editor, "Misc/Boot/ShowPicker", false);
+    copies.save(&editor).unwrap();
+    editor.saved();
+    on(&mut editor, "Misc/Boot/ShowPicker", true);
+    let first = copies.list(&spots[0])[0].id.clone();
+    // What another program has while it works.
+    let locks: Vec<_> = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|end| end == "lock")).collect();
+    assert_eq!(locks.len(), 1);
+    let held = RealHost.lock(&locks[0], false).unwrap();
+    let (before, out) = (world.files(), world.temp.0.join("out"));
+    fs::create_dir(&out).unwrap();
+    let all = || [copies.save(&editor), copies.over(&spots[1], &spots[0], Goal::Drive, "Before"), copies.over(&spots[0], &spots[1], Goal::Stick, "Before"), copies.restore(&spots[0], &first), copies.export(&spots[0], &out)];
+    assert_eq!(all(), [Err(SaveError::Busy); 5]);
+    assert_eq!((world.files(), copies.list(&spots[0]).len(), out.join("EFI").exists()), (before, 1, false));
+    // There is a copy already, so nobody has to wait.
+    assert_eq!(copies.first(&spots[0], "The first files"), Ok(()));
+    drop(held);
+    assert_eq!(copies.save(&editor), Ok(()));
+}
+
+/// Two at the same moment: each one is done as a whole or not at all, and says so.
+#[test]
+fn two_programs_at_the_same_moment_leave_whole_files() {
+    let worlds = [good(), good(), good()];
+    for (world, name) in worlds.iter().zip(["a", "b", "stick"]) {
+        for number in 0..40 {
+            put(&world.root(), &format!("EFI/OC/Kexts/Many.kext/{number}"), format!("{name} {number}").as_bytes());
+        }
+    }
+    let folder = worlds[2].copies();
+    let spots = worlds.each_ref().map(|world| find(&RealHost, &world.root()).unwrap());
+    let tag = |world: &World| world.files().iter().filter(|(file, _)| file.contains("Many.kext/") && !file.ends_with('/')).map(|(_, bytes)| bytes[0]).collect::<BTreeSet<u8>>();
+    let done = std::thread::scope(|scope| {
+        let work = |from: usize| {
+            let (spots, folder) = (&spots, &folder);
+            scope.spawn(move || (0..12).map(|_| Copies::new(&RealHost, folder).over(&spots[from], &spots[2], Goal::Stick, "Before")).collect::<Vec<_>>())
+        };
+        let both = [work(0), work(1)];
+        both.map(|one| one.join().unwrap()).concat()
+    });
+    assert!(done.iter().all(|one| matches!(one, Ok(()) | Err(SaveError::Busy))) && done.contains(&Ok(())), "{done:?}");
+    assert_eq!(tag(&worlds[2]).len(), 1);
+    assert!(!worlds[2].files().keys().any(|file| file.contains(".hackbook-new-")));
+}
+
+/// Two places at the same moment don't wait for each other, and both keep the same files only once.
+#[test]
+fn two_places_are_changed_at_the_same_moment() {
+    for _ in 0..12 {
+        let worlds = [good(), good(), good()];
+        for world in &worlds[1..] {
+            for number in 0..12 {
+                put(&world.root(), &format!("EFI/OC/Kexts/Many.kext/{number}"), &[number; 9]);
+            }
+        }
+        let folder = worlds[0].copies();
+        let spots = worlds.each_ref().map(|world| find(&RealHost, &world.root()).unwrap());
+        let ready = std::sync::Barrier::new(2);
+        let done = std::thread::scope(|scope| {
+            [&spots[1], &spots[2]].map(|to| {
+                let (folder, from, ready) = (&folder, &spots[0], &ready);
+                scope.spawn(move || {
+                    ready.wait();
+                    Copies::new(&RealHost, folder).first(to, "The first files").and_then(|()| match Copies::new(&RealHost, folder).over(from, to, Goal::Drive, "Before") {
+                        // Both read from the same place.
+                        Err(SaveError::Busy) => Ok(()),
+                        other => other,
+                    })
+                })
+            }).map(|one| one.join().unwrap())
+        });
+        assert_eq!(done, [Ok(()), Ok(())]);
+    }
+}
+
+/// The rest of a crash is no file of anybody: it is in no copy, and the next change takes it away.
+#[test]
+fn what_a_crash_has_left_goes_with_the_next_change() {
+    let world = good();
+    let clean = world.files();
+    put(&world.root(), "EFI/OC/Drivers/.hackbook-new-3", b"half");
+    put(&world.root(), "EFI/BOOT/.hackbook-new-0123456789abcdef-1", b"half");
+    let (folder, mut editor) = (world.copies(), world.open());
+    assert!(!ids(&editor).iter().any(|id| id.contains("hackbook-new")));
+    on(&mut editor, "Misc/Boot/ShowPicker", false);
+    let copies = Copies::new(&RealHost, &folder);
+    copies.save(&editor).unwrap();
+    assert_eq!(world.files().keys().collect::<Vec<_>>(), clean.keys().collect::<Vec<_>>());
+    copies.restore(&editor.spot, &copies.list(&editor.spot)[0].id).unwrap();
+    assert_eq!(world.files(), clean);
+}
+
+/// Half files of a save that was cut short don't keep the next one from fitting.
+#[test]
+fn what_a_crash_has_left_counts_as_free() {
+    let world = good();
+    let (folder, tight) = (world.copies(), Bad { free: Some(10), ..Bad::never() });
+    let mut editor = world.open();
+    on(&mut editor, "Misc/Boot/ShowPicker", false);
+    assert!(matches!(Copies::new(&tight, &folder).save(&editor), Err(SaveError::NoSpace { .. })));
+    put(&world.root(), "EFI/OC/Drivers/.hackbook-new-0123456789abcdef-1", &vec![0; 4 << 20]);
+    let mut editor = world.open();
+    on(&mut editor, "Misc/Boot/ShowPicker", false);
+    Copies::new(&tight, &folder).save(&editor).unwrap();
+    assert!(!world.files().keys().any(|name| name.contains("hackbook-new")));
 }
 
 /// The official sample: `HACKBOOK_OC_SAMPLE=<Sample.plist>`.
@@ -1294,7 +1439,7 @@ fn the_older_list_of_drivers_is_understood() {
     let page = editor.section(Section::Menu, false);
     assert!(!row(&page, "OpenRuntime.efi").missing && !row(&page, "OpenRuntime.efi").note.is_empty());
     change(&mut editor, Edit::Fix { id: "extra:Drivers".into() });
-    assert_eq!(word(&editor, "UEFI/Drivers/3").as_deref(), Some("Ext4Dxe.efi"), "the same form as the others");
+    assert_eq!(word(&editor, "UEFI/Drivers/3").as_deref(), Some("#Ext4Dxe.efi"), "the same form as the others, and off");
     change(&mut editor, Edit::Remove { path: at("UEFI/Drivers/3") });
     assert_eq!(editor.file("OC/Drivers/Ext4Dxe.efi"), None);
 
@@ -1448,6 +1593,9 @@ fn the_start_logs_go_on_and_off_again() {
     let full = vec![file(OPENCORE_FILE, b"MZ OpenCore"), file("OpenRuntime.efi", b"MZ runtime with logs"), file("OpenCanopy.efi", b"MZ not there before")];
     editor.use_logs(true, full).unwrap();
     assert_eq!((editor.start_logs(), finding(&editor)), (StartLogs::Full, None));
+    // The list of drivers has to be in the text of a crash, or OpenCore saves nothing.
+    let reports = |editor: &Editor| (editor.is_switched_on("Misc/Debug/ApplePanic"), editor.is_switched_on(SHORT_CRASH));
+    assert_eq!((reports(&editor), editor.loses_reports()), ((Some(true), Some(false)), false));
     assert_eq!(editor.version(), Some("1.0.8"));
     // Only what was there is exchanged.
     assert!(editor.now.files.keys().all(|file| !file.contains("OpenCanopy")));
@@ -1456,6 +1604,7 @@ fn the_start_logs_go_on_and_off_again() {
 
     editor.use_logs(false, vec![file(OPENCORE_FILE, b"MZ without logs")]).unwrap();
     assert_eq!(editor.start_logs(), StartLogs::Off);
+    assert_eq!(reports(&editor), (Some(false), Some(true)));
     assert_eq!(editor.use_logs(true, vec![file(OPENCORE_FILE, b"a web page")]), Err(EditError::WrongFile));
     assert_eq!(editor.start_logs(), StartLogs::Off);
 }
@@ -1546,7 +1695,7 @@ fn an_older_opencore_is_updated() {
 #[test]
 #[ignore = "needs downloads of older versions"]
 fn settings_of_real_older_versions_fit_the_new_one() {
-    let known = Known { opencore: vec![KnownOpenCore { hash: place::file_hash(OPENCORE_FILE, b"MZ new"), version: "1.0.8".into(), logs: false }], drivers: Vec::new() };
+    let known = Known { opencore: vec![KnownOpenCore { hash: place::file_hash(OPENCORE_FILE, b"MZ new"), version: "1.0.8".into(), logs: false }], ..Known::default() };
     for folder in fs::read_dir(std::env::var("HACKBOOK_OLD").unwrap()).unwrap() {
         let folder = folder.unwrap().path();
         let mut editor = Editor::open(&RealHost, find(&RealHost, &folder).unwrap(), known.clone()).unwrap();
@@ -1584,7 +1733,7 @@ fn the_files_of_one_place_go_to_another() {
     copies.save(&editor).unwrap();
     let (from, to) = (&editor.spot, stick.open().spot);
     assert!(!copies.same(from, &to));
-    copies.over(from, &to, "Before the files of the drive").unwrap();
+    copies.over(from, &to, Goal::Stick, "Before the files of the drive").unwrap();
     assert!(copies.same(from, &to));
     let after = stick.files();
     assert_eq!(after["EFI/OC/config.plist"], drive.files()["EFI/OC/config.plist"]);
@@ -1595,6 +1744,24 @@ fn the_files_of_one_place_go_to_another() {
     copies.restore(&to, &back.id).unwrap();
     assert_eq!(stick.files()["EFI/OC/config.plist"], before["EFI/OC/config.plist"]);
 
+    // Only a drive puts OpenCore in front of Windows, and it goes on with that. The stick never begins with it.
+    let first = |spot: &Spot| {
+        let editor = Editor::open(&RealHost, spot.clone(), Known::default()).unwrap();
+        (editor.text("Misc/Boot/LauncherOption").unwrap(), editor.is_switched_on("UEFI/Quirks/RequestBootVarRouting"))
+    };
+    let mut editor = Editor::open(&RealHost, to.clone(), Known::default()).unwrap();
+    on(&mut editor, "UEFI/Quirks/RequestBootVarRouting", false);
+    copies.save(&editor).unwrap();
+    let mut editor = Editor::open(&RealHost, from.clone(), Known::default()).unwrap();
+    change(&mut editor, Edit::Set { path: at("Misc/Boot/LauncherOption"), to: To::Text("Full".into()) });
+    on(&mut editor, "UEFI/Quirks/RequestBootVarRouting", true);
+    copies.save(&editor).unwrap();
+    assert!(first(from) == ("Full".into(), Some(true)) && first(&to) != first(from));
+    copies.over(from, &to, Goal::Stick, "Before the files of the drive").unwrap();
+    assert!(copies.same(from, &to) && copies.same(&to, from) && first(&to) == ("Disabled".into(), Some(false)));
+    copies.over(&to, from, Goal::Drive, "Before the files of the stick").unwrap();
+    assert_eq!(first(from), ("Full".into(), Some(true)));
+
     // And all of them into a new folder.
     let out = stick.root().join("out");
     fs::create_dir(&out).unwrap();
@@ -1603,25 +1770,701 @@ fn the_files_of_one_place_go_to_another() {
     assert!(copies.export(from, &out).is_err(), "nothing is replaced");
 }
 
-/// Without its rename the table would do harm, and the same rename twice stops nothing but looks like a mistake.
+/// The settings as macOS writes them after a change of one number: names in the order of the alphabet, other spaces and line
+/// ends, no comments, and only the short form of an empty text.
+fn as_macos_writes(config: &[u8]) -> Vec<u8> {
+    fn write(entry: Entry<'_>, deep: usize, out: &mut String) {
+        let line = |out: &mut String, deep: usize| {
+            out.push_str("\r\n");
+            out.push_str(&"  ".repeat(deep));
+        };
+        match entry.kind() {
+            Kind::Dict => {
+                out.push_str("<dict>");
+                for (key, item) in entry.keys().zip(entry.items()).collect::<BTreeMap<_, _>>() {
+                    line(out, deep + 1);
+                    out.push_str(&format!("<key>{}</key>", key.replace('&', "&amp;").replace('<', "&lt;")));
+                    line(out, deep + 1);
+                    write(item, deep + 1, out);
+                }
+                line(out, deep);
+                out.push_str("</dict>");
+            }
+            Kind::Array => {
+                out.push_str("<array>");
+                for item in entry.items() {
+                    line(out, deep + 1);
+                    write(item, deep + 1, out);
+                }
+                line(out, deep);
+                out.push_str("</array>");
+            }
+            Kind::Bool => out.push_str(&format!("<{}/>", entry.raw())),
+            Kind::Data => out.push_str(&format!("<data>\r\n{}\r\n</data>", entry.raw())),
+            Kind::Integer => out.push_str(&format!("<integer>{}</integer>", entry.raw())),
+            Kind::Text if entry.raw().is_empty() => out.push_str("<string/>"),
+            _ => out.push_str(&format!("<string>{}</string>", entry.raw())),
+        }
+    }
+    let mut out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<plist version=\"1.0\">\r\n".to_owned();
+    write(Document::read(config.to_vec()).unwrap().root(), 0, &mut out);
+    (out + "\r\n</plist>").into_bytes()
+}
+
+/// Startup files with this wait in the start menu and this place for the log.
+fn waiting(wait: i64, target: i64) -> World {
+    let mut config = good_config();
+    set(&mut config, "Misc/Boot/Timeout", Base::Integer(wait));
+    set(&mut config, "Misc/Debug/Target", Base::Integer(target));
+    World::new(&config)
+}
+
+fn wait_and_log(world: &World) -> (Option<i64>, Option<i64>) {
+    let editor = world.open();
+    (editor.number("Misc/Boot/Timeout"), editor.number("Misc/Debug/Target"))
+}
+
+const CONFIG: &str = "EFI/OC/config.plist";
+
+/// The menu of a stick waits for ever and it keeps a log. On a drive both would be wrong.
 #[test]
-fn a_table_comes_with_its_renames_and_only_once() {
-    use hackbook_types::{AcpiPatch, Bytes, GeneratedTable};
+fn the_wait_and_the_log_fit_the_place() {
+    let numbers = |(wait, target)| (Some(wait), Some(target));
+    for (goal, from, then) in [
+        (Goal::Drive, (0, 67), (20, 3)), (Goal::Stick, (20, 3), (0, 67)),
+        // Each one for itself, and what the person has chosen stays.
+        (Goal::Drive, (5, 67), (5, 3)), (Goal::Drive, (0, 65), (20, 65)), (Goal::Stick, (5, 3), (5, 67)), (Goal::Stick, (20, 0), (0, 0)),
+        (Goal::Drive, (20, 3), (20, 3)), (Goal::Stick, (0, 67), (0, 67)), (Goal::Drive, (5, 65), (5, 65)),
+    ] {
+        let (source, there) = (waiting(from.0, from.1), waiting(7, 1));
+        put(&source.root(), "EFI/OC/Drivers/New.efi", b"MZ new");
+        let folder = there.copies();
+        let copies = Copies::new(&RealHost, &folder);
+        let (one, other, before) = (source.open().spot, there.open().spot, there.files());
+        assert!(!copies.same(&one, &other));
+        copies.over(&one, &other, goal, "Before").unwrap();
+        assert_eq!((wait_and_log(&there), wait_and_log(&source)), (numbers(then), numbers(from)), "{goal:?} {from:?}");
+        assert!(copies.same(&one, &other) && copies.same(&other, &one));
+        // Nothing else is another one.
+        let lines = |world: &World| String::from_utf8(world.files()[CONFIG].clone()).unwrap().lines().map(str::to_owned).collect::<Vec<_>>();
+        let changed = lines(&source).iter().zip(lines(&there)).filter(|(old, new)| *old != new).count();
+        assert_eq!((lines(&source).len(), changed), (lines(&there).len(), usize::from(from.0 != then.0) + usize::from(from.1 != then.1)));
+
+        // An earlier version comes back as it was, with its own numbers, and a copy elsewhere is exact too.
+        let adjusted = there.files();
+        let first = copies.list(&other)[0].id.clone();
+        copies.restore(&other, &first).unwrap();
+        assert_eq!(there.files(), before);
+        let last = copies.list(&other)[0].id.clone();
+        copies.restore(&other, &last).unwrap();
+        assert_eq!(there.files(), adjusted);
+        let out = there.temp.0.join("out");
+        fs::create_dir(&out).unwrap();
+        copies.export(&one, &out).unwrap();
+        assert_eq!(fs::read(out.join(CONFIG)).unwrap(), source.files()[CONFIG]);
+    }
+}
+
+/// The file on the stick copies with macOS, which writes the settings anew.
+#[test]
+fn only_the_two_numbers_of_the_place_make_no_difference() {
+    let (stick, drive) = (waiting(0, 67), waiting(20, 3));
+    let folder = stick.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    let (one, other) = (stick.open().spot, drive.open().spot);
+    let same = || {
+        assert_eq!(copies.same(&one, &other), copies.same(&other, &one));
+        copies.same(&one, &other)
+    };
+    assert!(same());
+    let mine = drive.files()[CONFIG].clone();
+    let anew = as_macos_writes(&mine);
+    assert!(anew != mine);
+    put(&drive.root(), CONFIG, &anew);
+    assert!(same());
+    // From there back to the stick.
+    copies.over(&other, &one, Goal::Stick, "Before").unwrap();
+    assert!(same() && wait_and_log(&stick) == (Some(0), Some(67)));
+
+    // Everything else counts, also after macOS has written it.
+    let config = |change: &dyn Fn(&mut Base)| {
+        let mut config = good_config();
+        set(&mut config, "Misc/Boot/Timeout", Base::Integer(20));
+        set(&mut config, "Misc/Debug/Target", Base::Integer(3));
+        change(&mut config);
+        as_macos_writes(&write(&config).unwrap())
+    };
+    let others: [&dyn Fn(&mut Base); 8] = [
+        &|config| set(config, "Misc/Boot/Timeout", Base::Integer(5)),
+        &|config| set(config, "Misc/Debug/Target", Base::Integer(65)),
+        &|config| set(config, "Misc/Boot/Timeout", Base::Text("20".into())),
+        &|config| set(config, "Misc/Debug/DisplayLevel", Base::Integer(1)),
+        &|config| set(config, "Misc/Boot/NewName", Base::Bool(true)),
+        &|config| set(config, "UEFI/Drivers", Base::Array(vec![efi_driver("OpenHfsPlus.efi"), efi_driver("OpenRuntime.efi")])),
+        &|config| set(config, "Kernel/Add", Base::Array(vec![listed("Lilu", true)])),
+        &|config| set(config, &format!("NVRAM/Add/{APPLE_NVRAM}/boot-args"), Base::Text("-v".into())),
+    ];
+    put(&drive.root(), CONFIG, &config(&|_| {}));
+    assert!(same());
+    for (index, change) in others.iter().enumerate() {
+        put(&drive.root(), CONFIG, &config(change));
+        assert!(!same(), "{index}");
+    }
+    // Other files count byte for byte, also if they are lists like the settings.
+    put(&drive.root(), CONFIG, &anew);
+    let list = "EFI/OC/Kexts/Lilu.kext/Contents/Info.plist";
+    let spaces = [drive.files()[list].as_slice(), b"\n"].concat();
+    put(&drive.root(), list, &spaces);
+    assert!(!same());
+}
+
+/// The Finder leaves its own files where somebody has looked. They start nothing.
+#[test]
+fn files_of_the_finder_make_no_difference() {
+    let (stick, drive) = (waiting(0, 67), waiting(20, 3));
+    let folder = stick.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    let [one, other] = [&stick, &drive].map(|world| world.open().spot);
+    for file in [".DS_Store", "._config.plist", "Kexts/._Lilu.kext", "Kexts/Lilu.kext/.DS_Store"] {
+        put(&drive.root(), &format!("EFI/OC/{file}"), b"of macOS");
+        assert!(copies.same(&one, &other) && copies.same(&other, &one), "{file}");
+    }
+    // Any other file counts.
+    put(&drive.root(), "EFI/OC/Kexts/.DS_Store.kext", b"else");
+    assert!(!copies.same(&one, &other) && !copies.same(&other, &one));
+}
+
+/// OpenCore without logs goes to the stick too, and it writes only mistakes, whatever the settings say.
+#[test]
+fn it_is_known_before_which_log_the_stick_gets() {
+    let without = |editor: &mut Editor| editor.use_logs(false, vec![NewFile { path: OPENCORE_FILE.into(), bytes: b"MZ without logs".to_vec() }]).unwrap();
+    let target = |editor: &mut Editor, to: &str| change(editor, Edit::Set { path: at("Misc/Debug/Target"), to: To::Text(to.into()) });
+    let cases: [(&dyn Fn(&mut Editor), StartLogs); 5] = [
+        (&|_| {}, StartLogs::Full),
+        (&|editor| target(editor, "3"), StartLogs::Full),
+        (&|editor| without(editor), StartLogs::Mistakes),
+        // Chosen in the editor, so it stays.
+        (&|editor| target(editor, "0"), StartLogs::Off),
+        (&|editor| target(editor, "65"), StartLogs::Full),
+    ];
+    for (index, (choose, logs)) in cases.into_iter().enumerate() {
+        let (drive, stick) = (good(), good());
+        let folder = drive.copies();
+        let copies = Copies::new(&RealHost, &folder);
+        let mut editor = drive.open();
+        choose(&mut editor);
+        copies.save(&editor).unwrap();
+        assert_eq!(drive.open().start_logs_on_stick(), logs, "{index}");
+        copies.over(&editor.spot, &stick.open().spot, Goal::Stick, "Before").unwrap();
+        assert_eq!(stick.open().start_logs(), logs, "{index}");
+    }
+    // Nothing is changed below a seal.
+    let (drive, stick) = (waiting(20, 3), good());
+    put(&drive.root(), "EFI/OC/vault.plist", b"seal");
+    let folder = drive.copies();
+    let editor = Editor::open(&RealHost, find(&RealHost, &drive.root()).unwrap(), Known::default()).unwrap();
+    Copies::new(&RealHost, &folder).over(&editor.spot, &stick.open().spot, Goal::Stick, "Before").unwrap();
+    assert_eq!((editor.start_logs_on_stick(), wait_and_log(&stick)), (StartLogs::Off, (Some(20), Some(3))));
+}
+
+/// Settings that Hackbook can't read or change go to the other place as they are.
+#[test]
+fn settings_that_nobody_can_adjust_are_copied_as_they_are() {
+    let text = String::from_utf8(waiting(0, 67).files()[CONFIG].clone()).unwrap();
+    let twice = text.replacen("<key>Timeout</key>", "<key>Timeout</key>\n<integer>0</integer>\n<key>Timeout</key>", 1);
+    let no_number = text.replacen("<key>Timeout</key>", "<key>TimeOut</key>", 1).replacen("<integer>67</integer>", "<integer>6 7</integer>", 1);
+    for config in [b"damaged".to_vec(), Vec::new(), text.as_bytes()[..text.len() / 2].to_vec(), twice.into_bytes(), no_number.into_bytes()] {
+        for goal in [Goal::Drive, Goal::Stick] {
+            let (stick, drive) = (waiting(0, 67), waiting(20, 3));
+            let folder = drive.copies();
+            let copies = Copies::new(&RealHost, &folder);
+            put(&stick.root(), CONFIG, &config);
+            let [one, other] = [&stick, &drive].map(|world| find(&RealHost, &world.root()).unwrap());
+            assert!(!copies.same(&one, &other) && !copies.same(&other, &one));
+            copies.over(&one, &other, goal, "Before").unwrap();
+            assert_eq!(drive.files()[CONFIG], config);
+            assert!(copies.same(&one, &other));
+        }
+    }
+    // Damaged ones at the goal, or none, don't keep the new ones from being right.
+    for damaged in [Some("damaged"), None] {
+        let (stick, drive) = (waiting(0, 67), waiting(20, 3));
+        let folder = drive.copies();
+        let other = drive.open().spot;
+        match damaged {
+            Some(text) => put(&drive.root(), CONFIG, text.as_bytes()),
+            None => fs::remove_file(drive.root().join(CONFIG)).unwrap(),
+        }
+        Copies::new(&RealHost, &folder).over(&stick.open().spot, &other, Goal::Drive, "Before").unwrap();
+        assert_eq!(wait_and_log(&drive), (Some(20), Some(3)));
+    }
+    // OpenCore stops if the settings don't fit their seal.
+    let (stick, drive) = (waiting(0, 67), waiting(20, 3));
+    put(&stick.root(), "EFI/OC/vault.plist", b"seal");
+    let folder = drive.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    let one = find(&RealHost, &stick.root()).unwrap();
+    copies.over(&one, &drive.open().spot, Goal::Drive, "Before").unwrap();
+    assert_eq!(drive.files()[CONFIG], stick.files()[CONFIG]);
+    // So such numbers do not count as the same either, and Hackbook offers to copy the files once more.
+    let there = find(&RealHost, &drive.root()).unwrap();
+    assert!(copies.same(&one, &there));
+    put(&drive.root(), CONFIG, &waiting(20, 3).files()[CONFIG]);
+    assert!(!copies.same(&one, &there) && !copies.same(&there, &one));
+}
+
+/// The plug-in with `name` inside the driver `parent`.
+fn plug_in(parent: &str, name: &str) -> NewFile {
+    NewFile { path: format!("{parent}.kext/Contents/PlugIns/{name}.kext/Contents/Info.plist"), bytes: info(&format!("test.{name}"), "1", None, &[]) }
+}
+
+/// The rows of the drivers: file, whether it is on, first and last system core.
+fn rows(editor: &Editor) -> Vec<(String, bool, String, String)> {
+    let word = |path: &[Step], key: &str| editor.text_in(path, key).rsplit('/').next().unwrap_or_default().to_owned();
+    editor.items("Kernel/Add").iter().map(|(path, _)| (word(path, "BundlePath"), editor.is_on(path), word(path, "MinKernel"), word(path, "MaxKernel"))).collect()
+}
+
+fn known_kext(name: &str, min: &str, max: &str) -> KnownDriver {
+    KnownDriver { list: List::Kexts, file: format!("{name}.kext"), name: name.into(), version: "1".into(), note: String::new(), component: name.into(), min: min.into(), max: max.into() }
+}
+
+/// One of them blocks Apple's own Wi-Fi driver from macOS Big Sur on.
+#[test]
+fn plug_ins_that_do_harm_are_listed_but_off() {
+    let row = |name: &str, on: bool, max: &str| (format!("{name}.kext"), on, String::new(), max.to_owned());
+    let files = || [kext("AirportBrcmFixup", "as.lvs1974.AirportBrcmFixup", "1", &[LILU]), vec![plug_in("AirportBrcmFixup", "AirPortBrcm4360_Injector"), plug_in("AirportBrcmFixup", "AirPortBrcmNIC_Injector")]].concat();
+    let mut editor = good().open();
+    editor.add_known(&known_kext("AirportBrcmFixup", "", "24.99.99"), files()).unwrap();
+    assert_eq!(rows(&editor)[2..], [row("AirportBrcmFixup", true, "24.99.99"), row("AirPortBrcm4360_Injector", false, "19.99.99"), row("AirPortBrcmNIC_Injector", true, "24.99.99")]);
+    // The same from a folder of this computer.
+    let mut editor = good().open();
+    editor.add(List::Kexts, files(), None).unwrap();
+    assert_eq!(rows(&editor)[2..], [row("AirportBrcmFixup", true, ""), row("AirPortBrcm4360_Injector", false, "19.99.99"), row("AirPortBrcmNIC_Injector", true, "")]);
+}
+
+/// The table of the drivers and the editor have to name the same plug-ins.
+#[test]
+fn the_plug_ins_that_do_harm_are_those_of_our_table() {
+    let table: serde_json::Value = serde_json::from_str(include_str!("../../kexts/data/kexts.json")).unwrap();
+    let list = |value: &serde_json::Value, key: &str| value[key].as_array().unwrap().clone();
+    let bundles = list(&table, "kexts").iter().flat_map(|row| list(row, "builds")).flat_map(|build| list(&build, "bundles")).collect::<Vec<_>>();
+    let mut never: Vec<&str> = bundles.iter().filter(|bundle| bundle["use"] == "never").map(|bundle| bundle["path"].as_str().unwrap()).filter(|path| !path.ends_with("/VoodooInput.kext")).collect();
+    never.sort_unstable();
+    never.dedup();
+    let mut here = edit::LEFT_OUT.map(|(path, _)| path);
+    here.sort_unstable();
+    assert_eq!(never, here);
+}
+
+/// Nobody knows why a file was not in the list. A table of another PC or a driver for the saved settings can stop the start.
+#[test]
+fn files_that_were_not_listed_are_added_switched_off() {
     let world = good();
+    put(&world.root(), "EFI/OC/Drivers/OpenVariableRuntimeDxe.efi", b"MZ variables");
+    put(&world.root(), "EFI/OC/ACPI/DSDT.aml", &[b"DSDT".as_slice(), &[7; 60]].concat());
+    let injector = [("IntelBluetoothInjector", "test.intel"), ("Several", "test.several"), ("Unknown", "test.unknown")];
+    injector.iter().flat_map(|(name, id)| kext(name, id, "1", &[])).for_each(|file| put(&world.root(), &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
     let mut editor = world.open();
-    let mut bytes = b"SSDT".to_vec();
-    bytes.extend(40u32.to_le_bytes());
-    bytes.resize(40, 0);
-    let table = GeneratedTable { file_name: "SSDT-PRW.aml".parse().unwrap(), comment: "Sleep".into(), bytes: Bytes(bytes) };
-    let patch = |find: &[u8], replace: &[u8]| AcpiPatch { comment: "Sleep".into(), find: Bytes(find.to_vec()), replace: Bytes(replace.to_vec()), ..AcpiPatch::default() };
-    let patches = [patch(b"GPRW", b"XPRW"), patch(b"UPRW", b"YPRW")];
-    editor.add_table(&table, &patches).unwrap();
-    editor.add_table(&table, &patches).unwrap();
-    assert_eq!((editor.items("ACPI/Patch").len(), editor.items("ACPI/Add").len()), (2, 2));
-    assert!(editor.items("ACPI/Patch").iter().all(|(entry, _)| editor.is_on(entry)));
-    assert!(editor.findings().iter().all(|finding| finding.level != Level::Stop));
-    Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
-    assert!(world.files().contains_key("EFI/OC/ACPI/SSDT-PRW.aml"));
+    // Two versions of one driver for different systems: which one is in the folder is not clear.
+    editor.known.drivers.extend([known_kext("IntelBluetoothInjector", "", "20.99.99"), known_kext("Several", "", "20.99.99"), known_kext("Several", "21.0.0", "")]);
+    assert_eq!(ids(&editor), ["extra:Kexts", "extra:ACPI", "extra:Drivers"]);
+    assert!(editor.findings().iter().all(|finding| finding.text.contains("switched off")));
+    for folder in ["Kexts", "ACPI", "Drivers"] {
+        change(&mut editor, Edit::Fix { id: format!("extra:{folder}") });
+    }
+    assert_eq!(ids(&editor), Vec::<String>::new());
+    assert_eq!(word(&editor, "ACPI/Add/1/Path").as_deref(), Some("DSDT.aml"));
+    let off = |place: &str| !editor.is_on(&steps(&at(place)));
+    assert!(off("ACPI/Add/1") && word(&editor, "UEFI/Drivers/2/Path").as_deref() == Some("OpenVariableRuntimeDxe.efi") && off("UEFI/Drivers/2"));
+    let row = |name: &str, max: &str| (format!("{name}.kext"), false, String::new(), max.to_owned());
+    assert_eq!(rows(&editor)[2..], [row("IntelBluetoothInjector", "20.99.99"), row("Several", ""), row("Unknown", "")]);
+}
+
+/// OpenCore does not use an entry without its switch.
+#[test]
+fn an_entry_without_a_switch_stays_off() {
+    const PLACES: [&str; 3] = ["ACPI/Add", "Kernel/Add", "UEFI/Drivers"];
+    let with = |switch: Option<&str>| {
+        let mut config = good_config();
+        for (place, mut entry) in PLACES.into_iter().zip([entry("ACPI/Add", &[("Path", Base::Text("SSDT-EC.aml".into()))]), listed("Lilu", true), efi_driver("OpenRuntime.efi")]) {
+            match switch {
+                Some(text) => set(&mut entry, "Enabled", Base::Text(text.into())),
+                None => { dict(&mut entry).remove("Enabled"); }
+            }
+            set(&mut config, place, Base::Array(vec![entry]));
+        }
+        World::new(&config)
+    };
+    let switches = |editor: &Editor| PLACES.map(|place| editor.get(&steps(&at(&format!("{place}/0/Enabled")))).map(Entry::value));
+    for (switch, id, on) in [(None, "keys:missing", false), (Some("maybe"), "keys:type", false), (Some("true"), "keys:type", true)] {
+        let mut editor = with(switch).open();
+        change(&mut editor, Edit::Fix { id: id.into() });
+        assert_eq!(switches(&editor), PLACES.map(|_| Some(Value::Bool(on))), "{switch:?}");
+    }
+    let mut editor = with(None).open();
+    change(&mut editor, Edit::AddUsual { path: at("Kernel/Add/0/Enabled") });
+    assert_eq!(switches(&editor)[1], Some(Value::Bool(false)));
+
+    // An update of OpenCore does the same by itself.
+    let world = with(None);
+    put(&world.root(), "EFI/OC/OpenCore.efi", &crate::opencore::tests::program(b"REL", [1, 0, 7]));
+    let mut editor = world.open();
+    editor.update_opencore(vec![NewFile { path: OPENCORE_FILE.into(), bytes: b"MZ OpenCore".to_vec() }]).unwrap();
+    assert_eq!(switches(&editor), PLACES.map(|_| Some(Value::Bool(false))));
+
+    // Something else in the place of a whole entry.
+    let mut config = good_config();
+    set(&mut config, "Kernel/Add", Base::Array(vec![Base::Bool(true)]));
+    let mut editor = World::new(&config).open();
+    change(&mut editor, Edit::Fix { id: "keys:type".into() });
+    assert_eq!(switches(&editor)[1], Some(Value::Bool(false)));
+}
+
+/// Without "Fill in from the Mac model", OpenCore reads the model from another group.
+#[test]
+fn the_mac_model_is_read_where_opencore_reads_it() {
+    let with = |automatic: bool, generic: &str, own: &str| {
+        let mut config = good_config();
+        set(&mut config, "PlatformInfo/Automatic", Base::Bool(automatic));
+        set(&mut config, "PlatformInfo/Generic", edit::base(&way("PlatformInfo/Generic")).unwrap().clone());
+        set(&mut config, "PlatformInfo/Generic/SystemProductName", Base::Text(generic.into()));
+        set(&mut config, "PlatformInfo/SMBIOS/SystemProductName", Base::Text(own.into()));
+        config
+    };
+    for (automatic, generic, own, found, model) in [
+        (false, "", "iMac20,1", vec![], Some("iMac20,1")),
+        (false, "iMac19,1", "iMac20,1", vec![], Some("iMac20,1")),
+        (false, "iMac19,1", "", vec!["model"], None),
+        (true, "", "iMac20,1", vec!["model"], None),
+        (true, "iMac19,1", "iMac20,1", vec!["serial"], Some("iMac19,1")),
+    ] {
+        let editor = World::new(&with(automatic, generic, own)).open();
+        assert_eq!((ids(&editor), editor.status().model.as_deref()), (found.into_iter().map(str::to_owned).collect(), model), "{automatic} {generic} {own}");
+        editor.findings().iter().for_each(|finding| drop(editor.page(&finding.open, false)));
+    }
+
+    // The map of the USB ports follows the model that counts.
+    let mut config = with(false, "iMac19,1", "iMac20,1");
+    let world = good();
+    with_map(&mut config, &world.root(), &port_map("AppleUSBHostMergeProperties", Some("iMac19,1"), true));
+    put(&world.root(), "EFI/OC/config.plist", &write(&config).unwrap());
+    let mut editor = world.open();
+    assert_eq!(ids(&editor), ["usb:model"]);
+    change(&mut editor, Edit::Fix { id: "usb:model".into() });
+    assert_eq!(ids(&editor), Vec::<String>::new());
+    to(&mut editor, "PlatformInfo/SMBIOS/SystemProductName", "MacPro7,1").unwrap();
+    assert_eq!(ids(&editor), Vec::<String>::new());
+}
+
+/// Only the sound depends on it, so nobody may read that the PC will not start.
+#[test]
+fn the_order_for_the_sound_is_only_a_tip() {
+    let world = good();
+    for (name, id) in [("NootedRed", "org.ChefKiss.NootedRed"), ("AppleALC", "as.vit9696.AppleALC")] {
+        kext(name, id, "1", &[LILU]).iter().for_each(|file| put(&world.root(), &format!("EFI/OC/Kexts/{}", file.path), &file.bytes));
+    }
+    for (order, id, level) in [(["Lilu", "AppleALC", "NootedRed"], "sound", Level::Advice), (["AppleALC", "Lilu", "NootedRed"], "order", Level::Stop)] {
+        let mut config = good_config();
+        set(&mut config, "Kernel/Add", Base::Array(order.map(|name| listed(name, true)).into_iter().chain([listed("WhateverGreen", false)]).collect()));
+        put(&world.root(), "EFI/OC/config.plist", &write(&config).unwrap());
+        let mut editor = world.open();
+        assert_eq!(editor.findings().iter().map(|finding| (finding.id.as_str(), finding.level)).collect::<Vec<_>>(), [(id, level)]);
+        // Both repairs give the whole order.
+        change(&mut editor, Edit::Fix { id: id.into() });
+        assert_eq!(edit::entries(&editor.now.doc, List::Kexts)[..3], ["Lilu.kext", "NootedRed.kext", "AppleALC.kext"]);
+    }
+}
+
+/// OpenCore skips an entry without the path of `Info.plist`. Many drivers have no program, and that is fine.
+#[test]
+fn empty_paths_of_a_driver_are_filled_in() {
+    let world = good();
+    let mut config = good_config();
+    put(&world.root(), "EFI/OC/Kexts/Plain.kext/Contents/Info.plist", &info("test.plain", "1", None, &[]));
+    let entry = |name: &str, program: &str, plist: &str| {
+        let mut entry = listed(name, true);
+        set(&mut entry, "ExecutablePath", Base::Text(program.into()));
+        set(&mut entry, "PlistPath", Base::Text(plist.into()));
+        entry
+    };
+    set(&mut config, "Kernel/Add", Base::Array(vec![entry("Lilu", "", ""), entry("WhateverGreen", "", "Contents/Info.plist"), entry("Plain", "", "Contents/Info.plist")]));
+    put(&world.root(), "EFI/OC/config.plist", &write(&config).unwrap());
+    let mut editor = world.open();
+    let found = editor.findings();
+    assert_eq!((found.len(), found[0].id.as_str(), found[0].level, found[0].title.as_str()), (1, "blank", Level::Problem, "Lilu and WhateverGreen are not used"));
+    change(&mut editor, Edit::Fix { id: "blank".into() });
+    assert_eq!(ids(&editor), Vec::<String>::new());
+    let paths = |index: usize| ["ExecutablePath", "PlistPath"].map(|key| word(&editor, &format!("Kernel/Add/{index}/{key}")).unwrap());
+    assert_eq!((paths(0), paths(1), paths(2)), (["Contents/MacOS/Lilu", "Contents/Info.plist"].map(str::to_owned), ["Contents/MacOS/WhateverGreen", "Contents/Info.plist"].map(str::to_owned), ["", "Contents/Info.plist"].map(str::to_owned)));
+}
+
+/// The repair for a PC that wakes up by itself. `mark` tells one table from another.
+fn sleep_repair(mark: u8) -> AcpiPlan {
+    let code = [&b"GPRW XPRW UPRW YPRW"[..], &[mark]].concat();
+    let bytes = [b"SSDT", &(36 + code.len() as u32).to_le_bytes()[..], &[0; 28], &code].concat();
+    let table = GeneratedTable { file_name: "SSDT-PRW.aml".parse().unwrap(), comment: "Sleep".into(), bytes: bytes.into() };
+    let patch = |find: &[u8], replace: &[u8]| AcpiPatch { comment: "Sleep".into(), find: find.to_vec().into(), replace: replace.to_vec().into(), count: 1, base: Some("\\_SB".parse().unwrap()), ..AcpiPatch::default() };
+    AcpiPlan { tables: vec![table], patches: vec![patch(b"GPRW\x02", b"XPRW\x02"), patch(b"UPRW\x02", b"YPRW\x02")], ..AcpiPlan::default() }
+}
+
+const PRW: &str = "EFI/OC/ACPI/SSDT-PRW.aml";
+
+/// Files as Hackbook builds them: another patch that is on, and the repair, whose entries are on or off as in `on`.
+fn with_sleep_repair(on: [bool; 3]) -> World {
+    let plan = sleep_repair(1);
+    let mut config = good_config();
+    let table = |name: &str, on: bool| entry("ACPI/Add", &[("Path", Base::Text(name.into())), ("Enabled", Base::Bool(on))]);
+    let patch = |find: &[u8], replace: &[u8], on: bool| entry("ACPI/Patch", &[("Find", Base::Data(find.to_vec().into())), ("Replace", Base::Data(replace.to_vec().into())), ("Enabled", Base::Bool(on)), ("Base", Base::Text("\\_SB".into())), ("Count", Base::Integer(1)), ("Limit", Base::Integer(0)), ("Skip", Base::Integer(0)),
+        ("Mask", Base::Data(vec![].into())), ("ReplaceMask", Base::Data(vec![].into())), ("OemTableId", Base::Data(vec![0; 8].into())), ("TableSignature", Base::Data(vec![0; 4].into())), ("TableLength", Base::Integer(0)), ("BaseSkip", Base::Integer(0)), ("Comment", Base::Text("Another comment".into()))]);
+    set(&mut config, "ACPI/Add", Base::Array(vec![table("SSDT-EC.aml", true), table("SSDT-PRW.aml", on[0])]));
+    let own = plan.patches.iter().zip(&on[1..]).map(|(one, on)| patch(&one.find.0, &one.replace.0, *on));
+    set(&mut config, "ACPI/Patch", Base::Array([patch(b"_OSI", b"XOSI", true)].into_iter().chain(own).collect()));
+    let world = World::new(&config);
+    put(&world.root(), PRW, &plan.tables[0].bytes.0);
+    world
+}
+
+fn switches(editor: &Editor) -> (Vec<bool>, Vec<bool>) {
+    let on = |place: &str| editor.items(place).iter().map(|(entry, _)| editor.is_on(entry)).collect();
+    (on("ACPI/Add"), on("ACPI/Patch"))
+}
+
+/// Nothing about it is a mistake, and no repair of something else switches it on.
+#[test]
+fn a_waiting_sleep_repair_alarms_nobody_and_stays_off() {
+    let world = with_sleep_repair([false; 3]);
+    let mut editor = world.open();
+    assert!(matches!(editor.asleep(&RealHost), Asleep::Waiting(plan) if plan.tables[0].bytes == sleep_repair(1).tables[0].bytes && plan.patches.len() == 2));
+    assert_eq!(ids(&editor), Vec::<String>::new());
+    // A file that really is not in the list is still found, and only that one gets into it.
+    put(&world.root(), "EFI/OC/ACPI/SSDT-NEW.aml", &sleep_repair(9).tables[0].bytes.0);
+    editor = world.open();
+    assert_eq!(ids(&editor), ["extra:ACPI"]);
+    change(&mut editor, Edit::Fix { id: "extra:ACPI".into() });
+    assert_eq!(switches(&editor), (vec![true, false, false], vec![true, false, false]));
+    // An update of OpenCore repairs many settings, and the settings of a newer version are added. Neither touches this.
+    put(&world.root(), "EFI/OC/OpenCore.efi", &crate::opencore::tests::program(b"REL", [1, 0, 7]));
+    editor = world.open();
+    change(&mut editor, Edit::Remove { path: at("ACPI/Quirks/ResetHwSig") });
+    editor.update_opencore(vec![NewFile { path: OPENCORE_FILE.into(), bytes: b"MZ OpenCore".to_vec() }]).unwrap();
+    assert!(editor.version() == Some("1.0.8") && editor.at("ACPI/Quirks/ResetHwSig").is_some());
+    assert_eq!(switches(&editor), (vec![true, false], vec![true, false, false]));
+    put(&world.root(), "EFI/OC/OpenCore.efi", b"MZ OpenCore");
+    // Without its file there is nothing to complain about, but nothing to switch on either.
+    fs::remove_file(world.root().join("EFI/OC/ACPI/SSDT-NEW.aml")).unwrap();
+    fs::remove_file(world.root().join(PRW)).unwrap();
+    let editor = world.open();
+    assert_eq!((ids(&editor), editor.asleep(&RealHost)), (Vec::new(), Asleep::Unclear));
+}
+
+#[test]
+fn a_waiting_sleep_repair_is_only_switched_on() {
+    let world = with_sleep_repair([false; 3]);
+    let before = world.files();
+    let mut editor = world.open();
+    editor.keep_asleep(&RealHost, &sleep_repair(1)).unwrap();
+    assert_eq!(switches(&editor), (vec![true, true], vec![true, true, true]));
+    assert!(matches!(editor.asleep(&RealHost), Asleep::InUse(_)));
+    assert_eq!(ids(&editor), Vec::<String>::new());
+    let folder = world.copies();
+    let copies = Copies::new(&RealHost, &folder);
+    copies.save(&editor).unwrap();
+    // Three words are other ones, and nothing else.
+    let mut after = world.files();
+    let config = |files: &BTreeMap<String, Vec<u8>>| String::from_utf8(files["EFI/OC/config.plist"].clone()).unwrap();
+    let (old, new) = (config(&before), config(&after));
+    let other: Vec<_> = old.lines().zip(new.lines()).filter(|(old, new)| old != new).map(|(old, new)| (old.trim(), new.trim())).collect();
+    assert_eq!((old.lines().count(), other), (new.lines().count(), vec![("<false/>", "<true/>"); 3]));
+    after.insert("EFI/OC/config.plist".into(), before["EFI/OC/config.plist"].clone());
+    assert_eq!(after, before);
+    // Once more there is nothing to do, and the way back is exact.
+    let mut again = world.open();
+    again.keep_asleep(&RealHost, &sleep_repair(1)).unwrap();
+    assert!(!again.is_changed());
+    copies.restore(&editor.spot, &copies.list(&editor.spot)[0].id).unwrap();
+    assert_eq!(world.files(), before);
+}
+
+/// Files from before version 1.5.0 have nothing of it. Others have one that was made from other tables.
+#[test]
+fn a_sleep_repair_comes_whole_and_only_once() {
+    for (world, patches) in [(good(), 2), (with_sleep_repair([false; 3]), 3)] {
+        let plan = sleep_repair(7);
+        let mut editor = world.open();
+        editor.keep_asleep(&RealHost, &plan).unwrap();
+        editor.keep_asleep(&RealHost, &plan).unwrap();
+        assert_eq!(switches(&editor), (vec![true; 2], vec![true; patches]));
+        let Asleep::InUse(there) = editor.asleep(&RealHost) else { panic!() };
+        assert!(there.tables[0].bytes == plan.tables[0].bytes && there.patches == plan.patches);
+        assert!(editor.findings().iter().all(|finding| finding.level != Level::Stop));
+        Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
+        assert_eq!(world.files()[PRW], plan.tables[0].bytes.0);
+    }
+}
+
+/// Table and patches do harm without each other. Hackbook only says so, and the repair of it switches all of them off.
+#[test]
+fn a_part_of_the_sleep_repair_is_not_touched() {
+    for number in 1..7 {
+        let world = with_sleep_repair([number & 1 != 0, number & 2 != 0, number & 4 != 0]);
+        let mut editor = world.open();
+        assert_eq!((editor.asleep(&RealHost), ids(&editor)), (Asleep::Unclear, vec!["sleep".to_owned()]), "{number}");
+        assert!(editor.keep_asleep(&RealHost, &sleep_repair(1)).is_err() && !editor.is_changed());
+        change(&mut editor, Edit::Fix { id: "sleep".into() });
+        assert_eq!((switches(&editor), ids(&editor)), ((vec![true, false], vec![true, false, false]), Vec::new()));
+        assert!(matches!(editor.asleep(&RealHost), Asleep::Waiting(_)));
+    }
+    // A patch is gone, is there twice, or belongs to the table of somebody else.
+    for on in [true, false] {
+        let world = with_sleep_repair([on; 3]);
+        let mut editor = world.open();
+        change(&mut editor, Edit::Remove { path: at("ACPI/Patch/2") });
+        assert_eq!(editor.asleep(&RealHost), Asleep::Unclear);
+        let world = with_sleep_repair([on; 3]);
+        put(&world.root(), PRW, &[&b"SSDT"[..], &[0; 40], b"XPRW"].concat());
+        assert_eq!(world.open().asleep(&RealHost), Asleep::Unclear);
+        let world = with_sleep_repair([on; 3]);
+        let mut editor = world.open();
+        change(&mut editor, Edit::Set { path: at("ACPI/Add/1/Path"), to: To::Text("SSDT-GPRW.aml".into()) });
+        assert_eq!(editor.asleep(&RealHost), Asleep::Unclear);
+        assert!(editor.keep_asleep(&RealHost, &sleep_repair(1)).is_err());
+    }
+    // Files that can only be looked at.
+    let world = with_sleep_repair([false; 3]);
+    put(&world.root(), "EFI/OC/vault.plist", b"x");
+    put(&world.root(), "EFI/OC/vault.sig", b"x");
+    let mut editor = world.open();
+    assert!(!editor.can_change() && editor.asleep(&RealHost) == Asleep::Unclear);
+    assert_eq!(editor.keep_asleep(&RealHost, &sleep_repair(1)), Err(EditError::ReadOnly));
+}
+
+/// The names of the tables that the patches of the repair want.
+fn wanted_tables(editor: &Editor) -> Vec<Vec<u8>> {
+    let data = |path: &[Step], key: &str| match editor.get(&below(path, key)).unwrap().value() {
+        Value::Data(bytes) => bytes.to_vec(),
+        _ => panic!("no data"),
+    };
+    editor.items("ACPI/Patch").into_iter().filter(|(path, _)| data(path, "Find").windows(3).any(|part| part == b"PRW")).map(|(path, _)| data(&path, "OemTableId")).collect()
+}
+
+/// With `NormalizeHeaders`, OpenCore changes the names of the tables first. The table must never be in use while its patches
+/// find nothing, so they get the new names in the same step.
+#[test]
+fn a_sleep_repair_finds_its_tables_after_the_names_were_cleaned() {
+    const NAME: [u8; 8] = *b"CBX3   \0";
+    let named = |name: [u8; 8]| {
+        let mut plan = sleep_repair(1);
+        plan.patches.iter_mut().for_each(|patch| patch.table.oem_table_id = name);
+        plan
+    };
+    let world = |waits: bool, cleans: bool| {
+        let world = if waits { with_sleep_repair([false; 3]) } else { good() };
+        let mut editor = world.open();
+        let index = |number: usize| at(&format!("ACPI/Patch/{number}/OemTableId"));
+        if waits {
+            // The other patch has the same name, but it is on, so its own finding is about it.
+            (0..3).for_each(|number| change(&mut editor, Edit::Set { path: index(number), to: To::Text("43 42 58 33 20 20 20 00".into()) }));
+        }
+        change(&mut editor, Edit::Set { path: at("ACPI/Quirks/NormalizeHeaders"), to: To::On(cleans) });
+        if waits && cleans {
+            assert_eq!(ids(&editor), ["headers"]);
+            change(&mut editor, Edit::Fix { id: "headers".into() });
+        }
+        Copies::new(&RealHost, &world.copies()).save(&editor).unwrap();
+        world
+    };
+    for waits in [true, false] {
+        for cleans in [true, false] {
+            let world = world(waits, cleans);
+            let mut editor = world.open();
+            assert_eq!(ids(&editor), Vec::<String>::new());
+            if waits {
+                assert_eq!(wanted_tables(&editor), [NAME; 2], "what waits stays as it was built");
+                assert!(matches!(editor.asleep(&RealHost), Asleep::Waiting(plan) if plan.patches.iter().all(|patch| patch.table.oem_table_id == NAME)));
+            }
+            editor.keep_asleep(&RealHost, &named(NAME)).unwrap();
+            assert!(matches!(editor.asleep(&RealHost), Asleep::InUse(_)) && editor.findings().iter().all(|finding| finding.id != "headers"));
+            let right = if cleans { *b"CBX3   ?" } else { NAME };
+            assert_eq!(wanted_tables(&editor), [right; 2], "{waits} {cleans}");
+            // Once more there is nothing to do.
+            let done = editor.config().to_vec();
+            editor.keep_asleep(&RealHost, &named(NAME)).unwrap();
+            assert_eq!(editor.config(), &done[..]);
+        }
+    }
+    // The names come from the tables of a start with clean names. What waits here knows the real ones.
+    let clean = named(*b"CBX3   ?");
+    let (waits, nothing) = (world(true, false), world(false, false));
+    let mut editor = waits.open();
+    editor.keep_asleep(&RealHost, &clean).unwrap();
+    assert_eq!(wanted_tables(&editor), [NAME; 2]);
+    let mut editor = nothing.open();
+    assert!(editor.keep_asleep(&RealHost, &clean).is_err() && !editor.is_changed());
+    // A name of zeros stands for every table, also after the names were cleaned.
+    let world = with_sleep_repair([false; 3]);
+    let mut editor = world.open();
+    change(&mut editor, Edit::Set { path: at("ACPI/Quirks/NormalizeHeaders"), to: To::On(true) });
+    editor.keep_asleep(&RealHost, &sleep_repair(1)).unwrap();
+    assert_eq!(wanted_tables(&editor), [[0; 8]; 2]);
+}
+
+/// Files from elsewhere can list a patch that their table does not need. While it is off, nothing is missing.
+#[test]
+fn a_sleep_repair_is_whole_without_what_its_table_does_not_need() {
+    const ONLY_ONE: &[u8] = b"GPRW XPRW";
+    let world = |on: [bool; 3]| {
+        let world = with_sleep_repair(on);
+        put(&world.root(), PRW, &[&b"SSDT"[..], &[0; 40], ONLY_ONE].concat());
+        world
+    };
+    let whole = world([true, true, false]);
+    let mut editor = whole.open();
+    assert_eq!(ids(&editor), Vec::<String>::new());
+    assert!(matches!(editor.asleep(&RealHost), Asleep::InUse(plan) if plan.patches.len() == 1));
+    editor.keep_asleep(&RealHost, &sleep_repair(1)).unwrap();
+    assert!(!editor.is_changed());
+    // The patch that it needs is off, the other one renames a method that then is missing, or the table is off.
+    for on in [[true, false, false], [true, false, true], [true, true, true], [false, true, false], [false, false, true]] {
+        let world = world(on);
+        let editor = world.open();
+        assert_eq!((editor.asleep(&RealHost), ids(&editor)), (Asleep::Unclear, vec!["sleep".to_owned()]), "{on:?}");
+    }
+    // The table comes from the editor and is not on the drive yet. It needs both.
+    let plan = sleep_repair(1);
+    editor.add(List::Tables, vec![NewFile { path: "SSDT-PRW.aml".into(), bytes: plan.tables[0].bytes.0.clone() }], None).unwrap();
+    assert_eq!(ids(&editor), ["sleep"]);
+    Copies::new(&RealHost, &whole.copies()).save(&editor).unwrap();
+    editor.saved();
+    assert_eq!((ids(&editor), ids(&whole.open())), (vec!["sleep".to_owned()], vec!["sleep".to_owned()]));
+    change(&mut editor, Edit::Fix { id: "sleep".into() });
+    assert_eq!((switches(&editor), ids(&editor)), ((vec![true, false], vec![true, false, false]), Vec::new()));
+}
+
+/// Somebody has removed the table that was off. The patches do nothing, so they are not in the way of a new repair.
+#[test]
+fn patches_that_are_left_over_are_replaced() {
+    let removed = |on: [bool; 3]| {
+        let world = with_sleep_repair(on);
+        let mut editor = world.open();
+        change(&mut editor, Edit::Remove { path: at("ACPI/Add/1") });
+        (world, editor)
+    };
+    let (_world, mut editor) = removed([false; 3]);
+    assert_eq!((ids(&editor), editor.asleep(&RealHost)), (Vec::new(), Asleep::Nothing));
+    assert_eq!(switches(&editor), (vec![true], vec![true, false, false]));
+    let plan = sleep_repair(7);
+    editor.keep_asleep(&RealHost, &plan).unwrap();
+    assert_eq!((switches(&editor), ids(&editor)), ((vec![true; 2], vec![true; 3]), Vec::new()));
+    assert!(matches!(editor.asleep(&RealHost), Asleep::InUse(there) if there.patches == plan.patches && there.tables[0].bytes == plan.tables[0].bytes));
+    // One of them is on, so something may use it.
+    let (_world, mut editor) = removed([false, true, false]);
+    assert_eq!(editor.asleep(&RealHost), Asleep::Unclear);
+    assert!(editor.keep_asleep(&RealHost, &plan).is_err());
+    // The table has another name in these files.
+    let (_world, mut editor) = removed([false; 3]);
+    editor.add(List::Tables, vec![NewFile { path: "SSDT-GPRW.aml".into(), bytes: plan.tables[0].bytes.0.clone() }], None).unwrap();
+    assert_eq!(editor.asleep(&RealHost), Asleep::Unclear);
+    assert!(editor.keep_asleep(&RealHost, &plan).is_err());
 }
 
 /// macOS shares its start area with Windows, and `BOOT` belongs to Windows.
@@ -1648,9 +2491,73 @@ fn the_start_program_of_another_system_is_never_touched() {
     let (drive, from) = (world.open().spot, stick.open().spot);
     put(&stick.root(), "EFI/OC/Drivers/New.efi", b"MZ new");
     assert!(!copies.same(&from, &drive));
-    copies.over(&from, &drive, "Before").unwrap();
+    copies.over(&from, &drive, Goal::Drive, "Before").unwrap();
     assert!(copies.same(&from, &drive) && copies.same(&drive, &from) && there(&world) == windows);
     fs::remove_file(stick.root().join("EFI/OC/Drivers/New.efi")).unwrap();
-    copies.over(&drive, &from, "Before").unwrap();
+    copies.over(&drive, &from, Goal::Stick, "Before").unwrap();
     assert!(there(&stick) == start_of(OPENCORE_FILE) && stick.root().join("EFI/OC/Drivers/New.efi").is_file());
+}
+
+/// Apple's usual driver stops processors without RDRAND. Only for them, and only after a click.
+#[test]
+fn an_old_processor_gets_the_other_driver_of_apple() {
+    let mut config = good_config();
+    set(&mut config, "UEFI/Drivers", Base::Array(vec![efi_driver("OpenRuntime.efi"), efi_driver(APPLE_HFS)]));
+    let world = World::new(&config);
+    fs::remove_file(world.root().join("EFI/OC/Drivers/OpenHfsPlus.efi")).unwrap();
+    put(&world.root(), "EFI/OC/Drivers/HfsPlus.efi", b"MZ apple");
+    let old = KnownDriver { list: List::Drivers, file: APPLE_HFS_OLD.into(), name: APPLE_HFS_OLD.into(), version: String::new(), note: String::new(), component: "hfspluslegacy".into(), min: String::new(), max: String::new() };
+    let open = |no_rdrand| {
+        let known = Known { no_rdrand, drivers: vec![old.clone()], ..world.known() };
+        Editor::open(&RealHost, find(&RealHost, &world.root()).unwrap(), known).unwrap()
+    };
+    assert_eq!(ids(&open(false)), Vec::<String>::new(), "nobody knows the processor, or it has the command");
+    let mut editor = open(true);
+    let finding = editor.findings().remove(0);
+    assert_eq!((finding.id.as_str(), finding.level, finding.fix, finding.get.as_slice()), ("processor", Level::Problem, None, &[APPLE_HFS_OLD.to_owned()][..]));
+    assert!(editor.edit(&Edit::Fix { id: "processor".into() }, &random).is_err(), "the file is not there yet");
+
+    let on = |editor: &Editor| edit::entries(&editor.now.doc, List::Drivers).into_iter().zip(editor.items("UEFI/Drivers")).filter(|(_, (path, _))| editor.is_on(path)).map(|(file, _)| file).collect::<Vec<_>>();
+    editor.add_known(&old, vec![NewFile { path: APPLE_HFS_OLD.into(), bytes: b"MZ old".to_vec() }]).unwrap();
+    assert_eq!((on(&editor), ids(&editor)), (vec!["OpenRuntime.efi".to_owned(), APPLE_HFS_OLD.into()], Vec::new()));
+    // The person goes back to the first one. The file is there now, so nothing has to be downloaded.
+    editor.undo();
+    put(&world.root(), "EFI/OC/Drivers/HfsPlusLegacy.efi", b"MZ old");
+    let mut editor = open(true);
+    let finding = editor.findings().into_iter().find(|finding| finding.id == "processor").unwrap();
+    assert!(finding.fix.is_some() && finding.get.is_empty());
+    change(&mut editor, Edit::Fix { id: "processor".into() });
+    assert_eq!((on(&editor), ids(&editor)), (vec!["OpenRuntime.efi".to_owned(), APPLE_HFS_OLD.into()], Vec::new()));
+}
+
+/// `NormalizeHeaders` changes the names of the tables before the patches look for them.
+#[test]
+fn patches_find_their_tables_after_the_names_were_cleaned() {
+    let data = |bytes: &[u8]| Base::Data(hackbook_types::Bytes(bytes.to_vec()));
+    let patch = |name: &[u8], on: bool| entry("ACPI/Patch", &[("OemTableId", data(name)), ("Enabled", Base::Bool(on)), ("Find", data(b"_STA")), ("Replace", data(b"XSTA"))]);
+    let world = |clean: bool, names: &[(&[u8], bool)]| {
+        let mut config = good_config();
+        set(&mut config, "ACPI/Quirks/NormalizeHeaders", Base::Bool(clean));
+        set(&mut config, "ACPI/Patch", Base::Array(names.iter().map(|(name, on)| patch(name, *on)).collect()));
+        World::new(&config)
+    };
+    let short: &[u8] = b"PTL-U\0\0\0";
+    // The switch is off, the name is whole, it stands for every table, or the patch is off.
+    for (clean, name, on) in [(false, short, true), (true, b"SKTOP ST", true), (true, &[0; 8], true), (true, short, false)] {
+        assert_eq!(ids(&world(clean, &[(name, on)]).open()), Vec::<String>::new(), "{name:?}");
+    }
+    let world = world(true, &[(&[0; 8], true), (short, true), (b"A M I\x01\0\0", true)]);
+    let before = fs::read_to_string(world.root().join("EFI/OC/config.plist")).unwrap();
+    let mut editor = world.open();
+    assert_eq!(ids(&editor), ["headers"]);
+    assert!(editor.findings()[0].title.starts_with("2 patches"));
+    change(&mut editor, Edit::Fix { id: "headers".into() });
+    assert_eq!(ids(&editor), Vec::<String>::new());
+    let names: Vec<Vec<u8>> = editor.items("ACPI/Patch").iter().map(|(path, _)| match editor.get(&below(path, "OemTableId")).unwrap().value() {
+        Value::Data(bytes) => bytes.to_vec(),
+        _ => panic!("no data"),
+    }).collect();
+    assert_eq!(names, [vec![0; 8], b"PTL-U???".to_vec(), b"A M I???".to_vec()]);
+    let after = String::from_utf8(editor.config().to_vec()).unwrap();
+    assert_eq!(before.lines().zip(after.lines()).filter(|(old, new)| old != new).count(), 2, "nothing else is touched");
 }

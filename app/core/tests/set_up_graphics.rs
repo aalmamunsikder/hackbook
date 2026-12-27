@@ -130,7 +130,7 @@ fn the_startup_files_change_only_after_the_driver_is_there() {
         // The download is there already.
         fs::write(mac.at("offline"), "").unwrap();
         let (good, words) = mac.open("yes\n");
-        assert!(good && words.contains("Done. Restart now"), "{kind}: {words}");
+        assert!(good && words.contains("\n\nDone. Restart now") && !words.contains("\n "), "{kind}: {words}");
         assert_eq!(mac.setting(":Kernel:Block:0:Enabled"), "false");
         assert_eq!(mac.setting(":Kernel:Block:1:Enabled"), "true");
         assert_eq!(mac.setting(ARGS), "-v keepsyms=1 alcid=1");
@@ -140,6 +140,20 @@ fn the_startup_files_change_only_after_the_driver_is_there() {
         assert!(mac.open("yes\n").0);
         assert_eq!(fs::read(mac.at("stick/EFI/OC/config.plist")).unwrap(), before);
         assert_eq!(fs::read_to_string(mac.at("addresses")).unwrap(), "https://example.invalid/driver.pkg\n");
+    }
+}
+
+/// The options that keep the driver off can be the only ones.
+#[test]
+fn the_last_start_option_goes_too() {
+    for (before, after) in [("-radvesa", "keepsyms=1"), ("-radvesa -amd_no_dgpu_accel", "keepsyms=1"), ("-radvesa alcid=1", "alcid=1"), ("-v", "-v"), ("", "")] {
+        let mac = Mac::new("xe");
+        mac.config(&format!("{ARGS}={before}\n"));
+        let old = fs::read(mac.at("stick/EFI/OC/config.plist")).unwrap();
+        let (good, words) = mac.open("yes\n");
+        assert!(good, "{words}");
+        assert_eq!(mac.setting(ARGS), after);
+        assert_eq!(fs::read(mac.at("stick/EFI/OC/config.plist")).unwrap() == old, before == after, "{before}");
     }
 }
 

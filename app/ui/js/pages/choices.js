@@ -2,7 +2,7 @@
 import * as core from "../core.js";
 import { badge, button, caution, esc, heading, icon, infoRow, listing, onPick, radio, note, small, words } from "../parts.js";
 import { askStart, readNotes } from "../sheets.js";
-import { toPorts } from "./ports.js";
+import { askTable, toPorts } from "./ports.js";
 import { known } from "./guide.js";
 
 const back = (app) => ({ label: "Back", act: () => app.back() });
@@ -13,7 +13,7 @@ const TERMS = [
   ["about", "It may not work", "PCs are not made for macOS. Most steps can be undone, but nobody can promise a result."],
   ["shield", "Files can be lost", "Back up everything you care about. Picking the wrong drive later would erase it."],
   ["doc", "Apple's licence", "Apple allows macOS only on Apple computers. Going ahead is your decision."],
-  ["clock", "There is an end date", "macOS Tahoe is the last version for PCs with Intel or AMD processors. Later versions will not run."],
+  ["clock", "There is an end date", "macOS Tahoe is the last version that Hackbook supports. Apple made macOS 27 only for its own chips."],
 ];
 
 export const terms = {
@@ -183,7 +183,8 @@ async function leaveChoose(app) {
   if (state.wanted && state.wanted.choice !== state.confirmed) Object.assign(state, { wanted: null, making: false });
   app.sync();
   if (state.pc.demo) return app.go("build");
-  if (state.built) return await app.filesThere() ? app.go("files") : app.filesGone();
+  // Files with other USB ports than the person wants are not the ones to go on with.
+  if (state.built && !app.isOld()) return await app.filesThere() ? app.go("files") : app.filesGone();
   if (!state.system.build) return void await app.sheet({ ...state.system.note, buttons: [{ label: "OK", kind: "primary", value: null }] });
   await toPorts(app);
 }
@@ -191,15 +192,16 @@ async function leaveChoose(app) {
 /** The last questions before the build of a real PC. The version and the drive are chosen. */
 export async function startBuild(app) {
   const { state } = app, version = state.pc.choices.find((c) => c.id === state.release);
-  if (!await askStart(app)) return;
+  if (!await askTable(app) || !await askStart(app)) return;
   const wanted = state.wanted?.choice === app.choice() ? state.wanted.tries : null;
-  const last = wanted ?? await app.hold(core.triesSoFar(state.pc.id, version.id));
+  const [before, unused] = await app.hold(Promise.all([core.triesSoFar(state.pc.id, version.id), core.choiceWithoutUse(state.pc.id)]));
+  const last = wanted ?? before;
   const own = [state.last, state.builds[app.choice()]].some((made) => made?.edited && (made.release ?? version.id) === version.id);
   const changes = last.length === 1 ? "the change" : `the ${last.length} changes`;
   const answer = await app.sheet({
     title: "Build the startup files now?",
     body: `${wanted?.length ? `The new files have ${changes} that you chose. To leave ${last.length === 1 ? "it" : "them"} out, choose Start Fresh.\n\n` : last.length ? `The new files keep ${changes} that you used last time for macOS ${version.name}. To leave ${last.length === 1 ? "it" : "them"} out, choose Start Fresh.\n\n` : ""}Hackbook downloads OpenCore and the drivers for your parts. Your system may ask for your password, so that Hackbook can read how this PC is built. Nobody has tested the result on a PC like yours yet, so keep a backup of your files.${own ? "\n\nWhat you or an AI agent changed in the editor is not in the new files. The changed files stay on this PC, and Edit Startup Files on the first page opens them." : ""}`,
-    html: state.pc.limit ? note("about", state.pc.limit.title, state.pc.limit.body) : "",
+    html: (unused ? note("caution", unused.title, unused.body) : "") + (state.pc.limit ? note("about", state.pc.limit.title, state.pc.limit.body) : ""),
     buttons: [{ label: "Cancel", value: null }, ...(last.length ? [{ label: "Start Fresh", value: "fresh" }] : []), { label: "Build", kind: "primary", value: "build" }],
   });
   if (!answer) return;

@@ -258,6 +258,62 @@ fn usb_maps() {
     assert!(plist(&same).is_err() && plist(&UsbMap::default()).is_err());
 }
 
+/// Find Out Why may see the files on another PC, so they say that the person has chosen the ports.
+#[test]
+fn a_usb_map_made_by_hand_says_so() {
+    let place = map(ControllerMatch::Place(0, 20, 0), vec![port(3, UsbSpeed::High, UsbPlug::TypeAUsb2)]);
+    let usual = UsbMap { controllers: vec![place], ..UsbMap::default() };
+    let by_hand = UsbMap { by_hand: true, ..usual.clone() };
+    let info = |map: &UsbMap| Plist::read(&usb_map_plist(map, &"iMac19,1".parse().unwrap(), MacRelease::Sequoia).unwrap()).unwrap();
+    assert_eq!((info(&usual).get(USB_BY_HAND), info(&by_hand).get(USB_BY_HAND)), (None, Some(&Plist::Bool(true))));
+    let bytes = |map: &UsbMap| usb_map_plist(map, &"iMac19,1".parse().unwrap(), MacRelease::Sequoia).unwrap();
+    assert!(is_usb_map_by_hand(&bytes(&by_hand)) && !is_usb_map_by_hand(&bytes(&usual)) && !is_usb_map_by_hand(b"no list"));
+    // This key is all that is different.
+    let Plist::Dict(mut keys) = info(&by_hand) else { panic!() };
+    keys.retain(|(key, _)| key != USB_BY_HAND);
+    assert_eq!(Plist::Dict(keys), info(&usual));
+    // Files with it are other files. Whether a port was used in the check makes no difference to them.
+    let mut seen = usual.clone();
+    seen.controllers[0].ports[0].used_in_check = true;
+    assert!(!usual.makes_the_same(&by_hand) && usual.makes_the_same(&seen));
+    // The files come with a word about it, and Find Out Why looks for the key in the same place.
+    let plan_with = |map: &UsbMap| {
+        let mut pc = Pc::desktop(MacRelease::Ventura);
+        pc.usb_map = Some(map.clone());
+        pc.plan()
+    };
+    assert!(notices(&plan_with(&by_hand)).contains(&"usbByHand") && !notices(&plan_with(&usual)).contains(&"usbByHand"));
+    assert_eq!(plan_with(&by_hand).generated[0].path.as_str(), USB_MAP_INFO);
+    // An older Hackbook has kept a map without it.
+    let mut old = serde_json::to_value(&by_hand).unwrap();
+    old.as_object_mut().unwrap().remove("by_hand");
+    assert_eq!(serde_json::from_value::<UsbMap>(old).unwrap(), usual);
+}
+
+/// So Hackbook sees after a restart whether finished files have the last choice.
+#[test]
+fn a_usb_map_is_found_again_in_the_files() {
+    let place = |device, ports| map(ControllerMatch::Place(0, device, 0), ports);
+    let first = || place(20, vec![port(3, UsbSpeed::High, UsbPlug::TypeAUsb2), port(4, UsbSpeed::High, UsbPlug::Internal)]);
+    let second = || place(21, vec![port(1, UsbSpeed::Super, UsbPlug::TypeAUsb3)]);
+    let both = UsbMap { controllers: vec![first(), second()], ..UsbMap::default() };
+    for apple_names in [false, true] {
+        let with = UsbMap { apple_names, open: vec![ControllerMatch::Place(0, 26, 0)], ..both.clone() };
+        let bytes = usb_map_plist(&with, &"iMac19,1".parse().unwrap(), MacRelease::Sequoia).unwrap();
+        // The order of the controllers makes no difference, and neither does who has chosen the ports.
+        let turned = UsbMap { controllers: vec![second(), first()], by_hand: true, ..with.clone() };
+        assert!(turned.controllers != with.controllers && UsbMap { by_hand: false, ..turned.clone() }.makes_the_same(&with));
+        assert_eq!((is_usb_map_of(&bytes, &with), is_usb_map_of(&bytes, &turned)), (Some(true), Some(true)));
+        let mut fewer = with.clone();
+        fewer.controllers[0].ports.pop();
+        let mut other_plug = with;
+        other_plug.controllers[0].ports[0].plug = UsbPlug::TypeCUsb2;
+        assert_eq!((is_usb_map_of(&bytes, &fewer), is_usb_map_of(&bytes, &other_plug)), (Some(false), Some(false)));
+        assert!(!fewer.makes_the_same(&both) && !both.makes_the_same(&fewer));
+    }
+    assert_eq!(is_usb_map_of(b"no list", &both), None);
+}
+
 /// Before Catalina, macOS has another driver for maps.
 #[test]
 fn a_usb_map_for_old_macos() {

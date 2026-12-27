@@ -59,7 +59,7 @@ export const welcome = {
 };
 
 // ---------------------------------------------------------------- check
-const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
+const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
 
 function readySentence(parts) {
   const good = parts.filter((p) => p.tone === "good").length;
@@ -86,11 +86,12 @@ function words({ checked, opened, pc }) {
 
 const pick = (p, i, on) => radio("part", i, on, `${p.title}, ${p.model}, ${p.answer}`);
 
+const GLYPH = { sleep: "moon" };
 /** `phase` is "wait", "now", "new" (just found) or "done". */
 function row(p, i, phase, extra = "") {
   const found = phase === "new" || phase === "done";
   const answer = found ? `${esc(p.answer)}${p.doubt ? `<span role="img" aria-label="The number of cores may be wrong">${caution(16)}</span>` : p.tone === "plain" ? "" : dot(p.tone)}` : phase === "now" ? '<span class="spin"></span>' : "";
-  return `<label class="row ${phase === "wait" ? "wait" : ""}"><span class="tile">${icon(p.kind, 18)}${extra}</span>
+  return `<label class="row ${phase === "wait" ? "wait" : ""}"><span class="tile">${icon(GLYPH[p.kind] ?? p.kind, 18)}${extra}</span>
     <div><b>${esc(p.title)}</b><small>${found ? esc(p.model) : phase === "now" ? "Checking" : "Waiting"}</small></div>
     <span class="answer ${found ? p.tone : ""} ${phase === "new" ? "new" : ""}">${answer}</span></label>`;
 }

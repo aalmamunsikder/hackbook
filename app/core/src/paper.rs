@@ -23,7 +23,7 @@ pub(crate) fn has_guide(folder: &Path) -> bool {
 
 const STYLE: &str = "body{font:16px/1.5 system-ui,sans-serif;max-width:42em;margin:3em auto;padding:0 1em;color:#1d1d1f;background:#fff}\
 h1,h2{line-height:1.2}h2{margin-top:2em}li,tr{break-inside:avoid}li{margin:.6em 0}h2,h3{break-after:avoid}\
-.box{border:2px solid #1d1d1f;border-radius:8px;padding:.8em 1em;margin:1.5em 0}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ccc;padding:.5em .8em .5em 0;vertical-align:top}td:last-child{white-space:nowrap}\
+.save{white-space:pre-line}.box{border:2px solid #1d1d1f;border-radius:8px;padding:.8em 1em;margin:1.5em 0}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ccc;padding:.5em .8em .5em 0;vertical-align:top}td:last-child{white-space:nowrap}\
 @media print{body{font-size:11pt;margin:0;max-width:none}}";
 
 const LIST_STYLE: &str = ".list{border:1px solid #d9d9de;border-radius:12px;margin:1.6em 0}label{display:flex;flex-direction:row-reverse;gap:1em;justify-content:space-between;align-items:center;padding:.8em 1.1em}\
@@ -66,7 +66,7 @@ fn change(one: &Try) -> String {
 pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -> String {
     let Advice { notes, bios, tries, .. } = advice;
     let mut page = format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\">{MARK}<title>Start here</title>\n<style>{STYLE}</style></head>\n<body>\n\
+        "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\">{MARK}<meta name=\"viewport\" content=\"width=device-width\"><title>Start here</title>\n<style>{STYLE}</style></head>\n<body>\n\
          <h1>Install macOS {}</h1>\n\
          <p>Hackbook made these files for one PC: <b>{}</b>. They do not fit another PC. Don't share them, because the serial numbers in them are made for this PC.</p>\n\
          <p>The files belong on a USB stick. If you read this in a folder on your PC, open Hackbook there and let it make the stick first. Don't put the files on a drive of this PC.</p>\n",
@@ -83,8 +83,11 @@ pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -
     }
     page += &settings("Change these", &bios.must);
     page += &settings("Look at these. If you can't find one, just go on", &bios.check);
-    page += &format!("<p><b>{}</b>. {}</p>\n", escape(&bios.save.title), escape(&bios.save.detail));
-    page += &format!("<h2>2. Install macOS</h2>\n<p>Allow an hour or more. The screen can stay dark for a while.</p>\n{}", lines("ol", &guide.install));
+    page += &format!("<p class=\"save\"><b>{}</b>. {}</p>\n", escape(&bios.save.title), escape(&bios.save.detail));
+    if let Some(way) = &guide.way {
+        page += &format!("<p>{}</p>\n", escape(way.started));
+    }
+    page += &format!("<h2>2. Install macOS</h2>\n<p>Allow several hours, more if your internet is slow. The screen can stay dark for a while.</p>\n{}", lines("ol", &guide.install));
     if full_exists(mac(release)) {
         page += &format!(
             "<h3>If you chose \u{201c}Without internet\u{201d} in Hackbook</h3>\n<p>All of macOS is on the USB stick then. Leave out the step about the internet. After you have erased the drive, do this instead of choosing Reinstall macOS:</p>\n{}",
@@ -93,6 +96,10 @@ pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -
     }
     page += &format!("<h2>3. After macOS is installed</h2>\n{}", lines("ul", &guide.after));
     page += &format!("<h2>If something goes wrong</h2>\n<p>{}</p>\n", escape(&guide.undo));
+    if !guide.trouble.is_empty() {
+        page += "<h2>If the PC does not start with the stick</h2>\n<p>Open the BIOS again and look for these settings. If you can't find one, just go on. If they don't help, change them back.</p>\n";
+        page += &settings("More BIOS settings", &guide.trouble);
+    }
     if !tries.is_empty() {
         page += "<h2>If macOS does not start, or a part does not work</h2>\n\
                  <p>Hackbook can make the files again with one of these changes. Try one at a time, from top to bottom.</p>\n\
@@ -157,8 +164,8 @@ mod tests {
     fn guide(text: &str) -> Guide {
         let l = || line(text, text, None);
         Guide {
-            must: vec![], good: vec![], save: l(), install: vec![l()], after: vec![l()], target: text.into(), keep: vec![l()], undo: text.into(), bios: text.into(),
-            key: Some(l()),
+            must: vec![], good: vec![], trouble: vec![l()], save: l(), install: vec![l()], after: vec![l()], target: text.into(), keep: vec![l()], undo: text.into(), bios: text.into(),
+            key: Some(l()), way: Some(crate::guide::way(None, false, None)),
         }
     }
 
@@ -169,8 +176,8 @@ mod tests {
         assert!(!html.contains("<script") && !html.contains("\"x\"") && !html.contains("'y'"), "{html}");
         // The name, one note, one setting, the last line of the settings and how to open them: 1, 2, 2, 2, 1.
         // Three and four texts of the two changes. Of the guide: the drive, one to keep, the way
-        // back, the key and one line in two lists: 1, 2, 1, 2, 4.
-        assert_eq!(html.matches("&lt;script&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/script&gt;").count(), 8 + 7 + 10);
+        // back, the key, one line in two lists and one more setting: 1, 2, 1, 2, 4, 2.
+        assert_eq!(html.matches("&lt;script&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/script&gt;").count(), 8 + 7 + 12);
     }
 
     #[test]
@@ -190,6 +197,9 @@ mod tests {
         for part in ["macOS Sonoma", "Home PC", "1. Change settings in the BIOS", "2. Install macOS", "3. After macOS is installed", "Erase only this drive", "Do not erase", "If something goes wrong", "Good to know", "Change these", "Set to Off", "(used in these files)", "@media print", "Check This PC, then Open Last Files"] {
             assert!(html.contains(part), "{part}");
         }
+        assert!(html.contains("Turn off the PC, take out the stick and turn it on again") && html.contains(".save{white-space:pre-line}"));
+        // Without this, a phone shows the page as small as on a big screen.
+        assert!(html.contains("<meta name=\"viewport\" content=\"width=device-width\">") && html.contains("More BIOS settings"));
         assert!(!html.contains("Look at these") && !html.contains('\u{2014}'));
     }
 

@@ -16,7 +16,8 @@ SUM='@SUM@'
 FILE='@FILE@'
 WAITING='@WAITING@'
 
-say() { printf '%s\n' "$*"; }
+# Each word in quotes is a line of its own.
+say() { printf '%s\n' "$@"; }
 stop() {
   say "" "$1"
   [ -z "$2" ] || say "$2"
@@ -34,7 +35,7 @@ say "" "Hackbook: set up the graphics" ""
 [ "$(id -u)" != 0 ] || stop "Open this file with a double click, not with sudo."
 from=$(cd "${0%/*}" 2>/dev/null && pwd) || stop "The stick can't be read."
 config="$from/EFI/OC/config.plist"
-[ -r "$config" ] || stop "The startup files on the stick can't be read." "If macOS asks whether Terminal may open the stick, choose OK."
+[ -r "$config" ] || stop "The startup files on the stick can't be read." "If macOS asks whether Terminal may open the stick, choose Allow or OK."
 
 # Changes in the startup files that are right only with the driver.
 finish() {
@@ -57,7 +58,9 @@ finish() {
     esac
   done
   args=${args# }
-  if [ -n "$args" ] && [ "$args" != "$old" ]; then
+  # Nobody knows if an empty line can be written, so a harmless option takes the place of the last one. It shows nothing.
+  [ -n "$args" ] || args=keepsyms=1
+  if [ -n "$old" ] && [ "$args" != "$old" ]; then
     "$PLIST" -c "Set $key $args" "$new" || { rm -f "$new"; stop "The startup files could not be changed." "Nothing was changed."; }
   fi
   plutil -lint "$new" >/dev/null 2>&1 || { rm -f "$new"; stop "The changed startup files are not right, so the old ones stay."; }

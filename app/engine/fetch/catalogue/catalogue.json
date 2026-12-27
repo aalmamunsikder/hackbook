@@ -1,8 +1,8 @@
 {
   "format": 1,
   "status": "published",
-  "sequence": 13,
-  "publishedUtc": "2026-12-26T12:00:00Z",
+  "sequence": 15,
+  "publishedUtc": "2026-12-27T18:38:00Z",
   "minAppVersion": "0.1.0",
   "opencoreVersion": "1.0.8",
   "configSchema": "1.0.8",
@@ -1301,7 +1301,7 @@
         "notice": "Made by Apple. Never pass it on. Only from the original repository."
       },
       "notes": [
-        "For Sandy Bridge and older processors, which can't run HfsPlus.efi.",
+        "For processors without RDRAND, which can't run HfsPlus.efi: Intel up to Ivy Bridge, and AMD FX and A-series.",
         "The same commit as HfsPlus.efi. Since August 2025 the project has a changed file under this name, and keeps this one as HfsPlusNoSimd.efi."
       ]
     },
@@ -2892,6 +2892,144 @@
       "notes": [
         "VoodooGPIO, VoodooI2CServices and VoodooInput are inside VoodooI2C.kext.",
         "Not taken: the parts for single touchpads and touch screens by Atmel, ELAN, FTE and Synaptics. The kext table has no rule for them."
+      ]
+    },
+    {
+      "id": "voodooi2c-gen11",
+      "displayName": "VoodooI2C",
+      "version": "2.9.1",
+      "origin": {
+        "kind": "dortaniaBuild",
+        "product": "VoodooI2C",
+        "commit": "2134ba8a7792f277a30ceb781535cb245298ddc8"
+      },
+      "urls": [
+        "https://github.com/dortania/build-repo/releases/download/VoodooI2C-2134ba8/release.zip"
+      ],
+      "size": 280064,
+      "sha256": "44dfa8c068b3627924620a2ccbab61a7f24a1c2b7827d0664be8f480b30479f5",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "VoodooI2C.kext",
+            "output": "VoodooI2C-Gen11.kext",
+            "isDir": true,
+            "treeSha256": "d5d8c6963428712b3450d130d8838c38d2013d1e2937471388921dc47fb86a17"
+          },
+          {
+            "nestedZip": null,
+            "source": "VoodooI2CHID.kext",
+            "output": "VoodooI2CHID-Gen11.kext",
+            "isDir": true,
+            "treeSha256": "c4d1db9bb785c8bb99fe790b3e42acb626b1686d8f08fd212fbe512a131c1b95"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "VoodooI2C-Gen11.kext",
+            "identifier": "com.alexandred.VoodooI2C",
+            "bundleVersion": "2.9.1",
+            "executable": "Contents/MacOS/VoodooI2C",
+            "libraries": {
+              "com.alexandred.VoodooI2CServices": "1.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.iokit.IOPCIFamily": "2.9",
+              "com.apple.kpi.bsd": "8.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "14",
+              "org.coolstar.VoodooGPIO": "1.1"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": [
+              "0x02e88086&0xfffcffff",
+              "0x06e88086&0xfffcffff",
+              "0x34e88086&0xfffcffff",
+              "0x43e88086&0xfffcffff",
+              "0x51c58086",
+              "0x51c68086",
+              "0x51e88086&0xfffcffff",
+              "0x54e88086&0xfffcffff",
+              "0x7a4c8086&0xfffcffff",
+              "0x7acc8086&0xfffcffff",
+              "0x7f4c8086&0xfffcffff",
+              "0x9d608086&0xfffcffff",
+              "0x9de88086&0xfffcffff",
+              "0xa0e88086&0xfffcffff",
+              "0xa1608086&0xfffcffff",
+              "0xa3688086&0xfffcffff"
+            ]
+          },
+          {
+            "path": "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooGPIO.kext",
+            "identifier": "org.coolstar.VoodooGPIO",
+            "bundleVersion": "1.1",
+            "executable": "Contents/MacOS/VoodooGPIO",
+            "libraries": {
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.kpi.iokit": "13.0",
+              "com.apple.kpi.libkern": "13.0",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "13.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooI2CServices.kext",
+            "identifier": "com.alexandred.VoodooI2CServices",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CServices",
+            "libraries": {
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooInput.kext",
+            "identifier": "me.kishorprins.VoodooInput",
+            "bundleVersion": "1.1.7",
+            "executable": "Contents/MacOS/VoodooInput",
+            "libraries": {
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "VoodooI2CHID-Gen11.kext",
+            "identifier": "com.alexandred.VoodooI2CHID",
+            "bundleVersion": "1",
+            "executable": "Contents/MacOS/VoodooI2CHID",
+            "libraries": {
+              "com.alexandred.VoodooI2C": "2.0",
+              "com.apple.iokit.IOACPIFamily": "1.4",
+              "com.apple.iokit.IOHIDFamily": "2.0",
+              "com.apple.kpi.iokit": "14",
+              "com.apple.kpi.libkern": "14",
+              "com.apple.kpi.mach": "13.0"
+            },
+            "lowestKernel": "14.0.0",
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-3.0-only",
+        "textUrl": "https://github.com/VoodooI2C/VoodooI2C/blob/2134ba8a7792f277a30ceb781535cb245298ddc8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "A build of Dortania. The newest release, 2.9.1 of November 2024, does not know the I2C controllers of Intel's 11th to 14th generation. The project added them in 2026 (pull requests 586 and 603), without a release.",
+        "Only for PCs with one of these controllers. It gets names of its own, because the release has the same ones. The version inside is still 2.9.1."
       ]
     },
     {
@@ -5414,6 +5552,99 @@
         "notice": null
       },
       "notes": []
+    },
+    {
+      "id": "realtekbluetoothfirmware",
+      "displayName": "RealtekBluetoothFirmware",
+      "version": "1.0.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "Nguyen12345tt/RealtekBluetoothFirmware",
+        "tag": "1.0.2"
+      },
+      "urls": [
+        "https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/releases/download/1.0.2/RealtekBluetoothFirmware-1.0.2-RELEASE.zip"
+      ],
+      "size": 824909,
+      "sha256": "c738f1772eacf5c8bd0053f6065fdeab939c14820944e591063e95d017c870b3",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "RealtekBluetoothFirmware.kext",
+            "output": "RealtekBluetoothFirmware.kext",
+            "isDir": true,
+            "treeSha256": "c879a19df0a6d49147fe047618d8e4232f386e38c61ce3dad6f0b029a1a0845e"
+          },
+          {
+            "nestedZip": null,
+            "source": "RealtekBluetoothInjector.kext",
+            "output": "RealtekBluetoothInjector.kext",
+            "isDir": true,
+            "treeSha256": "74a0c4915dfc1da0daaf118c1eb4f6fee2a6868458e1b77bc974bcecf5b074e9"
+          },
+          {
+            "nestedZip": null,
+            "source": "RealtekBTPatcher.kext",
+            "output": "RealtekBTPatcher.kext",
+            "isDir": true,
+            "treeSha256": "54c0f966a872e52195d82abcb96948e094b9c807466bcce2b31296438f7a8105"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "RealtekBTPatcher.kext",
+            "identifier": "com.realtek.RealtekBTPatcher",
+            "bundleVersion": "1.0.2",
+            "executable": "Contents/MacOS/RealtekBTPatcher",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOUSBHostFamily": "1.2",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": []
+          },
+          {
+            "path": "RealtekBluetoothFirmware.kext",
+            "identifier": "com.realtek.RealtekBluetoothFirmware",
+            "bundleVersion": "1.0.2",
+            "executable": "Contents/MacOS/RealtekBluetoothFirmware",
+            "libraries": {
+              "com.apple.iokit.IOUSBHostFamily": "1.2",
+              "com.apple.kpi.iokit": "16.7",
+              "com.apple.kpi.libkern": "16.7",
+              "com.apple.kpi.mach": "16.7"
+            },
+            "lowestKernel": "16.7.0",
+            "pciMatches": []
+          },
+          {
+            "path": "RealtekBluetoothInjector.kext",
+            "identifier": "com.realtek.RealtekBluetoothInjector",
+            "bundleVersion": "1.0.2",
+            "executable": null,
+            "libraries": {},
+            "lowestKernel": null,
+            "pciMatches": []
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-3.0-only",
+        "textUrl": "https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/blob/1.0.2/LICENSE",
+        "mayMirror": false,
+        "notice": "The kext holds firmware files made by Realtek, which have terms of their own."
+      },
+      "notes": [
+        "A young project. Nobody has tried it with Hackbook."
+      ]
     },
     {
       "id": "bigsurface",

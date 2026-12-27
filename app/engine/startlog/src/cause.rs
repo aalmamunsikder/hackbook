@@ -44,7 +44,23 @@ pub struct Diagnosis {
     pub next: Vec<String>,
 }
 
-const MEMORY: [&str; 4] = ["fewerMemoryChanges", "otherMemorySettings", "flipVirtualMap", "pciAddresses"];
+/// Whether OpenCore can save the crash reports of macOS with the settings on the drive.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reports {
+    /// Nobody has looked.
+    #[default]
+    Unknown,
+    Saved,
+    /// They are switched off, or the text of a crash has no list of drivers. OpenCore 1.0.8 throws a report away without
+    /// the words "loaded kext" in it.
+    Lost,
+}
+
+pub(crate) const MEMORY: [&str; 3] = ["otherMemorySettings", "flipVirtualMap", "pciAddresses"];
+/// Only for Threadripper, where it comes first. Other PCs don't have the setting on, or need it.
+pub const THREADRIPPER: &str = "fewerMemoryChanges";
+/// Only for Arrow Lake, which macOS does not know. They come after the others.
+const ARROW_LAKE: [&str; 2] = ["noProcessorInfo", "noIsolationTable"];
 const MEMORY_SETTINGS: [&str; 6] = [
     "Booter/Quirks/DevirtualiseMmio", "Booter/Quirks/SetupVirtualMap", "Booter/Quirks/EnableWriteUnprotector",
     "Booter/Quirks/RebuildAppleMemoryMap", "Booter/Quirks/SyncRuntimePermissions", "Booter/Quirks/ProvideCustomSlide",
@@ -97,7 +113,7 @@ const RULES: &[Rule] = &[
     },
     Rule {
         id: "driverBroken", sure: Sure::Likely, any: &[&["OC: Driver ", " cannot be loaded - "], &["OC: Driver ", " cannot be started - "]],
-        title: "A driver of OpenCore does not start", text: "The file is damaged, or the BIOS does not accept it. Get it again from the same version of OpenCore. HfsPlus.efi needs a processor from 2012 or later; older ones need HfsPlusLegacy.efi.",
+        title: "A driver of OpenCore does not start", text: "The file is damaged, or the BIOS does not accept it. Get it again from the same version of OpenCore. HfsPlus.efi needs a processor with the command RDRAND. AMD FX and A-series, and Intel up to the 3rd generation, can be without it: HfsPlusLegacy.efi runs on all of them.",
         settings: &["UEFI/Drivers"], fixes: &[], tries: &[],
     },
     Rule {
@@ -186,7 +202,7 @@ const APPLE: &[Rule] = &[
     },
 ];
 
-/// Reasons and drivers in a crash report.
+/// Reasons in a crash report.
 const CRASH: &[Rule] = &[
     Rule {
         id: "crashMemory", sure: Sure::Likely, any: &[&["Invalid frame pointer"]],
@@ -213,6 +229,11 @@ const CRASH: &[Rule] = &[
         title: "The graphics unit runs with another clock than macOS wants", text: "Add the start option -igfxcdc. It belongs to the driver WhateverGreen.",
         settings: &["NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82/boot-args"], fixes: &[], tries: &[],
     },
+];
+
+/// Drivers in a crash report. They only count if they ran when it happened, see [`ran`]: further down
+/// macOS also lists every driver that was loaded.
+const CRASH_DRIVERS: &[Rule] = &[
     Rule {
         id: "crashPowerIntel", sure: Sure::Likely, any: &[&["AppleIntelCPUPowerManagement"]],
         title: "macOS and the BIOS disagree about the speed of the processor", text: "Turn AppleCpuPmCfgLock on, or CFG Lock off in the BIOS. On an AMD processor turn DummyPowerManagement on instead.",
@@ -220,7 +241,7 @@ const CRASH: &[Rule] = &[
     },
     Rule {
         id: "crashMce", sure: Sure::Likely, any: &[&["AppleIntelMCEReporter"]],
-        title: "macOS counts more than one processor", text: "The driver AppleMCEReporterDisabler helps on AMD processors and with some Mac models.",
+        title: "macOS's driver for processor errors has crashed", text: "The driver AppleIntelMCEReporter of macOS doesn't fit this processor. AppleMCEReporterDisabler.kext turns it off.",
         settings: &["Kernel/Add"], fixes: &[], tries: &[],
     },
     Rule {
@@ -230,7 +251,7 @@ const CRASH: &[Rule] = &[
     },
     Rule {
         id: "crashTable", sure: Sure::Possible, any: &[&["com.apple.driver.AppleACPIPlatform"]],
-        title: "macOS crashed while it read the hardware tables", text: "Check the tables in ACPI/Add. In macOS High Sierra the setting NormalizeHeaders helps.",
+        title: "macOS crashed while it read the hardware tables", text: "Check the tables in ACPI/Add. In macOS High Sierra the setting NormalizeHeaders can help. In files that Hackbook made it can switch off changes to the tables, so look at them again after that.",
         settings: &["ACPI/Add", "ACPI/Quirks/NormalizeHeaders"], fixes: &[], tries: &[],
     },
 ];
@@ -239,14 +260,24 @@ const CRASH: &[Rule] = &[
 /// a new version with other words can't go unnoticed.
 pub fn known_texts() -> Vec<&'static str> {
     let stages = crate::STAGES.iter().filter(|(stage, _)| *stage != Stage::HandedOver).flat_map(|(_, texts)| texts.iter().copied());
-    let more = [REFUSED.0, REFUSED.1, "OC: OpenCore ", " is loading in "];
+    let more = [REFUSED.0, REFUSED.1, SKIPS, DRIVER, LOADING, SKIPPED, AFTER_DRIVERS, GOES_ON, "OC: OpenCore ", " is loading in "];
     RULES.iter().flat_map(|rule| rule.any.iter().flat_map(|parts| parts.iter().copied())).chain(stages).chain(more).collect()
 }
 
-/// "OC: Prelinked injection Lilu.kext (Lilu) - Success"
 /// OpenCore writes it at every start, with the number of ticks.
 const CLOCK: &str = "OCCPU: TSC Adjust ";
+/// "OC: Prelinked injection Lilu.kext (Lilu) - Success"
 const REFUSED: (&str, &str) = ("OC: ", " injection ");
+/// "OC: Prelinked injection skips Lilu.kext (Lilu) kext at 0 due to version ...": the driver is for another macOS.
+const SKIPS: &str = "skips ";
+/// "OC: Driver HfsPlus.efi at 1 () is being loaded..."
+const DRIVER: &str = "OC: Driver ";
+const LOADING: &str = "being loaded...";
+const SKIPPED: &str = "skipped!";
+/// The step after the drivers of OpenCore.
+const AFTER_DRIVERS: &str = "OC: OcLoadAcpiSupport...";
+/// The end of a line that begins like a mistake, but the start menu follows.
+const GOES_ON: &str = ", showing picker with auxiliary";
 
 fn has(text: &str, parts: &[&str]) -> bool {
     let mut rest = text;
@@ -260,16 +291,41 @@ fn cause(rule: &Rule, lines: Vec<Line>) -> Cause {
 
 fn search<'a>(rules: &'a [Rule], lines: &'a [Line]) -> impl Iterator<Item = Cause> + 'a {
     rules.iter().filter_map(|rule| {
-        let found: Vec<Line> = lines.iter().filter(|line| rule.any.iter().any(|parts| has(&line.text, parts))).take(5).cloned().collect();
+        let found: Vec<Line> = lines.iter().filter(|line| rule.any.iter().any(|parts| has(&line.text, parts)) && !line.text.contains(GOES_ON)).take(5).cloned().collect();
         (!found.is_empty()).then(|| cause(rule, found))
     })
 }
 
+/// A line from the list of drivers at the end of a crash: `com.apple.driver.AppleACPIPlatform 6.1`, or shortened as in
+/// `>!AACPIPlatform 6.1` and `|IOPCI!F 2.9`. On the screen it stands below the reason, and often only the list is left
+/// there. It says that macOS has crashed, but not why. `line` has single spaces.
+pub(crate) fn from_the_list(line: &str) -> bool {
+    let small = line.to_lowercase();
+    const AROUND: [&str; 6] = ["last started kext at", "last loaded kext at", "last stopped kext at", "loaded kexts:", "panic stackshot", "waiting for remote debugger"];
+    if AROUND.iter().any(|words| small.contains(words)) {
+        return true;
+    }
+    let parts: Vec<&str> = line.split(' ').collect();
+    let [name, version] = parts[..] else { return false };
+    let shortened = name.starts_with(['>', '|', '@', '$', '*', '&', '!']) && name.len() > 2;
+    let whole = name.matches('.').count() >= 2 && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte));
+    (shortened || whole) && version.starts_with(|first: char| first.is_ascii_digit())
+}
+
+/// The reason in one line that a person has read on the screen, in small or large letters. `crashed`: macOS has written
+/// it because it crashed. Otherwise the name of a driver in it says nothing.
+pub(crate) fn crash_of_line(line: &str, crashed: bool) -> Option<Cause> {
+    let small = line.to_lowercase();
+    let names = |rule: &&Rule| rule.any.iter().any(|parts| parts.iter().all(|part| small.contains(&part.to_lowercase())));
+    let rule = CRASH.iter().find(names).or_else(|| CRASH_DRIVERS.iter().filter(|_| crashed && !from_the_list(line)).find(names))?;
+    Some(cause(rule, vec![Line { number: 1, at: None, text: line.to_owned() }]))
+}
+
 /// The drivers that OpenCore could not add.
 fn refused(lines: &[Line]) -> Option<Cause> {
-    let failed = |line: &&Line| {
-        line.text.starts_with(REFUSED.0) && line.text.contains(REFUSED.1) && line.text.rsplit_once(" - ").is_some_and(|(_, end)| end != "Success")
-    };
+    // A comment can contain " - " too, so what OpenCore skips on purpose is told by its place.
+    let tried = |line: &Line| line.text.split_once(REFUSED.1).is_some_and(|(_, driver)| !driver.starts_with(SKIPS));
+    let failed = |line: &&Line| line.text.starts_with(REFUSED.0) && tried(line) && line.text.rsplit_once(" - ").is_some_and(|(_, end)| end != "Success");
     let found: Vec<Line> = lines.iter().filter(failed).take(5).cloned().collect();
     let names: Vec<&str> = found.iter().filter_map(|line| line.text.split_once(REFUSED.1)?.1.split_once(" (").map(|(name, _)| name)).collect();
     (!found.is_empty()).then(|| Cause {
@@ -297,24 +353,87 @@ fn clocks(log: &Log) -> Option<Cause> {
     })
 }
 
+/// OpenCore writes down the model of the processor: `Model C6 Family 6`.
+fn arrow_lake(log: &Log) -> bool {
+    let models = [" Model B5 Family 6 ", " Model C5 Family 6 ", " Model C6 Family 6 "];
+    log.lines.iter().any(|line| line.text.starts_with("OCCPU: Signature ") && models.iter().any(|model| line.text.contains(model)))
+}
+
+/// "OCCPU: Found AMD Ryzen Threadripper 3970X 32-Core Processor"
+fn threadripper(log: &Log) -> bool {
+    log.lines.iter().any(|line| line.text.starts_with("OCCPU:") && line.text.contains("Threadripper"))
+}
+
+/// OpenCore has begun with its drivers, or was past them.
+fn drivers_begun(log: &Log) -> bool {
+    log.lines.iter().any(|line| line.text.starts_with(AFTER_DRIVERS) || line.text.starts_with(DRIVER) && !line.text.ends_with(SKIPPED))
+}
+
+/// The log ends before OpenCore has loaded anything more from the drive. Seen on one laptop, whose drive loses its
+/// connection again and again. A BIOS could also hang there, but nothing in the files can be to blame yet.
+fn ends_early(log: &Log) -> Option<Cause> {
+    (matches!(log.stage, Stage::OpenCore | Stage::Settings) && !drivers_begun(log)).then(|| Cause {
+        id: "endsEarly", sure: Sure::Likely, title: "The drive may have lost its connection".into(),
+        text: "The log ends before OpenCore loaded its first driver. Often a USB drive has lost its connection then. Try another USB socket directly on the PC, without a hub, and another cable if it has one. If it stops there again, try another drive.".into(),
+        lines: last_lines(log), settings: Vec::new(), fixes: Vec::new(), tries: Vec::new(),
+    })
+}
+
+/// The log ends while Apple's driver begins. On a processor without the command RDRAND it stops the PC right there, and
+/// up to version 1.4.0 Hackbook gave it to some of them. The drive can also be gone at this moment, so nobody is sure.
+fn held_by_hfs(log: &Log) -> Option<Cause> {
+    let held = |line: &&Line| line.text.starts_with(DRIVER) && line.text.ends_with(LOADING) && line.text[DRIVER.len()..].starts_with("HfsPlus.efi ");
+    log.lines.last().filter(held).map(|line| Cause {
+        id: "oldProcessor", sure: Sure::Possible, title: "OpenCore stopped at the driver HfsPlus.efi".into(),
+        text: "The log ends while this file was loaded. It needs a processor with the command RDRAND. AMD FX and A-series, and Intel up to the 3rd generation, can be without it. HfsPlusLegacy.efi does the same and runs on every processor, so exchange them.".into(),
+        lines: vec![line.clone()], settings: vec!["UEFI/Drivers"], fixes: Vec::new(), tries: Vec::new(),
+    })
+}
+
+fn last_lines(log: &Log) -> Vec<Line> {
+    log.lines.iter().rev().take(3).rev().cloned().collect()
+}
+
+/// The reason of the crash, and the drivers that ran when it happened. Not the ones that they need.
+fn ran(crash: &Crash) -> Vec<Line> {
+    let named = |text: &str| crash.drivers.iter().any(|name| text.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with('(')));
+    crash.lines.iter().filter(|line| line.text.contains("panic(") || named(line.text.trim_start())).cloned().collect()
+}
+
 /// Drivers from others in the crash report. Those of macOS itself are often only the victims.
-fn foreign(crash: &Crash) -> Option<Cause> {
+fn foreign(crash: &Crash, ran: &[Line]) -> Option<Cause> {
     let foreign: Vec<&str> = crash.drivers.iter().map(String::as_str).filter(|name| !name.starts_with("com.apple.")).collect();
     (!foreign.is_empty()).then(|| Cause {
         id: "crashDriver", sure: Sure::Likely, title: "A driver that was added has crashed".into(),
         text: format!("These were running when macOS stopped: {}. Get their newest version, or switch them off for one start to see if macOS goes further.", foreign.join(", ")),
-        lines: crash.lines.iter().filter(|line| foreign.iter().any(|name| line.text.contains(name))).take(5).cloned().collect(),
+        lines: ran.iter().filter(|line| foreign.iter().any(|name| line.text.contains(name))).take(5).cloned().collect(),
         settings: vec!["Kernel/Add"], fixes: Vec::new(), tries: Vec::new(),
     })
 }
 
+/// How an agent gets the reason of a crash into a file.
+fn get_report(reports: Reports) -> &'static str {
+    match reports {
+        Reports::Saved => "If macOS crashed, start the PC from the same drive once more and only wait for the start menu. OpenCore then saves the crash report as a file panic-….txt.",
+        Reports::Lost => "If macOS crashed: these files don't let OpenCore save crash reports. Set Kernel/Quirks/PanicNoKextDump to false and Misc/Debug/ApplePanic to true, and let macOS crash once more. Then start from the same drive again and only wait for the start menu. OpenCore saves the crash report as a file panic-….txt.",
+        Reports::Unknown => "If macOS crashed, start the PC from the same drive once more and only wait for the start menu. OpenCore then saves the crash report as a file panic-….txt. This needs Misc/Debug/ApplePanic on and Kernel/Quirks/PanicNoKextDump off since before the crash.",
+    }
+}
+
 /// What a log and the crash report after it say. Both can be missing: then OpenCore did not start, or keeps no log.
 pub fn diagnose(log: Option<&Log>, crash: Option<&Crash>) -> Diagnosis {
+    diagnose_with(log, crash, Reports::Unknown)
+}
+
+/// The same, if the settings on the drive are known.
+pub fn diagnose_with(log: Option<&Log>, crash: Option<&Crash>, reports: Reports) -> Diagnosis {
     let mut causes = Vec::new();
     let mut next = Vec::new();
     if let Some(crash) = crash {
         causes.extend(search(CRASH, &crash.lines));
-        causes.extend(foreign(crash));
+        let ran = ran(crash);
+        causes.extend(search(CRASH_DRIVERS, &ran));
+        causes.extend(foreign(crash, &ran));
         if causes.is_empty() {
             causes.push(Cause {
                 id: "crash", sure: Sure::Possible, title: "macOS has crashed".into(),
@@ -331,6 +450,7 @@ pub fn diagnose(log: Option<&Log>, crash: Option<&Crash>) -> Diagnosis {
             next.push("There is no log. If the full start logs are on in these files, OpenCore did not start at all: choose the drive in the boot menu of the PC, and turn Secure Boot and CSM off in the BIOS. Otherwise turn the start logs on, start once more and come back with the drive.".into());
         }
         let summary = if crash.is_some() { "macOS has crashed after it took over from OpenCore." } else { "Nothing is known about a start." };
+        causes.sort_by_key(|cause| cause.sure);
         return Diagnosis { stage: None, summary: summary.into(), causes, next };
     };
 
@@ -345,7 +465,9 @@ pub fn diagnose(log: Option<&Log>, crash: Option<&Crash>) -> Diagnosis {
         "settingsDamaged" | "vault" | "secureBootModel" => log.stage >= Stage::Menu,
         // Only remarks: OpenCore uses its own values and goes on.
         "otherSettings" => log.stage >= Stage::Menu,
-        "nothingToStart" | "secureBoot" | "installerDamaged" | "driverMissing" | "driverBroken" => log.stage >= Stage::AppleStarter,
+        // The menu can come back, and only then the drive is gone.
+        "nothingToStart" => log.stage >= Stage::Chosen,
+        "secureBoot" | "installerDamaged" | "driverMissing" | "driverBroken" => log.stage >= Stage::AppleStarter,
         "wrongMac" | "noRoomApple" | "noRoom" | "handOver" => log.stage >= Stage::HandedOver,
         _ => false,
     };
@@ -354,23 +476,50 @@ pub fn diagnose(log: Option<&Log>, crash: Option<&Crash>) -> Diagnosis {
             cause.sure = Sure::Possible;
         }
     }
-    let known = causes.iter().any(|cause| cause.sure < Sure::Possible);
+    causes.extend(held_by_hfs(log).filter(|_| crash.is_none()));
+    let mut known = causes.iter().any(|cause| cause.sure < Sure::Possible);
+    if let Some(cause) = ends_early(log).filter(|_| !known && crash.is_none()) {
+        causes.push(cause);
+        known = true;
+    }
     if !known && log.stage >= Stage::AppleStarter && crash.is_none() {
+        // From here on a good start and a stopped one leave the same log.
+        let (title, text) = if log.stage.can_be_good() {
+            ("If macOS stopped right at the beginning", "This file can't show if macOS stopped at all. Only if the text on the screen ended at once or the PC restarted: then the memory settings usually don't fit to the BIOS. If it went on for a while, the last lines on the screen say more than this file.")
+        } else {
+            ("macOS stops right at the beginning", "If the text on the screen ends at once or the PC restarts, the memory settings usually don't fit to the BIOS. If it goes on for a while, the last lines on the screen say more than this file.")
+        };
         causes.push(Cause {
-            id: "stopsAtOnce", sure: Sure::Possible, title: "macOS stops right at the beginning".into(),
-            text: "If the text on the screen ends at once or the PC restarts, the memory settings usually don't fit to the BIOS. If it goes on for a while, the last lines on the screen say more than this file.".into(),
-            lines: log.lines.iter().rev().take(3).rev().cloned().collect(), settings: MEMORY_SETTINGS.to_vec(), fixes: Vec::new(), tries: MEMORY.to_vec(),
+            id: "stopsAtOnce", sure: Sure::Possible, title: title.into(), text: text.into(),
+            lines: last_lines(log), settings: MEMORY_SETTINGS.to_vec(), fixes: Vec::new(), tries: MEMORY.to_vec(),
         });
     }
+    if arrow_lake(log) {
+        for cause in causes.iter_mut().filter(|cause| cause.tries == MEMORY) {
+            cause.tries.extend(ARROW_LAKE);
+        }
+    }
+    if threadripper(log) {
+        for cause in causes.iter_mut().filter(|cause| cause.tries.starts_with(&MEMORY)) {
+            cause.tries.insert(0, THREADRIPPER);
+        }
+    }
     if log.stage >= Stage::AppleStarter && crash.is_none() {
-        next.push("If macOS crashed, start the PC from the same drive once more and only wait for the start menu. OpenCore then saves the crash report as a file panic-….txt.".into());
+        if log.stage.can_be_good() {
+            next.push("Ask the person first: did the list of languages, the installer or macOS appear? Then this start was good. Change nothing.".into());
+        }
+        next.push(get_report(reports).into());
         next.push("Ask for a photo of the last lines on the screen. This file ends where macOS takes over.".into());
     }
     if log.stage == Stage::Unknown {
         next.push("Only mistakes are in this file. Turn the full start logs on, start once more and come back with the drive.".into());
     }
-    if log.stage == Stage::Settings {
-        next.push("Look at the last lines: the driver that OpenCore loaded last often is the one that stops it.".into());
+    let driver = log.lines.iter().rev().filter(|line| line.text.ends_with(LOADING)).find_map(|line| line.text.strip_prefix(DRIVER)?.split(" at ").next());
+    if let Some(driver) = driver.filter(|_| log.stage == Stage::Settings) {
+        next.push(format!("The driver that OpenCore loaded last often is the one that stops it. Here it was {driver}."));
+    }
+    if log.another_system() {
+        next.push("This start says nothing about macOS. Look at an older one, or ask the person to choose macOS or its installer in the start menu and to come back with the drive.".into());
     }
     if log.stage == Stage::Menu {
         next.push("Ask what happened in the start menu. If the keyboard did not work, look at UEFI/Input/KeySupport. If the installer was not in the list, look for the lines with \"OCB: Adding\" and \"OCB: Registering\".".into());
@@ -379,5 +528,9 @@ pub fn diagnose(log: Option<&Log>, crash: Option<&Crash>) -> Diagnosis {
         next.push("OpenCore ran out of room, so the end of the start is not in this file. The setting Misc/Debug/LogModules can leave parts out.".into());
     }
     causes.sort_by_key(|cause| cause.sure);
-    Diagnosis { stage: Some(log.stage), summary: log.stage.words().into(), causes, next }
+    let summary = match &log.chosen {
+        Some(chosen) if log.another_system() => format!("{chosen} was chosen in the start menu, and not macOS."),
+        _ => log.stage.words().into(),
+    };
+    Diagnosis { stage: Some(log.stage), summary, causes, next }
 }

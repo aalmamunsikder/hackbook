@@ -389,7 +389,11 @@ fn the_first_core_processors() {
     assert_eq!(arrandale.gives(HighSierra, "L0 MacBookPro8,1").evidence, Evidence::Uncertain);
     arrandale.gives(Monterey, "L0 MacBookPro11,4");
     let penryn = desktop(C::Penryn, "9550", 4, &polaris);
-    assert_eq!(penryn.choose(HighSierra), Err(SmbiosError::GenerationUnsupported));
+    assert_eq!(penryn.gives(HighSierra, "D0 MacPro6,1").evidence, Evidence::Uncertain);
+    // No Mac fits one that shows the picture with its own graphics.
+    for old in [desktop(C::Clarkdale, "650", 2, &[(intel(GpuFamily::IronLake), SCREEN)]), laptop(C::Penryn, "9550", 2, &[(intel(GpuFamily::IronLake), SCREEN)])] {
+        assert_eq!(old.choose(HighSierra), Err(SmbiosError::GenerationUnsupported));
+    }
 }
 
 #[test]
@@ -841,10 +845,9 @@ fn a_made_up_card_gives_a_reason_and_never_a_model() {
         pc.roles.insert(pc.display.clone(), SCREEN);
         pc.choose(Sequoia).unwrap_err()
     };
-    assert_eq!(ask(C::Penryn, "9550", FormFactor::Desktop), SmbiosError::GenerationUnsupported);
-    assert_eq!(ask(C::Penryn, "9550", FormFactor::Unknown), SmbiosError::GenerationUnsupported);
     for form in [FormFactor::Desktop, FormFactor::MiniPc] {
         assert_eq!(ask(C::AlderLakeS, "12400", form), SmbiosError::PlanMismatch);
+        assert_eq!(ask(C::Penryn, "9550", form), SmbiosError::PlanMismatch);
         assert_eq!(ask(C::AlderLakeS, "12400", form).no_model(), None, "a card would help");
     }
 }

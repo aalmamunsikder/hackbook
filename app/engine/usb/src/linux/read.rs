@@ -48,6 +48,13 @@ impl Places {
     fn block(&self, name: &str) -> PathBuf {
         self.root.join("sys/block").join(name)
     }
+
+    /// What a USB drive did not answer in time, as the kernel counts it. Its other number, `ioerr_cnt`, is no sign of a
+    /// bad contact: it grows with every question that a drive refuses, and good sticks refuse some.
+    pub fn errors(&self, name: &str) -> Option<u64> {
+        let text = fs::read_to_string(self.block(name).join("device/iotmo_cnt")).ok()?;
+        u64::from_str_radix(text.trim().strip_prefix("0x")?, 16).ok()
+    }
 }
 
 fn get<T: TryFrom<OwnedValue>>(properties: &Properties, name: &str) -> Option<T> {

@@ -348,6 +348,16 @@ fn the_ids_of_raid_controllers_ship_with_the_app() {
     }
 }
 
+/// The same answer as from a scan. Without it, such a laptop would get a table that is in the way of its touchpad.
+#[test]
+fn a_touchpad_that_can_use_smbus() {
+    for (code, way, capable) in [("SYNA7DB5", "PS/2", Tri::Yes), ("LEN0071", "PS/2", Tri::Unknown), ("SYNA7DB5", "I2C", Tri::Unknown)] {
+        let mut report = windows();
+        report["Input"] = json!({"Pad": {"Bus Type": "ACPI", "Device": code, "Device Type": way}});
+        assert_eq!(import(&report).profile.input[0].smbus_capable, capable, "{code} {way}");
+    }
+}
+
 #[test]
 fn names_that_people_chose_are_not_kept() {
     let mut report = windows();
@@ -494,6 +504,22 @@ fn ordinary_pcs_get_no_question_about_their_drives() {
     assert!(ordinary::PCS.iter().any(|pc| pc.linux && !pc.laptop));
 }
 
+/// The controller for the drives has the id of the 600 series, and only the one for USB has a new one.
+#[test]
+fn boards_of_the_800_series_need_no_question_about_the_board() {
+    let desktop = ordinary::PCS.iter().find(|pc| pc.name == "Ryzen 7 7700X desktop").unwrap().report();
+    for (name, usb, chipset) in [("X870E AORUS ELITE WIFI7", "1022-43FD", "X870E"), ("B850 board", "1022-43FC", "B850")] {
+        let mut report = desktop.clone();
+        report["Motherboard"]["Name"] = json!(name);
+        report["Motherboard"]["Chipset"] = json!(chipset);
+        report["USB Controllers"]["Example xHCI"]["Device ID"] = json!(usb);
+        let found = import_with_all_tables(&report);
+        let own = found.profile.board.chipset.value().unwrap();
+        assert_eq!((own.name.as_str(), own.class), (chipset, ChipsetClass::Amd800));
+        assert!(!asks(&found, QuestionCode::Motherboard), "{name}");
+    }
+}
+
 /// 64-bit, SSE4.2 and AVX2: without them, the check asks for another scan.
 fn deciding(report: &Value) -> [Tri; 3] {
     let features = import_with_all_tables(report).profile.cpu.features;
@@ -561,9 +587,14 @@ fn features_of_other_processors() {
     assert_eq!(see("Intel", pentium_4, "SSE, SSE2, SSE3", x64), [Yes, No, No]);
     // Newer ones with a similar name.
     for (maker, name) in [("Intel", "Intel(R) Pentium(R) CPU 4405U @ 2.10GHz"), ("Intel", "Intel(R) Xeon(R) CPU           X3440  @ 2.53GHz"),
-        ("Intel", "Intel(R) Xeon(R) CPU E31230 @ 3.20GHz"), ("AMD", "AMD Sempron(tm) 2650 APU with Radeon(tm) R3"), ("AMD", "AMD A8-6600K APU with Radeon(tm) HD Graphics")] {
+        ("Intel", "Intel(R) Xeon(R) CPU E31230 @ 3.20GHz")] {
         assert_eq!(see(maker, name, "SSE, SSE2, SSE3", x86), [Unknown; 3], "{name}");
         assert_eq!(see(maker, name, to_sse4_2, x86), [Yes, Yes, No], "{name}");
+    }
+    // For these the name is enough, even with a list that was cut off.
+    for name in ["AMD Sempron(tm) 2650 APU with Radeon(tm) R3", "AMD A8-6600K APU with Radeon(tm) HD Graphics", "AMD A10-7850K Radeon R7, 12 Compute Cores 4C+8G"] {
+        assert_eq!(see("AMD", name, "SSE, SSE2, SSE3", x86), [Yes, Yes, No], "{name}");
+        assert_eq!(see("AMD", name, to_sse4_2, x86), [Yes, Yes, No], "{name}");
     }
     // The last FX models for laptops have AVX2, and the others do not.
     let fx = "AMD FX-9830P RADEON R7, 12 COMPUTE CORES 4C+8G";
@@ -574,6 +605,21 @@ fn features_of_other_processors() {
     let modern = "Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz";
     assert_eq!(see("Intel", modern, to_sse4_2, x64), [Yes, Yes, Unknown]);
     assert_eq!(see("Intel", modern, "", x64), [Yes; 3]);
+}
+
+/// Reports have several names for the last Core 2 processors. The features tell them from the earlier ones.
+#[test]
+fn a_core_2_is_known_by_its_features() {
+    let codename = |name: &str, list: &str| {
+        let mut report = with(windows(), "/BIOS/System Type", json!("x64-based PC"));
+        report["CPU"] = json!({"Manufacturer": "Intel", "Processor Name": name, "Codename": "Yorkfield", "Core Count": "04", "CPU Count": "01", "SIMD Features": list});
+        import_with_all_tables(&report).profile.cpu.codename.value().copied()
+    };
+    let new = "SSE, SSE2, SSE3, SSSE3, SSE4.1";
+    assert_eq!(codename("Intel(R) Core(TM)2 Quad CPU    Q9550  @ 2.83GHz", new), Some(CpuCodename::Penryn));
+    assert_eq!(codename("Intel(R) Core(TM)2 Quad CPU    Q6600  @ 2.40GHz", "SSE, SSE2, SSE3, SSSE3"), None);
+    // Without a name that we know, a list that was cut off proves nothing.
+    assert_eq!(codename("Example Processor 1234", new), None);
 }
 
 /// The families that differ inside: Pentium and Celeron lack AVX2 until Comet Lake.

@@ -285,6 +285,87 @@ fn every_refusal_without_tables_is_foretold() {
     assert!(!told.is_empty() && told.values().all(|message| message.key.as_str() == "prepare.installerDriver"), "{told:?}");
 }
 
+/// Files from before have a driver that stops such a processor before the start menu. So new ones are offered.
+#[test]
+fn old_files_with_the_wrong_driver_for_the_installer_are_told() {
+    let net = Net::new();
+    let told = |pc: &TestPc, parts: &[&str]| -> Vec<NewDriver> {
+        let report = pc.report();
+        let old = parts.iter().map(|id| (id.parse().unwrap(), "1".to_owned())).collect();
+        let found = new_drivers(&pc.selection(&report), &pc.select().unwrap(), &net.catalogue, &old).unwrap();
+        found.into_iter().filter(|driver| driver.file.ends_with(".efi")).collect()
+    };
+    let mut old = with_codename(TestPc::intel_desktop(), CpuCodename::IvyBridge);
+    old.profile.cpu.display_name = "Intel Core i3-3220".into();
+    let legacy = NewDriver { file: "HfsPlusLegacy.efi".into(), device: Some("Intel Core i3-3220".into()) };
+    assert_eq!(told(&old, &["hfsplus"]), [legacy]);
+    assert_eq!(told(&old, &["hfspluslegacy"]), []);
+    assert_eq!(told(&old, &["opencore"]), []);
+    assert_eq!(told(&TestPc::intel_desktop(), &["hfsplus"]), []);
+}
+
+/// The release of VoodooI2C does not know the controller of a laptop with the 11th generation.
+#[test]
+fn old_files_with_a_touchpad_driver_that_does_not_fit_are_told() {
+    let all = real();
+    let told = |controller: &str, parts: &[&str]| -> Vec<String> {
+        let mut pc = TestPc::ice_lake_laptop();
+        pc.function((0, 0x15, 1), controller, 0x0C_8000);
+        pc.profile.input.push(touchpad("ELAN0001", Bus::I2c));
+        let report = pc.report();
+        let old = parts.iter().map(|id| (id.parse().unwrap(), "1".to_owned())).collect();
+        let found = new_drivers(&pc.selection(&report), &pc.select().unwrap(), &all, &old).unwrap();
+        found.into_iter().map(|driver| driver.file).filter(|file| file.contains("I2C")).collect()
+    };
+    assert_eq!(told("8086-A0E9", &["voodooi2c"]), ["VoodooI2C-Gen11.kext"]);
+    assert_eq!(told("8086-A0E9", &["voodooi2c-gen11"]), [""; 0]);
+    assert_eq!(told("8086-9D61", &["voodooi2c"]), [""; 0]);
+}
+
+fn touchpad(hid: &str, transport: Bus) -> InputDevice {
+    InputDevice {
+        key: DeviceKey::numbered(ChildKind::Input, 0),
+        name: "Touchpad".into(),
+        kind: InputKind::Touchpad,
+        transport,
+        acpi_hid: Some(hid.into()),
+        id: None,
+        acpi_path: None,
+        internal: Tri::Yes,
+        smbus_capable: Tri::Unknown,
+    }
+}
+
+/// A ThinkPad gets another driver than from Hackbook 1.4.0. The person can have the one from before back, and an
+/// older ThinkPad can ask for the new one.
+#[test]
+fn the_touchpad_of_a_thinkpad_has_two_drivers() {
+    use hackbook_config::variants::{Extra, VariantId as V};
+    let net = Net::new();
+    let plan = |codename, hid: &str, tries: &[V]| {
+        let mut pc = with_codename(TestPc::ice_lake_laptop(), codename);
+        pc.function((0, 0x1F, 4), "8086-34A3", 0x0C_0500);
+        pc.profile.input.push(touchpad(hid, Bus::Ps2));
+        pc.extras.variants = tries.to_vec();
+        pc.plan(&net).unwrap()
+    };
+    let kexts = |prepared: &Prepared| prepared.plan().kexts.iter().map(|kext| kext.bundle_path.to_string()).filter(|path| path.contains("Voodoo") || path.contains("RMI")).collect::<Vec<_>>();
+    let offered = |prepared: &Prepared, id| prepared.summary().variants.iter().any(|variant| variant.id == id);
+    // A touchpad that is not in the list has the drivers of 1.4.0.
+    let before = kexts(&plan(CpuCodename::IceLakeU, "LEN0001", &[]));
+    let new = plan(CpuCodename::IceLakeU, "LEN0071", &[]);
+    assert!(kexts(&new).contains(&"VoodooRMI.kext".to_owned()) && offered(&new, V::PlainTouchpad) && !offered(&new, V::Driver(Extra::SynapticsTouchpad)));
+    let back = plan(CpuCodename::IceLakeU, "LEN0071", &[V::PlainTouchpad]);
+    assert_eq!(kexts(&back), before);
+    assert!(!offered(&back, V::PlainTouchpad) && !offered(&back, V::Driver(Extra::SynapticsTouchpad)));
+
+    let asked = V::Driver(Extra::SynapticsTouchpad);
+    let old = plan(CpuCodename::IceLakeU, "LEN0097", &[]);
+    assert!(kexts(&old) == before && offered(&old, asked) && !offered(&old, V::PlainTouchpad));
+    let old = plan(CpuCodename::IceLakeU, "LEN0097", &[asked]);
+    assert!(kexts(&old) == kexts(&new) && !offered(&old, asked) && !offered(&old, V::PlainTouchpad));
+}
+
 /// Workstations, the first Core processors, the small ones and the newest ones. Without the name of
 /// the board, the settings come from the processor.
 #[test]
@@ -305,6 +386,20 @@ fn uncommon_intel_processors_can_be_built() {
     surface.profile.board.system_manufacturer = Some("Microsoft Corporation".into());
     surface.profile.board.system_model = Some("Surface Laptop 3".into());
     assert_eq!(foretell(&surface, &all.catalogue), BTreeMap::new());
+}
+
+/// A PC with one of the last Core 2 processors that starts the new way: High Sierra, and nothing newer.
+#[test]
+fn a_core_2_can_be_built_for_high_sierra() {
+    let mut pc = with_codename(TestPc::intel_desktop(), CpuCodename::Penryn);
+    pc.profile.board.chipset = Fact::default();
+    let features = &mut pc.profile.cpu.features;
+    (features.sse4_1, features.sse4_2, features.avx2) = (Tri::Yes, Tri::No, Tri::No);
+    pc.profile.firmware.boot_mode = Fact::measured(BootMode::Uefi, "test");
+    let report = pc.report();
+    let possible: Vec<_> = report.releases.iter().filter(|verdict| verdict.status != ReleaseStatus::NotPossible).map(|verdict| (verdict.release, verdict.status)).collect();
+    assert_eq!(possible, [(MacRelease::HighSierra, ReleaseStatus::Experimental)]);
+    assert_eq!(foretell(&pc, &Net::new().catalogue), BTreeMap::new());
 }
 
 /// The first Threadrippers sit on X399, which needs the values of the first Ryzen boards. Later ones get a warning.

@@ -111,6 +111,33 @@ fn random_changes_do_no_harm() {
     assert_eq!(clean.plan(), busy_pc().plan());
 }
 
+/// Another table opens scopes of what the main table moves. Whatever it holds, the repair of the main table stays.
+#[test]
+fn another_table_never_stops_the_repair() {
+    let mut random = Random(0x5C09E5);
+    let touch = scope(&p("\\_SB.PCI0.I2C0.TPD0"), join([region(*b"AREA", 0, 0x1000, &[(*b"BITS", 8)]), method(*b"_STA", 0, give(int(15)))]));
+    let hub = scope(&p("\\_SB.PCI0.XHC.RHUB"), join([device(*b"HS01", adr(1)), when(int(1), device(*b"HS02", adr(2)))]));
+    let port = scope(&p("\\_SB.PCI0.XHC.RHUB.HS01"), name(*b"_UPC", package(vec![int(255), int(3), int(0), int(0)])));
+    let body = join([touch, hub, port]);
+    let repair = |other: RawTable| {
+        let plan = early_pc().with_table(other).plan();
+        let result = result(&plan, "06.R3");
+        (result.outcome, plan.patches.iter().filter(|patch| patch.comment.ends_with("is read later")).count(), result.reason.clone())
+    };
+    assert_eq!((repair(ssdt("MORE", Vec::new())).1, repair(ssdt("MORE", body.clone())).1), (2, 5));
+    for round in 0..1500 {
+        let mut other = ssdt("MORE", body.clone());
+        for _ in 0..1 + round % 4 {
+            let at = 36 + random.next(body.len());
+            let special = [0x5B, 0x10, 0x14, 0x82, 0xA0, 0x2F, 0x5E, 0x5C, 0x08, 0x06, 0x00, 0x81];
+            other.0[at] = if random.next(2) == 0 { special[random.next(12)] } else { random.next(256) as u8 };
+        }
+        fix_checksum(&mut other.0);
+        let found = repair(other.clone());
+        assert!(found.0 == AcpiOutcome::Generated && found.1 >= 2, "{round}: {found:?} {:02X?}", other.0);
+    }
+}
+
 #[test]
 fn pure_noise_does_no_harm() {
     let mut random = Random(7);

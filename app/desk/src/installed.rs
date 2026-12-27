@@ -3,16 +3,23 @@
 //!
 //! What macOS does not say is never called broken. It is a question then.
 
+mod agent;
 mod files;
+mod hibernate;
+#[cfg(all(test, target_os = "linux"))]
+mod made_up;
 mod repairs;
 mod startup;
 mod updates;
 
+pub use agent::{About, Plan, Tried, Wish};
 pub use files::{Backups, Change, Kept, Opened, Stick, Try};
+pub use hibernate::{Answer, Named, NoHibernation, Note};
 pub use repairs::{Card, Do, Problem, Repair, Tile};
 pub use startup::{set, startup, Look, Set, Startup};
 pub use updates::{Item, Ready, Updates};
 
+use files::Offered;
 use hackbook_core::after::Id;
 use hackbook_core::versions::Release;
 use hackbook_build::{Host, RealHost};
@@ -21,9 +28,11 @@ use hackbook_host::mac::{self, Programs, Rest, Seen};
 use hackbook_host::Folders;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The area while macOS runs. Everywhere else there is none.
 pub struct Home {
@@ -36,6 +45,8 @@ pub struct Home {
     seen: Mutex<Option<Seen>>,
     /// Partitions that were opened with the password and have no startup files. Nobody has to type it twice for them.
     empty: Mutex<Vec<String>>,
+    /// The stick that the last page of a repair has named, so that a change never goes to another place than the page said.
+    offered: Mutex<Option<Offered>>,
     /// The music that plays now.
     #[cfg(unix)]
     playing: Mutex<Option<std::process::Child>>,
@@ -48,12 +59,22 @@ struct Written(PathBuf);
 impl Programs for Written {
     fn ask(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
         let name = format!("{} {}", program.rsplit('/').next()?, arguments.join(" "));
-        let answers: BTreeMap<String, String> = serde_json::from_slice(&fs::read(&self.0).ok()?).ok()?;
-        // After the password a partition is open, and other answers count: "open diskutil list -plist".
-        let open = self.0.with_extension("open");
-        let answer = Some(()).filter(|()| open.exists()).and_then(|()| answers.get(&format!("open {name}"))).or_else(|| answers.get(&name))?;
+        // The window for the password stays open as long as a test has the file "mac.asks" there.
         if name.starts_with("osascript ") {
-            fs::write(open, "").ok()?;
+            // Each byte is one window.
+            let _ = File::options().append(true).create(true).open(self.0.with_extension("asked")).and_then(|mut file| io::Write::write_all(&mut file, b"."));
+        }
+        while name.starts_with("osascript ") && self.0.with_extension("asks").exists() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let answers: BTreeMap<String, String> = serde_json::from_slice(&fs::read(&self.0).ok()?).ok()?;
+        // After the password a partition is open, and other answers count: "open diskutil list -plist". What the last such
+        // command has answered comes before that, so that one can take back what another has done.
+        let open = self.0.with_extension("open");
+        let last = fs::read_to_string(&open).ok().and_then(|last| answers.get(&format!("{last} {name}")).or_else(|| answers.get(&format!("open {name}"))));
+        let answer = last.or_else(|| answers.get(&name))?;
+        if name.starts_with("osascript ") {
+            fs::write(open, answer).ok()?;
         }
         Some(answer.clone().into_bytes())
     }
@@ -75,6 +96,24 @@ fn failed(title: &str, body: &str) -> Failure {
     Failure::new(FailureKind::Other, title, body)
 }
 
+fn not_kept(_: io::Error) -> Failure {
+    failed("This could not be saved", "Check that your drive has free space, and try again.")
+}
+
+/// The window and every agent are programs of their own, and only one of them at a time gets the lock. It ends when the
+/// result is dropped. `None` if somebody else has it.
+fn lock(file: &Path) -> io::Result<Option<File>> {
+    let file = File::options().write(true).create(true).truncate(false).open(file)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
+}
+
+/// Nobody holds the answers for longer than a moment.
+const MOMENT: Duration = Duration::from_secs(5);
+
 impl Home {
     /// `None` if macOS does not run here.
     pub fn open() -> Option<Home> {
@@ -87,6 +126,7 @@ impl Home {
             programs,
             seen: Mutex::default(),
             empty: Mutex::default(),
+            offered: Mutex::default(),
             #[cfg(unix)]
             playing: Mutex::default(),
         })
@@ -97,10 +137,40 @@ impl Home {
         fs::read(&self.file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
     }
 
-    fn keep(&self, known: &Known) -> std::io::Result<()> {
+    /// Only for [`Self::change_known`], because another program can have saved something in between.
+    fn keep(&self, known: &Known) -> io::Result<()> {
         let new = self.file.with_extension("new");
         fs::write(&new, serde_json::to_vec(known)?)?;
         fs::rename(new, &self.file)
+    }
+
+    /// Changes what Hackbook remembers, and gives it back as it is now. Nothing of another program gets lost.
+    fn change_known(&self, change: impl FnOnce(&mut Known)) -> io::Result<Known> {
+        let end = Instant::now() + MOMENT;
+        let _one = loop {
+            match lock(&self.file.with_extension("lock"))? {
+                Some(one) => break one,
+                None if Instant::now() > end => return Err(io::ErrorKind::WouldBlock.into()),
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
+        let before = self.known();
+        let mut known = before.clone();
+        change(&mut known);
+        if known != before {
+            self.keep(&known)?;
+        }
+        Ok(known)
+    }
+
+    /// Before macOS asks for the password. With two such windows nobody could tell which one belongs to what.
+    fn only_window(&self) -> Result<Option<File>, Failure> {
+        match lock(&self.file.with_extension("password")) {
+            Ok(None) => Err(failed("macOS asks for the password already", "Another window of Hackbook or an AI agent waits for it. Answer that window or close it, and then try again. Nothing was changed.")),
+            Ok(one) => Ok(one),
+            // Without the file the person can still type the password.
+            Err(_) => Ok(None),
+        }
     }
 
     /// What macOS said the last time.
@@ -115,12 +185,23 @@ impl Home {
     /// Takes a few seconds.
     pub fn look(&self) -> Overview {
         self.empty.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.look_again()
+    }
+
+    /// The same for an agent, which looks before every request. Nobody types the password again for a partition without
+    /// startup files.
+    pub fn look_again(&self) -> Overview {
         let seen = mac::look(self.programs.as_ref());
-        let mut known = self.known();
-        known.saw(&seen);
-        known.woke_up(&seen);
+        let look = |known: &mut Known| {
+            known.saw(&seen);
+            known.woke_up(&seen);
+        };
         // Without the file the page is right all the same. Only the next one knows less.
-        let _ = self.keep(&known);
+        let known = self.change_known(look).unwrap_or_else(|_| {
+            let mut known = self.known();
+            look(&mut known);
+            known
+        });
         let view = overview(&seen, &known, RealHost.now());
         *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(seen);
         view
@@ -128,16 +209,20 @@ impl Home {
 
     /// The person has answered.
     pub fn tell(&self, id: Id, works: bool) -> Result<Overview, Failure> {
-        let mut known = self.known();
-        known.tell(id, works, RealHost.now());
-        self.keep(&known).map_err(|_| failed("This could not be saved", "Check that your drive has free space, and try again."))?;
+        let known = self.change_known(|known| {
+            known.tell(id, works, RealHost.now());
+            // Settings that did not help at first are on the stick only, so the page of the repair asks about them again.
+            if let Some(last) = known.tries.get_mut(&Problem::Sound).and_then(|tries| tries.last_mut()).filter(|last| works && id == Id::Sound && last.stick) {
+                last.failed = false;
+            }
+        }).map_err(not_kept)?;
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner).clone().unwrap_or_default();
         Ok(overview(&seen, &known, RealHost.now()))
     }
 
     /// The person has seen the first page.
     pub fn greeted(&self) {
-        self.change_known(|known| known.greeted = true);
+        let _ = self.change_known(|known| known.greeted = true);
     }
 
     /// Where the sound goes: `Headphones`. The music starts from the beginning if it plays already.
@@ -182,12 +267,18 @@ pub struct Known {
     /// The files that Hackbook opened last, and when their newest copy was made.
     pub opened: Option<Opened>,
     pub copied: Option<u64>,
+    /// The OpenCore in the files that this macOS starts with, if Hackbook knows it.
+    pub in_files: Option<InFiles>,
     /// The last starts of macOS, oldest first.
     pub boots: Vec<Boot>,
     /// The last start from a USB stick.
     pub rescue: Option<Rescue>,
     /// Changes of a repair that nobody has judged yet, oldest first.
     pub tries: BTreeMap<Problem, Vec<Try>>,
+    /// macOS sleeps without hibernating, and what was set before.
+    pub no_hibernation: Option<NoHibernation>,
+    /// How often an agent has done something. It only grows, so that no code fits twice.
+    pub deeds: u64,
 }
 
 /// One start of macOS.
@@ -201,6 +292,14 @@ pub struct Boot {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rescue {
     pub drive: String,
+    pub at: u64,
+}
+
+/// What the files had when Hackbook looked into them. An update counts only after the next start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InFiles {
+    /// `1.0.8`
+    pub opencore: String,
     pub at: u64,
 }
 
@@ -363,25 +462,26 @@ fn date(days: u64) -> (u64, usize, u64) {
     (if month <= 2 { year + 1 } else { year }, month as usize, day)
 }
 
-/// "today", or "on 20 December"
-fn day_words(at: u64, now: u64) -> String {
-    if now / DAY == at / DAY {
+/// "today", or "on 20 December". A day begins at midnight here and not in Greenwich.
+fn day_words(at: u64, now: u64, offset: Option<i64>) -> String {
+    let day = |time: u64| time.saturating_add_signed(offset.unwrap_or(0)) / DAY;
+    if day(now) == day(at) {
         return "today".into();
     }
-    let (_, month, day) = date(at / DAY);
+    let (_, month, day) = date(day(at));
     format!("on {day} {}", MONTHS[month - 1])
 }
 
 /// The log has the day of the person, and `now` counts for Greenwich. So one day more or less is still last night.
-fn night_words(rest: &Rest, now: u64) -> String {
+fn night_words(day: &str, now: u64) -> String {
     let near = (0..=2).any(|back| {
-        let (year, month, day) = date((now / DAY + 1).saturating_sub(back));
-        rest.day == format!("{year}-{month:02}-{day:02}")
+        let (year, month, date) = date((now / DAY + 1).saturating_sub(back));
+        day == format!("{year}-{month:02}-{date:02}")
     });
     if near {
         return "last night".into();
     }
-    let mut parts = rest.day.split('-').skip(1).filter_map(|part| part.parse::<usize>().ok());
+    let mut parts = day.split('-').skip(1).filter_map(|part| part.parse::<usize>().ok());
     match (parts.next().and_then(|month| MONTHS.get(month.wrapping_sub(1))), parts.next()) {
         (Some(month), Some(day)) => format!("on {day} {month}"),
         _ => "the last time".into(),
@@ -428,7 +528,7 @@ fn sound(seen: &Seen, known: &Known, now: u64) -> Finding {
     let told = known.told.get(&Id::Sound);
     let Some(sound) = &seen.sound else { return ("macOS did not say anything about it.".into(), State::Open, Some(Act::Play)) };
     match told {
-        Some(Told { works: true, at }) if sound.own || sound.output.is_some() => (format!("You heard it {}.", day_words(*at, now)), State::Good, None),
+        Some(Told { works: true, at }) if sound.own || sound.output.is_some() => (format!("You heard it {}.", day_words(*at, now, seen.offset)), State::Good, None),
         Some(Told { works: false, .. }) => ("You did not hear it.".into(), State::Bad, Some(Act::Look)),
         _ if sound.own => ("The driver is running. Do you hear it?".into(), State::Open, Some(Act::Play)),
         _ => match &sound.output {
@@ -459,18 +559,24 @@ fn usb(seen: &Seen) -> Finding {
     }
 }
 
-fn sleep(seen: &Seen, now: u64) -> Finding {
+fn sleep(seen: &Seen, known: &Known, now: u64) -> Finding {
+    if let Some((words, _)) = hibernate::waits(seen, known) {
+        return (words.into(), State::Open, Some(Act::Look));
+    }
+    if let Some(missed) = hibernate::missed(seen, known) {
+        return (format!("macOS wrote down no waking {}.", night_words(&missed.day, now)), State::Open, Some(Act::Look));
+    }
     let Some(rest) = &seen.rest else { return ("It has not slept in the last days.".into(), State::Open, None) };
     match woke_alone(rest) {
-        0 if rest.long >= NIGHT => (format!("It slept well {}.", night_words(rest, now)), State::Good, None),
+        0 if rest.long >= NIGHT => (format!("It slept well {}.", night_words(&rest.day, now)), State::Good, None),
         0 => ("It slept and woke up again.".into(), State::Good, None),
-        count => (format!("It woke up by itself {} {}.", times(count), night_words(rest, now)), State::Bad, Some(Act::Look)),
+        count => (format!("It woke up by itself {} {}.", times(count), night_words(&rest.day, now)), State::Bad, Some(Act::Look)),
     }
 }
 
-fn account(known: &Known, now: u64) -> Finding {
+fn account(seen: &Seen, known: &Known, now: u64) -> Finding {
     match known.told.get(&Id::Account) {
-        Some(Told { works: true, at }) => (format!("You said {} that messages arrive.", day_words(*at, now)), State::Good, None),
+        Some(Told { works: true, at }) => (format!("You said {} that messages arrive.", day_words(*at, now, seen.offset)), State::Good, None),
         Some(Told { works: false, .. }) => ("You can't sign in yet.".into(), State::Bad, Some(Act::Look)),
         None => ("Only you can see if messages arrive.".into(), State::Open, None),
     }
@@ -494,8 +600,8 @@ pub fn overview(seen: &Seen, known: &Known, now: u64) -> Overview {
         row(Id::Sound, "sound", "Sound", sound(seen, known, now)),
         row(Id::Internet, "wifi", "Wi-Fi and Bluetooth", internet(seen)),
         row(Id::Usb, "usb", "USB sockets", usb(seen)),
-        row(Id::Sleep, "moon", "Sleep", sleep(seen, now)),
-        row(Id::Account, "account", "Apple Account", account(known, now)),
+        row(Id::Sleep, "moon", "Sleep", sleep(seen, known, now)),
+        row(Id::Account, "account", "Apple Account", account(seen, known, now)),
         row(Id::Start, "drive", "Start without the stick", start(seen, known)),
     ];
     let count = |state| rows.iter().filter(|row| row.state == state).count();
@@ -540,7 +646,7 @@ pub fn overview(seen: &Seen, known: &Known, now: u64) -> Overview {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hackbook_host::mac::{Cause, Drive, Graphics, Moment, Sound, Usb};
+    use hackbook_host::mac::{Cause, Drive, Graphics, Moment, Socket, Sound, Usb};
 
     pub(super) const NOW: u64 = 1_798_113_600; // 2026-12-24 12:00
 
@@ -552,20 +658,24 @@ mod tests {
             cpu: Some("Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz".into()),
             model: Some("iMac20,1".into()),
             graphics: vec![Graphics { name: "AMD Radeon RX 6600".into(), driver: true }],
-            sound: Some(Sound { own: true, output: Some("Headphones".into()) }),
+            sound: Some(Sound { own: true, output: Some("Headphones".into()), socket: Socket::Own }),
             wifi: Some(true),
             bluetooth: Some(true),
             usb: Some(Usb { ports: 11, too_many: false }),
             rest: Some(Rest {
                 day: "2026-12-23".into(),
+                since: NOW - 46_200,
                 moments: vec![Moment { at: "23:10".into(), woke: None, alone: false }, woke("07:30", Cause::PowerButton, false)],
                 asleep: 500,
                 long: 500,
             }),
+            missed: None,
+            hibernation: None,
             home: Some(Drive { name: "WD Blue SN570".into(), usb: false }),
             started: Some(Drive { name: "WD Blue SN570".into(), usb: false }),
             place: Some("69A8AF57".into()),
             booted: Some(NOW - 3600),
+            offset: Some(0),
             patched: false,
         }
     }
@@ -661,6 +771,18 @@ mod tests {
         assert_eq!(release_of("26.7.5"), Some(Release::Tahoe));
         assert_eq!((release_of("27.3.1"), release_of("10.12")), (None, None));
         assert_eq!((date(0), date(NOW / DAY), date(11_016)), ((1970, 1, 1), (2026, 12, 24), (2000, 2, 29)));
+    }
+
+    /// Yesterday evening in Dhaka and this morning are one day in Greenwich, and an evening in New York is two.
+    #[test]
+    fn a_day_begins_at_midnight_here() {
+        let (six, evening) = (6 * 3600, NOW + 5 * 3600);
+        assert_eq!(day_words(evening, evening + six, Some(21_600)), "on 24 December");
+        assert_eq!(day_words(evening + 3600, evening + six, Some(21_600)), "today");
+        let evening = NOW + 11 * 3600;
+        assert_eq!(day_words(evening, evening + 2 * 3600, Some(-18_000)), "today");
+        assert_eq!(day_words(evening + 2 * 3600, evening + DAY, Some(-18_000)), "on 24 December");
+        assert_eq!(day_words(evening, evening + 2 * 3600, None), "on 24 December");
     }
 
     #[test]

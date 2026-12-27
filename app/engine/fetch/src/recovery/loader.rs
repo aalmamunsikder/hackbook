@@ -20,6 +20,12 @@ use crate::{Cache, Cancel, Clock, DiskSpace, FetchError, Http, Request};
 
 /// Tries without any progress.
 const ATTEMPTS: u32 = 4;
+/// The same for a download that waits until the internet is back. With the pauses below it is more than six hours.
+const PATIENT: u32 = 200;
+/// The internet is there, because Apple has answered, but the connection breaks before anything new comes.
+const BROKEN: u32 = 12;
+/// Seconds between two tries, at most.
+const LONGEST_PAUSE: u64 = 120;
 
 /// What the tries of one download know from each other.
 pub(super) struct Tries {
@@ -29,6 +35,8 @@ pub(super) struct Tries {
     pub checked: u64,
     /// A part was wrong once already.
     pub damaged: bool,
+    /// Apple has answered in this try, so the internet is there.
+    pub answered: bool,
 }
 
 pub(super) struct Loader<'a> {
@@ -45,12 +53,38 @@ impl Loader<'_> {
         cancel: &Cancel,
         mut work: impl FnMut(&mut Tries) -> Result<T, FetchError>,
     ) -> Result<T, FetchError> {
-        let mut tries = Tries { resume: true, checked: 0, damaged: false };
+        self.tries(cancel, None, |tries, _| work(tries))
+    }
+
+    /// For many gigabytes, which nobody sits next to: if the internet goes away in the middle, it waits until it is
+    /// back, and `meter` says so. Before the first answer it gives up as soon as [`Loader::with_retries`] does.
+    pub fn with_patience<T>(
+        &self,
+        cancel: &Cancel,
+        meter: &mut Meter<'_>,
+        mut work: impl FnMut(&mut Tries, &mut Meter<'_>) -> Result<T, FetchError>,
+    ) -> Result<T, FetchError> {
+        self.tries(cancel, Some(meter), |tries, meter| match meter {
+            Some(meter) => work(tries, meter),
+            None => Err(FetchError::Interrupted),
+        })
+    }
+
+    fn tries<'m, 'p, T>(
+        &self,
+        cancel: &Cancel,
+        mut meter: Option<&'m mut Meter<'p>>,
+        mut work: impl FnMut(&mut Tries, Option<&mut Meter<'p>>) -> Result<T, FetchError>,
+    ) -> Result<T, FetchError> {
+        let mut tries = Tries { resume: true, checked: 0, damaged: false, answered: false };
         let mut attempt = 1u32;
+        // Apple has answered at least once, and whether the internet was away at the last try.
+        let (mut reached, mut away) = (false, false);
         loop {
             cancel.check()?;
             let before = tries.checked;
-            let error = match work(&mut tries) {
+            tries.answered = false;
+            let error = match work(&mut tries, meter.as_deref_mut()) {
                 Ok(done) => return Ok(done),
                 Err(error) => error,
             };
@@ -58,7 +92,20 @@ impl Loader<'_> {
             if tries.checked > before {
                 attempt = 1;
             }
-            let usual = 3u64.saturating_pow(attempt.saturating_sub(1));
+            reached |= tries.answered;
+            let broke = matches!(error, FetchError::Offline | FetchError::Interrupted);
+            let was_away = std::mem::replace(&mut away, broke && !tries.answered);
+            // The time without internet does not count for what comes after it.
+            if was_away && !away {
+                attempt = 1;
+            }
+            let patient = meter.as_deref_mut().filter(|_| broke && reached);
+            let most = match &patient {
+                Some(_) if away => PATIENT,
+                Some(_) => BROKEN,
+                None => ATTEMPTS,
+            };
+            let usual = 3u64.saturating_pow(attempt.saturating_sub(1)).min(LONGEST_PAUSE);
             let pause = match error {
                 FetchError::Offline | FetchError::Interrupted | protocol::TROUBLE => usual,
                 FetchError::Busy { retry_after_seconds: Some(seconds) } if seconds <= LONGEST_WAIT => seconds,
@@ -68,8 +115,11 @@ impl Loader<'_> {
                 }
                 _ => return Err(error),
             };
-            if attempt >= ATTEMPTS {
+            if attempt >= most {
                 return Err(error);
+            }
+            if let Some(meter) = patient {
+                meter.wait();
             }
             self.clock.wait(Duration::from_secs(pause).saturating_add(self.clock.jitter()), cancel);
             attempt = attempt.saturating_add(1);

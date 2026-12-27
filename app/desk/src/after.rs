@@ -28,6 +28,13 @@ fn not_saved() -> Failure {
     Failure::new(FailureKind::Other, "This could not be saved", "Check that your drive has free space, and try again.")
 }
 
+/// To take OpenCore out again, the helper has to know which drive is meant. The page does not name one, and with two
+/// drives of Hackbook nobody could tell.
+fn known_place(step: Step, answers: &Answers) -> Option<String> {
+    let listed = answers.listed.as_ref().filter(|_| step == Step::Out)?;
+    Some(listed.place.id.clone()).filter(|id| !id.is_empty())
+}
+
 impl After<'_> {
     fn store(&self) -> Option<(Folders, IdentityStore, PcKey)> {
         // A report can come from another PC of the same kind.
@@ -103,7 +110,8 @@ impl After<'_> {
 
     /// Changes the start list of this PC. Nothing is lost if that can't be remembered: the page then begins again.
     pub fn start_list(&self, step: Step, place: Option<&str>) -> Result<Outcome, Failure> {
-        let (outcome, listed) = first::outcome(step, crate::first::change(step, place)?)?;
+        let place = place.map(str::to_owned).or_else(|| known_place(step, &self.answers()));
+        let (outcome, listed) = first::outcome(step, crate::first::change(step, place.as_deref())?)?;
         if let Some(listed) = listed {
             let mut answers = self.answers();
             answers.listed = listed;
@@ -154,4 +162,20 @@ fn change_own(build: &str, number: u16) -> Option<PathBuf> {
 /// The change of [`Visit::plan`] for this number.
 pub fn sound(number: u16) -> String {
     format!("{SOUND}{number}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hackbook_core::first::Listed;
+    use hackbook_usb::start_list::Place;
+
+    #[test]
+    fn the_drive_is_known_when_opencore_is_taken_out_again() {
+        let listed = |id: &str| Answers { listed: Some(Listed { step: Step::Always, place: Place { id: id.into(), drive: "WD Blue".into(), systems: Vec::new() } }), ..Answers::default() };
+        assert_eq!(known_place(Step::Out, &listed("c12a7328")).as_deref(), Some("c12a7328"));
+        // The other steps can have several to choose from, and the person says which.
+        assert_eq!(known_place(Step::Once, &listed("c12a7328")), None);
+        assert!(known_place(Step::Out, &listed("")).is_none() && known_place(Step::Out, &Answers::default()).is_none());
+    }
 }

@@ -2,6 +2,7 @@
 // `state.mac` = macOS runs here, and `state.home` is the last look at it.
 import * as core from "../core.js";
 import { button, dot, esc, heading, icon, kindOf, note, single, tower, words } from "../parts.js";
+import { tellButton } from "../tell.js";
 import { ring } from "./after.js";
 import { mayLook, openFiles, openRepair, withoutStick } from "./area.js";
 
@@ -31,7 +32,11 @@ function line(row, can) {
 const can = () => () => true;
 
 /** What the button of a row opens. */
-const openRow = (app, { id }) => (id === "start" ? withoutStick(app) : openRepair(app, id));
+function openRow(app, { id, told, state }) {
+  if (id !== "start") return openRepair(app, id);
+  // After a no only the person can say that it works now.
+  return told && state === "bad" ? ask(app, id, [{ label: "How...", value: "how" }]) : withoutStick(app);
+}
 
 /** The first page in macOS. */
 const hello = (view) => split(`${tower(0.62, true, kindOf(view))}<div class="caption"><b>This PC</b>It runs ${esc(view.macos)}</div>`,
@@ -56,7 +61,7 @@ export const overview = page({
   title: "Overview",
   cls: "works",
   status: ({ state }) => (state.home?.first ? "Hackbook sends nothing about this PC to anybody." : state.home?.news) ?? "Hackbook only looks. It changes nothing, and it needs no password.",
-  buttons: (app) => (app.state.home?.first ? [{ label: "Continue", act: () => greet(app) }] : app.state.home ? [{ label: "Check Again", act: () => lookAgain(app) }] : []),
+  buttons: (app) => (app.state.home?.first ? [{ label: "Continue", act: () => greet(app) }] : app.state.home ? [tellButton(app), { label: "Check Again", act: () => lookAgain(app) }] : []),
   view(app) {
     const { home: view } = app.state;
     if (!view) return split(tower(0.62, true, "pc"), `${heading("Your hackintosh is running", "Hackbook looks at it now. That takes a few seconds.")}${note("shield", "Nothing leaves this PC", "Hackbook sends nothing about it to anybody.")}`);
@@ -87,14 +92,16 @@ async function tell(app, id, works) {
   app.redraw();
 }
 
-async function ask(app, id) {
+async function ask(app, id, more = []) {
   const { title, body, no, yes } = QUESTIONS[id];
   const works = await app.sheet({
     title,
     body,
-    buttons: [{ label: "Not Now", value: null }, { label: no, value: false }, { label: yes, kind: "primary", value: true }],
+    wide: more.length > 0,
+    buttons: [{ label: "Not Now", value: null }, ...more, { label: no, value: false }, { label: yes, kind: "primary", value: true }],
     cancel: null,
   });
+  if (works === "how") return withoutStick(app);
   if (works !== null) await tell(app, id, works);
 }
 

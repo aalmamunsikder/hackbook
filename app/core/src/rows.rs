@@ -1,4 +1,4 @@
-//! The six rows of the check page, and what will not work.
+//! The rows of the check page, and what will not work.
 
 use crate::drives::{may_not_show_in, MAY_NOT_SHOW};
 use crate::pc::{mac, Pc};
@@ -6,7 +6,7 @@ use crate::report::{Note, Part, PartKind, Tone};
 use crate::versions::Release;
 use crate::words::{listed, short, Question};
 use hackbook_types::{
-    AudioRole, DeviceCategory, DeviceKey, DeviceVerdict, FormFactor, GpuKind, GpuRole, GraphicsDriver, Message, Need, NetKind, NetworkDevice, Stability, SupportCell, SupportPath, Tri,
+    AudioRole, DeviceCategory, DeviceKey, DeviceVerdict, DeepSleep, FormFactor, GpuKind, GpuRole, GraphicsDriver, Message, Need, NetKind, NetworkDevice, Stability, SupportCell, SupportPath, Tri,
 };
 use serde::Serialize;
 
@@ -27,6 +27,8 @@ const NO_DRIVER: &str = "No macOS driver";
 
 /// The model of a row that this PC does not need.
 pub(crate) const NOT_HERE: &str = "Not in this PC";
+/// The model of the row about sleep if the firmware has none that macOS can use.
+pub(crate) const NO_DEEP_SLEEP: &str = "No deep sleep found";
 
 /// What will not work with macOS and has no row of its own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -46,7 +48,34 @@ pub struct Missing {
 
 impl Pc {
     pub(crate) fn parts(&self, main: Option<Release>) -> Vec<Part> {
-        vec![self.cpu(main), self.gpu(main), self.drive_part(main), self.sound(main), self.network(NetKind::Ethernet, main), self.network(NetKind::WiFi, main)]
+        let mut rows = vec![self.cpu(main), self.gpu(main), self.drive_part(main), self.sound(main), self.network(NetKind::Ethernet, main), self.network(NetKind::WiFi, main)];
+        if let Some(sleep) = main.and_then(|_| self.sleep()) {
+            // A socket that the laptop does not have makes room for it.
+            rows.retain(|row| row.kind != PartKind::Cable || row.model != NOT_HERE);
+            rows.push(sleep);
+        }
+        rows
+    }
+
+    /// Only about a laptop, and only if the firmware says it. It stops nothing and changes no file.
+    /// Source: Dortania's OpenCore Post-Install, "Fixing Sleep": macOS sleeps with an "S3 call" to the devices.
+    fn sleep(&self) -> Option<Part> {
+        if !self.is_laptop() {
+            return None;
+        }
+        let (model, answer, title, first) = match self.profile().firmware.deep_sleep.or_unknown() {
+            DeepSleep::NotFound => (
+                NO_DEEP_SLEEP, "With limits", "This laptop may not sleep in macOS",
+                "It seems to have only the light sleep of Windows, and macOS needs deep sleep. Shut it down instead of closing the lid.",
+            ),
+            DeepSleep::LightPreferred => (
+                "Made for light sleep", "Not sure", "Sleep may not work in macOS",
+                "This laptop prefers the light sleep of Windows, and macOS needs deep sleep. If it does not wake up, shut it down instead of closing the lid.",
+            ),
+            DeepSleep::Found | DeepSleep::Unknown => return None,
+        };
+        let body = format!("{first} Some BIOSes can turn deep sleep on, and the guide shows you how. You can continue now.");
+        Some(part(PartKind::Sleep, "Sleep", model.into(), answer.into(), Tone::Care, Question::new(title, body)))
     }
 
     /// Answer, colour and note for one device in one version.
@@ -58,6 +87,8 @@ impl Pc {
             PartKind::Sound => DeviceCategory::Audio,
             PartKind::Cable => DeviceCategory::Ethernet,
             PartKind::Wifi => DeviceCategory::WiFi,
+            // No device, so nothing has a verdict about it.
+            PartKind::Sleep => DeviceCategory::Other,
         };
         let verdict = self.verdict_of(key, category);
         let (answer, tone) = answer(verdict, main);
@@ -246,6 +277,15 @@ impl Pc {
     fn has_built_in_screen(&self) -> bool {
         let profile = self.profile();
         profile.has_internal_panel.is_yes() || matches!(profile.form_factor.or_unknown(), FormFactor::Laptop | FormFactor::Tablet | FormFactor::AllInOne)
+    }
+
+    /// Bluetooth has no row, so its experiment is told with the notes about the PC. One chip that is none is enough.
+    pub(crate) fn young_bluetooth(&self, main: Option<Release>) -> Option<Question> {
+        let release = mac(main?);
+        let radios = self.compat.devices.iter().filter(|d| d.category == DeviceCategory::Bluetooth);
+        let mut cells = radios.filter_map(|d| Some((d, d.support.get(&release)?))).peekable();
+        let first = cells.peek()?.0;
+        cells.all(|(_, cell)| cell.stability == Stability::Experimental).then(|| self.says(&first.message, main))
     }
 
     /// What has no row of its own and will not work in this version. A part that nobody knows is not in it.

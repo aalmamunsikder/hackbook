@@ -1,10 +1,10 @@
 //! Why a start stopped, in words for somebody who has never seen a log. The words of
 //! `hackbook-startlog` are for people who know the names of the settings, and for agents.
 
-use super::{Change, Done, Files, Setting, Tried, Work, REPAIR};
-use crate::logs::Starts;
-use hackbook_efi::{ChangeLine, Finding, Level, StartLogs};
-use hackbook_startlog::{Cause, Stage, Sure};
+use super::{Answer, Change, Done, Files, Setting, Tried, Work, BACK, REPAIR, SAVE_REPORT, SHOW_TEXT};
+use crate::logs::{Starts, Unread};
+use hackbook_efi::{ChangeLine, Finding, Level, StartLogs, APPLE_HFS_OLD};
+use hackbook_startlog::{Cause, Stage, Sure, THREADRIPPER};
 use serde::Serialize;
 use std::cmp::Ordering;
 
@@ -68,6 +68,17 @@ pub struct Way {
     pub reached: usize,
     /// The words at the next one. Nothing if the log does not say where it stopped.
     pub here: Option<&'static str>,
+    /// A log or a crash says it, or there surely was no start. Only then it is said to others.
+    pub known: bool,
+    /// The log of a good start ends here too, so this place is no warning.
+    pub open: bool,
+}
+
+impl Way {
+    /// Something else is known than how far macOS came.
+    fn unsure(reached: usize, here: &'static str) -> Way {
+        Way { stages: STAGES, reached, here: Some(here), known: false, open: false }
+    }
 }
 
 /// The page "Why it stopped".
@@ -75,6 +86,8 @@ pub struct Way {
 pub struct Why {
     pub kind: Kind,
     pub drive: String,
+    /// It surely is a USB stick.
+    pub stick: bool,
     pub way: Way,
     pub time: Option<Time>,
     pub sure: Option<Sure>,
@@ -93,6 +106,12 @@ pub struct Why {
     pub new_files: bool,
     /// The log can't show if the last try helped, so the window asks before the next one.
     pub ask: bool,
+    /// The log leaves it open, so the window asks what the screen showed last.
+    pub question: bool,
+    /// The log of a good start looks the same, so there is a way to say that the installer appeared.
+    pub good: bool,
+    /// The person has answered that before, and there is something to go on with.
+    pub answer: Option<Box<Answer>>,
     /// The last try did not help, so the next one takes its place.
     #[serde(skip)]
     pub in_vain: bool,
@@ -107,7 +126,7 @@ fn way(stage: Option<Stage>, crashed: bool) -> Way {
     let reached = match stage {
         // A crash report without its log: macOS itself has run.
         None if crashed => Some(5),
-        None => return Way { stages: STAGES, reached: 0, here: Some("It never started") },
+        None => return Way { known: true, ..Way::unsure(0, "It never started") },
         Some(Stage::Unknown) => None,
         Some(Stage::OpenCore) => Some(1),
         Some(Stage::Settings) => Some(2),
@@ -115,18 +134,22 @@ fn way(stage: Option<Stage>, crashed: bool) -> Way {
         Some(Stage::Chosen | Stage::AppleStarter) => Some(4),
         Some(Stage::Kernel | Stage::HandedOver) => Some(5),
     };
-    Way { stages: STAGES, reached: reached.unwrap_or(0), here: reached.map(|_| "It stopped here") }
+    let open = !crashed && stage.is_some_and(Stage::can_be_good);
+    Way { stages: STAGES, reached: reached.unwrap_or(0), here: reached.map(|_| if open { "The log ends here" } else { "It stopped here" }), known: reached.is_some(), open }
 }
+
+/// The keys for the list of drives, if nobody knows the maker of the PC.
+pub(super) const KEYS: &str = "F8, F9, F11, F12 or Esc";
 
 fn key_step(about: &About<'_>) -> Step {
     let name = about.name;
     match about.key {
         Some(key) => step(format!("Tap {key} when the screen goes dark"), format!("Choose {name} in the list.")),
-        None => step("Open the list of drives", format!("Tap F8, F9, F11, F12 or Esc when the screen goes dark. Choose {name}.")),
+        None => step("Open the list of drives", format!("Tap {KEYS} when the screen goes dark. Choose {name}.")),
     }
 }
 
-fn restart(about: &About<'_>) -> String {
+pub(super) fn restart(about: &About<'_>) -> String {
     let key = match about.key {
         Some(key) => format!("Tap {key} again and again as soon as the screen goes dark, until a list of drives appears. If nothing happens, restart and try Esc, F8, F9, F11 or F12."),
         None => "Tap Esc, F8, F9, F11 or F12 again and again as soon as the screen goes dark, until a list of drives appears. Which key it is depends on the maker of the PC.".into(),
@@ -163,6 +186,8 @@ fn plain(cause: &Cause, finding: Option<&Finding>) -> (String, String) {
         "kextRefused" => ("The drivers don't fit together", "OpenCore could not give them to macOS. Often one of them comes before another that it needs."),
         "otherSettings" => ("The settings are for another OpenCore", "OpenCore does not know some of its settings, or misses some."),
         "installerDamaged" => ("The macOS installer is damaged", "Apple's signature on it does not fit. Make the installer drive again: Hackbook then checks every file of it."),
+        "oldProcessor" => ("OpenCore stopped at one of its files", "The log ends while HfsPlus.efi was loaded. Some older processors can't run it. Another file does the same on every processor. If it stops here again after that, the drive may have lost its connection."),
+        "endsEarly" => ("The drive may have lost its connection", "The log ends right after OpenCore began, before it had loaded anything else from the drive. Often a USB drive has lost its connection then. Try another USB socket directly on the PC, without a hub, and another cable if it has one. If it stops there again, use another drive."),
         "nothingToStart" => ("OpenCore found nothing to start", "It saw neither the installer nor macOS on any drive."),
         "noRoom" => ("There is no room in the memory for macOS", "Turn Above 4G Decoding on and CSM off in the BIOS. If that does not help, install the newest BIOS from the maker."),
         "noRoomApple" => ("There is no room in the memory for macOS", "Turn Above 4G Decoding on and CSM off in the BIOS first. If that does not help, try these changes."),
@@ -177,7 +202,7 @@ fn plain(cause: &Cause, finding: Option<&Finding>) -> (String, String) {
         "crashClock" => ("The graphics run at a speed that macOS does not accept", "One start option for Intel graphics helps with that."),
         "crashPowerIntel" => ("macOS and the BIOS both control the processor", "One setting stops macOS from doing that."),
         "clocks" => ("The processor's clocks don't seem to agree", "The BIOS has changed one of them. macOS then waits for ever, right after it takes over. One more driver helps with that."),
-        "crashMce" => ("macOS counts more than one processor", "It needs one more driver on this PC. The log has the details for an AI agent."),
+        "crashMce" => ("macOS's driver for processor errors has crashed", "It doesn't fit this processor. One more driver turns it off."),
         "crashNetwork" => ("The driver for the network cable crashed", "macOS has problems with this network adapter. Turn it off in the BIOS to see if macOS goes further."),
         "crashTable" => ("macOS crashed while it read the hardware tables", "They describe the parts of this PC. The log has the details for an AI agent."),
         "crashSealed" => ("macOS did not find the chip of a Mac", "The driver VirtualSMC stands in for it, and it is missing or does not run."),
@@ -192,9 +217,9 @@ fn plain(cause: &Cause, finding: Option<&Finding>) -> (String, String) {
 }
 
 /// Ends of the texts above that only make sense with a button below them.
-const PROMISES: [&str; 7] = [" One more driver helps with that.", " These changes help then.", " If that does not help, try these changes.", " One setting helps with that.", " One start option for Intel graphics helps with that.", " One setting stops macOS from doing that.", " Without Apple's secure start, that can't happen."];
+const PROMISES: [&str; 8] = [" One more driver helps with that.", " One more driver turns it off.", " These changes help then.", " If that does not help, try these changes.", " One setting helps with that.", " One start option for Intel graphics helps with that.", " One setting stops macOS from doing that.", " Without Apple's secure start, that can't happen."];
 
-fn without_promise(text: &str) -> String {
+pub(super) fn without_promise(text: &str) -> String {
     match PROMISES.iter().find_map(|end| text.strip_suffix(end)) {
         Some(rest) => format!("{rest} Hackbook has no other change that helps with this. The log can tell an AI agent more."),
         None => text.to_owned(),
@@ -205,14 +230,20 @@ fn without_promise(text: &str) -> String {
 pub(super) const BY_SETTING: [&str; 7] = ["secureBootModel", "secureBoot", "wrongCore", "handOver", "crashCores", "crashClock", "crashPowerIntel"];
 
 pub(super) const CLOCK_DRIVER: &str = "CpuTscSync.kext";
+/// Turns the driver of macOS off that reports errors of the processor.
+pub(super) const MCE_DRIVER: &str = "AppleMCEReporterDisabler.kext";
 
 /// A driver that solves a reason, if the files don't have it yet.
-fn driver(id: &str) -> Option<(Repair, Work)> {
-    if id != "clocks" {
-        return None;
-    }
+fn driver(id: &str, files: &Files) -> Option<(Repair, Work)> {
+    let (title, file) = match id {
+        "clocks" if !files.has_clock_driver && !files.amd => ("Add the driver", CLOCK_DRIVER),
+        "crashMce" if !files.has_mce_driver => ("Add the driver", MCE_DRIVER),
+        // The editor switches the other one off.
+        "oldProcessor" => ("Exchange the file", APPLE_HFS_OLD),
+        _ => return None,
+    };
     let text = "Hackbook downloads it from the maker and puts it on the installer drive. The macOS installer stays as it is.";
-    Some((Repair { title: "Add the driver".into(), text: text.into(), get: true }, Work::Get(vec![CLOCK_DRIVER.into()])))
+    Some((Repair { title: title.into(), text: text.into(), get: true }, Work::Get(vec![file.into()])))
 }
 
 /// Settings that solve a reason, where the reason names them.
@@ -245,7 +276,7 @@ fn repair_finding(finding: &Finding) -> Option<(Repair, Work)> {
         "scan" => "Let OpenCore look at every drive",
         "keys" => "Put the settings right",
         "missing" => "Go on without it",
-        "smc" => "Take one of them out",
+        "smc" | "bluetooth" | "graphics" => "Take one of them out",
         _ => "Change the setting",
     };
     Some((Repair { title: title.into(), text: ON_THE_DRIVE.into(), get: false }, Work::Fix(finding.id.clone())))
@@ -256,28 +287,32 @@ fn repair_logs() -> (Repair, Work) {
     (Repair { title: "Turn the full log on".into(), text: text.into(), get: true }, Work::Logs)
 }
 
-fn tries(cause: &Cause, files: &Files, tried: Option<&Tried>) -> Vec<Try> {
+fn tries(cause: &Cause, files: &Files, all: &[String]) -> Vec<Try> {
     // The usual one comes first, except where the plan for a PC says something else.
     let mut wanted = files.tries.clone();
-    wanted.retain(|id| cause.tries.contains(id) && !tried.is_some_and(|tried| tried.all.iter().any(|old| old == id)));
-    let untouched = tried.is_none_or(|tried| tried.all.is_empty());
-    wanted.into_iter().enumerate().map(|(index, id)| {
+    // The files say whether the PC has a Threadripper. A log is not always there.
+    let fits = |id: &str| cause.tries.contains(&id) || id == THREADRIPPER && cause.tries.contains(&"otherMemorySettings");
+    wanted.retain(|id| fits(id) && !all.iter().any(|old| old == id));
+    wanted.into_iter().map(|id| {
         let (title, text) = match id {
-            "otherMemorySettings" => ("Other settings for the memory", "Some PCs start only with it."),
-            "flipVirtualMap" => ("One more setting for the memory", "Changes a single setting."),
-            "fewerMemoryChanges" => ("Fewer changes to the memory", "For some PCs with a Threadripper processor."),
-            _ => ("Another place for the parts in memory", "Only if the BIOS has no Above 4G Decoding."),
+            "otherMemorySettings" => (OTHER_SETTINGS, "They change how macOS gets its memory."),
+            "flipVirtualMap" => (ONE_SETTING, "Changes a single setting."),
+            "noProcessorInfo" => (NO_PROCESSOR, "Some PCs with this processor may start only that way."),
+            "noIsolationTable" => (NO_TABLE, "Hides a table of the BIOS that macOS does not need here."),
+            "fewerMemoryChanges" => (FEWER_CHANGES, "For some PCs with a Threadripper processor."),
+            _ => (OTHER_PLACE, "Only if the BIOS has no Above 4G Decoding."),
         };
-        let text = match (index, untouched) {
-            // This one depends on the BIOS, not on the order.
-            _ if id == "pciAddresses" => text.to_owned(),
-            (0, true) => format!("Try this first. {text}"),
-            (0, false) => format!("Try this next. {text}"),
-            _ => text.to_owned(),
-        };
-        Try { id, title, text }
+        Try { id, title, text: text.to_owned() }
     }).collect()
 }
+
+// The names of the changes, the same on every page.
+pub(super) const OTHER_SETTINGS: &str = "Other startup settings";
+pub(super) const ONE_SETTING: &str = "One more startup setting";
+pub(super) const NO_PROCESSOR: &str = "macOS reads the processor by itself";
+pub(super) const NO_TABLE: &str = "Hide the VT-d table";
+pub(super) const FEWER_CHANGES: &str = "Fewer changes to the memory";
+pub(super) const OTHER_PLACE: &str = "Another place for the parts in memory";
 
 /// The reason to show. Things that did no harm are only shown if there is nothing else.
 fn main_cause(starts: &Starts) -> Option<&Cause> {
@@ -294,54 +329,73 @@ fn by_stage(stage: Stage, name: &str) -> (String, String) {
     let (title, text) = match stage {
         Stage::Unknown => ("The log is too short to tell", "It has only mistakes in it, not the steps of the start.".into()),
         Stage::OpenCore => ("OpenCore stopped before its settings", format!("It began, but did not get further. Make the files on {name} again if this happens twice.")),
-        Stage::Settings => ("The start menu did not appear", "Often the file that OpenCore loaded last holds it up. Its name is in the last lines of the log.".into()),
+        Stage::Settings => ("The start menu did not appear", "Often the file that OpenCore loaded last holds it up. Its name is near the end of the log.".into()),
         Stage::Menu => ("Nothing was chosen in the start menu", "The menu was there, but macOS was not started from it. If Install macOS was not in it, press the space bar once. If the keyboard did not work, plug it into another USB socket.".into()),
         Stage::Chosen => ("macOS did not begin to load", "It was chosen in the start menu, but nothing came after that. The installer on the drive may be damaged.".into()),
-        Stage::AppleStarter | Stage::Kernel | Stage::HandedOver => ("macOS stopped at the beginning", "The log ends there.".into()),
+        Stage::AppleStarter => (STOPPED, "The log ends there.".into()),
+        Stage::Kernel | Stage::HandedOver => (TOOK_OVER, "The log ends there, and only you know what came next.".into()),
     };
     (title.into(), text)
 }
 
-const NOTHING_CHANGED: &str = "Nothing is changed until you say so.";
+const STOPPED: &str = "macOS stopped at the beginning";
+/// After that a good start and a stopped one look the same in the log.
+const TOOK_OVER: &str = "macOS took over";
+pub(super) const NOTHING_CHANGED: &str = "Nothing is changed until you say so.";
+
+fn empty(name: &str, way: Way, time: Option<Time>, log: bool) -> Why {
+    Why {
+        kind: Kind::Reason, drive: name.to_owned(), stick: false, way, time, sure: None, title: String::new(), text: String::new(), compared: None, repair: None,
+        tries: Vec::new(), steps: Vec::new(), log, make_again: false, new_files: false, ask: false, question: false, good: false, answer: None, in_vain: false,
+        restart: None, status: NOTHING_CHANGED,
+    }
+}
+
+/// A reason in the line that the person has typed. `stage`: how far the log goes.
+pub(super) fn typed(cause: &Cause, files: &Files, all: &[String], about: &About<'_>, stage: Option<Stage>, log: bool) -> (Why, Option<Work>) {
+    let mut why = empty(about.name, way(stage, true), None, log);
+    let work = reason(&mut why, cause, files, all);
+    (why, work)
+}
+
+/// The usual system has started instead, whatever the last log says.
+pub(super) fn passed_by(files: &Files, about: &About<'_>) -> Why {
+    let mut why = empty(about.name, way(None, false), None, false);
+    why.kind = Kind::NotStarted;
+    why.title = "The PC did not start from the drive".into();
+    why.text = "Your usual system started instead, so the PC went past the drive. The log on it is from a start before that.".into();
+    not_started(&mut why, files, about);
+    why
+}
 
 pub(super) fn explain(starts: &Starts, files: &Files, tried: Option<&Tried>, about: &About<'_>) -> (Why, Option<Work>) {
     let stage = starts.diagnosis.stage;
-    let explained = starts.log.as_ref().or(starts.crash.as_ref());
+    let explained = starts.log.as_ref().or(starts.crash.as_ref()).or(starts.unread.as_ref().map(|one| &one.name));
     let time = explained.map(|name| Time { at: name.time.replace(' ', "T"), world: crate::logs::clock_is_world_time() });
-    let mut why = Why {
-        kind: Kind::Reason,
-        drive: about.name.to_owned(),
-        way: way(stage, starts.crash.is_some()),
-        time,
-        sure: None,
-        title: String::new(),
-        text: String::new(),
-        compared: None,
-        repair: None,
-        tries: Vec::new(),
-        steps: Vec::new(),
-        log: starts.log.is_some() || starts.crash.is_some(),
-        make_again: false,
-        new_files: false,
-        ask: false,
-        in_vain: false,
-        restart: None,
-        status: NOTHING_CHANGED,
-    };
+    let mut why = empty(about.name, way(stage, starts.crash.is_some()), time, starts.log.is_some() || starts.crash.is_some());
+    let all = tried.map(|tried| tried.all.as_slice()).unwrap_or_default();
     let logs_on = matches!(files.logs, Some(StartLogs::Full | StartLogs::Unknown));
 
     if let Some(tried) = tried {
-        if explained.map_or(logs_on, |name| tried.seen.contains(&name.file)) {
+        // Taking a change back needs no new start.
+        if tried.change != BACK && explained.map_or(logs_on, |name| tried.seen.contains(&name.file)) {
             why.kind = Kind::NotStarted;
-            why.way = Way { stages: STAGES, reached: 0, here: Some("No new start yet") };
+            why.way = Way::unsure(0, "No new start yet");
             why.title = "There is no new start on the drive".into();
             why.text = format!("{} is changed, but OpenCore has not run from it since then. If you have tried it, the PC went past the drive.", about.name);
             not_started(&mut why, files, about);
             return (why, None);
         }
-        let known = |stage: Option<Stage>| stage.filter(|stage| *stage != Stage::Unknown);
-        let a_try = tried.change != REPAIR;
-        if let (Some(now), Some(before)) = (known(stage), known(tried.stage)) {
+        // Windows, or a drive that lost its connection, says nothing about the change.
+        let says_nothing = starts.another_system || starts.diagnosis.causes.iter().any(|cause| cause.id == "endsEarly");
+        let known = |stage: Option<Stage>| stage.filter(|stage| *stage != Stage::Unknown && !says_nothing);
+        let a_try = ![REPAIR, SHOW_TEXT, SAVE_REPORT].contains(&tried.change.as_str());
+        if let Some(helped) = tried.helped {
+            why.in_vain = !helped;
+            why.compared = Some(if helped { "The last change helped, so it stays." } else { "The last change did not help, so the next one takes its place." });
+        } else if [BACK, SHOW_TEXT, SAVE_REPORT].contains(&tried.change.as_str()) {
+            // Nothing to compare.
+        } else if let (Some(now), Some(before)) = (known(stage), known(tried.stage)) {
             why.ask = a_try && now == before && now == Stage::HandedOver;
             why.in_vain = a_try && !why.ask && now <= before;
             why.compared = Some(match (now.cmp(&before), a_try) {
@@ -364,16 +418,28 @@ pub(super) fn explain(starts: &Starts, files: &Files, tried: Option<&Tried>, abo
         return (why, Some(Work::Earlier { id: id.clone(), when: when.clone() }));
     }
 
+    // OpenCore made the file, whatever the reason was.
+    if starts.unread.is_some() && stage.is_none() && starts.crash.is_none() {
+        why.way = Way::unsure(1, "Nothing is known after that");
+    }
     // A mistake in the files that always stops the start is the likely reason, if the log names none.
     let stops = files.findings.iter().find(|finding| finding.level == Level::Stop).filter(|_| stage.is_none_or(|stage| stage < Stage::HandedOver));
     let cause = main_cause(starts);
     let known = cause.filter(|cause| cause.sure != Sure::Possible);
     let mut work = None;
     if let Some(cause) = known {
-        work = reason(&mut why, cause, files, tried);
+        work = reason(&mut why, cause, files, all);
     } else if let Some(finding) = stops {
         (why.sure, why.title, why.text) = (Some(Sure::Likely), finding.title.clone(), finding.text.clone());
         work = offer(&mut why, files, repair_finding(finding));
+    } else if let Some(Unread { empty, .. }) = &starts.unread {
+        why.sure = Some(Sure::Possible);
+        why.title = if *empty { "The log of the start is empty" } else { "The log of the start can't be read" }.into();
+        why.text = "OpenCore began, because it made the file. The drive may have lost its connection right after that. Try another USB socket directly on the PC, without a hub, and start once more.".into();
+    } else if let (true, Some(chosen)) = (starts.another_system, &starts.chosen) {
+        why.way = Way::unsure(3, "Something else was chosen");
+        why.title = "macOS was not chosen in the start menu".into();
+        why.text = format!("{chosen} was chosen there, so the log says nothing about macOS. Start from {} once more, choose macOS or its installer, and come back.", about.name);
     } else if let (None, None) = (stage, &starts.crash) {
         if !files.open {
             why.title = "The startup files can't be read".into();
@@ -385,7 +451,7 @@ pub(super) fn explain(starts: &Starts, files: &Files, tried: Option<&Tried>, abo
             why.text = "OpenCore writes a log at every start, and there is none. So the PC probably went past the drive.".into();
             not_started(&mut why, files, about);
         } else {
-            why.way.here = Some("No log");
+            why.way = Way::unsure(why.way.reached, "No log");
             why.title = "Nobody can see what happened yet".into();
             why.text = format!("The full log is off in the files on {}, so OpenCore wrote nothing down.", about.name);
             work = offer(&mut why, files, Some(repair_logs()));
@@ -397,28 +463,43 @@ pub(super) fn explain(starts: &Starts, files: &Files, tried: Option<&Tried>, abo
         why.sure = Some(Sure::Possible);
         if cause.id == "stopsAtOnce" {
             why.kind = Kind::Tries;
-            why.tries = if files.can_change { tries(cause, files, tried) } else { Vec::new() };
-            why.title = "macOS stopped at the beginning".into();
-            why.text = if why.tries.is_empty() {
-                "The log ends there. Hackbook has no other change that helps with this. A photo of the screen can show more.".into()
+            why.tries = if files.can_change { tries(cause, files, all) } else { Vec::new() };
+            let good = stage.is_some_and(Stage::can_be_good);
+            why.title = if good { TOOK_OVER } else { STOPPED }.into();
+            why.text = if good && why.tries.is_empty() {
+                "The log ends there, and only you know what came next. What the screen showed last can tell more.".into()
+            } else if good {
+                "The log ends there, and only you know what came next. If the installer appeared, all is well. If macOS stopped, nothing is broken.".into()
+            } else if why.tries.is_empty() {
+                "The log ends there. What the screen showed last can tell more.".into()
             } else {
-                "The log ends there. Most often the memory settings don't fit this PC's BIOS. These changes help then.".into()
+                "The log ends there, and nothing is broken. Most often the startup files don't fit this PC yet.".into()
             };
         } else {
-            work = reason(&mut why, cause, files, tried);
+            work = reason(&mut why, cause, files, all);
         }
     } else if let Some(stage) = stage {
         why.sure = Some(Sure::Possible);
         (why.title, why.text) = by_stage(stage, about.name);
     }
-    if !why.tries.is_empty() && why.in_vain {
+    let later = starts.crash.is_some() && starts.later_start.is_some();
+    why.good = later || stage.is_some_and(Stage::can_be_good) && starts.crash.is_none() && !starts.another_system;
+    if later {
+        why.compared = Some(LATER);
+    }
+    // The certain reasons and their repairs come first.
+    let late = stage.is_some_and(|stage| stage >= Stage::AppleStarter) && starts.crash.is_none() && !starts.another_system;
+    why.question = late && work.is_none() && why.sure != Some(Sure::Certain) && !why.make_again;
+    if !why.tries.is_empty() && why.in_vain && tried.is_some_and(|tried| tried.helped.is_none()) {
         why.compared = Some(if why.compared == Some(EARLIER) { "It stopped earlier than before. The next change takes the place of the last one." } else { "It stopped at the same place as before. So the last change did not help, and the next one takes its place." });
     }
     // Only another try can take the place of the last one.
-    why.ask &= !why.tries.is_empty();
+    why.ask &= !why.tries.is_empty() || why.question;
     (why, work)
 }
 
+/// OpenCore saves the report of a crash at the next start, and that one can have gone well.
+pub(super) const LATER: &str = "You started once more after this crash. If the installer appeared then, all is well.";
 const SAME: &str = "It stopped at the same place as before your last change.";
 const EARLIER: &str = "It stopped earlier than before your last change.";
 
@@ -428,19 +509,19 @@ fn offer(why: &mut Why, files: &Files, found: Option<(Repair, Work)>) -> Option<
     work
 }
 
-fn reason(why: &mut Why, cause: &Cause, files: &Files, tried: Option<&Tried>) -> Option<Work> {
+fn reason(why: &mut Why, cause: &Cause, files: &Files, all: &[String]) -> Option<Work> {
     let finding = cause.fixes.iter().find_map(|name| files.finding(name));
     (why.title, why.text) = plain(cause, finding);
     why.sure = Some(cause.sure);
     why.make_again = matches!(cause.id, "runtime" | "installerDamaged" | "wrongMac");
     why.new_files = cause.id == "wrongMac";
     let by_setting = || settings(cause.id, files.amd).filter(|_| !files.settled.contains(&cause.id)).map(|all| (Repair { title: "Change the setting".into(), text: ON_THE_DRIVE.into(), get: false }, Work::Set(all)));
-    let work = offer(why, files, finding.and_then(repair_finding).or_else(by_setting).or_else(|| driver(cause.id).filter(|_| !files.has_clock_driver && !files.amd)));
+    let work = offer(why, files, finding.and_then(repair_finding).or_else(by_setting).or_else(|| driver(cause.id, files)));
     // There is no version from before, or it would have been offered already.
     why.make_again |= cause.id == "settingsDamaged" && work.is_none();
     // One thing at a time: the repair first.
     if work.is_none() && files.can_change {
-        why.tries = tries(cause, files, tried);
+        why.tries = tries(cause, files, all);
         if !why.tries.is_empty() {
             why.kind = Kind::Tries;
         }
@@ -503,9 +584,14 @@ pub(super) fn try_update(about: &About<'_>, stick: bool, copies: bool) -> (Vec<S
     ], "Save your work and restart this PC. If macOS does not start, plug in your USB stick and start from it.".into())
 }
 
+/// Below the steps after a change.
+fn stops_again() -> Step {
+    step("If it stops again", "Come back and plug the drive in. Hackbook compares the new log with this one and suggests the next step.")
+}
+
 pub(super) fn sound_done(name: &str, number: u16) -> Done {
     let body = format!("Sound settings number {number} are on {name} now. Start macOS from it and play a song.");
-    Done { drive: name.to_owned(), title: "The new settings are on the stick".into(), body, steps: Vec::new(), restart: String::new(), undo: false }
+    Done { drive: name.to_owned(), title: "The new settings are on the stick".into(), body, steps: Vec::new(), note: stops_again(), restart: String::new(), undo: false }
 }
 
 pub(super) fn done(about: &About<'_>, change: &str, repair: Option<&Work>, undo: bool) -> Done {
@@ -516,6 +602,7 @@ pub(super) fn done(about: &About<'_>, change: &str, repair: Option<&Work>, undo:
         Some(Work::Earlier { .. }) => ("Repaired. Try again", "The files from before are back on the drive.".into()),
         Some(Work::Logs) => ("The log is on. Try again", "OpenCore writes down every step of the next start.".into()),
         Some(Work::Fix(_) | Work::Set(_)) => ("Repaired. Try again", "The change is on the drive now.".into()),
+        None if change == BACK => ("The settings are as before", "The last change is taken back.".into()),
         None => ("Changed. Try again", "The change is on the drive now.".into()),
     };
     let installer = matches!(work, Some(Work::Get(files)) if files.iter().any(|file| file.to_lowercase().contains("hfsplus")));
@@ -523,6 +610,15 @@ pub(super) fn done(about: &About<'_>, change: &str, repair: Option<&Work>, undo:
         "Choose the macOS installer",
         if installer { "This time it should be in the start menu." } else { "It is in the start menu. Press the space bar once if you don't see it." },
     );
+    if change == SAVE_REPORT {
+        let steps = vec![
+            step("Start from the drive, and choose the installer", format!("Tap {} when the screen goes dark. Choose {name}. Let macOS crash once more.", about.key.unwrap_or(KEYS))),
+            step("Start from the drive again, and only wait", "OpenCore saves the reason before the start menu appears. Then turn the PC off."),
+            step("Start your usual system and open Hackbook", "It reads the reason from the drive."),
+        ];
+        let note = step("Don't forget the second start", "macOS can't save the reason by itself. Only OpenCore can, when the PC starts from the drive again.");
+        return Done { drive: name.to_owned(), title: "Changed. Let it crash once more".into(), body: "OpenCore can save the reason of the next crash now.".into(), steps, note, restart: restart(about), undo };
+    }
     let steps = vec![step("Leave the drive plugged in", "Save your work and restart the PC."), key_step(about), last];
-    Done { drive: name.to_owned(), title: title.into(), body, steps, restart: restart(about), undo }
+    Done { drive: name.to_owned(), title: title.into(), body, steps, note: stops_again(), restart: restart(about), undo }
 }

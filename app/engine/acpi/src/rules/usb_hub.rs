@@ -9,6 +9,7 @@ use crate::aml::writer::{int, path, scope, status};
 use crate::aml::Seg;
 use crate::pc::Pc;
 use crate::rename::targeted;
+use crate::table::Table;
 
 const RULE: &str = "06.R5.11";
 
@@ -79,13 +80,18 @@ pub(super) fn answers(pc: &Pc, device: PathId, macos: u64) -> Option<(Vec<u8>, O
 
 /// Gives a member of the device another name. Our table has a replacement for it.
 pub(super) fn renamed(pc: &Pc, device: PathId, old: &Seg, new: &Seg, comment: &str) -> Option<super::Rename> {
+    renamed_in(pc.ns.tables, pc, device, old, new, comment)
+}
+
+/// The same in `tables`, where earlier patches of the same part have already changed something.
+pub(super) fn renamed_in(tables: &[Table], pc: &Pc, device: PathId, old: &Seg, new: &Seg, comment: &str) -> Option<super::Rename> {
     let path = pc.child_path(device, old);
     let mut nodes = pc.ns.at(pc.ns.id(&path)?);
     let node = nodes.next().filter(|node| !node.conditional)?;
     if nodes.next().is_some() || !pc.is_free(&pc.child_path(device, new)) {
         return None;
     }
-    let mut rename = targeted(pc.ns.tables, node.table, node.name_at, new, &pc.ns.uses.volatile, comment)?;
+    let mut rename = targeted(tables, node.table, node.name_at, new, &pc.ns.uses.volatile, comment)?;
     rename.replacement = Some(path);
     Some(rename)
 }

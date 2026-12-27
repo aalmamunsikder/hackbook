@@ -43,7 +43,7 @@ fn from_files(files: &[&std::path::Path]) -> Vec<Certificate<'static>> {
 
 /// The proxy that the person has set up: in the environment, or in the settings of Windows.
 pub(crate) fn proxy() -> Option<ureq::Proxy> {
-    let from_environment = ureq::Proxy::try_from_env();
+    let from_environment = from_variables(|name| std::env::var(name).ok());
     #[cfg(any(windows, hackbook_check_windows))]
     return from_environment.or_else(|| {
         let (server, except) = windows::proxy()?;
@@ -53,26 +53,42 @@ pub(crate) fn proxy() -> Option<ureq::Proxy> {
     from_environment
 }
 
+/// The variables in the order of curl: the one for https comes before the one for everything, so a HTTP proxy that works
+/// is not passed over for the SOCKS one beside it.
+fn from_variables(read: impl Fn(&str) -> Option<String>) -> Option<ureq::Proxy> {
+    let names = ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"];
+    let given = names.iter().find_map(|name| ureq::Proxy::new(read(name)?.trim()).ok())?;
+    let except = read("NO_PROXY").or_else(|| read("no_proxy")).unwrap_or_default();
+    complete(&given, except.split(','))
+}
+
+/// The proxy with its exceptions. It gets the names of the servers and looks them up itself, also a SOCKS proxy: where a
+/// proxy is needed, the names that this PC finds are often blocked or wrong.
+fn complete<'a>(given: &ureq::Proxy, except: impl Iterator<Item = &'a str>) -> Option<ureq::Proxy> {
+    let mut built = ureq::Proxy::builder(given.protocol()).host(given.host()).port(given.port()).resolve_target(false);
+    if let Some(name) = given.username() {
+        built = built.username(name);
+    }
+    if let Some(password) = given.password() {
+        built = built.password(password);
+    }
+    for one in except.map(str::trim).filter(|one| !one.is_empty() && *one != "<local>") {
+        built = built.no_proxy(one);
+    }
+    built.build().ok()
+}
+
 /// `server`: "proxy.example:8080", or "http=a:80;https=b:8080" with one for each kind.
 /// `except`: "*.example;10.*;<local>", the addresses that are reached without it.
 #[cfg(any(windows, hackbook_check_windows, test))]
-fn proxy_of(server: &str, except: &str) -> Option<ureq::Proxy> {
+pub(crate) fn proxy_of(server: &str, except: &str) -> Option<ureq::Proxy> {
     let parts: Vec<_> = server.split(';').map(str::trim).filter(|part| !part.is_empty()).collect();
     let kind = |wanted: &str| parts.iter().find_map(|part| part.split_once('=').filter(|(kind, _)| kind.eq_ignore_ascii_case(wanted)).map(|(_, at)| at));
     let plain = parts.iter().find(|part| !part.contains('=')).copied();
     // Everything that we load comes over https.
     let at = kind("https").or(plain)?.trim();
     let address = if at.contains("://") { at.to_owned() } else { format!("http://{at}") };
-    let given = ureq::Proxy::new(&address).ok()?;
-    let mut built = ureq::Proxy::builder(given.protocol()).host(given.host()).port(given.port());
-    for (name, set) in [(given.username(), 0), (given.password(), 1)] {
-        let Some(name) = name else { continue };
-        built = if set == 0 { built.username(name) } else { built.password(name) };
-    }
-    for one in except.split(';').map(str::trim).filter(|one| !one.is_empty() && *one != "<local>") {
-        built = built.no_proxy(one);
-    }
-    built.build().ok()
+    complete(&ureq::Proxy::new(&address).ok()?, except.split(';'))
 }
 
 #[cfg(test)]
@@ -97,9 +113,31 @@ mod tests {
         for nothing in ["", ";", "ftp=c.example:21", "http=a.example:80"] {
             assert_eq!(read(nothing, ""), None, "{nothing}");
         }
+        assert_eq!(read("socks5://127.0.0.1:1080", ""), at("127.0.0.1", 1080));
+        let socks = proxy_of("socks5://name:pass@host.example:1080", "github.com").unwrap();
+        assert_eq!((socks.protocol(), socks.username(), socks.password()), (ureq::ProxyProtocol::Socks5, Some("name"), Some("pass")));
+        assert!(!socks.resolve_target() && socks.is_no_proxy(&"https://github.com/x".parse().unwrap()));
         let proxy = proxy_of("proxy.example:8080", "*.inside.example; github.com ;<local>").unwrap();
         let direct = |address: &str| proxy.is_no_proxy(&address.parse().unwrap());
         assert!(direct("https://github.com/x") && direct("https://a.inside.example/") && !direct("https://example.org/"));
+    }
+
+    #[test]
+    fn the_variables_are_read_in_the_order_of_curl() {
+        let read = |all: &[(&str, &str)]| from_variables(|name| all.iter().find(|(own, _)| *own == name).map(|(_, value)| (*value).to_owned()));
+        let http = ("HTTPS_PROXY", "http://127.0.0.1:7890");
+        let socks = ("ALL_PROXY", "socks5://name:p%40ss@127.0.0.1:7891");
+        assert_eq!(read(&[socks, http]).unwrap().port(), 7890, "the HTTP proxy works, so it counts");
+        let only = read(&[socks, ("no_proxy", "localhost, .inside.example,github.com")]).unwrap();
+        assert_eq!((only.protocol(), only.port(), only.username(), only.password()), (ureq::ProxyProtocol::Socks5, 7891, Some("name"), Some("p@ss")));
+        assert!(!only.resolve_target(), "the proxy looks up the name");
+        let direct = |address: &str| only.is_no_proxy(&address.parse().unwrap());
+        assert!(direct("https://github.com/x") && direct("https://a.inside.example/") && !direct("https://example.org/"));
+        // What can't be read is passed over, and one without a kind is a HTTP proxy.
+        let other = read(&[("https_proxy", "ftp://a.example"), ("http_proxy", "b.example:3128")]).unwrap();
+        assert_eq!((other.protocol(), other.host(), other.port()), (ureq::ProxyProtocol::Http, "b.example", 3128));
+        assert!(read(&[]).is_none() && read(&[("NO_PROXY", "*"), ("HTTPS_PROXY", "")]).is_none());
+        assert_eq!(read(&[("ALL_PROXY", "http://[::1]:8080")]).unwrap().host(), "[::1]");
     }
 
     #[cfg(not(any(windows, hackbook_check_windows)))]

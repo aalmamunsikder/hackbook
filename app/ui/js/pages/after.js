@@ -3,6 +3,7 @@
 // core/src/after.rs. `state.works` is the list, {choice, view}, and `state.fix` what helps with one part.
 import * as core from "../core.js";
 import { badge, button, caution, dot, esc, heading, icon, kindOf, lines, listing, mark, note, single, tower, usbStick, words } from "../parts.js";
+import { finished, tellButton } from "../tell.js";
 import { askRenew, makeFiles } from "./files.js";
 import { checkPorts } from "./ports.js";
 
@@ -351,7 +352,7 @@ export const finish = page({
   cls: "came finish",
   subtitle: forWhom,
   status: "You can come back to this page at any time.",
-  buttons: (app) => [{ label: "Open the Guide", act: () => app.go("after") }, { label: "Done", kind: "primary", act: () => app.startOver() }],
+  buttons: (app) => [tellButton(app, finished), { label: "Open the Guide", act: () => app.go("after") }, { label: "Done", kind: "primary", act: () => app.startOver() }],
   view(app) {
     const view = viewOf(app);
     return split(`${ring(view)}<div class="caption"><b>Everything works</b>Checked by you</div>`,

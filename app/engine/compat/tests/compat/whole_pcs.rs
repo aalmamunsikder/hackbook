@@ -208,6 +208,22 @@ fn t17_no_sse42() {
     assert_eq!(codes(&report), [BlockerCode::CpuTooOld]);
 }
 
+/// The last Core 2 processors: only High Sierra, and only in a PC that can start our files at all.
+#[test]
+fn a_core_2_with_sse41() {
+    let pc = |boot, sse4_1| {
+        Pc::desktop(C::Penryn, "Intel Core 2 Quad Q9550").card("1002-67DF").edit(|p| {
+            p.cpu.features = CpuFeatures { x86_64: Tri::Yes, sse4_1, sse4_2: Tri::No, avx2: Tri::No, ..Default::default() };
+            p.firmware.boot_mode = Fact::measured(boot, "test");
+        })
+    };
+    check("Core 2", &pc(BootMode::Uefi, Tri::Yes), "X--------", Some(HighSierra), Outcome::ExperimentalOnly);
+    for old in [pc(BootMode::Legacy, Tri::Yes), pc(BootMode::Unknown, Tri::Yes), pc(BootMode::Uefi, Tri::No)] {
+        let report = check("older Core 2", &old, "---------", None, Outcome::NotPossible);
+        assert!(codes(&report).contains(&BlockerCode::CpuTooOld));
+    }
+}
+
 #[test]
 fn t18_skylake_graphics_only() {
     let pc = Pc::desktop(C::Skylake, "Intel Core i5-6500").igpu("8086-1912");

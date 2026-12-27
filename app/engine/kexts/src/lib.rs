@@ -20,6 +20,7 @@ mod missing;
 mod network;
 mod order;
 pub mod plist;
+mod smbus;
 mod sound;
 mod table;
 mod usb;
@@ -37,8 +38,9 @@ use hackbook_types::{
 use serde::{Deserialize, Serialize};
 
 pub use bundle::{clean_itlwm_plist, keep_itlwm_networks, BundleMeta, KextCatalogue, PciMatch, WifiLogin};
+pub use smbus::{needs_smbus, synaptics_over_smbus, OverSmbus};
 pub use sound::{rank_layouts, RankedLayout};
-pub use usb::{is_name_of_apple, usb_map_plist, ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS, USB_MAP_ID};
+pub use usb::{is_name_of_apple, is_usb_map_by_hand, is_usb_map_of, usb_map_plist, ControllerMatch, UsbMap, UsbMapController, UsbMapPort, UsbPlug, MAX_PORTS, USB_BY_HAND, USB_MAP_ID, USB_MAP_INFO};
 
 /// A driver that people can add by hand.
 #[derive(Clone, Debug, PartialEq, Eq)]

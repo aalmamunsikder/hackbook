@@ -1,0 +1,34 @@
+# Looks once a day if the drivers that the app downloads are still there, still the same and still the newest.
+# It changes nothing in the list. If something is gone, changed or not handed out any more, it writes that into one issue,
+# always the same one, and a comment there names what is new.
+# What it found is also on the page of each run.
+name: Drivers
+
+on:
+  schedule:
+    # Not at a full hour, when GitHub is busy.
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: drivers
+
+jobs:
+  look:
+    name: Look at the downloads
+    # Not in copies of the project, and only with the list of the main branch.
+    if: github.repository == 'aalmamunsikder/hackbook' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Test the check itself, without the internet
+        run: python3 app/tests/test_drivers.py
+      - name: Look at the downloads
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 app/tools/drivers.py --issue

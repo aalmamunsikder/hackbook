@@ -125,9 +125,15 @@ fn small_devices_say_what_will_not_work() {
     };
     assert_eq!(bluetooth(0x0489, 0xe036), (true, "compat.device.some".into()));
     assert_eq!(bluetooth(0x8087, 0x0029), (true, "compat.device.yes".into()));
+    assert_eq!(bluetooth(0x0bda, 0xc822), (true, "compat.device.bluetoothYoung".into()));
+    let realtek = desktop().bluetooth(0x0bda, 0xc822).assess();
+    assert_eq!(verdict(&realtek, DeviceCategory::Bluetooth).support.len(), MacRelease::ALL.len());
+    assert!(realtek.releases.iter().all(|release| release.features.bluetooth == FeatureState::Experimental));
     // Made by Intel as well, but the driver does not take it.
     assert_eq!(bluetooth(0x8087, 0x07da), (false, "compat.device.notKnown".into()));
     assert_eq!(bluetooth(0x0bda, 0xffff), (false, "compat.device.notKnown".into()));
+    // OpCore Simplify has it, but version 1.0.2 of the driver does not take it.
+    assert_eq!(bluetooth(0x0bda, 0xa728), (false, "compat.device.notKnown".into()));
 
     let report = desktop().edit(|p| p.audio[0].role = AudioRole::DspMicrophones).assess();
     assert_eq!(verdict(&report, DeviceCategory::Audio).message.key.as_str(), "compat.device.microphonesNo");
@@ -140,7 +146,8 @@ fn intel_wifi_says_the_result_for_each_macos() {
         let problems = &report.release(release).unwrap().problems;
         let mut found = problems.iter().filter(|p| p.key.as_str().starts_with("compat.release.intelWifi"));
         let message = found.next().unwrap();
-        assert!(found.next().is_none() && words(message).contains("AirDrop will not work"), "{release}");
+        assert!(found.next().is_none() && words(message).contains("The usual driver has no AirDrop"), "{release}");
+        assert!(!words(message).contains("AirDrop will not work"), "{release}");
         (message.key.to_string(), words(message).contains("HeliPort"))
     };
     let key = |end: &str| format!("compat.release.intelWifi{end}");
@@ -148,16 +155,65 @@ fn intel_wifi_says_the_result_for_each_macos() {
         assert_eq!(about(release), (key(""), false), "{release}");
     }
     // The planner uses the driver with its own app there (kexts, row itlwm).
-    for release in [HighSierra, Mojave, Catalina, Sequoia] {
+    for release in [HighSierra, Mojave, Catalina, Sequoia, Tahoe] {
         assert_eq!(about(release), (key("Afterwards"), true), "{release}");
     }
     // The limit from 14.4 on is in this text, so no other macOS may get it.
     assert_eq!(about(Sonoma), (key("InstallerOpen"), false));
-    assert_eq!(about(Tahoe), (key("Open"), false));
 
     let text = words(&verdict(&report, DeviceCategory::WiFi).message);
-    let spans = "macOS Big Sur to Sonoma. In macOS High Sierra to Catalina and Sequoia, it works only after";
+    let spans = "macOS Big Sur to Sonoma. In macOS High Sierra to Catalina and Sequoia to Tahoe, it works only after";
+    assert!(text.contains("A test driver can do it with newer Intel cards (AX200 and later)."), "{text}");
+    // The guide for Tahoe is about a newer card.
+    assert!(has_problem(&desktop().wifi("8086-24FD").assess(), Tahoe, "compat.release.intelWifiOpen"));
     assert!(text.contains(spans) && text.contains("USB network adapter made for Mac"), "{text}");
+}
+
+/// Other people have a driver for these, so "there is none" would be wrong. Hackbook adds none of them.
+#[test]
+fn wifi_with_a_test_driver_of_other_people_says_so() {
+    let look = |id: HwId| {
+        let report = desktop().no_network().edit(|p| p.network.push(NetworkDevice::new(pci(4, 0), NetKind::WiFi, id))).assess();
+        let device = verdict(&report, DeviceCategory::WiFi);
+        assert!(device.support.is_empty() && has_problem(&report, Sequoia, "compat.release.noInternet"));
+        (device.message.key.to_string(), words(&device.message))
+    };
+    for text in ["14C3-7920", "14C3-7961", "14C3-0608", "14C3-7922", "14C3-0616"] {
+        let (key, words) = look(HwId::Pci(id(text)));
+        assert!(key == "compat.device.wifiMediaTek" && words.contains("Apple has no driver. There is a free test driver for macOS 15 and 26 by other people"), "{text}: {words}");
+    }
+    for text in ["14C3-7925", "14C3-0717"] {
+        assert!(look(HwId::Pci(id(text))).1.contains("github.com/watchthelight-labs/WTLWireless"), "{text}");
+    }
+    for text in ["14C3-7902", "14C3-7927", "14C3-7663"] {
+        assert_eq!(look(HwId::Pci(id(text))).0, "compat.device.no", "{text}");
+    }
+    let (_, words) = look(HwId::Usb(UsbId::new(0x0bda, 0x8812)));
+    assert!(words.contains("A free test driver can make it work after the installation") && words.contains("github.com/chris1111/macOS-RTL-WIFI"), "{words}");
+    // A stick of Ralink.
+    assert_eq!(look(HwId::Usb(UsbId::new(0x07d1, 0x3c0a))).0, "compat.device.no");
+}
+
+/// The camera hangs on the processor there. Whether a USB camera is plugged in changes nothing about the sentence.
+#[test]
+fn a_camera_on_the_processor_is_told_once() {
+    let with = |text: &str, twice: bool| {
+        desktop().edit(|p| {
+            let mut part = p.pci[0].clone();
+            (part.key, part.id, part.name) = (pci(0, 5), id(text), "Imaging unit".into());
+            p.pci.push(part.clone());
+            if twice {
+                (part.key, part.name) = (pci(0, 6), "Example USB camera".into());
+                p.pci.push(part);
+            }
+        }).assess()
+    };
+    let told = |report: &CompatReport| report.warnings.iter().filter(|w| w.key.as_str() == "compat.cameraNo").count();
+    for id in ["8086-9A19", "8086-4E19", "8086-465D", "8086-462E", "8086-A75D", "8086-7D19", "8086-645D", "8086-B05D", "8086-D719"] {
+        assert_eq!((told(&with(id, false)), told(&with(id, true))), (1, 1), "{id}");
+    }
+    assert_eq!((told(&desktop().assess()), told(&with("1022-9A19", false))), (0, 0));
+    assert!(words(warning(&with("8086-9A19", false), "compat.cameraNo")).contains("The built-in camera will not work. macOS has no driver for it. A USB camera does work."));
 }
 
 /// One Realtek chip for 100 Mbit has no driver. It is like any other socket without one: every macOS stays possible, and the person needs an adapter.
@@ -235,13 +291,53 @@ fn limits_are_told_before_the_build() {
 
 #[test]
 fn a_part_that_nobody_can_do_without_gets_other_advice() {
-    let report = Pc::desktop(C::GraniteRidge, "AMD Ryzen 7 9700X").card("1002-73FF").assess();
+    let report = Pc::laptop(C::StrixPoint, "AMD Ryzen AI 9 HX 370").card("1002-73FF").assess();
     let message = &verdict(&report, DeviceCategory::Processor).message;
     assert_eq!(message.key.as_str(), "compat.device.processorHard");
     let bad = desktop().no_drives().nvme(2, "144D-A808", "PM981").assess();
     let drive = &verdict(&bad, DeviceCategory::Drive).message;
     for message in [message, drive] {
         assert!(!words(message).contains("do without it"), "{message:?}");
+    }
+}
+
+/// Some people run Sequoia and Tahoe on these desktops. For the older versions, and for laptops, we found nobody.
+#[test]
+fn the_newest_desktops_are_no_experiment_in_the_newest_versions() {
+    for (code, name) in [(C::GraniteRidge, "AMD Ryzen 7 9700X"), (C::ArrowLakeS, "Intel Core Ultra 7 265K")] {
+        let report = Pc::desktop(code, name).card("1002-73FF").assess();
+        let device = verdict(&report, DeviceCategory::Processor);
+        for release in MacRelease::ALL {
+            let new = release >= Sequoia;
+            let cell = &device.support[&release];
+            assert_eq!(cell.stability == Stability::Community, new, "{name} {release}");
+            assert!(!new || cell.evidence == Evidence::ReferenceOnly);
+            assert_eq!(cell.needs.contains(&Need::CometLakeCpuIdentity), code == C::ArrowLakeS);
+            assert_eq!(has_problem(&report, release, "compat.release.processorUntried"), !new && report.release(release).unwrap().status != ReleaseStatus::NotPossible, "{name} {release}");
+        }
+        assert!(words(&device.message).contains("Few of them have written down how, so expect to try some settings."), "{name}");
+        assert!(!words(&device.message).contains("experiment"), "{name}");
+        assert_eq!((report.suggested, report.release(Sequoia).unwrap().status == ReleaseStatus::Experimental), (Some(Sequoia), false), "{name}");
+        // The same processor in a laptop.
+        let laptop = Pc::laptop(code, name).card("1002-73FF").assess();
+        assert_eq!(verdict(&laptop, DeviceCategory::Processor).message.key.as_str(), "compat.device.processorHard", "{name}");
+    }
+    for (code, name) in [(C::ShimadaPeak, "AMD Ryzen Threadripper 9970X"), (C::ArrowLakeHx, "Intel Core Ultra 9 275HX"), (C::MeteorLakeH, "Intel Core Ultra 7 155H"), (C::LunarLake, "Intel Core Ultra 7 258V")] {
+        let report = Pc::desktop(code, name).card("1002-73FF").assess();
+        assert!(verdict(&report, DeviceCategory::Processor).support.values().all(|cell| cell.stability == Stability::Experimental), "{name}");
+    }
+}
+
+/// The report offered these, and then no files could be made.
+#[test]
+fn a_processor_that_nobody_started_macos_on_is_a_clear_no() {
+    for code in [C::SapphireRapids, C::EmeraldRapids, C::GraniteRapids] {
+        let report = Pc::desktop(code, "Intel Xeon w5-2465X").card("1002-73FF").assess();
+        assert_eq!((report.outcome, report.suggested), (Outcome::NotPossible, None));
+        assert!(MacRelease::ALL.iter().all(|release| has_problem(&report, *release, "compat.release.noProcessor")));
+        let why = words(why_not(&report).unwrap());
+        assert!(why.contains("Nobody we know of has started macOS on Intel Xeon w5-2465X.") && !why.contains("64-bit"), "{why}");
+        assert_eq!(verdict(&report, DeviceCategory::Processor).message.key.as_str(), "compat.device.processorNo");
     }
 }
 
@@ -294,10 +390,37 @@ fn an_rx_580_with_another_chip_is_explained() {
     // A card with nearly the same name works, or an older one of the same maker does.
     assert_eq!(message("1002-743F").key.as_str(), "compat.device.radeonNavi24");
     assert!(words(&message("1002-743F")).contains("RX 6500 XT") && words(&message("1002-743F")).contains("RX 6600"));
-    assert_eq!(message("1002-7480").key.as_str(), "compat.device.radeonTooNew");
+    for id in ["1002-7480", "1002-744C"] {
+        assert_eq!(message(id).key.as_str(), "compat.device.radeonTooNew", "{id}");
+    }
+    // Only what Hackbook knows, and nothing about other apps.
+    for id in ["1002-743F", "1002-7480"] {
+        let words = words(&message(id));
+        assert!(words.contains("Hackbook knows no setting and no driver that changes that.") && !words.contains("other app"), "{words}");
+    }
+    // Volunteers have a driver for the RX 9000 series, so "Hackbook knows no driver" would be wrong.
+    for id in ["1002-7550", "1002-7590"] {
+        let words = words(&message(id));
+        assert!(words.contains("Volunteers are writing a driver for this card. It is new, and Hackbook does not add it yet.") && !words.contains("knows no"), "{words}");
+    }
     // The last two have experimental drivers, so "never" would be wrong.
     for id in ["1002-73FF", "10DE-1C03", "1002-73DF", "10DE-2503"] {
         assert!(!hackbook_compat::WHY_NEVER.contains(&message(id).key.as_str()), "{id}");
+    }
+}
+
+/// Volunteers have test drivers for these. Nobody gets a date or an advice to buy something.
+#[test]
+fn built_in_graphics_that_volunteers_work_on() {
+    let message = |id: &str| {
+        let report = Pc::laptop(C::MeteorLakeH, "Intel Core Ultra 7 155H").igpu(id).panel(igpu()).assess();
+        verdict(&report, DeviceCategory::Graphics).message.clone()
+    };
+    for id in ["8086-7D55", "8086-7D45", "8086-7D67", "8086-7D51", "8086-7D41", "1002-15BF", "1002-15C8", "1002-1900", "1002-1901"] {
+        assert!(words(&message(id)).contains("There is no driver that works on most PCs yet. Volunteers are working on one."), "{id}");
+    }
+    for id in ["8086-64A0", "1002-150E", "1002-1681"] {
+        assert_eq!(message(id).key.as_str(), "compat.device.graphicsNo", "{id}");
     }
 }
 

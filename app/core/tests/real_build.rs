@@ -26,7 +26,7 @@ mod firmware;
 mod world;
 
 use hackbook_build::{DriveKind, Host, Kind, RealHost};
-use hackbook_types::{BootMode, Fact, GpuKind, MacRelease, SecureBoot, StorageMode, Tri};
+use hackbook_types::{BootMode, DeepSleep, Fact, GpuKind, MacRelease, SecureBoot, StorageMode, Tri};
 use world::{identity, validator, Net, TestPc};
 
 /// The real one, but another program holds the finished folder for the first `held` times, and
@@ -329,6 +329,24 @@ fn raid_and_vmd_are_a_change_only_when_they_were_seen() {
     assert!(vmd.must[0].detail.contains("Windows may stop starting"));
 }
 
+/// The report has no row for a camera, so it stands with the finished files.
+#[test]
+fn a_camera_without_a_driver_is_told_once() {
+    let told = |id: Option<&str>| {
+        let mut made_up = TestPc::intel_desktop();
+        let mut part = made_up.profile.pci[0].clone();
+        if let Some(id) = id {
+            (part.id, part.key) = (id.parse().unwrap(), hackbook_types::DeviceKey::imported(77));
+            made_up.profile.pci.push(part);
+        }
+        let job = Job::new(made_up);
+        let plan = job.made_up.plan(&job.net).unwrap();
+        let notes = advice(&job.pc, Release::Sonoma, &[], plan.summary(), &plan.summary().variants, &[]).notes;
+        notes.iter().filter(|n| n.title == "The built-in camera will not work" && n.body.contains("A USB camera does work")).count()
+    };
+    assert_eq!((told(None), told(Some("8086-9A19"))), (0, 1));
+}
+
 #[test]
 fn only_amd_desktops_must_change_the_room_for_cards() {
     let bios = |made_up| {
@@ -350,6 +368,24 @@ fn only_amd_desktops_must_change_the_room_for_cards() {
     }
     assert!(!board("ASUSTeK COMPUTER INC.").contains("turn it off"));
     assert!(!titles(&laptop.must).contains(&"Above 4G Decoding") && !titles(&laptop.check).contains(&"Above 4G Decoding"));
+}
+
+/// The check page promises that the guide shows it.
+#[test]
+fn a_laptop_without_deep_sleep_gets_the_setting_for_it() {
+    let row = |mut made_up: TestPc, sleep| {
+        made_up.profile.firmware.deep_sleep = Fact::measured(sleep, "test");
+        let job = Job::new(made_up);
+        let plan = job.made_up.plan(&job.net).unwrap();
+        let bios = advice(&job.pc, Release::Sonoma, &[], plan.summary(), &plan.summary().variants, &[]).bios;
+        assert!(!titles(&bios.must).contains(&"Sleep State"));
+        bios.check.iter().find(|line| line.title == "Sleep State").and_then(|line| line.value.clone())
+    };
+    for sleep in [DeepSleep::NotFound, DeepSleep::LightPreferred] {
+        assert_eq!(row(TestPc::ice_lake_laptop(), sleep).as_deref(), Some("Set to S3"));
+        assert_eq!(row(TestPc::intel_desktop(), sleep), None);
+    }
+    assert_eq!(row(TestPc::ice_lake_laptop(), DeepSleep::Found), None);
 }
 
 #[test]
@@ -470,7 +506,7 @@ fn the_last_files_are_found_again_until_somebody_changes_them() {
     let store = || IdentityStore::open(&folder.0).unwrap();
     let find = |key: &PcKey| store().last_files::<Advice>(key, &BuildFolder::open(&RealHost, &job.net.target.0).unwrap());
     let keep = |made: &Made, release| {
-        let last = LastFiles { build: made.build.clone(), drive: drive_mark(drive), advice: made.advice.clone() };
+        let last = LastFiles { build: made.build.clone(), drive: drive_mark(drive), advice: made.advice.clone(), own_ports: false };
         store().remember_files(&key, release, &last).unwrap();
     };
     assert!(find(&key).is_none());

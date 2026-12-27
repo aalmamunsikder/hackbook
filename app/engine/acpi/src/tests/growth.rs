@@ -43,7 +43,7 @@ fn plain_region(space: u8) -> Vec<u8> {
     [&[0x5B, 0x80][..], b"REG_", &[space, 0, 1]].concat()
 }
 
-const SHAPES: [Shape; 20] = [
+const SHAPES: [Shape; 25] = [
     ("the same scope", |n| again([vec![0x10, 5], b"_SB_".to_vec()].concat(), n)),
     ("the same scope of a device", |n| again(scope(&p("\\_SB.PCI0"), vec![]), n)),
     ("scopes, then devices of one path", |n| {
@@ -64,6 +64,19 @@ const SHAPES: [Shape; 20] = [
     ("many touchpads", |n| devices(n, "PNP0C50")),
     ("many processors", |n| system(join((0..n).map(|n| device(own_name(n), name(*b"_HID", text("ACPI0007"))))))),
     ("fields on a region that is there often", |n| [again(plain_region(0), n), again(wide_field(), n)].concat()),
+    ("fields that come too early", |n| [when(int(1), join([plain_region(0), vec![0x5B, 0x31]])), again(wide_field(), n)].concat()),
+    ("fields that come too early, and conditions", |n| {
+        [when(int(1), plain_region(0)), again(when(int(1), vec![0xA3]), n), again(wide_field(), n)].concat()
+    }),
+    ("fields of nothing, and names that wait for them", |n| [again(wide_field(), n), again(b"\x06WIDENEXT".to_vec(), n)].concat()),
+    ("a scope that moves with fields before their region", |n| {
+        let inside = [again(wide_field(), n), plain_region(0)].concat();
+        [when(int(1), join([device(*b"SOME", vec![]), vec![0x5B, 0x31]])), name(*b"ZZZZ", int(1)), scope(&p("\\SOME"), inside)].concat()
+    }),
+    ("scopes that mean something else later", |n| {
+        let inside = again([&b"\x10\x0bSAME"[..], &[0x10, 5], b"SAME"].concat(), n);
+        [device(*b"SAME", vec![]), device(*b"SOME", join([inside, device(*b"SAME", vec![])])), wide_field()].concat()
+    }),
     ("fields on something that is no region", |n| {
         [again(name(*b"REG_", int(1)), n), again(wide_field(), n)].concat()
     }),

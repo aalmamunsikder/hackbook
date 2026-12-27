@@ -54,11 +54,12 @@ def saved(root, found):
     shutil.copy(found, Path(root) / "made-up-pc.json")
 
 
-def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False, chassis=3, uefi=True, skylake=False, amd=False, wifi=None, count=True, usb=(), third=False, seller="System manufacturer", laptop=False, new=False, inside=None):
+def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False, chassis=3, uefi=True, skylake=False, amd=False, wifi=None, count=True, usb=(), third=False, seller="System manufacturer", laptop=False, new=False, inside=None, sleep=None):
     """A Coffee Lake desktop (or a Skylake or AMD one) with a graphics card, an SSD with Windows, an SSD with the running system and a cable.
     `wifi`: the ids of a Wi-Fi card. `count` = False: nobody can count the cores. `usb`: devices built in, as (ids, name). `third`: one more SSD with files.
     `seller`: who made the PC. OpenCore writes its own name there. `laptop`: the graphics are in the processor and drive a built-in screen.
     `inside`: the graphics in the processor beside the card, as (ids, name).
+    `sleep`: the kinds of sleep that Linux offers, as in /sys/power/mem_sleep. "[s2idle]" is a PC without deep sleep.
     `new`: a gaming laptop of 2023, with an NVIDIA card beside them and two NVMe drives. One of these is known to crash macOS."""
     chassis = 10 if laptop else chassis
     root = Path(root)
@@ -111,6 +112,8 @@ def desktop(root, card="1002:73ff", name="Navi 23 [Radeon RX 6600]", raid=False,
     files("sys/devices/system/cpu", present=f"0-{cores * 2 - 1}", online=f"0-{cores * 2 - 1}")
     write("sys/firmware/dmi/entries/readme", "")
     write("sys/firmware/acpi/tables/DSDT", firmware())
+    if sleep:
+        write("sys/power/mem_sleep", sleep + "\n")
     if uefi:
         files("sys/firmware/efi", fw_platform_size=64)
         write("sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c", bytes([6, 0, 0, 0, 0]))
@@ -166,46 +169,76 @@ XHC = f"sys/devices/{Z}/0000:00:14.0"
 SOCKETS = [(1, 1), (2, 2), (3, 3), (4, None), (5, None)]     # five sockets: their port on the slow hub and on the fast one
 
 
-def sockets(root, numbers=True, sure=True, pairs=SOCKETS, count=(10, 6)):
-    """USB ports for the controller: five sockets, a camera, and ports that lead nowhere. 16 of them, so not all can be used.
+def usb_card(root, slot, ids="1b21:2142"):
+    """One more USB controller, on a card behind a bridge. Gives its folder, for `sockets`."""
+    root, bridge = Path(root), f"sys/devices/{Z}/0000:00:1b.{slot}"
+    card = f"{bridge}/0000:{slot + 6:02x}:00.0"
+    for where, (vendor, device), kind in ((bridge, ("8086", "a340"), "060400"), (card, ids.split(":"), "0c0330")):
+        (root / where).mkdir(parents=True)
+        for name, value in dict(vendor=vendor, device=device, **{"class": kind}, subsystem_vendor="1234", subsystem_device=f"900{slot}", revision="01").items():
+            (root / where / name).write_text(f"0x{value}\n")
+        (root / "sys/bus/pci/devices" / where.rsplit("/")[-1]).symlink_to("../../../../" + where)
+    return card
+
+
+def sockets(root, numbers=True, sure=True, pairs=SOCKETS, count=(10, 6), where=XHC, buses=(1, 2), built_in=True, type_c=()):
+    """USB ports for a controller: five sockets, a camera, and ports that lead nowhere. 16 of them, so not all can be used.
     `numbers` = False: the firmware does not say which port is which. `sure` = False: it does not say what the ports that
-    lead nowhere are, so the person has to try the sockets."""
+    lead nowhere are, so the person has to try the sockets. `where` and `buses`: another controller. `type_c`: the slow
+    ports of the USB-C sockets."""
     root = Path(root)
-    camera = max(slow for slow, _ in pairs) + 1
+    camera = max((slow for slow, _ in pairs), default=0) + 1 if built_in else None
+    port_of = lambda half, own: f"{where}/usb{buses[half]}/{buses[half]}-0:1.0/usb{buses[half]}-port{own}"
 
     def put(path, text):
         file = root / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(f"{text}\n")
 
-    for bus, speed, count, first in ((1, 480, count[0], 1), (2, 5000, count[1], count[0] + 1)):
-        hub = f"{XHC}/usb{bus}"
+    for half, speed, ports, first in ((0, 480, count[0], 1), (1, 5000, count[1], count[0] + 1)):
+        hub = f"{where}/usb{buses[half]}"
         put(f"{hub}/speed", speed)
-        put(f"{hub}/maxchild", count)
-        for own in range(1, count + 1):
-            port = f"{hub}/{bus}-0:1.0/usb{bus}-port{own}"
-            socket = any(own == pair[bus - 1] for pair in pairs)
-            put(f"{port}/connect_type", "hotplug" if socket else "hardwired" if (bus, own) == (1, camera) else "not used" if sure else "unknown")
+        put(f"{hub}/maxchild", ports)
+        for own in range(1, ports + 1):
+            port = port_of(half, own)
+            socket = any(own == pair[half] for pair in pairs)
+            put(f"{port}/connect_type", "hotplug" if socket else "hardwired" if (half, own) == (0, camera) else "not used" if sure else "unknown")
             if numbers:
                 put(f"{port}/firmware_node/adr", f"0x{first + own - 1:08x}")
         (root / "sys/bus/usb/devices").mkdir(parents=True, exist_ok=True)
-        (root / f"sys/bus/usb/devices/usb{bus}").symlink_to(f"../../../devices/{Z}/0000:00:14.0/usb{bus}")
+        (root / f"sys/bus/usb/devices/usb{buses[half]}").symlink_to(f"../../../../{hub}")
     for slow, fast in pairs:
         if fast:
-            for bus, own, other, its in ((1, slow, 2, fast), (2, fast, 1, slow)):
-                (root / f"{XHC}/usb{bus}/{bus}-0:1.0/usb{bus}-port{own}/peer").symlink_to(f"../../../usb{other}/{other}-0:1.0/usb{other}-port{its}")
-    plug(root, 1, camera, "Made Up Camera", "0e")
+            for half, own, its in ((0, slow, fast), (1, fast, slow)):
+                (root / port_of(half, own) / "peer").symlink_to(f"../../../usb{buses[1 - half]}/{buses[1 - half]}-0:1.0/usb{buses[1 - half]}-port{its}")
+                if slow in type_c:
+                    put(f"{port_of(half, own)}/connector/data_role", "host")
+    if built_in:
+        plug(root, buses[0], camera, "Made Up Camera", "0e")
     return root
 
 
-def plug(root, bus, own, name="Made Up Stick", kind="08"):
-    device = Path(root) / f"{XHC}/usb{bus}/{bus}-{own}"
-    (device / f"{bus}-{own}:1.0").mkdir(parents=True)
-    (device / "product").write_text(name + "\n")
-    (device / f"{bus}-{own}:1.0/bInterfaceClass").write_text(kind + "\n")
-    (Path(root) / f"{XHC}/usb{bus}/{bus}-0:1.0/usb{bus}-port{own}/device").symlink_to(f"../../{bus}-{own}")
+def hub_of(root, bus):
+    """The folder of all ports of one bus, whatever controller it belongs to."""
+    return (Path(root) / f"sys/bus/usb/devices/usb{bus}").resolve()
+
+
+def plug(root, bus, own, name="Made Up Stick", kind="08", behind=()):
+    """`kind`: the class, and for a keyboard or a mouse also the two numbers after it, such as "03 01 01". `behind`: the
+    names of sticks in a hub."""
+    hub = hub_of(root, bus)
+    device = hub / f"{bus}-{own}"
+    folders = [(device, name, kind), *((device / f"{bus}-{own}.{at}", its, "08") for at, its in enumerate(behind, 1))]
+    for folder, title, codes in folders:
+        part = folder / f"{folder.name}:1.0"
+        part.mkdir(parents=True)
+        (folder / "product").write_text(title + "\n")
+        for file, code in zip(("bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"), codes.split()):
+            (part / file).write_text(code + "\n")
+    (hub / f"{bus}-0:1.0/usb{bus}-port{own}/device").symlink_to(f"../../{bus}-{own}")
 
 
 def unplug(root, bus, own):
-    (Path(root) / f"{XHC}/usb{bus}/{bus}-0:1.0/usb{bus}-port{own}/device").unlink()
-    shutil.rmtree(Path(root) / f"{XHC}/usb{bus}/{bus}-{own}")
+    hub = hub_of(root, bus)
+    (hub / f"{bus}-0:1.0/usb{bus}-port{own}/device").unlink()
+    shutil.rmtree(hub / f"{bus}-{own}")

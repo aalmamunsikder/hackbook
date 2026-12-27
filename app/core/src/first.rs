@@ -233,6 +233,7 @@ pub fn outcome(step: Step, answer: Answer) -> Result<(Outcome, Option<Option<Lis
             Fault::Refused => fail("The PC did not take the change", "Some PCs protect their start list. Look in the BIOS for Add Boot Option, and choose the folder EFI, then OC, then OpenCore.efi.\n\nThe start list is as before."),
             Fault::Strange => fail("Hackbook does not know this start list", "It is not in the usual form, so Hackbook left it alone.\n\nNothing was changed."),
             Fault::Drives => fail("The drives could not be read", "Restart the PC and try again.\n\nNothing was changed."),
+            Fault::Twins => fail("Two drives are exact copies", "This PC can't tell them apart, so it could start from the wrong one. Turn the PC off, take one of the two drives out and try again.\n\nNothing was changed."),
             Fault::Half => fail("The start list may have changed", "The PC did not take all of the change, and Hackbook could not take it back. If the wrong system starts, open the BIOS and choose the right one on the page Boot."),
         },
     }
@@ -303,10 +304,12 @@ mod tests {
 
     #[test]
     fn every_fault_says_how_the_pc_is_now() {
-        for why in [Fault::Old, Fault::Refused, Fault::Strange, Fault::Drives] {
+        for why in [Fault::Old, Fault::Refused, Fault::Strange, Fault::Drives, Fault::Twins] {
             let failure = outcome(Step::Once, Answer::Failed { why }).unwrap_err();
             assert!(failure.body.ends_with("Nothing was changed.") || failure.body.ends_with("The start list is as before."), "{failure:?}");
         }
+        // Another start of the PC would not make them different.
+        assert!(outcome(Step::Once, Answer::Failed { why: Fault::Twins }).unwrap_err().body.contains("take one"));
         assert!(outcome(Step::Once, Answer::Nowhere).unwrap_err().body.contains(PROGRAM));
         assert!(outcome(Step::Once, Answer::Failed { why: Fault::Half }).unwrap_err().title.contains("may have changed"));
     }

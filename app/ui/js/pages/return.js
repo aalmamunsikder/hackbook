@@ -1,18 +1,20 @@
 // After a start from the installer drive: did macOS start, why did it stop, and what helps. What is said here comes from
 // desk/src/why. These pages also work before this PC was checked, so `state.pc` can be null.
 // `state.from` is the last installer drive or null, `state.why` the start that is explained, `state.fixed` the last change.
+// `state.reason` is like `state.why`, for a reason that the person has named. The question about the screen is in screen.js.
 import * as core from "../core.js";
 import { badge, button, caution, dot, esc, heading, icon, lines, note, single, usbStick, words } from "../parts.js";
 import { connectAgent } from "../sheets.js";
 import { openWorks } from "./after.js";
+import { wayIn } from "./guide.js";
 
 const { starts } = core;
 // The drive can be another one than the last that Hackbook has made, so most pages don't name a macOS.
-const page = (more) => ({ step: 4, cls: "came", title: "Install", subtitle: "After a start from the installer drive", tools: [], ...more });
+export const page = (more) => ({ step: 4, cls: "came", title: "Install", subtitle: "After a start from the installer drive", tools: [], ...more });
 /** A row that is one big button. */
-const way = (id, glyph, title, text) => `<button class="row way" data-way="${id}"><span class="tile big">${icon(glyph, 20)}</span>${words(title, text)}${icon("next", 14, 2.2)}</button>`;
-const back = (app) => ({ label: "Back", act: () => app.backward() });
-const split = (left, right) => `<div class="split"><div class="stage">${left}</div><div class="side">${right}</div></div>`;
+export const way = (id, glyph, title, text) => `<button class="row way" data-way="${id}"><span class="tile big">${icon(glyph, 20)}</span>${words(title, text)}${icon("next", 14, 2.2)}</button>`;
+export const back = (app) => ({ label: "Back", act: () => app.backward() });
+export const split = (left, right) => `<div class="split"><div class="stage">${left}</div><div class="side">${right}</div></div>`;
 
 /** Where the person begins: with the question, or with the drive if Hackbook does not know of one. */
 export const findOut = single(async (app) => {
@@ -32,6 +34,20 @@ async function goOn(app, to) {
     body: "Hackbook can't find the startup files of this drive on this PC, so it can't show their guide here. Open START HERE.html on the drive, on any computer.",
     buttons: [{ label: "OK", kind: "primary", value: null }],
   });
+}
+
+/** OpenCore's log ends the same after a good start, so only the person can say it. */
+export async function appeared(app) {
+  const { state } = app;
+  await starts.appeared();
+  Object.assign(state.why, { ask: false, answer: null });
+  Object.assign(state, { answer: null, shown: null });
+  if (await app.sheet({
+    title: "This start was good",
+    body: "The startup files work on this PC, so change nothing. macOS restarts by itself a few times while it installs. The guide says what comes next.",
+    buttons: [{ label: "Close", value: false }, { label: "Open the Guide", kind: "primary", value: true }],
+    cancel: false,
+  })) await goOn(app, () => app.toGuide());
 }
 
 const WAYS = {
@@ -83,10 +99,19 @@ async function startOver(app) {
 }
 
 // ---------------------------------------------------------------- the drive
+/** The page with a setting of the BIOS has to know how this PC gets there. */
+export const ready = (app, answer) => (answer?.card?.act === "bios" ? wayIn(app).then(() => answer, () => answer) : answer);
+
 async function read(app, id) {
-  const { state } = app;
-  state.why = await app.hold(starts.why(id), "Reading the drive...");
-  state.place = id;
+  const { state } = app, all = starts.why(id).then(async (why) => [why, await ready(app, why.answer)]);
+  const [why, answer] = await app.hold(all, "Reading the drive...");
+  Object.assign(state, { why, place: id, answer, reason: null, shown: answer && { seen: answer.seen, line: answer.line, type: false, step: null } });
+}
+/** `show` is `app.go` or `app.replace`. The person has answered the question about the screen before, so it goes on there.
+ * If the PC was started from the drive since then, there is no answer yet, and the question comes again. */
+function openWhy(app, show) {
+  show("why");
+  if (app.state.answer) app.go("answer");
 }
 
 /** `state.byHand`: the person has chosen one of several drives, so none is opened without a click. */
@@ -110,8 +135,7 @@ export const plug = page({
         if (!here) return;
         app.state.byHand = byHand;
         // A single drive leads on by itself, so Back must not lead to it again.
-        if (byHand) app.go("why");
-        else app.replace("why");
+        openWhy(app, byHand ? app.go : app.replace);
       } finally {
         busy = false;
       }
@@ -161,12 +185,12 @@ async function choose(app) {
     state.byHand = before;
     throw error;
   }
-  app.go("why");
+  openWhy(app, app.go);
 }
 
 // ---------------------------------------------------------------- why it stopped
 const SURE = { certain: ["check", "Found in the log", "good"], likely: ["check", "Likely reason", "good"], possible: ["help", "Not certain", "care"] };
-const GLYPH = { otherMemorySettings: "memory", flipVirtualMap: "memory", fewerMemoryChanges: "memory", pciAddresses: "place" };
+const GLYPH = { otherMemorySettings: "sliders", flipVirtualMap: "sliders", fewerMemoryChanges: "sliders", pciAddresses: "place", noProcessorInfo: "cpu", noIsolationTable: "layers" };
 
 /** "today, 14:32". The time in a log comes from the clock of the PC. */
 function when({ at, world }) {
@@ -178,11 +202,11 @@ function when({ at, world }) {
   return `${days === 0 ? "today" : days === 1 ? "yesterday" : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}, ${clock}`;
 }
 
-/** The six stages of a start. The line grows to where it stopped. */
-function journey({ way: { stages, reached, here }, time, drive }) {
+/** The six stages of a start. The line grows to where it stopped. `open`: a good start ends there too, so it is no warning. */
+export function journey({ way: { stages, reached, here, open }, time, drive }) {
   const stage = (label, i) => {
     const now = here && i === reached, past = i < reached;
-    return `<li class="${past ? "past" : now ? "now" : ""}" style="--i:${i}" ${now ? 'aria-current="step"' : ""}>${past ? dot("good", true) : now ? caution(22) : '<span class="ring"></span>'}<div><b>${esc(label)}</b>${now ? `<small>${esc(here)}</small>` : ""}</div></li>`;
+    return `<li class="${past ? "past" : now ? `now ${open ? "open" : ""}` : ""}" style="--i:${i}" ${now ? 'aria-current="step"' : ""}>${past ? dot("good", true) : now && !open ? caution(22) : '<span class="ring"></span>'}<div><b>${esc(label)}</b>${now ? `<small>${esc(here)}</small>` : ""}</div></li>`;
   };
   const start = time && when(time);
   return `<div class="journey"><h3>How far it came</h3><ol>${stages.map(stage).join("")}</ol>
@@ -191,50 +215,64 @@ function journey({ way: { stages, reached, here }, time, drive }) {
 
 const line = (glyph, label, name, act) => `<div class="row">${icon(glyph, 18)}<span>${label}</span>${button(name, "", `data-act="${act}"`)}</div>`;
 const more = (why) => `<div class="group more">${why.log ? line("log", "Read the log yourself", "Show Log", "log") : ""}${line("agent", "Ask Claude, ChatGPT or another agent", "Connect...", "agent")}</div>`;
+/** With a likely reason nobody is asked about the screen, but the start can have gone well all the same. */
+const goodCard = (w) => (w.good && !w.question ? `<div class="group more">${line("ran", "Did the installer or macOS appear?", "Yes, It Did", "good")}</div>` : "");
 const repairCard = ({ title, text, get }) => `<div class="group mend"><span class="tile big">${icon(get ? "download" : "wrench", 20)}</span><div><b>${esc(title)}</b><p>${esc(text)}</p></div>${button("Repair...", "primary", 'data-change="repair"')}</div>`;
-const tryRow = ({ id, title, text }, i) => `<div class="row"><span class="tile">${icon(GLYPH[id], 18)}</span><div id="try-${id}"><b>${esc(title)}</b><small>${esc(text)}</small></div>${button("Try This...", i ? "" : "primary", `data-change="${id}" aria-describedby="try-${id}"`)}</div>`;
+/** `main`: this is the main button of the page. */
+const tryRow = (main) => ({ id, title, text }, i) => `<div class="row"><span class="tile">${icon(GLYPH[id], 18)}</span><div id="try-${id}"><b>${esc(title)}</b><small>${esc(text)}</small></div>${button("Try This...", main && !i ? "primary" : "", `data-change="${id}" aria-describedby="try-${id}"`)}</div>`;
+/** The question, not about something that the person has done by hand. */
+function askScreen(app) {
+  if (app.state.shown) app.state.shown.step = null;
+  app.go("shown");
+}
+const askCard = () => `<div class="group asks"><span class="tile big">${icon("camera", 20)}</span>${words("What did the screen show last?", "Your answer says more than the log.")}${button("Choose...", "primary", 'data-act="shown"')}</div>`;
 
-export const why = page({
-  id: "why",
-  status: ({ state }) => (state.why.tries.length ? "Try one change at a time." : state.why.status),
+/** The page for a start and its reason. `of`: where it is in the state. */
+const reasonPage = (id, of) => page({
+  id,
+  status: (app) => (of(app).tries.length ? "Try one change at a time." : of(app).status),
   buttons(app) {
-    const { kind, log, make_again: again, new_files: files, restart } = app.state.why;
+    const { kind, log, make_again: again, new_files: files, restart, good, question } = of(app);
     return [
       back(app),
+      ...(good && question ? [{ label: "The Installer Appeared", act: () => appeared(app) }] : []),
       ...(kind === "tries" ? [...(log ? [{ label: "Show Log", act: () => showLog(app) }] : []), { label: "Connect an AI Agent...", act: () => connectAgent(app) }] : []),
       ...(kind === "notStarted" ? [{ label: "How to Restart...", kind: "primary", act: () => howToRestart(app, restart) }] : []),
       ...(again && app.canCheck() ? [{ label: files ? "Make New Files..." : "Make the Drive Again...", kind: "primary", act: () => makeAgain(app, files) }] : []),
     ];
   },
-  view({ state: { why: w } }) {
-    const [glyph, label, tone] = SURE[w.sure] ?? [];
+  view(app) {
+    const w = of(app), [glyph, label, tone] = SURE[w.sure] ?? [];
+    const rows = w.tries.length ? `<div class="group options">${w.tries.map(tryRow(!w.question)).join("")}</div>` : "";
     const body = w.kind === "notStarted" ? lines(w.steps, 1) + note("usb", "Try another USB socket", "Best one directly on the PC, at the back. Not a hub.")
-      : w.kind === "tries" ? `${w.tries.length ? `<div class="group options">${w.tries.map(tryRow).join("")}</div>` : ""}${note("camera", "A photo helps", "Take a picture of the last lines on the screen. They say more than the log, and you can show them to an AI agent.")}`
-      : (w.repair ? repairCard(w.repair) : "") + more(w);
+      : w.kind === "tries" ? (w.question ? askCard() + (rows && `<h3 class="or">Or try a change right away</h3>${rows}`) : rows + note("camera", "A photo helps", "Take a picture of the last lines on the screen. They say more than the log, and you can show them to an AI agent.") + goodCard(w))
+      : (w.question ? askCard() : "") + (w.repair ? repairCard(w.repair) : "") + goodCard(w) + more(w);
     return split(journey(w), `${label ? `<span class="pill ${tone}">${icon(glyph, 13, 2.6)}${label}</span>` : ""}${heading(w.title, w.text)}
       ${w.compared ? `<p class="compared">${icon("again", 16)}${esc(w.compared)}</p>` : ""}${body}`);
   },
   mount(el, app) {
-    const act = single(async ({ change, act: what }) => (change ? tryOut(app, change) : what === "log" ? showLog(app) : connectAgent(app)));
+    const act = single(async ({ change, act: what }) => (change ? tryOut(app, change, of(app).repair) : what === "shown" ? askScreen(app) : what === "log" ? showLog(app) : what === "good" ? appeared(app) : connectAgent(app)));
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-change], [data-act]");
       if (b) act(b.dataset).catch(app.fail);
     });
   },
 });
+export const why = reasonPage("why", ({ state }) => state.why);
+export const reason = reasonPage("reason", ({ state }) => state.reason);
 
-async function showLog(app) {
-  const { title, lines: list } = await starts.log();
+export async function showLog(app) {
+  const { title, lines: list, from_top: top } = await starts.log();
   await app.sheet({
     role: "dialog",
     wide: true,
     title,
-    body: "The last lines are at the bottom. Serial numbers are taken out. The whole file is on the drive.",
+    body: `${top ? "The reason is at the top. The names of drivers at the end say nothing about it." : "The last lines are at the bottom."} Serial numbers are taken out. The whole file is on the drive.`,
     html: `<div class="log" tabindex="0" role="log" aria-label="${esc(title)}">${list.map((l) => `<p><i>${l.number}</i><span>${esc(l.text)}</span></p>`).join("")}</div>`,
     buttons: [{ label: "Done", kind: "primary", value: null }],
     mount(el) {
       const box = el.querySelector(".log");
-      box.scrollTop = box.scrollHeight;
+      if (!top) box.scrollTop = box.scrollHeight;
     },
   });
 }
@@ -264,30 +302,39 @@ async function planned(app, change, download, helped) {
   return failed ? null : plan;
 }
 
-async function tryOut(app, change) {
-  const { state } = app, repair = change === "repair";
+/** True or false, or null if the person closes the question. */
+export const didItHelp = (app) => app.sheet({
+  title: "Did macOS come further than before?",
+  body: "Think of the last lines on the screen after your last change. If they were the same, the next change takes its place. If there were more, both stay.",
+  buttons: [{ label: "Cancel", value: null }, { label: "Yes, Further", value: true }, { label: "No, the Same", kind: "primary", value: false }],
+  cancel: null,
+});
+
+/** `about` says if something is downloaded: {get}, or {card: {get}} of an answer. */
+export async function tryOut(app, change, about) {
+  const { state } = app, repair = change === "repair", undone = change === "back";
   let helped = false;
-  if (state.why.ask) {
-    helped = await app.sheet({
-      title: "Did macOS come further than before?",
-      body: "Think of the last lines on the screen after your last change. If they were the same, the next change takes its place. If there were more, both stay.",
-      buttons: [{ label: "Cancel", value: null }, { label: "Yes, Further", value: true }, { label: "No, the Same", kind: "primary", value: false }],
-      cancel: null,
-    });
+  if (state.why.ask && !repair) {
+    helped = await didItHelp(app);
     if (helped === null) return;
   }
-  const plan = await planned(app, change, repair && state.why.repair.get, helped);
+  const plan = await planned(app, change, !!(about?.card ?? (repair ? about : null))?.get, helped);
   if (!plan) return;
   const row = ({ title, detail }) => `<div class="row">${icon("check", 16, 2.4)}${words(title, detail)}</div>`;
   if (!await app.sheet({
     title: plan.title,
     body: plan.body,
     html: `<div class="group changes" tabindex="0">${plan.changes.map(row).join("")}${row({ title: "The version from before is kept", detail: "You can go back to it at any time." })}</div>`,
-    buttons: [{ label: "Cancel", value: false }, { label: repair ? "Repair" : "Try This", kind: "primary", value: true }],
+    buttons: [{ label: "Cancel", value: false }, { label: repair ? "Repair" : undone ? "Take It Back" : "Try This", kind: "primary", value: true }],
     cancel: false,
   })) return;
-  state.fixed = { ...await app.hold(starts.change(), "Changing the files on the drive..."), repair };
-  state.why = null;
+  const done = await app.hold(starts.change(), "Changing the files on the drive...");
+  if (undone) {                         // no new start is needed, so the next change comes at once
+    state.answer = await app.hold(starts.answer().then((answer) => ready(app, answer)), "Looking for the next step...");
+    return app.replace("answer");
+  }
+  state.fixed = { ...done, repair };
+  Object.assign(state, { why: null, answer: null, reason: null, shown: null });
   app.replace("again");
 }
 
@@ -305,7 +352,7 @@ async function makeAgain(app, files) {
   });
 }
 
-const howToRestart = (app, body) => app.sheet({
+export const howToRestart = (app, body) => app.sheet({
   title: "Restart when you are ready",
   body,
   buttons: [{ label: "Done", kind: "primary", value: null }],
@@ -324,7 +371,7 @@ export const again = page({
   },
   view: ({ state: { fixed } }) => split(
     `${usbStick("graphite")}<div class="caption">${dot("good", true)}<b>${esc(fixed.drive)}</b>Checked after writing</div>`,
-    `${heading(fixed.title, fixed.body)}${lines(fixed.steps, 1)}${note("again", "If it stops again", "Come back and plug the drive in. Hackbook compares the new log with this one and suggests the next step.")}`),
+    `${heading(fixed.title, fixed.body)}${lines(fixed.steps, 1)}${note("again", fixed.note.title, fixed.note.detail)}`),
 });
 
 async function undoIt(app) {
@@ -338,7 +385,8 @@ async function undoIt(app) {
   await app.hold(starts.undo(), "Putting the files back...");
   let failed = null;
   await read(app, state.place).catch((error) => { failed = error; });      // it was pulled out right after that
-  app.replace(failed ? "plug" : "why");
+  if (failed) app.replace("plug");
+  else openWhy(app, app.replace);
   state.fixed = null;
   if (failed) throw failed;
 }

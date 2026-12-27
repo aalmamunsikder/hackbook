@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 hackbook-types = { path = "../types" }
+hackbook-kexts = { path = "../kexts" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 

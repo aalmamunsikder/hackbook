@@ -38,21 +38,30 @@ fn older(old: &str, new: &str) -> bool {
 const MOST: usize = 4;
 
 impl Pc {
-    /// Empty if they are from this version, or if new files would be the same.
+    /// Empty if they are from this version, or if this PC would gain nothing. New files can be different all the same: the
+    /// start menu can have another look, for example.
     pub fn gains(&self, release: Release, drive: &str, old: &Old<'_>) -> Vec<Gain> {
+        self.gains_with_sockets(release, drive, old, false)
+    }
+
+    /// The same. `sockets`: the files have no list of the USB sockets, and new ones would have one for this PC.
+    pub fn gains_with_sockets(&self, release: Release, drive: &str, old: &Old<'_>, sockets: bool) -> Vec<Gain> {
         if !older(old.app, env!("CARGO_PKG_VERSION")) {
             return Vec::new();
         }
-        self.what_is_new(release, drive, old).unwrap_or_default()
+        self.what_is_new(release, drive, old, sockets).unwrap_or_default()
     }
 
-    fn what_is_new(&self, release: Release, drive: &str, old: &Old<'_>) -> Option<Vec<Gain>> {
+    fn what_is_new(&self, release: Release, drive: &str, old: &Old<'_>, sockets: bool) -> Option<Vec<Gain>> {
         let catalogue = catalogue()?;
         let gain = |icon, title: String, text: &str| Gain { icon, title, text: text.to_owned() };
         let mut gains = Vec::new();
         let now = catalogue.components.iter().find(|part| part.id.to_string().starts_with("opencore"))?.version.as_str();
         if older(old.opencore, now) {
             gains.push(gain("download", format!("OpenCore {now}"), &format!("Your files have {}.", old.opencore)));
+        }
+        if sockets {
+            gains.push(gain("usb", "The USB sockets are set up for this PC".into(), "Your files have the general set-up."));
         }
         if !old.tries {
             let choices = self.choices_for(release, drive).ok()?;
@@ -79,6 +88,20 @@ impl Pc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Files from 1.3.1 with every download in the version of today. Only the USB sockets can be new for them.
+    #[test]
+    fn the_sockets_are_told_only_if_the_files_have_none() {
+        let pc = crate::pc::from_detection(serde_json::from_str(include_str!("../tests/desktop.json")).unwrap()).unwrap();
+        let parts: BTreeMap<_, _> = catalogue().unwrap().components.iter().map(|part| (part.id.clone(), part.version.clone())).collect();
+        let drive = pc.view().report.drives[0].id.clone();
+        let titles = |app, opencore, sockets| pc.gains_with_sockets(Release::Sequoia, &drive, &Old { app, opencore, parts: &parts, tries: false }, sockets).into_iter().map(|gain| gain.title).collect::<Vec<_>>();
+        let now = catalogue().unwrap().components.iter().find(|part| part.id.to_string().starts_with("opencore")).unwrap().version.as_str();
+        assert!(titles("1.0.0", now, false).is_empty());
+        assert_eq!(titles("1.0.0", now, true), ["The USB sockets are set up for this PC"]);
+        assert_eq!(titles("1.0.0", "1.0.0", true)[1], "The USB sockets are set up for this PC");
+        assert!(titles(env!("CARGO_PKG_VERSION"), now, true).is_empty());
+    }
 
     #[test]
     fn versions_are_compared_as_numbers() {

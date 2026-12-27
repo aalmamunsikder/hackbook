@@ -2,14 +2,14 @@
 //! in `START HERE.html`. The engine decides; this file puts its answers in order.
 
 use crate::graphics::Driver;
-use crate::guide::{how_to_open, line, Line};
-use crate::install::{SATA, SATA_OR_VMD, VMD};
+use crate::guide::{line, save, Line, PHOTO};
+use crate::install::{DVMT, SATA, SATA_OR_VMD, VMD};
 use crate::pc::{Pc, CAN_MAKE_STICKS};
 use crate::versions::Release;
 use crate::words::Question;
 use hackbook_config::variants::{Variant, VariantId};
 use hackbook_prepare::{try_words, Summary};
-use hackbook_types::{BootMode, CpuVendor, Evidence, GpuRole, GraphicsDriver, Message, MessageKey, Need, RuleId, SecureBoot, Severity, StorageMode, Tri};
+use hackbook_types::{BootMode, CpuVendor, DeepSleep, Evidence, GpuRole, GraphicsDriver, Message, MessageKey, Need, RuleId, SecureBoot, Severity, StorageMode, Tri};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,7 +65,9 @@ fn has(summary: &Summary, key: &str) -> bool {
 
 /// `fitting` are the alternatives of the plan without any of them, and `used` the ones in the files.
 pub fn advice(pc: &Pc, release: Release, told: &[Question], summary: &Summary, fitting: &[Variant], used: &[VariantId]) -> Advice {
-    let mut notes = notes(pc, release, told, &summary.notices);
+    // The engine tells nothing about parts that no file is for.
+    let camera = pc.compat.warnings.iter().filter(|w| w.key.as_str() == "compat.cameraNo");
+    let mut notes = notes(pc, release, told, &summary.notices.iter().chain(camera).cloned().collect::<Vec<_>>());
     if let Some(cores) = pc.told_cores() {
         let doubt = cores.doubt.as_ref().map(|doubt| format!(" {doubt}")).unwrap_or_default();
         let body = format!("These files are made for {}, the number that you told us.{doubt} If it is wrong, check this PC again, enter the right number and make the files again.", cores.words());
@@ -118,12 +120,13 @@ impl Advice {
 }
 
 /// The person has to get something before the installation, so nobody may miss these.
-const TO_GET: [&str; 8] = [
+const TO_GET: [&str; 9] = [
     "kexts.netNone",
     "kexts.netNoneInstalling",
     "kexts.netUnsure",
     "kexts.cableOnlyUnstable",
     "kexts.wifiRemovedByApple",
+    "kexts.wifiRemovedTry",
     "kexts.wifiAfterPatches",
     "kexts.wifiAfterwards",
     "kexts.wifiMaybeAfterwards",
@@ -164,17 +167,22 @@ fn bios(pc: &Pc, summary: &Summary, used: &[VariantId]) -> Bios {
         }
     }
     match profile.firmware.secure_boot.or_unknown() {
-        SecureBoot::Enabled => must.push(line("Secure Boot", "It is on now and would not let the PC start from your stick.", OFF)),
-        SecureBoot::Unknown => must.push(line("Secure Boot", "We could not see it. If it is on, the PC does not start from your stick.", OFF)),
+        SecureBoot::Enabled | SecureBoot::Unknown => must.push(pc.secure_boot_row()),
         SecureBoot::Disabled | SecureBoot::NotSupported => {}
     }
     match profile.firmware.boot_mode.or_unknown() {
-        BootMode::Uefi => check.push(line("CSM or Legacy mode", "An old way of starting up that macOS can't use. Many newer PCs don't have this setting.", OFF)),
-        BootMode::Legacy | BootMode::Unknown => must.push(line("CSM or Legacy mode", "macOS needs the newer way of starting up, called UEFI.", OFF)),
+        BootMode::Uefi => check.push(line("CSM or Legacy mode", "An old way to start. Many newer PCs don't have it. If a system on this PC does not start afterwards, turn it on again. Nothing is lost.", OFF)),
+        BootMode::Legacy => must.push(line("CSM or Legacy mode", "macOS needs the newer way of starting up, called UEFI. The system you use now was started the old way, so turn this on again when you want to go back to it. Nothing is lost.", OFF)),
+        BootMode::Unknown => must.push(line("CSM or Legacy mode", "macOS needs the newer way of starting up, called UEFI. If your usual system does not start afterwards, turn this on again. Nothing is lost.", OFF)),
+    }
+    // The name on Lenovo's laptops. "Windows and Linux" is the light sleep there and "Linux S3" the deep one.
+    // Source: https://docs.lenovocdrt.com/ref/bios/settings/thinkpad/power/ ("Sleep State").
+    if pc.is_laptop() && matches!(profile.firmware.deep_sleep.or_unknown(), DeepSleep::NotFound | DeepSleep::LightPreferred) {
+        check.push(line("Sleep State", "Linux and Linux S3 both mean deep sleep here, but Windows and Linux is the light one. Nothing is installed. Many laptops don't have this setting.", Some("Set to S3")));
     }
     let driver = Driver::of(&summary.resolved.needs, summary.resolved.target.release);
     if driver == Some(Driver::WhateverXe) {
-        check.push(line("DVMT Pre-Allocated", "Gives the graphics the memory that their driver needs. Many PCs don't have this setting.", Some("Set to 96 MB")));
+        check.push(line(DVMT, "Gives the graphics the memory that their driver needs. Many PCs don't have this setting.", Some("Set to 96 MB")));
     }
     // Its author asks for 512 MB at least, and for 1 GB or more to work well.
     if summary.resolved.needs.contains(&Need::GraphicsDriver(GraphicsDriver::NootedRed)) {
@@ -209,8 +217,8 @@ fn bios(pc: &Pc, summary: &Summary, used: &[VariantId]) -> Bios {
     Bios {
         must,
         check,
-        save: line("Save and exit", "Usually with F10. The PC then restarts.", None),
-        open: format!("{} Take a photo of each setting before you change it, so that you can put it back.", how_to_open(&pc.maker())),
+        save: save(),
+        open: format!("{} {PHOTO}", pc.how_to_open()),
     }
 }
 

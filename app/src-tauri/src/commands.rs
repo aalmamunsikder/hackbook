@@ -8,6 +8,7 @@ pub use hackbook_desk::{ago, open, root};
 use hackbook_core::advice::Advice;
 use hackbook_core::pc::{self, Pc, Question, View};
 use hackbook_core::renew::Gain;
+use hackbook_desk::real::{OldPorts, Which};
 use hackbook_core::{guide, job, make, report, sample, versions, Report};
 use hackbook_detect::Detection;
 use hackbook_types::FormFactor;
@@ -123,7 +124,12 @@ impl Jobs {
     }
 
     pub fn start(&self, running: Running) -> Result<Mine, String> {
-        let mine = self.next(Some(running))?;
+        self.begin(Some(running))
+    }
+
+    /// For every job that makes no stick. `running` can also be told later.
+    pub fn begin(&self, running: Option<Running>) -> Result<Mine, String> {
+        let mine = self.next(running)?;
         // How the last stick ended is old news now. After a fault of the window it would hide that this job was stopped.
         *open(&self.talk) = None;
         Ok(mine)
@@ -178,7 +184,7 @@ impl Jobs {
 
     /// Plays a job back. The demo only reports progress and does no work.
     pub fn play(&self, tasks: Vec<job::Task>, events: Channel<JobEvent>) -> Result<(), String> {
-        let mine = self.next(None)?;
+        let mine = self.begin(None)?;
         std::thread::spawn(move || {
             if events.send(JobEvent::Tasks(tasks.clone())).is_err() {
                 return;
@@ -195,6 +201,12 @@ impl Jobs {
         });
         Ok(())
     }
+}
+
+/// Does the work of a job. A fault in it becomes a failure with these words, or the page would wait for ever.
+pub fn told<T>(body: &str, work: impl FnOnce() -> Result<T, make::Failure>) -> Result<T, make::Failure> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err(make::Failure::new(make::FailureKind::Other, "Something went wrong on our side", body)))
 }
 
 pub enum Source {
@@ -356,20 +368,28 @@ pub struct LastFiles {
     now: &'static str,
     /// What new files would have for this PC. Empty if they are from this version, or if nothing would be better.
     gains: Vec<Gain>,
+    /// Why they have other USB ports than the person wants, or null.
+    old_ports: Option<OldPorts>,
     advice: Advice,
 }
 
 /// The newest finished files for this PC. `show_files` opens them then. `on_drive`: rather those on the last installer drive.
+/// `release`: only the last ones of this version.
 #[tauri::command(async)]
-pub fn last_files(jobs: State<Jobs>, pcs: State<Pcs>, pc: usize, on_drive: bool) -> Result<Option<LastFiles>, String> {
+pub fn last_files(jobs: State<Jobs>, pcs: State<Pcs>, pc: usize, on_drive: bool, release: Option<versions::Release>) -> Result<Option<LastFiles>, String> {
     let source = pcs.get(pc)?;
     let Source::Real(real) = &*source else { return Ok(None) };
     // A report can come from another PC of the same kind.
     let installer = hackbook_desk::why::installer().map(|installer| installer.build);
-    let Some(last) = (!real.opened).then(|| crate::real::last_files(real, installer.as_deref().filter(|_| on_drive))).flatten() else { return Ok(None) };
+    let which = match (release, &installer) {
+        (Some(release), _) => Which::Of(release),
+        (None, Some(id)) if on_drive => Which::Rather(id),
+        _ => Which::Newest,
+    };
+    let Some(last) = (!real.opened).then(|| crate::real::last_files(real, which)).flatten() else { return Ok(None) };
     *open(&jobs.made) = Some(last.folder);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs());
-    Ok(Some(LastFiles { release: last.release, name: last.release.name(), made: ago(last.made_at, now), drive: last.drive, edited: last.edited, on_drive: installer.is_some_and(|build| build == last.id), id: last.id, app: last.app, now: env!("CARGO_PKG_VERSION"), gains: last.gains, advice: last.advice }))
+    Ok(Some(LastFiles { release: last.release, name: last.release.name(), made: ago(last.made_at, now), drive: last.drive, edited: last.edited, on_drive: installer.is_some_and(|build| build == last.id), id: last.id, app: last.app, now: env!("CARGO_PKG_VERSION"), gains: last.gains, old_ports: last.old_ports, advice: last.advice }))
 }
 
 /// The install guide. For a real PC it needs the finished files, because they decide on the BIOS
@@ -461,7 +481,7 @@ struct Wanted {
 }
 
 fn build_real(jobs: &Jobs, source: Arc<Source>, wanted: Wanted, events: Channel<JobEvent>) -> Result<(), String> {
-    let mine = jobs.next(None)?;
+    let mine = jobs.begin(None)?;
     let (running, read, made) = (jobs.running.clone(), jobs.read.clone(), jobs.made.clone());
     std::thread::spawn(move || {
         let Source::Real(pc) = &*source else { return };
@@ -470,11 +490,12 @@ fn build_real(jobs: &Jobs, source: Arc<Source>, wanted: Wanted, events: Channel<
         let made_up = (made_up != std::path::Path::new("/")).then_some(made_up);
         let show = { let (events, mine) = (events.clone(), mine.clone()); move |now| if mine.is_mine() { let _ = events.send(JobEvent::Now(now)); } };
         let order = make::Order { release: wanted.release, drive: &wanted.drive, agreed: wanted.agreed, tries: &wanted.tries, ports: None, pictures: wanted.pictures, logs: wanted.logs };
-        let result = crate::real::build(pc, order, made_up.as_deref(), &read, show, |handle| {
+        let body = "The startup files were not finished, and nothing else was changed. Close Hackbook, open it again and try once more.";
+        let result = told(body, || crate::real::build(pc, order, made_up.as_deref(), &read, show, |handle| {
             let mut slot = open(&running);
             // Stop was pressed, or a newer job began, before there was a handle for it.
             if mine.is_mine() { *slot = Some(Running::Build(handle)) } else { handle.stop() }
-        });
+        }));
         if !mine.is_mine() {
             return;
         }
@@ -638,6 +659,34 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The page that is drawn again after a fault of the window must hear that the build was stopped, and nothing of an old stick.
+    #[test]
+    fn a_new_job_makes_the_end_of_the_last_stick_old_news() {
+        let page = || Channel::new(|_| Ok(()));
+        let jobs = Jobs::default();
+        let stick = || jobs.start_stick(Default::default(), JobEvent::tasks(&["a"]), page()).unwrap();
+        let end = || JobEvent::Failed(make::Failure::new(make::FailureKind::Stick, "a", "b"));
+        stick().end(end());
+        jobs.end();
+        assert!(jobs.watch(page()), "no other job has begun");
+        jobs.begin(None).unwrap();
+        jobs.end();
+        assert!(!jobs.watch(page()));
+        stick().end(end());
+        jobs.play(vec![], page()).unwrap();
+        assert!(!jobs.watch(page()));
+        let talk = stick();
+        assert!(jobs.begin(None).is_err() && jobs.watch(page()), "a stick that is being made is never forgotten");
+        talk.end(end());
+    }
+
+    #[test]
+    fn a_fault_in_the_work_becomes_a_failure() {
+        assert!(told("a", || Ok(1)).is_ok_and(|it| it == 1));
+        let failure = told::<()>("a", || panic!("made up")).unwrap_err();
+        assert!(failure.kind == make::FailureKind::Other && failure.body == "a" && !failure.stopped);
+    }
+
     #[test]
     fn the_guide_needs_a_version_and_a_drive_that_fit() {
         assert!(make_guide(&sample::blocked(), versions::Release::Sequoia, "crucial").is_err());
@@ -686,10 +735,10 @@ mod tests {
             "notes": [], "bios": { "must": [], "check": [], "save": { "title": "a", "detail": "b", "value": null }, "open": "c" }, "next": [], "tries": [],
         }))
         .unwrap();
-        let last = LastFiles { release: versions::Release::BigSur, name: "Big Sur", made: ago(0, 7_200), drive: None, edited: true, on_drive: true, id: "a".into(), app: "1.2.0".into(), now: "1.3.0", gains: Vec::new(), advice: advice.clone() };
+        let last = LastFiles { release: versions::Release::BigSur, name: "Big Sur", made: ago(0, 7_200), drive: None, edited: true, on_drive: true, id: "a".into(), app: "1.2.0".into(), now: "1.3.0", gains: Vec::new(), old_ports: Some(OldPorts::DoesNotFit), advice: advice.clone() };
         assert_eq!(
             serde_json::to_value(last).unwrap(),
-            serde_json::json!({ "release": "big-sur", "name": "Big Sur", "made": "2 hours ago", "drive": null, "edited": true, "on_drive": true, "id": "a", "app": "1.2.0", "now": "1.3.0", "gains": [], "advice": serde_json::to_value(advice).unwrap() })
+            serde_json::json!({ "release": "big-sur", "name": "Big Sur", "made": "2 hours ago", "drive": null, "edited": true, "on_drive": true, "id": "a", "app": "1.2.0", "now": "1.3.0", "gains": [], "old_ports": "doesNotFit", "advice": serde_json::to_value(advice).unwrap() })
         );
     }
 

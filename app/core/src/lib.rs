@@ -9,6 +9,7 @@
 
 pub mod advice;
 pub mod after;
+pub mod card;
 mod drives;
 pub mod first;
 pub mod graphics;

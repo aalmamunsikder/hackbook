@@ -39,9 +39,18 @@ impl Bar {
     pub fn left(&self, what: &'static str, done: u64, total: u64) -> String {
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         let now = Instant::now();
-        let (_, since, from) = *last.pace.take_if(|pace| pace.0 == what).get_or_insert((what, now, done));
+        let (_, mut since, from) = *last.pace.take_if(|pace| pace.0 == what).get_or_insert((what, now, done));
+        // As long as nothing has come, nothing is measured.
+        if done <= from {
+            since = now;
+        }
         last.pace = Some((what, since, from));
         time_left(now.duration_since(since), done.saturating_sub(from), total.saturating_sub(done))
+    }
+
+    /// Nothing moves for a while, for example without internet. That time says nothing about the speed.
+    pub fn pause(&self) {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner).pace = None;
     }
 }
 
@@ -84,5 +93,23 @@ mod tests {
         assert_eq!(time_left(s(60), 1, 120), "About 120 minutes left");
         assert_eq!(time_left(s(60), 1, 290), "About 5 hours left");
         assert_eq!(Bar::new(&[1.0]).left("a", 5, 10), "");
+    }
+
+    /// Half of it came in ten seconds, and then there was no internet for an hour.
+    #[test]
+    fn a_pause_is_not_part_of_the_speed() {
+        let began = |ago: u64| Instant::now().checked_sub(Duration::from_secs(ago)).unwrap();
+        let bar = Bar::new(&[1.0]);
+        let since = |ago| bar.last.lock().unwrap().pace = Some(("a", began(ago), 0));
+        since(10);
+        assert_eq!(bar.left("a", 500, 1000), "Less than a minute left");
+        since(3610);
+        assert_eq!(bar.left("a", 500, 1000), "About 61 minutes left");
+        bar.pause();
+        assert_eq!(bar.left("a", 500, 1000), "");
+        // It is measured from the first new byte on.
+        bar.last.lock().unwrap().pace = Some(("a", began(60), 500));
+        assert_eq!(bar.left("a", 500, 1000), "");
+        assert!(bar.last.lock().unwrap().pace.unwrap().1.elapsed() < Duration::from_secs(5));
     }
 }

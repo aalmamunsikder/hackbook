@@ -106,6 +106,20 @@ pub(crate) struct Spoof {
     evidence: Option<Evidence>,
 }
 
+/// One entry in the list of connectors that belongs to a platform id: its bus and its kind. Its place in the list is
+/// the number in `framebuffer-conX`, not the number that the manual of WhateverGreen shows before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub(crate) struct Connector(pub u8, pub ConnectorKind);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ConnectorKind {
+    Panel,
+    Dp,
+    Hdmi,
+    Unused,
+}
+
 /// Graphics that macOS accepts only under the id of another model.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -261,6 +275,8 @@ struct IgpuFile {
     #[serde(rename = "sources")]
     _sources: Vec<String>,
     rows: Vec<IgpuRow>,
+    /// By platform id.
+    connectors: BTreeMap<String, Vec<Connector>>,
     need_other_id: Vec<OtherIdRow>,
 }
 
@@ -277,6 +293,7 @@ struct RowFile<T> {
 #[derive(Debug)]
 pub(crate) struct Tables {
     igpu: Vec<IgpuRow>,
+    connectors: BTreeMap<String, Vec<Connector>>,
     need_other_id: Vec<OtherIdRow>,
     pub booter: Vec<BooterRow>,
     devices: DeviceFile,
@@ -296,11 +313,16 @@ impl Tables {
         let igpu: IgpuFile = rows("igpu.json", include_str!("../data/igpu.json"))?;
         let booter: RowFile<BooterRow> = rows("booter.json", include_str!("../data/booter.json"))?;
         let devices = rows("devices.json", include_str!("../data/devices.json"))?;
-        Ok(Tables { igpu: igpu.rows, need_other_id: igpu.need_other_id, booter: booter.rows, devices })
+        Ok(Tables { igpu: igpu.rows, connectors: igpu.connectors, need_other_id: igpu.need_other_id, booter: booter.rows, devices })
     }
 
     pub fn igpu(&self, case: &IgpuCase) -> Option<&IgpuRow> {
         self.igpu.iter().find(|row| row.fits(case))
+    }
+
+    /// Empty for a platform id that shows no picture.
+    pub fn connectors(&self, platform_id: &Bytes) -> &[Connector] {
+        self.connectors.get(&platform_id.to_string()).map_or(&[], Vec::as_slice)
     }
 
     /// macOS does not accept Intel graphics with this device id as they are.
@@ -364,6 +386,22 @@ mod tests {
         // Nothing in our tables may claim a test on a real PC.
         let evidence = (tables.igpu.iter().map(|r| r.evidence)).chain(tables.booter.iter().map(|r| r.evidence));
         assert!(evidence.max() == Some(Evidence::Verified));
+    }
+
+    #[test]
+    fn every_platform_id_with_a_picture_has_its_connectors() {
+        let tables = Tables::bundled().unwrap();
+        for row in &tables.igpu {
+            for id in [Some(&row.platform_id), row.next.as_ref()].into_iter().flatten() {
+                let list = tables.connectors(id);
+                assert_eq!(list.is_empty(), row.role == IgpuRole::Headless, "{id}");
+                // Ice Lake has places for six, all others for four.
+                assert!(list.len() <= if row.families.contains(&GpuFamily::IceLake) { 6 } else { 4 }, "{id}");
+                // Every socket has a bus of its own.
+                let buses: Vec<u8> = list.iter().filter(|c| matches!(c.1, ConnectorKind::Dp | ConnectorKind::Hdmi)).map(|c| c.0).collect();
+                assert!(buses.iter().all(|bus| *bus != 0) && buses.iter().collect::<BTreeSet<_>>().len() == buses.len(), "{id}");
+            }
+        }
     }
 
     #[test]

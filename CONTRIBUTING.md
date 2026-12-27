@@ -2,7 +2,17 @@
 
 ## Report how it went on your PC
 
-This is worth more than anything else, because we have few PCs to try. Open an issue with **Report from a real PC**. A report about a start that failed is as useful as one that worked.
+This is worth more than anything else, because we have few PCs to try. A report about a start that failed is as useful as one that worked.
+
+The easy way is the button **Tell Others How It Went...** in Hackbook. You find it in **Get Help**, at the end of **After Installing**, after a stop when Hackbook has no more changes to try, and on the first page of Hackbook inside macOS.
+
+1. Hackbook shows the lines that would become public: the PC, processor, graphics, macOS, how far it came, and what works.
+2. Read them. You can change the name of the PC and a few others.
+3. **Open on GitHub...** opens a form in your browser with these lines. Nothing is public until you send it there. You need an account at GitHub, and its name is public too. Or choose **Copy Text** and post it where you like.
+
+Hackbook sends nothing by itself, and it leaves out serial numbers, your name, your files and the log.
+
+Without the button, open an issue with [**Report from a real PC**](https://github.com/aalmamunsikder/hackbook/issues/new?template=real-pc.yml).
 
 **Never post** your `EFI` folder, `config.plist` or a full log. They hold serial numbers. `hackbook-cli read-start-logs` takes serial numbers and hardware addresses out of what it shows, so use its answer. Please read it once before you post it.
 

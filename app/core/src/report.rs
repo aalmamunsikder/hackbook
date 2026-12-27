@@ -22,6 +22,8 @@ pub enum PartKind {
     Sound,
     Cable,
     Wifi,
+    /// Only for a laptop whose sleep will hardly work.
+    Sleep,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,10 +163,13 @@ impl Report {
     }
 
     /// Every kind of part once, and drives that can be told apart. Checked for
-    /// everything that comes from a file or from the interface.
+    /// everything that comes from a file or from the interface. The row about sleep is there only
+    /// if there is something to say, and can take the place of the cable.
     pub fn is_complete(&self) -> bool {
         let kinds: HashSet<_> = self.parts.iter().map(|p| p.kind).collect();
         let drives: HashSet<_> = self.drives.iter().map(|d| &d.id).collect();
-        kinds.len() == 6 && self.parts.len() == 6 && !drives.is_empty() && drives.len() == self.drives.len()
+        let sleep = kinds.contains(&PartKind::Sleep);
+        let whole = [PartKind::Cpu, PartKind::Gpu, PartKind::Drive, PartKind::Sound, PartKind::Wifi].iter().all(|kind| kinds.contains(kind)) && (sleep || kinds.contains(&PartKind::Cable));
+        whole && kinds.len() == self.parts.len() && !drives.is_empty() && drives.len() == self.drives.len()
     }
 }

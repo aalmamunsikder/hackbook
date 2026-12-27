@@ -6,13 +6,13 @@ use hackbook_types::*;
 use super::compare::loaded;
 use super::fixtures::*;
 use crate::aml::eval::is_present;
-use crate::aml::reader::read;
+use crate::aml::reader::{read, Kind};
 use crate::aml::{Seg, Stop};
 use crate::aml::writer::*;
 use crate::plan::{keep_only_good, started_through_opencore};
 use crate::rules::{Change, Part, Rename};
 use crate::simulate::apply;
-use crate::table::{RawTable, TableSource};
+use crate::table::{RawTable, Table, TableSource};
 use AcpiOutcome::*;
 
 const EC: &str = "06.R5.1";
@@ -652,18 +652,184 @@ fn a_condition_that_cannot_grow_is_opened() {
     let other = |name: Seg| otherwise(scope(&p("\\_SB"), device(name, Vec::new())));
     let plan = between(join([when(int(1), device_at_system()), other(*b"EFGH")]));
     assert_eq!((outcome(&plan, "06.R3"), plan.patches.len()), (Generated, 2));
-    // The same name in both is always there: no mistake at all.
-    let plan = between(join([when(int(1), device_at_system()), other(*b"ABCD")]));
-    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked()), (NotNeeded, false));
     // Two conditions with the same device, or a condition that does something, stay as they are. The scope
-    // goes into our own table.
+    // goes into our own table. One of the two is always true, but macOS asks only after the scope.
+    let both = join([when(int(1), device_at_system()), other(*b"ABCD")]);
     let twice = join([when(int(1), device_at_system()), when(int(0), device_at_system())]);
     let does = when(int(1), join([device_at_system(), vec![0x70, 0x01, 0x5B, 0x31]]));
     let inside = join((0..9).map(|n| name([b'X', b'Y', b'0', b'0' + n], int(5))));
-    for first in [twice, does] {
+    for first in [both.clone(), twice.clone(), does] {
         let plan = between(first);
         assert_eq!((plan.is_blocked(), plan.patches.len(), moved(&plan)), (false, 1, Some(asks(inside.clone()))));
     }
+    // The second condition could grow over the scope, but perhaps the first one is true.
+    for first in [both, twice] {
+        let (plan, ..) = main_table(join([first, opens("\\_SB.ABCD", name(*b"XYZW", int(5)))]));
+        assert_eq!((plan.patches.len(), moved(&plan)), (1, Some(asks(name(*b"XYZW", int(5))))));
+    }
+}
+
+/// The plan of a PC with this main table and these others, and how all of them are after its patches. macOS
+/// can open every scope then, and nothing has a name that another thing has.
+fn whole_pc(main: Vec<u8>, others: &[Vec<u8>]) -> (AcpiPlan, Vec<Vec<u8>>) {
+    let main = join([main, pci0([lpcb([clock()])])]);
+    let mut pc = TestPc::desktop(CpuCodename::Haswell, main);
+    for (at, body) in others.iter().enumerate() {
+        pc = pc.with_table(ssdt(&format!("OTHER{at}"), body.clone()));
+    }
+    let plan = pc.plan();
+    let mut tables = loaded(&pc.tables);
+    plan.patches.iter().for_each(|patch| apply(patch, &mut tables));
+    let own = tables.len();
+    tables.extend(plan.tables.iter().filter(|table| table.file_name.as_str() == "SSDT-SCOPES.aml").map(|table| Table::read(&table.bytes).unwrap()));
+    let stop = Stop::never();
+    let ns = read(&tables, &stop).unwrap();
+    for node in ns.nodes.iter().filter(|node| node.kind != Kind::Scope && node.table == own) {
+        assert_eq!(ns.objects(node.path), 1, "{:?}", ns.acpi_path(node.path));
+    }
+    (plan, tables.into_iter().map(|table| table.bytes[36..].to_vec()).collect())
+}
+
+/// Two devices with the same condition, and what else it does.
+fn two_devices(more: Vec<u8>) -> Vec<u8> {
+    when(int(1), join([scope(&p("\\_SB"), join([device(*b"ABCD", Vec::new()), device(*b"EFGH", Vec::new())])), more]))
+}
+
+/// A second table opens a scope of something that has the same condition, or is in a scope that moves. macOS
+/// starts without it, but then everything in that table is missing.
+#[test]
+fn scopes_of_other_tables_move_with_what_they_need() {
+    let first = opens("\\_SB.ABCD", device(*b"DEEP", adr(7)));
+    let asks = |path: &str, inside: Vec<u8>| {
+        let name = crate::aml::writer::path(&p(path));
+        join([when(join([vec![0x5B, 0x12], name, vec![0]]), opens(path, inside)), vec![0xA3]])
+    };
+    let value = |own: &[u8; 4]| name(*own, int(5));
+    // The other device of the same condition, which grows.
+    let (plan, tables) = whole_pc(join([two_devices(Vec::new()), first.clone()]), &[join([opens("\\_SB.EFGH", value(b"XYZW")), value(b"AFTR")])]);
+    assert_eq!((outcome(&plan, "06.R3"), plan.patches.len(), moved(&plan)), (Generated, 2, Some(asks("\\_SB.EFGH", value(b"XYZW")))));
+    assert!(tables[0].starts_with(&two_devices(first.clone())));
+    assert!(tables[1].starts_with(&[0xA3, 0xA0]) && tables[1].ends_with(&value(b"AFTR")));
+    // Something in the scope that moves, and something in that, in two more tables.
+    let others = [opens("\\_SB.ABCD.DEEP", device(*b"LAST", adr(1))), opens("\\_SB.ABCD.DEEP.LAST", value(b"XYZW"))];
+    let (plan, _) = whole_pc(join([two_devices(does()), value(b"ZZZZ"), first.clone()]), &others);
+    let wanted = [asks("\\_SB.ABCD", device(*b"DEEP", adr(7))), asks("\\_SB.ABCD.DEEP", device(*b"LAST", adr(1))), asks("\\_SB.ABCD.DEEP.LAST", value(b"XYZW"))];
+    assert_eq!((plan.is_blocked(), plan.patches.len(), moved(&plan)), (false, 3, Some(join(wanted))));
+    // The condition is gone, so all of them are there.
+    let (plan, tables) = whole_pc(join([two_devices(Vec::new()), value(b"ZZZZ"), first.clone()]), &others);
+    assert_eq!((plan.patches.len(), moved(&plan), &tables[1]), (1, None, &others[0]));
+    // Without a mistake in the main table macOS starts, and nothing changes.
+    let (plan, tables) = whole_pc(two_devices(Vec::new()), &[opens("\\_SB.EFGH", value(b"XYZW"))]);
+    assert_eq!((outcome(&plan, "06.R3"), plan.patches.len(), &tables[1]), (NotNeeded, 0, &opens("\\_SB.EFGH", value(b"XYZW"))));
+}
+
+/// macOS loses only that table, as before. The rest of the repair stays.
+#[test]
+fn a_scope_of_another_table_that_cannot_move_stays() {
+    let first = opens("\\_SB.ABCD", device(*b"DEEP", adr(7)));
+    let region = |path: &[u8]| join([vec![0x5B, 0x80], path.to_vec(), vec![0], int(0x1000), int(0x10)]);
+    let field = |path: &[u8]| join([vec![0x5B, 0x81, path.len() as u8 + 7], path.to_vec(), vec![1], b"BITS".to_vec(), vec![8]]);
+    let unread = opens("\\_SB.EFGH", vec![0x5B, 0xEE, 0x02]);
+    let nowhere = opens("\\_SB.NONE", name(*b"XYZW", int(5)));
+    let used = join([opens("\\_SB.EFGH", region(b"AREA")), field(b"\\/\x03_SB_EFGHAREA")]);
+    let named = join([opens("\\_SB.EFGH", name(*b"XYZW", int(5))), vec![0x06], b"\\/\x03_SB_EFGHXYZWNEXT".to_vec()]);
+    let within = join([opens("\\_SB.EFGH", device(*b"XYZW", Vec::new())), vec![0x08], b"\\/\x04_SB_EFGHXYZWNEXT\x01".to_vec()]);
+    for other in [unread, nowhere, used, named, within] {
+        let (plan, tables) = whole_pc(join([two_devices(Vec::new()), first.clone()]), &[other.clone()]);
+        assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked(), plan.patches.len()), (Generated, false, 1), "{:?}", plan.results);
+        assert_eq!((moved(&plan), &tables[1]), (None, &other));
+    }
+    // In two scopes of the same device both move, and the field finds its region.
+    let two = join([opens("\\_SB.EFGH", region(b"AREA")), opens("\\_SB.EFGH", field(b"AREA"))]);
+    let (plan, _) = whole_pc(join([two_devices(Vec::new()), first.clone()]), &[two]);
+    assert_eq!((plan.is_blocked(), plan.patches.len()), (false, 3));
+    // The same in the main table stops macOS, so the fields move as well. The other two kinds of fields need fields.
+    let banks = || join([region(b"AREA"), vec![0x5B, 0x81, 16], b"AREA\x01INDX\x08DATA\x08".to_vec()]);
+    let index = [&[0x5B, 0x86, 37][..], b"\\/\x03_SB_EFGHINDX\\/\x03_SB_EFGHDATA\x01BITS\x08"].concat();
+    let bank = [&[0x5B, 0x87, 27][..], b"PLAC\\/\x03_SB_EFGHINDX\x01\x01BITS\x08"].concat();
+    for (inside, outside) in [(region(b"AREA"), field(b"\\/\x03_SB_EFGHAREA")), (banks(), index), (banks(), join([region(b"PLAC"), bank]))] {
+        let main = join([two_devices(does()), name(*b"ZZZZ", int(1)), opens("\\_SB.EFGH", inside), outside]);
+        let (plan, _) = whole_pc(main, &[]);
+        assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked(), plan.patches.len()), (Generated, false, 2), "{:?}", plan.results);
+        assert!(moved(&plan).unwrap().windows(4).any(|four| four == b"BITS" || four == b"BIT2"));
+    }
+}
+
+fn does() -> Vec<u8> {
+    vec![0x70, 0x01, 0x5B, 0x31]
+}
+
+/// Where a scope stands in its table, and how long it is, makes no difference.
+#[test]
+fn a_scope_of_another_table_moves_from_every_place() {
+    let first = opens("\\_SB.ABCD", name(*b"XYZW", int(5)));
+    let main = join([two_devices(does()), name(*b"ZZZZ", int(1)), first]);
+    let short = |inside: Vec<u8>| {
+        let size = inside.len() + 5;
+        let length = if size < 0x40 { vec![size as u8] } else { vec![0x40 | (size as u8 + 1) & 15, (size as u8 + 1) >> 4] };
+        opens("\\_SB", join([vec![0x10], length, b"EFGH".to_vec(), inside]))
+    };
+    let many = |count: u8| join((0..count).map(|n| name([b'X', b'Y', b'0', b'A' + n], int(5))));
+    for (count, own) in [(1, short(many(1))), (12, short(many(12))), (1, opens("\\_SB.EFGH", many(1))), (12, opens("\\_SB.EFGH", many(12)))] {
+        for before in 0..150 {
+            let (plan, _) = whole_pc(main.clone(), &[join([vec![0xA3; before], own.clone()])]);
+            assert_eq!((plan.is_blocked(), plan.patches.len()), (false, 2), "{count} {before} {:?}", result(&plan, "06.R3"));
+            let inside = moved(&plan).unwrap();
+            assert_eq!(inside.windows(3).filter(|name| name == b"XY0").count(), count as usize);
+        }
+    }
+}
+
+/// The scope of a device in a place where it is not looked for any more once that device has moved. The
+/// final check would refuse everything, so the main table is repaired without this other one.
+#[test]
+fn another_table_that_would_change_is_left_alone() {
+    let main = join([two_devices(does()), name(*b"ZZZZ", int(1)), opens("\\_SB.ABCD", name(*b"XYZW", int(5)))]);
+    let hub = opens("\\_SB.EFGH", device(*b"HUB0", Vec::new()));
+    let relative = [&[0x10, 11][..], b"HUB0\x08XYZW\x01"].concat();
+    let strange = join([hub.clone(), opens("\\_SB.EFGH.NOPE", relative)]);
+    let good = opens("\\_SB.EFGH", name(*b"GOOD", int(5)));
+    // Only the final check sees this one: a scope under a condition in the next table gets another meaning.
+    let next = when(int(1), opens("\\_SB.EFGH.NOPE", b"\x10\x05HUB0".to_vec()));
+    let (plan, _) = whole_pc(main.clone(), &[hub, next]);
+    assert_eq!((plan.is_blocked(), plan.patches.len()), (false, 1), "{:?}", result(&plan, "06.R3"));
+    let (plan, tables) = whole_pc(main, &[strange.clone(), good]);
+    assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked(), plan.patches.len()), (Generated, false, 2), "{:?}", result(&plan, "06.R3"));
+    let inside = moved(&plan).unwrap();
+    assert!(tables[1] == strange && inside.windows(4).any(|four| four == b"GOOD") && !inside.windows(4).any(|four| four == b"HUB0"));
+}
+
+/// macOS loses a whole table because of one scope, so a part of it alone would be new to every system. That
+/// is also so if something else would not find what has moved.
+#[test]
+fn another_table_moves_whole_or_not_at_all() {
+    let main = join([two_devices(does()), name(*b"ZZZZ", int(1)), opens("\\_SB.ABCD", device(*b"DEEP", adr(7)))]);
+    let status = opens("\\_SB.EFGH", method(*b"_STA", 0, give(int(15))));
+    let hub = opens("\\_SB.EFGH", device(*b"HUB0", Vec::new()));
+    let value = || name(*b"XYZW", int(5));
+    let there = || when([&[0x5B, 0x12][..], b"\\/\x03_SB_EFGHHUB0\0"].concat(), value());
+    let alone: [&[Vec<u8>]; 8] = [
+        &[join([status.clone(), opens("\\_SB.NONE", value())])],
+        &[join([status.clone(), opens("\\_SB.EFGH", vec![0x5B, 0xEE, 0x02])])],
+        &[join([status.clone(), vec![0x5B, 0xEE, 0x02]])],
+        // Asked for in the same table or in the next one, or opened there under a condition.
+        &[join([hub.clone(), there()])],
+        &[hub.clone(), there()],
+        &[hub.clone(), when(int(1), opens("\\_SB.EFGH.HUB0", value()))],
+        // The next one needs it and can't move.
+        &[hub.clone(), join([opens("\\_SB.EFGH.HUB0", value()), opens("\\_SB.NONE", value())])],
+        // It needs what has moved out of the main table.
+        &[join([status.clone(), vec![0x08], b"\\/\x04_SB_ABCDDEEPNEXT\x01".to_vec()])],
+    ];
+    for others in alone {
+        let (plan, tables) = whole_pc(main.clone(), others);
+        assert_eq!((outcome(&plan, "06.R3"), plan.is_blocked(), plan.patches.len()), (Generated, false, 1), "{others:02X?}");
+        assert!(tables[1..].starts_with(others) && !moved(&plan).unwrap().windows(4).any(|four| four == b"EFGH"));
+    }
+    // A question inside a method is asked much later, and one about something else does not matter.
+    let later = join([method(*b"ASKS", 0, there()), when([&[0x5B, 0x12][..], b"\\._SB_EFGH\0"].concat(), value())]);
+    let (plan, _) = whole_pc(main, &[hub, later]);
+    assert_eq!((plan.is_blocked(), plan.patches.len()), (false, 2));
 }
 
 /// macOS would run the second condition inside `_SB` as well, where `_SB.ABCD` is not found.

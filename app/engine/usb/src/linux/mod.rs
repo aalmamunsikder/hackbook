@@ -185,6 +185,10 @@ impl Drives for UDisks {
             .map(drop)
     }
 
+    fn errors(&self, disk: &str) -> Option<u64> {
+        self.places.errors(disk.rsplit('/').next()?)
+    }
+
     fn keep_awake(&self) -> Option<Box<dyn Any + Send>> {
         keep_awake(&self.working, "Making a USB stick")
     }

@@ -4,7 +4,8 @@
 //! ```text
 //! Once     the entry is made, stays at the end of the list, and only the next start uses it
 //! Always   the entry becomes the first one. All others stay behind it, in their order
-//! Out      the entries that Hackbook has made are gone, and the list is as before
+//! Out      the entries that Hackbook has made are gone, and one that the person has made for the same startup files is
+//!          the last one. All others are as before
 //! ```
 //!
 //! - Only a drive counts on which the program "Start without the stick" has put the startup files. It leaves a mark.
@@ -72,6 +73,8 @@ pub enum Fault {
     Strange,
     /// The drives could not be read. Nothing was changed.
     Drives,
+    /// Two drives are copies of each other, and nobody can say which one the PC would take. Nothing was changed.
+    Twins,
     /// A change stayed, although it should have been taken back.
     Half,
 }
@@ -80,7 +83,7 @@ pub enum Fault {
 #[serde(rename_all = "lowercase", tag = "is")]
 pub enum Answer {
     Done { place: Place },
-    /// Our entries are gone.
+    /// Our entries are gone, and OpenCore does not come first any more.
     Gone,
     /// No drive has our startup files.
     Nowhere,
@@ -214,19 +217,29 @@ fn bytes(numbers: &[u16]) -> Vec<u8> {
     numbers.iter().flat_map(|number| number.to_le_bytes()).collect()
 }
 
+/// The answer if two drives are copies of each other. Both have the same names for their partitions, and an entry holds
+/// nothing else, so the PC itself would choose one of them.
+const TWINS: Answer = Answer::Failed { why: Fault::Twins };
+
 /// Does the step for one of `areas`. `wanted` is the id of a [`Place`].
 pub(crate) fn change(step: Step, wanted: Option<&str>, firmware: &mut dyn Firmware, areas: &[Area]) -> Answer {
-    let mut ours = areas.iter().filter(|area| area.is_ours() && wanted.is_none_or(|id| guid_text(&area.part.guid) == id));
-    let area = match (ours.next(), ours.next()) {
+    let ours: Vec<&Area> = areas.iter().filter(|area| area.is_ours() && wanted.is_none_or(|id| guid_text(&area.part.guid) == id)).collect();
+    // For Out: the partition whose entry may have been moved to the front, if only one can be meant.
+    let left = wanted.map(str::to_owned).or_else(|| match ours[..] {
+        [one] => Some(guid_text(&one.part.guid)),
+        _ => None,
+    });
+    let area = match ours[..] {
         _ if step == Step::Out => None,
-        (None, _) => return Answer::Nowhere,
-        (Some(area), None) => Some(area),
-        (Some(first), Some(second)) => return Answer::Several { places: [first, second].into_iter().chain(ours).map(Area::place).collect() },
+        [] => return Answer::Nowhere,
+        [area] => Some(area),
+        [first, ref others @ ..] if others.iter().all(|other| other.part.guid == first.part.guid) => return TWINS,
+        _ => return Answer::Several { places: ours.into_iter().map(Area::place).collect() },
     };
     let mut changes = Changes { firmware, before: Vec::new() };
     let done = match area {
         Some(area) => enter(step, &area.part, &mut changes),
-        None => leave(&mut changes),
+        None => leave(left.as_deref(), &mut changes),
     };
     match (done, area) {
         (Ok(()), Some(area)) => Answer::Done { place: area.place() },
@@ -274,23 +287,29 @@ fn enter(step: Step, part: &Part, changes: &mut Changes<'_>) -> Result<(), Fault
     }
 }
 
-fn leave(changes: &mut Changes<'_>) -> Result<(), Fault> {
+/// `place`: the partition with our startup files. An entry for it that Hackbook has not made may be the one that
+/// [`enter`] has moved to the front. It is not ours to remove, so it goes to the end.
+fn leave(place: Option<&str>, changes: &mut Changes<'_>) -> Result<(), Fault> {
     let order = numbers(&changes.get(ORDER)?.ok_or(Fault::Strange)?)?;
-    let mut ours = Vec::new();
-    for one in &order {
-        if changes.entry(*one)?.is_some_and(|entry| entry.is_ours()) {
-            ours.push(*one);
+    let (mut ours, mut same, mut rest) = (Vec::new(), Vec::new(), Vec::new());
+    for one in order.iter().copied() {
+        match changes.entry(one)? {
+            Some(entry) if entry.is_ours() => ours.push(one),
+            Some(entry) if place.is_some_and(|id| entry.starts_from(id)) => same.push(one),
+            _ => rest.push(one),
         }
     }
-    let rest: Vec<u16> = order.iter().copied().filter(|one| !ours.contains(one)).collect();
+    let rest = [rest, same.clone()].concat();
     // A PC must not end up with an empty list.
-    if ours.is_empty() || rest.is_empty() {
-        return if ours.is_empty() { Ok(()) } else { Err(Fault::Strange) };
+    if rest.is_empty() {
+        return Err(Fault::Strange);
     }
-    if changes.get(NEXT)?.is_some_and(|next| ours.iter().any(|one| next == one.to_le_bytes())) {
+    if changes.get(NEXT)?.is_some_and(|next| ours.iter().chain(&same).any(|one| next == one.to_le_bytes())) {
         changes.put(NEXT, None)?;
     }
-    changes.put(ORDER, Some(&bytes(&rest)))?;
+    if rest != order {
+        changes.put(ORDER, Some(&bytes(&rest)))?;
+    }
     ours.iter().try_for_each(|one| changes.put(&entry_name(*one), None))
 }
 

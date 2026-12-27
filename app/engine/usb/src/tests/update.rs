@@ -88,7 +88,7 @@ fn only_the_startup_files_are_replaced() {
     let at = folder(&rig);
     let files = newer();
     let result = update(&rig, &files, &Stop::default(), &|_| {}).unwrap();
-    assert_eq!(result, Made { what: MadeWhat::Updated, released: true, kept_old: None });
+    assert_eq!(result, steady(MadeWhat::Updated, &files));
     assert_eq!(on_stick(&at, "EFI"), efi(&files));
     // The guide says which drive to erase, so an old one would be dangerous.
     assert!(guide(&at).contains("drive two") && tidy(&at));
@@ -299,7 +299,12 @@ fn interrupted(new: Files, new_guide: &str) {
             assert_eq!(error.state, StickState::HalfUpdated, "{at}");
             assert_eq!(rig.sticks.confirm(&id, Choice::Update).unwrap_err().code(), "US-UPDATE");
             let confirmed = rig.sticks.confirm(&id, Choice::Repair).unwrap();
-            let what = rig.sticks.repair(confirmed, &Stop::default(), &|_| {}).unwrap().what;
+            let made = rig.sticks.repair(confirmed, &Stop::default(), &|_| {}).unwrap();
+            // Nobody has changed anything, so nothing may be said about that.
+            assert_eq!((&made.kept_old, &made.aside, made.incomplete), (&None, &None, false), "{at}");
+            // The job before was cut short by a stick that was gone.
+            assert!(made.unsteady, "{at}");
+            let what = made.what;
             assert_eq!(what == MadeWhat::RepairedNew, guide(&folder(&rig)).contains(new_guide), "{at}");
             repaired.push(what);
         }
@@ -370,9 +375,23 @@ fn no_guide_is_better_than_a_wrong_one() {
 /// One call fails, at every place of the job. What is told about the stick is what is true.
 #[test]
 fn a_call_that_fails_late_is_told_as_it_is() {
+    late(false);
+}
+
+/// The same after a change of the person. The second try must not forget where the first has kept it.
+#[test]
+fn what_was_kept_is_named_after_a_second_try_too() {
+    late(true);
+}
+
+fn late(mine: bool) {
     let new = newer();
     for at in 0.. {
-        let (rig, old) = made();
+        let (rig, _) = made();
+        if mine {
+            fs::write(folder(&rig).join("EFI/OC/config.plist"), "my own").unwrap();
+        }
+        let old = on_stick(&folder(&rig), "EFI/");
         let (id, _) = look(&rig);
         let confirmed = rig.sticks.confirm(&id, Choice::Update).unwrap();
         let builds = new.builds();
@@ -406,11 +425,174 @@ fn a_call_that_fails_late_is_told_as_it_is() {
         let marker = fs::read_to_string(place.join("hackbook-usb.json")).unwrap();
         let now = on_stick(&place, "EFI/");
         match result {
-            Ok(_) => assert!(marker.contains("\"complete\"") && now == efi(&new) && guide(&place).contains("drive two"), "{at}"),
+            Ok(made) => {
+                assert!(marker.contains("\"complete\"") && now == efi(&new) && guide(&place).contains("drive two"), "{at}");
+                assert_eq!((made.kept_old.is_some(), made.aside), (mine, None), "{at}");
+                assert!(made.kept_old.is_none_or(|kept| fs::read(place.join(kept).join("OC/config.plist")).unwrap() == b"my own"), "{at}");
+            }
             Err(error) if error.state == StickState::NothingChanged => {
-                assert!(marker.contains("\"complete\"") && now == efi(&old) && guide(&place).contains("drive one"), "{at} {error:?}");
+                assert!(marker.contains("\"complete\"") && now == old && guide(&place).contains("drive one"), "{at} {error:?}");
             }
             Err(error) => assert!(error.state == StickState::HalfUpdated && marker.contains("\"updating\""), "{at} {error:?}"),
         }
     }
+}
+
+// --- repairs of what is half done ---------------------------------------------
+
+/// An update that was cut short right after the folders have changed places: `EFI` is new and `EFI.old` is the old one.
+/// Gives the folder of the stick.
+fn half(new: &Files) -> (Rig, PathBuf) {
+    let (rig, old) = made();
+    let at = folder(&rig);
+    stay(&rig);
+    let read = || serde_json::from_slice::<serde_json::Value>(&fs::read(at.join("hackbook-usb.json")).unwrap()).unwrap();
+    let mut marker = read();
+    marker["buildId"] = "the old build".into();
+    update(&rig, new, &Stop::default(), &|_| {}).unwrap();
+    let after = read();
+    let files = new.expected();
+    let hash_of = |name: &str| files.get(name).map(|bytes| serde_json::to_value(hash(bytes)).unwrap());
+    let programs: serde_json::Map<_, _> = hackbook_build::FOR_MACOS.iter().filter_map(|name| Some(((*name).to_owned(), hash_of(name)?))).collect();
+    marker["state"] = "updating".into();
+    marker["update"] = serde_json::json!({
+        "before": marker["efiHash"], "after": after["efiHash"], "guide": hash_of("START HERE.html"), "programs": programs,
+        "buildId": "the new build", "appVersion": "1",
+    });
+    fs::write(at.join("hackbook-usb.json"), marker.to_string()).unwrap();
+    for (path, bytes) in efi(&old) {
+        write(&at.join(path.replacen("EFI/", "EFI.old/", 1)), bytes);
+    }
+    (rig, at)
+}
+
+/// The stick stays plugged in after a job.
+fn stay(rig: &Rig) {
+    for member in ["PowerOff", "Eject"] {
+        rig.fake.world().errors.insert(member, "org.freedesktop.UDisks2.Error.Failed");
+    }
+}
+
+fn repair(rig: &Rig) -> Result<Made, UsbError> {
+    let (id, view) = look(rig);
+    assert_eq!(view.contents, Some(Contents::HalfUpdated));
+    let confirmed = rig.sticks.confirm(&id, Choice::Repair).unwrap();
+    rig.sticks.repair(confirmed, &Stop::default(), &|_| {})
+}
+
+/// Which files are on it now decides what the window remembers.
+#[test]
+fn a_repair_names_the_files_that_are_there() {
+    let (rig, _) = half(&newer());
+    let made = repair(&rig).unwrap();
+    assert_eq!((made.what, made.build_id.as_str(), made.release, made.whole), (MadeWhat::RepairedNew, "the new build", MacRelease::Sequoia, false));
+
+    let (rig, at) = half(&newer());
+    fs::write(at.join("EFI/OC/OpenCore.efi"), "damaged").unwrap();
+    let made = repair(&rig).unwrap();
+    assert_eq!((made.what, made.build_id.as_str()), (MadeWhat::RepairedOld, "the old build"));
+}
+
+/// The old folder goes step by step. If that is cut short, the rest is no change of a person.
+#[test]
+fn an_old_folder_that_is_half_removed_is_no_change_of_the_person() {
+    for lost in [None, Some("OC/OpenCore.efi")] {
+        let (rig, at) = half(&newer());
+        fs::rename(at.join("EFI.old"), at.join("EFI.new")).unwrap();
+        if let Some(lost) = lost {
+            fs::remove_file(at.join("EFI.new").join(lost)).unwrap();
+        }
+        let made = repair(&rig).unwrap();
+        assert_eq!((made.what, &made.kept_old, &made.aside), (MadeWhat::RepairedNew, &None, &None), "{lost:?}");
+        assert!(tidy(&at) && !at.join("EFI.backup-1").exists());
+    }
+}
+
+/// The new folder is damaged, or a system has put a file into it. The old one is whole, so it comes back.
+#[test]
+fn a_damaged_new_folder_gives_way_to_the_old_one() {
+    let changes: [fn(&std::path::Path); 3] = [
+        |efi| fs::write(efi.join("OC/OpenCore.efi"), "damaged").unwrap(),
+        |efi| fs::remove_file(efi.join("BOOT/BOOTx64.efi")).unwrap(),
+        |efi| fs::write(efi.join("OC/.DS_Store"), "x").unwrap(),
+    ];
+    for change in changes {
+        let (rig, at) = half(&newer());
+        change(&at.join("EFI"));
+        let made = repair(&rig).unwrap();
+        assert_eq!((made.what, made.aside.as_deref(), &made.kept_old), (MadeWhat::RepairedOld, Some("EFI.backup-1"), &None));
+        assert!(made.messages().iter().any(|key| key.as_str() == "usb.done.setAside"));
+        assert_eq!(on_stick(&at, "EFI/"), efi(&Files::new()));
+        assert!(at.join("EFI.backup-1/OC").is_dir() && tidy(&at));
+        assert_eq!(look(&rig).1.contents, Some(Contents::MadeByUs));
+    }
+    // If the old one is damaged too, nothing is moved.
+    let (rig, at) = half(&newer());
+    fs::write(at.join("EFI/OC/OpenCore.efi"), "damaged").unwrap();
+    fs::write(at.join("EFI.old/OC/OpenCore.efi"), "damaged").unwrap();
+    let before = contents(&at);
+    let error = repair(&rig).unwrap_err();
+    assert_eq!((error.code(), error.state), ("US-UPDATE", StickState::HalfUpdated));
+    assert_eq!(contents(&at), before);
+}
+
+/// The new folder is whole, so only the old one makes way.
+#[test]
+fn an_old_folder_that_is_damaged_is_set_aside() {
+    let (rig, at) = half(&newer());
+    fs::write(at.join("EFI.old/OC/OpenCore.efi"), "damaged").unwrap();
+    let made = repair(&rig).unwrap();
+    assert_eq!((made.what, made.aside.as_deref(), &made.kept_old), (MadeWhat::RepairedNew, Some("EFI.backup-1"), &None));
+    assert!(at.join("EFI.backup-1/OC/OpenCore.efi").exists() && tidy(&at));
+}
+
+/// A program that is neither the new one nor whole must not stay, and the person hears of it.
+#[test]
+fn what_is_lost_is_told_after_a_repair() {
+    const LIST: &str = "CHECK IN MACOS.html";
+    let new = || {
+        let mut files = startup_files("two");
+        files.extend([PROGRAM, GRAPHICS, LIST].map(|name| (name, format!("{name} two").into_bytes())));
+        Files::with(files, BuildProfile::Install)
+    };
+    for (damaged, gone, stays) in [(GRAPHICS, &[GRAPHICS, LIST][..], PROGRAM), (LIST, &[GRAPHICS, LIST], PROGRAM), ("START HERE.html", &["START HERE.html"], LIST)] {
+        let (rig, at) = half(&new());
+        fs::write(at.join(damaged), "of other files").unwrap();
+        let made = repair(&rig).unwrap();
+        assert!(made.incomplete && made.messages().iter().any(|key| key.as_str() == "usb.done.incomplete"), "{damaged}");
+        assert!(gone.iter().all(|name| !at.join(name).exists()) && at.join(stays).exists(), "{damaged}");
+    }
+    // The one that copies works with any startup files.
+    let (rig, at) = half(&new());
+    fs::write(at.join(PROGRAM), "an older one").unwrap();
+    assert!(!repair(&rig).unwrap().incomplete && at.join(PROGRAM).exists());
+    // The new one is still under its second name.
+    let (rig, at) = half(&new());
+    fs::rename(at.join(GRAPHICS), at.join(format!("{GRAPHICS}.new"))).unwrap();
+    fs::write(at.join(GRAPHICS), "an older one").unwrap();
+    assert!(!repair(&rig).unwrap().incomplete);
+    assert_eq!(fs::read_to_string(at.join(GRAPHICS)).unwrap(), format!("{GRAPHICS} two"));
+}
+
+/// Sticks of 1.3 don't have the file from which the start menu knows the picture of the installer.
+#[test]
+fn the_picture_of_the_installer_comes_along() {
+    const PICTURE: &str = "com.apple.recovery.boot/.contentFlavour";
+    let mut files = startup_files("two");
+    files.push((PICTURE, b"Sequoia:Apple".to_vec()));
+    let files = Files::with(files, BuildProfile::Install);
+    let (rig, _) = made();
+    let at = folder(&rig);
+    stay(&rig);
+    assert!(!at.join(PICTURE).exists());
+    update(&rig, &files, &Stop::default(), &|_| {}).unwrap();
+    assert_eq!(fs::read(at.join(PICTURE)).unwrap(), b"Sequoia:Apple");
+    // One that is there stays.
+    fs::write(at.join(PICTURE), "my own").unwrap();
+    update(&rig, &files, &Stop::default(), &|_| {}).unwrap();
+    assert_eq!(fs::read(at.join(PICTURE)).unwrap(), b"my own");
+    // Without the folder there is nothing to show, and an update is not less good for that.
+    fs::remove_dir_all(at.join("com.apple.recovery.boot")).unwrap();
+    assert_eq!(update(&rig, &files, &Stop::default(), &|_| {}).unwrap().what, MadeWhat::Updated);
+    assert!(!at.join("com.apple.recovery.boot").exists());
 }

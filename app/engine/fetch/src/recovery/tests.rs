@@ -816,11 +816,11 @@ fn every_word_that_only_this_part_needs_is_here() {
     let keys = |source: &'static str| {
         source.split('"').filter(|word| word.starts_with("fetch.apple")).collect::<std::collections::BTreeSet<_>>()
     };
-    let steps = [texts::STEP_ASK, texts::STEP_DOWNLOAD, texts::STEP_CHECK];
+    let steps = [texts::STEP_ASK, texts::STEP_DOWNLOAD, texts::STEP_WAIT, texts::STEP_CHECK];
     let used = keys(include_str!("../error.rs")).into_iter().chain(keys(include_str!("mod.rs"))).chain(steps);
     let used: std::collections::BTreeSet<_> = used.collect();
     assert_eq!(used, texts::TEXTS.iter().map(|text| text.key).collect());
-    assert_eq!((used.len(), texts::TEXTS.len()), (7, 7));
+    assert_eq!((used.len(), texts::TEXTS.len()), (8, 8));
     for text in texts::TEXTS {
         assert!(texts::text(&text.key.parse().unwrap()).is_some());
         let all = format!("{} {} {}", text.title, text.body, text.next);

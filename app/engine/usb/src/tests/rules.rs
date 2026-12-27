@@ -420,6 +420,31 @@ fn only_a_stick_that_arrives_can_be_used() {
     assert_eq!(verdicts(), [Verdict::NeedsReplug]);
 }
 
+/// It never keeps the stick from being used, but the person has to know.
+#[test]
+fn a_stick_that_comes_and_goes_is_told() {
+    let rig = Rig::open(Fake::new());
+    let spec = || stick("sdb", vec![fat(&[])]);
+    let told = || {
+        let sticks = rig.sticks.list().unwrap().sticks;
+        assert_eq!(sticks[0].verdict, Verdict::Eligible);
+        sticks[0].message.as_ref().map(|message| message.key.to_string())
+    };
+    let replug = || {
+        rig.fake.world().pull("sdb");
+        rig.fake.plug(spec());
+    };
+    rig.fake.plug(spec());
+    assert_eq!(told(), None);
+    // Once is what we ask for ourselves.
+    replug();
+    assert_eq!(told(), None);
+    replug();
+    assert_eq!(told().as_deref(), Some("usb.stick.unsteady"));
+    rig.clock.pass(Duration::from_secs(4 * 60));
+    assert_eq!(told(), None);
+}
+
 /// A drive that was there from the start, but not clear then, did not arrive.
 #[test]
 fn an_unclear_drive_does_not_arrive_later() {

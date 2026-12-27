@@ -1,6 +1,7 @@
 // Dialogs inside the window: the general sheet, Settings and Help.
-import { esc, button, folds, icon, note, onPick, radio, words } from "./parts.js";
+import { esc, button, folds, icon, note, onPick, radio, single, words } from "./parts.js";
 import * as core from "./core.js";
+import { openTell } from "./tell.js";
 
 const TABBABLE = "button:not(:disabled), input:not(:disabled), select, textarea, summary, [tabindex='0']";
 
@@ -127,7 +128,7 @@ const setting = (title, detail, act, label, off) => `<div class="row">${words(ti
 /** What is kept on this computer. `kept` is null if nobody could tell. */
 const onThisPc = (app, kept) => (kept ? `<h3>On this PC</h3>
   <div class="group settings">
-    ${setting(kept.downloads ? `Downloads, ${kept.downloads}` : "Downloads", kept.downloads ? "Hackbook gets them again when it needs them." : "There are none to delete.", "downloads", "Delete...", app.locked() || !kept.downloads)}
+    ${setting(kept.downloads ? `Downloads, ${kept.downloads}` : "Downloads", kept.busy ? "Hackbook is using them right now." : kept.downloads ? "Hackbook gets them again when it needs them." : "There are none to delete.", "downloads", "Delete...", app.locked() || kept.busy || !kept.downloads)}
     ${setting("Startup files", kept.files ? "They hold serial numbers, so don't share them." : "You have not made any yet.", "files", "Open Folder", !kept.files)}
     ${setting("Serial number", kept.serial ? "Only if Apple's page already knows the one you have." : "Check this PC first.", "serial", "Make New...", app.locked() || !kept.serial)}
   </div>` : "");
@@ -146,19 +147,23 @@ const AGENTS = {
 
 /** How Claude, ChatGPT and other agents get to the same tools that this window uses. */
 export async function connectAgent(app) {
-  const texts = await core.forAgents().catch(() => null);
+  const texts = await core.forAgents().catch(() => null), { mac } = app.state;
   const steps = (id, list) => `<div class="part" id="how-${id}">${list.map(([title, how, key]) => `<h3 id="${id}-${key}">${title}</h3><p class="how">${how}</p>
     <div class="command"><code tabindex="0" aria-labelledby="${id}-${key}">${esc(texts[key])}</code>${button("Copy", "", `data-copy aria-describedby="${id}-${key}"`)}</div>`).join("")}</div>`;
   await app.sheet({
     role: "dialog",
     wide: true,
     title: "Connect an AI Agent",
-    body: "It can check this PC, read the start logs, and build or repair startup files. It is told to show you every change first, and you can always go back.",
-    html: (texts
+    body: mac
+      ? "It can look at this hackintosh, find out why something does not work and repair it, and say which updates fit. It is told to show you every change first, and you can always go back."
+      : "It can check this PC, read the start logs, and build or repair startup files. It is told to show you every change first, and you can always go back.",
+    html: (texts?.passing
+      ? note("caution", "Move Hackbook to Applications first", "It runs from a place where an agent can't find it later. Quit Hackbook, drag it into the folder Applications in the Finder, and open it there. Then come back here.")
+      : texts
       ? `<div class="agents" role="radiogroup" aria-label="Your AI agent">${Object.entries(AGENTS).map(([id, [name, logo]], i) => `<label>${radio("agent", id, !i, name)}<span>${logo ? `<img src="${logo}" alt="">` : ""}<b ${logo ? "hidden" : ""}>${name}</b></span></label>`).join("")}</div>
         <div class="parts">${Object.entries(AGENTS).map(([id, [, , list]]) => steps(id, list)).join("")}</div>`
       : note("caution", "The program for agents is missing", "It is called hackbook-cli and belongs in the same folder as Hackbook. Install Hackbook again to get it back."))
-      + `<div class="safe">${icon("shield", 18, 1.8)}Hackbook never lets it erase a drive or see your serial numbers.</div>`,
+      + `<div class="safe">${icon("shield", 18, 1.8)}${mac ? "Hackbook never lets it see your serial numbers or your password." : "Hackbook never lets it erase a drive or see your serial numbers."}</div>`,
     buttons: [{ label: "Done", kind: "primary", value: null }],
     mount(el) {
       const show = (id) => Object.keys(AGENTS).forEach((other) => el.querySelector(`#how-${other}`)?.classList.toggle("away", other !== id));
@@ -176,7 +181,7 @@ export async function connectAgent(app) {
         getSelection().removeAllRanges();
         getSelection().addRange(range);
         const copied = await navigator.clipboard.writeText(code.textContent).then(() => true, () => document.execCommand("copy"));
-        b.textContent = copied ? "Copied" : "Press Ctrl+C";
+        b.textContent = copied ? "Copied" : mac ? "Press Command-C" : "Press Ctrl+C";
         setTimeout(() => { b.textContent = "Copy"; }, 2500);
       }));
     },
@@ -222,7 +227,7 @@ const DEEDS = {
   },
 };
 
-export async function openSettings(app) {
+export const openSettings = single(async (app) => {
   part = "general";
   // A deed asks its own question. Then the settings come back, unless it leads somewhere else.
   for (let again = true; again;) {
@@ -231,7 +236,7 @@ export async function openSettings(app) {
     const end = await DEEDS[act](app);
     if (end) return end.then();
   }
-}
+});
 
 async function settings(app) {
   const before = app.state.sample, { pc } = app.state;
@@ -251,7 +256,7 @@ async function settings(app) {
       : `<h3>Installer drive</h3>
       <div class="group settings">${choice("external", "Show external hard drives and SSDs", "They often hold backups. Making the installer erases the whole drive.", app)}</div>
       <h3>AI agents</h3>
-      <div class="group settings">${setting("Get help from an AI agent", "It can read the start logs and repair your startup files. It is told to ask you before every change.", "agent", "Set Up...")}</div>
+      <div class="group settings">${setting("Get help from an AI agent", app.state.mac ? "It can find out what does not work here and repair it. It is told to ask you before every change." : "It can read the start logs and repair your startup files. It is told to ask you before every change.", "agent", "Set Up...")}</div>
       <h3>New versions</h3>
       <div class="group settings">${choice("news", "Tell me about new versions", "Hackbook asks GitHub once a day. It sends nothing about you or this PC.", app)}</div></div>
       <div class="part" id="part-files" role="tabpanel" aria-labelledby="tab-files">
@@ -462,10 +467,14 @@ const ANSWERS = [
   ["Is this allowed?", "Apple's licence allows macOS only on Apple computers, so going ahead is your own decision. Hackbook is not connected to Apple."],
 ];
 
-export const openHelp = (app) => app.sheet({
-  role: "dialog",
-  wide: true,
-  title: "Get Help",
-  html: ANSWERS.map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join(""),
-  buttons: [{ label: "Done", kind: "primary", value: null }],
-});
+export async function openHelp(app) {
+  const tell = await app.sheet({
+    role: "dialog",
+    wide: true,
+    title: "Get Help",
+    html: ANSWERS.map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join(""),
+    buttons: [{ label: "Tell Others How It Went...", value: true }, { label: "Done", kind: "primary", value: false }],
+    cancel: false,
+  });
+  if (tell) await openTell(app);
+}

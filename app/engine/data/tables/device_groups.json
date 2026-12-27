@@ -2,13 +2,13 @@
  "schema": 1,
  "table": "device_groups",
  "about": "Named sets of devices. A set says which device it is, not that it works.",
- "asOf": "2026-12-25",
+ "asOf": "2026-12-28",
  "madeBy": "convert.py",
  "sources": [
   {
    "project": "OpCore Simplify",
    "url": "https://github.com/lzhoang2801/OpCore-Simplify",
-   "version": "1e685980025c49a5203a54f19f70a2772be23782",
+   "version": "24b49b5f0f31ad69e57bab65fe302879bff27a3e",
    "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
    "licenceFile": "LICENSE-OpCore-Simplify.txt",
    "file": "Scripts/datasets/pci_data.py",
@@ -16,15 +16,15 @@
     "AMDUSB4NHIIDs", "AppleIGBIDs", "AquantiaAqtionIDs", "AtherosBluetoothIDs", "AtherosE2200IDs", "AtherosWiFiIDs",
     "BluetoothIDs", "BroadcomBCM57XXIDs", "BroadcomBluetoothIDs", "BroadcomWiFiIDs", "ChromebookIDs",
     "FingerprintSensorIDs", "IntelBluetoothIDs", "IntelI22XIDs", "IntelMausiIDs", "IntelSSTIDs", "IntelVMDIDs",
-    "IntelWiFiIDs", "IntelX500IDs", "RealtekCardReaderIDs", "RealtekRTL8100IDs", "RealtekRTL8111IDs",
-    "RealtekRTL812xIDs", "ThinkPadTWX30IDs", "UnsupportedSATAControllerIDs", "UnsupportedUSBControllerIDs",
-    "WirelessUSBIDs", "rtw88WiFiIDs", "rtw89WiFiIDs"
+    "IntelWiFiIDs", "IntelX500IDs", "RealtekBluetoothIDs", "RealtekCardReaderIDs", "RealtekRTL8100IDs",
+    "RealtekRTL8111IDs", "RealtekRTL812xIDs", "ThinkPadTWX30IDs", "UnsupportedSATAControllerIDs",
+    "UnsupportedUSBControllerIDs", "WirelessUSBIDs", "rtw88WiFiIDs", "rtw89WiFiIDs"
    ]
   },
   {
    "project": "OpCore Simplify",
    "url": "https://github.com/lzhoang2801/OpCore-Simplify",
-   "version": "1e685980025c49a5203a54f19f70a2772be23782",
+   "version": "24b49b5f0f31ad69e57bab65fe302879bff27a3e",
    "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601",
    "licenceFile": "LICENSE-OpCore-Simplify.txt",
    "file": "Scripts/datasets/gpu_data.py",
@@ -39,7 +39,10 @@
   }
  ],
  "evidence": "referenceOnly",
- "corrections": ["FIX-05", "FIX-06", "FIX-07", "FIX-08", "FIX-09", "FIX-10", "FIX-11", "FIX-12", "FIX-13", "FIX-35", "FIX-36"],
+ "corrections": [
+  "FIX-05", "FIX-06", "FIX-07", "FIX-08", "FIX-09", "FIX-10", "FIX-11", "FIX-12", "FIX-13", "FIX-35", "FIX-36",
+  "FIX-39"
+ ],
  "notes": [
   "In withSubsystem, an empty list means every subsystem.",
   "gpuNullMoth: the licence of the driver project's own list was not checked (02, question 12).",
@@ -48,6 +51,7 @@
   "sataAhci has the ids that pci.ids names as AHCI, and SATA controllers of AMD, ASMedia, Intel, JMicron, Marvell and Samsung that it names without a mode. For those the mode was compared with the list of ids of the ahci driver in Linux. Controllers with one id for several modes are left out.",
   "xhciUnsupported also has the three ids 8086-7E7D, 8086-7EC0 and 8086-7F6E from the Info.plist of XHCI-unsupported. The reference does not have them.",
   "bluetoothIntel leaves out 8087-07DA, which is in the reference: the Info.plist of IntelBluetoothFirmware does not take it.",
+  "bluetoothRealtek leaves out 0BDA-A728, which is in the reference: RealtekBluetoothFirmware 1.0.2 does not take it, and the next release will.",
   "nvmeMakers has the PCI vendors whose storage controllers are all NVMe drives in pci.ids. Behind each is what they list besides, so an id of theirs that is new to us counts as a drive."
  ],
  "data": {
@@ -399,6 +403,23 @@
     "0CF3-311F", "0CF3-3121", "0CF3-817A", "0CF3-817B", "0CF3-E003", "0CF3-E004", "0CF3-E005", "0CF3-E006",
     "13D3-3362", "13D3-3375", "13D3-3393", "13D3-3395", "13D3-3402", "13D3-3408", "13D3-3423", "13D3-3432",
     "13D3-3472", "13D3-3474", "13D3-3487", "13D3-3490"
+   ],
+   "bluetoothRealtek": [
+    "0489-E085", "0489-E08B", "0489-E112", "0489-E122", "0489-E123", "0489-E125", "0489-E12F", "0489-E130",
+    "04C5-161F", "04C5-165C", "04C5-1675", "04CA-4005", "04CA-4006", "04CA-4007", "04F2-B49F", "0930-021D",
+    "0B05-17DC", "0B05-185C", "0B05-18EF", "0B05-190E", "0B05-1BEF", "0B05-1D70", "0BDA-0724", "0BDA-0821",
+    "0BDA-1724", "0BDA-2852", "0BDA-385A", "0BDA-4852", "0BDA-4853", "0BDA-818B", "0BDA-8520", "0BDA-8723",
+    "0BDA-8761", "0BDA-8771", "0BDA-8821", "0BDA-887B", "0BDA-8922", "0BDA-A725", "0BDA-B009", "0BDA-B00A",
+    "0BDA-B00B", "0BDA-B00C", "0BDA-B720", "0BDA-B721", "0BDA-B722", "0BDA-B723", "0BDA-B728", "0BDA-B82C",
+    "0BDA-B850", "0BDA-B85B", "0BDA-C123", "0BDA-C820", "0BDA-C821", "0BDA-C822", "0BDA-C82C", "0BDA-C852",
+    "0BDA-D723", "0BDA-D922", "0BDA-D923", "0CB5-C547", "0CB8-C549", "0CB8-C558", "0CB8-C559", "1357-C123",
+    "1358-C123", "13D3-3394", "13D3-3410", "13D3-3414", "13D3-3416", "13D3-3458", "13D3-3459", "13D3-3461",
+    "13D3-3462", "13D3-3494", "13D3-3526", "13D3-3529", "13D3-3533", "13D3-3548", "13D3-3549", "13D3-3553",
+    "13D3-3555", "13D3-3556", "13D3-3558", "13D3-3570", "13D3-3571", "13D3-3572", "13D3-3586", "13D3-3587",
+    "13D3-3591", "13D3-3592", "13D3-3600", "13D3-3601", "13D3-3612", "13D3-3616", "13D3-3617", "13D3-3618",
+    "13D3-3619", "14B0-047A", "2001-332A", "2357-0604", "2357-0607", "2550-8761", "2B89-6275", "2B89-8761",
+    "2C0A-8761", "2C4E-0115", "2C4E-0128", "2FF8-3051", "2FF8-B011", "3625-010B", "37AD-0600", "6655-8771",
+    "7392-A611", "7392-C611", "7392-E611"
    ],
    "bluetoothOther": [
     "03F0-231D", "0489-E030", "0489-E097", "04B4-F901", "04CA-2013", "04CA-2014", "04F2-B4A2", "05AC-1000",

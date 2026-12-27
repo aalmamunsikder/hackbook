@@ -76,6 +76,7 @@ pub enum FailureKind {
     StartNotKnown,
     /// They gave no password, or a wrong one.
     NoPassword,
+    /// There is no connection, or it broke. Another try can help.
     NoInternet,
     NoSpace,
     /// The person has not read the notice about Apple's licence yet.
@@ -152,8 +153,9 @@ fn kind(error: &UserError) -> FailureKind {
         (_, "prepare.variantDoesNotFit") => FailureKind::DoesNotFit,
         (_, "acpi.confirmDirectStart") => FailureKind::StartNotKnown,
         ("HO-DECLINED" | "HO-REFUSED", _) => FailureKind::NoPassword,
-        ("DL-OFFLINE" | "DL-PORTAL", _) => FailureKind::NoInternet,
-        ("DL-SPACE", _) => FailureKind::NoSpace,
+        ("DL-OFFLINE" | "DL-PORTAL" | "DL-INTERRUPTED" | "DL-BUSY", _) => FailureKind::NoInternet,
+        // The code of the second one also stands for a folder that can't be used.
+        ("DL-SPACE", _) | (_, "prepare.diskFull") => FailureKind::NoSpace,
         _ => FailureKind::Other,
     }
 }
@@ -198,7 +200,7 @@ const FOR: [(&str, &[&str]); 6] = [
     ("sound", &["AppleALC", "VoodooHDA", "SimpleHDA"]),
     ("gpu", &["WhateverGreen", "WhateverXe", "NootedRed", "NootRX", "SSDT-PNLF", "SSDT-GPU"]),
     ("cable", &["IntelMausi", "RealtekRTL", "LucyRTL", "RTL812xLucy", "AppleIGB", "AppleIGC", "AtherosE2200", "AtherosL1c", "NullEthernet", "IntelLucy", "CatalinaBCM5701", "HoRNDIS", "aquantia", "SSDT-NETWORK"]),
-    ("wifi", &["AirportItlwm", "itlwm", "AirportBrcm", "IntelBluetooth", "IntelBTPatcher", "BlueToolFixup", "BrcmPatchRAM", "BrcmFirmware", "BrcmBluetooth", "AMFIPass", "IOSkywalk", "IO80211", "LegacyWiFi", "corecapture", "AirPort", "ForbiddenItlwm", "BTLEAdvFixup", "SimpleBCM", "Ath3kBT", "rtw88", "Feixiao"]),
+    ("wifi", &["AirportItlwm", "itlwm", "AirportBrcm", "IntelBluetooth", "IntelBTPatcher", "BlueToolFixup", "BrcmPatchRAM", "BrcmFirmware", "BrcmBluetooth", "AMFIPass", "IOSkywalk", "IO80211", "LegacyWiFi", "corecapture", "AirPort", "ForbiddenItlwm", "BTLEAdvFixup", "SimpleBCM", "Ath3kBT", "RealtekBluetooth", "RealtekBTPatcher", "rtw88", "Feixiao"]),
     ("drive", &["NVMeFix", "HfsPlus", "OpenHfsPlus", "SATA-unsupported", "CtlnaAHCI", "PC711Probe"]),
     ("cpu", &["VirtualSMC", "SMCProcessor", "SMCSuperIO", "SMCAMD", "CpuT", "CPUFriend", "RestrictEvents", "AppleMCEReporter", "CpuTscSync", "ForgedInvariant", "AppleIntelCPUPowerManagement", "ASPP-Override", "SSDT-PLUG", "SSDT-CPU", "patches.plist", "amd-vanilla"]),
 ];
@@ -541,6 +543,24 @@ mod tests {
     fn event(step: Step, done: u64, total: Option<u64>) -> StepEvent {
         let unit = if step == Step::Download { Unit::Bytes } else { Unit::Steps };
         StepEvent { step, state: StepState::Running, item: None, done, total, unit, can_cancel: true, message: step.message() }
+    }
+
+    /// The page offers another try only for these kinds, and the words ask for one.
+    #[test]
+    fn a_failure_that_another_try_can_end_says_so() {
+        use hackbook_fetch::FetchError;
+        use std::io::ErrorKind;
+        let of = |error: PrepareError| Failure::from(&error);
+        let full = of(PrepareError::TemporaryFolder(ErrorKind::StorageFull));
+        assert!(full.kind == FailureKind::NoSpace && full.title.contains("full") && full.body.contains("try again"), "{full:?}");
+        assert_eq!(of(PrepareError::TemporaryFolder(ErrorKind::PermissionDenied)).kind, FailureKind::Other);
+        let busy = FetchError::Busy { retry_after_seconds: None };
+        for (error, kind) in [
+            (FetchError::Interrupted, FailureKind::NoInternet), (busy, FailureKind::NoInternet), (FetchError::Offline, FailureKind::NoInternet),
+            (FetchError::WrongHash, FailureKind::Other), (FetchError::Tls, FailureKind::Other), (FetchError::Gone, FailureKind::Other),
+        ] {
+            assert_eq!(of(PrepareError::Download(error.clone().into())).kind, kind, "{error:?}");
+        }
     }
 
     #[test]

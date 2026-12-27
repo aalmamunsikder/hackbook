@@ -2,6 +2,7 @@
 //! files and the editor. Nothing in here shows anything, so both do exactly the same.
 
 pub mod after;
+pub mod card;
 pub mod editor;
 pub mod first;
 pub mod installed;

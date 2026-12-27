@@ -126,7 +126,7 @@ fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
         When::Usb(UsbGroup::CardReaderRealtek) => Purpose::CardReader,
         When::FingerprintReader | When::PretendNetwork => Purpose::Other,
         When::Usb(_) => Purpose::Bluetooth,
-        When::I2cTouchpad | When::I2cHidTouchpad | When::SynapticsOverI2c | When::SynapticsOverSmbus | When::ElanOverSmbus | When::AlpsTouchpad => {
+        When::I2cTouchpad | When::I2cHidTouchpad | When::SynapticsOverI2c | When::SynapticsOverSmbus | When::SynapticsPerhaps | When::ElanOverSmbus | When::AlpsTouchpad => {
             Purpose::Touchpad
         }
         When::Network(_) | When::NetworkPci(_) | When::AfterPatches(_) => {

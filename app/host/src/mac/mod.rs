@@ -8,12 +8,14 @@
 //! macOS 15 and 26 from the virtual machines of GitHub. Those have no real graphics card, sound chip or sleep.
 
 pub mod disks;
+mod hibernate;
 mod read;
 mod sleep;
 
 pub use disks::Area;
 pub use read::Offer;
-pub use sleep::{Cause, Moment, Rest};
+pub use hibernate::{hibernation, off, set_hibernation, turned_on, Hibernation, Power, Setting};
+pub use sleep::{Cause, Missed, Moment, Rest};
 
 /// One picture of this computer. No serial number, no name of a person or a network.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,6 +36,10 @@ pub struct Seen {
     pub usb: Option<Usb>,
     /// The last time that it slept.
     pub rest: Option<Rest>,
+    /// The last time that it went to sleep and started anew without a waking.
+    pub missed: Option<Missed>,
+    /// Whether macOS turns the PC off during a long sleep.
+    pub hibernation: Option<Hibernation>,
     /// Where macOS itself is.
     pub home: Option<Drive>,
     /// Where OpenCore was started from.
@@ -42,6 +48,8 @@ pub struct Seen {
     pub place: Option<String>,
     /// When this PC was started, in seconds since 1970.
     pub booted: Option<u64>,
+    /// How far the clock of this place is from Greenwich, in seconds: 21600 in Dhaka.
+    pub offset: Option<i64>,
     /// OpenCore Legacy Patcher has put a driver for the graphics into this macOS.
     pub patched: bool,
 }
@@ -66,6 +74,19 @@ pub struct Sound {
     pub own: bool,
     /// Where the sound goes now: `Headphones`.
     pub output: Option<String>,
+    /// What that is.
+    pub socket: Socket,
+}
+
+/// The name of a device beside the PC can be the name of a person: "Jane's AirPods".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Socket {
+    /// A part of this PC.
+    Own,
+    Screen,
+    Bluetooth,
+    #[default]
+    Other,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +103,25 @@ pub struct Drive {
     pub usb: bool,
 }
 
+/// Why nothing was done with all rights.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Denied {
+    /// The person has closed the window for the password, or did not know it.
+    NoPassword,
+    /// The password was right, and then it did not work.
+    Failed,
+}
+
+/// What `osascript` says when it fails. Its numbers are the same in every language.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn denied(words: &str) -> Denied {
+    if ["(-128)", "(-60005)", "(-60006)", "(-60007)"].iter().any(|number| words.contains(number)) { Denied::NoPassword } else { Denied::Failed }
+}
+
+fn with_rights(command: &str, why: &str) -> String {
+    format!("do shell script \"{command}\" with prompt \"{why}\" with administrator privileges")
+}
+
 /// The programs of macOS.
 pub trait Programs {
     /// Everything that it writes. `None` if it is missing, slow or fails.
@@ -90,6 +130,12 @@ pub trait Programs {
     /// The same for a program that waits for the person or for Apple.
     fn ask_person(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
         self.ask(program, arguments)
+    }
+
+    /// Runs a line of ours with all rights. macOS asks for the password in its own window, and that can take as long as the
+    /// person needs. `why` is shown there.
+    fn ask_password(&self, command: &str, why: &str) -> Result<(), Denied> {
+        self.ask_person("/usr/bin/osascript", &["-e", &with_rights(command, why)]).map(drop).ok_or(Denied::NoPassword)
     }
 }
 
@@ -110,6 +156,11 @@ pub fn offers(programs: &dyn Programs) -> Option<Vec<Offer>> {
 /// The sound chip of the PC: vendor and device.
 pub fn sound_chip(programs: &dyn Programs) -> Option<(u16, u16)> {
     read::sound_chip(&programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-n", "IOHDACodecDevice", "-d", "1"])?)
+}
+
+/// The driver IOAudioHDA has the sound chip. It finds the sockets by itself, so it has no settings to try.
+pub fn sound_finds_itself(programs: &dyn Programs) -> bool {
+    programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "IOAudioHDAController", "-d", "1"]).is_some_and(|answer| read::sound_finds_itself(&answer))
 }
 
 /// The number of the settings that the sound driver uses now.
@@ -138,6 +189,7 @@ pub fn look(programs: &dyn Programs) -> Seen {
     let disks = programs.ask("/usr/sbin/diskutil", &["list", "-plist"]);
     let home = programs.ask("/usr/sbin/diskutil", &["info", "-plist", "/"]).and_then(|bytes| read::home_partition(&bytes));
     let place = started_from(programs);
+    let (rest, missed) = text("/usr/bin/pmset", &["-g", "log"]).map(|log| sleep::nights(&log)).unwrap_or_default();
     Seen {
         macos: text("/usr/bin/sw_vers", &["-productVersion"]).and_then(|version| read::macos_version(&version)),
         opencore: nvram("opencore-version").and_then(|line| read::opencore_version(&line)),
@@ -148,11 +200,14 @@ pub fn look(programs: &dyn Programs) -> Seen {
         wifi: wifi.and_then(|device| text("/usr/sbin/networksetup", &["-getairportpower", &device])).and_then(|line| read::wifi_on(&line)),
         bluetooth: read::bluetooth(&profile),
         usb: programs.ask("/usr/sbin/ioreg", &["-a", "-r", "-c", "AppleUSBHostPort", "-d", "1"]).and_then(|bytes| read::usb(&bytes)),
-        rest: text("/usr/bin/pmset", &["-g", "log"]).and_then(|log| sleep::last_rest(&log)),
+        rest,
+        missed,
+        hibernation: hibernation(programs),
         home: home.and_then(|partition| drive_of(&read::whole_disk(&partition)?)),
         started: place.as_ref().and_then(|uuid| read::disk_with(&disks?, uuid)).and_then(|disk| drive_of(&disk)),
         place,
         booted: text("/usr/sbin/sysctl", &["-n", "kern.boottime"]).and_then(|line| read::boot_time(&line)),
+        offset: text("/bin/date", &["+%z"]).and_then(|line| read::offset(&line)),
         patched: is_there(programs, "/System/Library/CoreServices/OpenCore-Legacy-Patcher.plist"),
     }
 }
@@ -171,10 +226,25 @@ impl Programs for ThisMac {
     fn ask_person(&self, program: &str, arguments: &[&str]) -> Option<Vec<u8>> {
         run(program, arguments, 600)
     }
+
+    fn ask_password(&self, command: &str, why: &str) -> Result<(), Denied> {
+        match run_to_end("/usr/bin/osascript", &["-e", &with_rights(command, why)], 600, true) {
+            Some((true, _)) => Ok(()),
+            Some((false, words)) => Err(denied(&String::from_utf8_lossy(&words))),
+            // Nobody was there.
+            None => Err(Denied::NoPassword),
+        }
+    }
 }
 
 #[cfg(unix)]
 fn run(program: &str, arguments: &[&str], patience: u64) -> Option<Vec<u8>> {
+    run_to_end(program, arguments, patience, false).filter(|(done, _)| *done).map(|(_, words)| words)
+}
+
+/// Whether it worked, and what it has written. `mistakes`: also what it says about them.
+#[cfg(unix)]
+fn run_to_end(program: &str, arguments: &[&str], patience: u64, mistakes: bool) -> Option<(bool, Vec<u8>)> {
     use crate::program::{read_all, Running};
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -184,12 +254,12 @@ fn run(program: &str, arguments: &[&str], patience: u64) -> Option<Vec<u8>> {
     let (output, write) = std::io::pipe().ok()?;
     // Without the language of the person, so that the words are always English.
     let mut command = Command::new(program);
-    command.args(arguments).env_clear().env("LANG", "C").stdin(Stdio::null()).stdout(write).stderr(Stdio::null());
+    command.args(arguments).env_clear().env("LANG", "C").stdin(Stdio::null()).stderr(if mistakes { write.try_clone().ok()?.into() } else { Stdio::null() }).stdout(write);
     let mut running = Running::new(command.spawn().ok()?);
     // It holds the other end of the pipe, and reading would never come to an end.
     drop(command);
     let bytes = read_all(output, MOST, until)?;
-    running.end(until.saturating_duration_since(Instant::now()))?.success().then_some(bytes)
+    Some((running.end(until.saturating_duration_since(Instant::now()))?.success(), bytes))
 }
 
 #[cfg(test)]

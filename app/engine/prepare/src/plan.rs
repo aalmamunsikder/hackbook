@@ -8,7 +8,7 @@ use hackbook_acpi::{plan_unless, AcpiInput, Asked};
 use hackbook_build::ENTRY_PICTURE_FILE;
 use hackbook_config::amd::{AmdPatchIndex, AmdPatches};
 use hackbook_config::aquantia::{NetworkPatchError, NetworkPatches};
-use hackbook_config::variants::{Variant, VariantId, APFS_DRIVER};
+use hackbook_config::variants::{Extra, Variant, VariantId, APFS_DRIVER};
 use hackbook_config::{
     generate, ConfigDecision, ConfigError, ConfigInput, ConfigOutput, ConfigSettings, IdentityFields, StartLogs, StartMenu,
 };
@@ -232,11 +232,17 @@ pub(crate) fn complete(
 
     let (sound, variants) = sound_and_others(input.extras);
     let mut kext_choices = KextChoices { audio_layout: sound.or(input.extras.kexts.audio_layout), ..input.extras.kexts.clone() };
-    // A driver to try is a choice of the kext plan. The settings only check that it fits.
+    // A driver to try or to leave out is a choice of the kext plan. The settings only check that it fits.
     for id in &variants {
-        if let VariantId::Driver(extra) = id {
-            kext_choices.add.insert(extra.kext());
-            kext_choices.experimental.insert(extra.kext());
+        match id {
+            VariantId::Driver(extra) => {
+                kext_choices.add.insert(extra.kext());
+                kext_choices.experimental.insert(extra.kext());
+            }
+            VariantId::PlainTouchpad => {
+                kext_choices.remove.insert(Extra::SynapticsTouchpad.kext());
+            }
+            _ => {}
         }
     }
 
@@ -302,6 +308,11 @@ pub(crate) fn complete(
             files.extend(pictures()?);
         }
         files.extend(kexts.generated.iter().cloned());
+        // Among the other files, because the tables of the plan are all switched on.
+        if let Some(repair) = &acpi.waiting {
+            let source = FileSource::Generated(repair.table.bytes.clone());
+            files.push(FilePlacement { path: path(&format!("{}/{}", BuildPlan::ACPI_FOLDER, repair.table.file_name))?, kind: FileKind::Acpi, source });
+        }
         files.extend(papers(input, &resolved)?);
         let plan = BuildPlan {
             profile: input.build,

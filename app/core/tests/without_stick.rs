@@ -72,7 +72,8 @@ impl Mac {
             ("uname", "echo Darwin"),
             ("id", "[ -f \"$ROOT/is-root\" ] && echo 0 || echo 501"),
             ("sudo", "[ -f \"$ROOT/no-password\" ] && exit 1; touch \"$ROOT/is-root\"; exec \"$@\""),
-            ("PlistBuddy", "key=${2#Print :}; line=$(grep -F \"$key=\" \"$3\" | grep \"^$key=\" | tail -n 1); [ -n \"$line\" ] || exit 1; echo \"${line#*=}\""),
+            ("PlistBuddy", "case $2 in Set*) key=${2#Set :}; sed -i \"s|^${key% *}=.*|${key% *}=${key##* }|\" \"$3\"; exit;; esac; key=${2#Print :}; line=$(grep -F \"$key=\" \"$3\" | grep \"^$key=\" | tail -n 1); [ -n \"$line\" ] || exit 1; echo \"${line#*=}\""),
+            ("plutil", "[ ! -f \"$ROOT/bad-settings\" ]"),
             ("cp", "shift; exec /usr/bin/cp -R \"$@\""),
             ("diskutil", DISKUTIL),
         ] {
@@ -143,7 +144,7 @@ fn the_startup_files_are_copied_and_replaced_later() {
     let mac = Mac::new();
     write(&mac.root.join("esp/EFI/APPLE/EXTENSIONS/Firmware.scap"), "Apple");
     let (good, words) = mac.open("yes\n");
-    assert!(good && words.contains("Done.") && words.contains("EXAMPLE SSD 500") && words.contains("asks for your password"), "{words}");
+    assert!(good && words.contains("\n\nDone.") && !words.contains("\n ") && words.contains("EXAMPLE SSD 500") && words.contains("asks for your password"), "{words}");
     assert_eq!(mac.drive()["EFI/APPLE/EXTENSIONS/Firmware.scap"], b"Apple");
     fs::remove_dir_all(mac.root.join("esp/EFI/APPLE")).unwrap();
     assert!(mac.is_copied(), "{:?}", mac.drive().keys());
@@ -155,6 +156,67 @@ fn the_startup_files_are_copied_and_replaced_later() {
     assert!(good && mac.is_copied(), "{words}");
     // The start area was open already, so it stays open.
     assert_eq!(fs::read_to_string(mac.root.join("calls")).unwrap().matches("unmount").count(), 1);
+}
+
+/// The PC went off while the files were copied, or while the new ones took their place.
+#[test]
+fn what_a_broken_copy_has_left_is_no_problem() {
+    let mac = Mac::new();
+    assert!(mac.open("yes\n").0);
+    let old = files(&mac.root.join("esp/EFI/OC"));
+    fs::rename(mac.root.join("esp/EFI/OC"), mac.root.join("esp/EFI/OC.old")).unwrap();
+    write(&mac.root.join("esp/EFI/OC.new/half"), "half");
+    // Too small this time. The only good files are back in their place all the same, and what is left over is gone.
+    let df = mac.root.join("bin/df");
+    write(&df, "#!/bin/sh\necho Filesystem; echo /dev/disk0s1 204800 203800 1000 99%\n");
+    fs::set_permissions(&df, fs::Permissions::from_mode(0o755)).unwrap();
+    let (good, words) = mac.open("yes\n");
+    assert!(!good && words.contains("too small") && files(&mac.root.join("esp/EFI/OC")) == old, "{words}");
+    assert!(!mac.root.join("esp/EFI/OC.new").exists() && !mac.root.join("esp/EFI/OC.old").exists());
+    fs::remove_file(&df).unwrap();
+    assert!(mac.open("yes\n").0 && mac.is_copied());
+
+    let mac = Mac::new();
+    write(&mac.root.join("esp/EFI/BOOT.old/bootx64.efi"), "of somebody else");
+    let before = mac.drive();
+    let (good, words) = mac.open("yes\n");
+    assert!(!good && words.contains("Nothing was changed") && mac.drive() == before, "{words}");
+}
+
+/// On a stick, the menu waits for ever and OpenCore writes a log file at every start. On the drive of the PC, neither is right.
+#[test]
+fn the_drive_starts_by_itself_and_gets_no_log_files() {
+    let mac = Mac::new();
+    let (stick, drive) = (mac.root.join("stick/EFI/OC/config.plist"), mac.root.join("esp/EFI/OC/config.plist"));
+    let settings = |wait: u32, target: u32| format!("Misc:Boot:Timeout={wait}\nMisc:Debug:Target={target}\nother=0\n");
+    write(&stick, settings(0, 67));
+    let (good, words) = mac.open("yes\n");
+    assert!(good && words.contains("waits 20 seconds"), "{words}");
+    assert_eq!(fs::read_to_string(&drive).unwrap(), settings(20, 3));
+    assert_eq!(fs::read_to_string(&stick).unwrap(), settings(0, 67));
+    assert_eq!(files(&mac.root.join("esp/EFI/OC")).len(), files(&mac.root.join("stick/EFI/OC")).len());
+
+    // What somebody chose stays.
+    write(&stick, settings(5, 0));
+    assert!(mac.open("yes\n").1.contains("waits 5 seconds"));
+    assert_eq!(fs::read_to_string(&drive).unwrap(), settings(5, 0));
+
+    // Nobody sees a menu that is switched off.
+    write(&stick, settings(0, 67) + "Misc:Boot:ShowPicker=false\n");
+    let (good, words) = mac.open("yes\n");
+    assert!(good && !words.contains("The menu waits") && fs::read_to_string(&drive).unwrap().starts_with(&settings(20, 3)), "{words}");
+
+    // OpenCore checks a seal, so nothing under it may change.
+    write(&stick, settings(0, 67));
+    write(&mac.root.join("stick/EFI/OC/vault.plist"), "seal");
+    assert!(mac.open("yes\n").0 && mac.is_copied());
+    fs::remove_file(mac.root.join("stick/EFI/OC/vault.plist")).unwrap();
+
+    // If macOS can't read the changed file, the one of the stick is used.
+    write(&stick, settings(0, 67));
+    write(&mac.root.join("bad-settings"), "");
+    let (good, words) = mac.open("yes\n");
+    assert!(good && mac.is_copied() && !words.contains("The menu waits"), "{words}");
 }
 
 /// The stick was pulled out while the file was written.

@@ -151,6 +151,54 @@ fn the_small_bus_gets_its_device() {
     assert_eq!(outcome(&without, "06.R5.16"), NotNeeded);
 }
 
+/// The drivers for touchpads on this bus want nothing of ours there.
+#[test]
+fn a_touchpad_keeps_the_small_bus_for_itself() {
+    let with = |codename, hid: &str, transport, smbus_capable| {
+        let bus = device(*b"SBUS", adr(0x1F_0004));
+        let mut pc = TestPc::laptop(codename, pci0([lpcb([clock()]), bus])).with(function("0000:00:1f.4", 0x8086, 0x9D23, 0x0C_0500));
+        pc.profile.input.push(InputDevice {
+            key: DeviceKey::numbered(ChildKind::Input, 0),
+            name: "Example touchpad".into(),
+            kind: InputKind::Touchpad,
+            transport,
+            acpi_hid: Some(hid.into()),
+            id: None,
+            acpi_path: None,
+            internal: Tri::Yes,
+            smbus_capable,
+        });
+        outcome(&pc.plan(), "06.R5.16")
+    };
+    use CpuCodename::{KabyLakeR, HaswellUlt};
+    // T480, a T440s that gets the driver only if somebody asks, an HP, and one by ELAN.
+    assert_eq!(with(KabyLakeR, "LEN0071", Bus::Ps2, Tri::Unknown), NotNeeded);
+    assert_eq!(with(HaswellUlt, "LEN0039", Bus::Ps2, Tri::Unknown), NotNeeded);
+    assert_eq!(with(KabyLakeR, "SYN3052", Bus::Ps2, Tri::Yes), NotNeeded);
+    assert_eq!(with(KabyLakeR, "ELAN001D", Bus::Ps2, Tri::Yes), NotNeeded);
+    // All others as before.
+    assert_eq!(with(KabyLakeR, "SYN3052", Bus::Ps2, Tri::No), Generated);
+    assert_eq!(with(KabyLakeR, "SYNA2B33", Bus::I2c, Tri::No), Generated);
+    assert_eq!(with(KabyLakeR, "ETD0001", Bus::Ps2, Tri::Unknown), Generated);
+}
+
+/// Each of the two works alone with interrupts, but one of them can stay dead beside the other.
+#[test]
+fn two_touch_devices_are_polled() {
+    let gpio = |status: Vec<Vec<u8>>| {
+        let line = name(*b"_CRS", buffer(&[0x8C, 0x20, 0x00, 0x01, 0x00, 0x01, 0x00, 0x79, 0x00]));
+        let touch = status.into_iter().zip([*b"TPD0", *b"TPL1"]).map(|(status, own)| device(own, join([hid("PNP0C50"), line.clone(), status])));
+        let body = [lpcb([clock()]), device(*b"GPI0", hid("INT0001"))].into_iter().chain(touch);
+        let hints = TestPc::laptop(CpuCodename::KabyLakeR, join([switch(), pci0(body)])).plan().hints;
+        (hints.gpio_trackpad_ready, hints.gpio_trackpad_shared)
+    };
+    assert_eq!(gpio(vec![Vec::new()]), (Tri::Yes, false));
+    assert_eq!(gpio(vec![Vec::new(), Vec::new()]), (Tri::Unknown, true));
+    // Perhaps there, and certainly not.
+    assert_eq!(gpio(vec![Vec::new(), status_by_switch(1)]), (Tri::Unknown, true));
+    assert_eq!(gpio(vec![Vec::new(), constant_status(0)]), (Tri::Yes, false));
+}
+
 #[test]
 fn a_clock_of_hp_keeps_its_settings() {
     let resources = [0x47, 1, 0x70, 0, 0x70, 0, 1, 8, 0x22, 0, 1, 0x79, 0];
@@ -246,15 +294,72 @@ fn any_usb_hub_can_be_hidden_on_request() {
 #[test]
 fn a_finished_pc_can_stay_asleep_too() {
     let pc = TestPc::desktop(CpuCodename::CoffeeLakeS, join([wakes(*b"GPRW"), pci0([lpcb([clock()])])]));
-    let plan = crate::stay_asleep(&pc.tables).unwrap();
+    let plan = crate::stay_asleep(&pc.tables).unwrap().unwrap();
     assert_eq!((plan.tables.len(), plan.patches.len()), (1, 1));
     // OpenCore has renamed it already, so there is nothing left to do.
     let mut changed = loaded(&pc.tables);
     plan.patches.iter().for_each(|patch| apply(patch, &mut changed));
     let changed: Vec<_> = changed.iter().map(|table| crate::RawTable(table.bytes.clone())).collect();
-    assert!(crate::stay_asleep(&changed).is_none());
-    assert!(crate::stay_asleep(&TestPc::desktop(CpuCodename::CoffeeLakeS, pci0([lpcb([clock()])])).tables).is_none());
-    assert!(crate::stay_asleep(&[]).is_none());
+    assert_eq!(crate::stay_asleep(&changed), Ok(None));
+    assert_eq!(crate::stay_asleep(&TestPc::desktop(CpuCodename::CoffeeLakeS, pci0([lpcb([clock()])])).tables), Ok(None));
+    // Nobody has read any tables, so nobody can say what is in them.
+    assert_eq!(crate::stay_asleep(&[]), Err(crate::NotRead::Missing));
+    assert_eq!(crate::stay_asleep(&[ssdt("Cpu", wakes(*b"GPRW"))]), Err(crate::NotRead::Missing));
+    // There are tables, and a build refuses them too.
+    let cut = crate::RawTable(pc.tables[0].0[..40].to_vec());
+    let second = dsdt(wakes(*b"UPRW"));
+    for tables in [vec![cut], vec![pc.tables[0].clone(), second]] {
+        assert_eq!(crate::stay_asleep(&tables), Err(crate::NotRead::Damaged));
+        let pc = TestPc { tables, ..TestPc::desktop(CpuCodename::CoffeeLakeS, Vec::new()) };
+        assert!(pc.plan().is_blocked());
+    }
+}
+
+/// What waits in the files and is switched on later is the same repair as the one of a build for a person who asked.
+#[test]
+fn the_repair_for_sleep_waits_until_somebody_needs_it() {
+    let memory = join([area(*b"GNVS", 0, int(0x8000_0000), int(0x100)), words(*b"GNVS", &[(0x10, *b"USWE")])]);
+    let both = || join([wakes(*b"GPRW"), wakes(*b"UPRW"), pci0([lpcb([clock()])])]);
+    for (body, patches) in [(both(), 2), (join([memory, pci0([lpcb([clock()])])]), 0)] {
+        let mut pc = TestPc::desktop(CpuCodename::CoffeeLakeS, body);
+        let plan = pc.plan();
+        let repair = plan.waiting.clone().unwrap();
+        assert_eq!((repair.table.file_name.as_str(), repair.patches.len()), ("SSDT-PRW.aml", patches));
+        // It is not in use, and nothing else knows about it.
+        assert!(plan.tables.iter().all(|table| table.file_name != repair.table.file_name));
+        assert!(plan.patches.iter().all(|patch| !repair.patches.iter().any(|own| own.find == patch.find)));
+        assert!(repair.table.comment.contains("wakes up by itself") && repair.patches.iter().all(|patch| patch.comment.contains(" to ") && patch.comment.ends_with("only together with SSDT-PRW.aml")));
+
+        pc.asked.stay_asleep = true;
+        let asked = pc.plan();
+        assert_eq!(asked.waiting, None);
+        assert_eq!(bytes(&asked, "PRW"), &repair.table.bytes.0[..]);
+        let others: Vec<_> = asked.tables.iter().filter(|table| table.file_name != repair.table.file_name).collect();
+        assert!(others.iter().all(|table| plan.tables.contains(table)));
+        let changes = |patches: &[AcpiPatch]| {
+            let mut tables = loaded(&pc.tables);
+            patches.iter().for_each(|patch| apply(patch, &mut tables));
+            tables.into_iter().map(|table| table.bytes).collect::<Vec<_>>()
+        };
+        assert_eq!(changes(&asked.patches), changes(&[&plan.patches[..], &repair.patches].concat()));
+    }
+}
+
+#[test]
+fn nothing_waits_where_it_is_not_needed_or_not_sure() {
+    // No events, or a method that is another one.
+    for body in [pci0([lpcb([clock()])]), join([method(*b"GPRW", 1, give(int(0))), pci0([lpcb([clock()])])])] {
+        assert_eq!(TestPc::desktop(CpuCodename::CoffeeLakeS, body).plan().waiting, None);
+    }
+    // The new name is taken, so there is no safe change. The build goes on all the same.
+    let taken = join([wakes(*b"UPRW"), method(*b"YPRW", 1, give(int(0))), pci0([lpcb([clock()])])]);
+    let plan = TestPc::desktop(CpuCodename::CoffeeLakeS, taken).plan();
+    assert!(!plan.is_blocked() && plan.waiting.is_none() && !plan.tables.is_empty());
+    // A plan that is refused.
+    let mut pc = TestPc::desktop(CpuCodename::CoffeeLakeS, join([wakes(*b"GPRW"), pci0([lpcb([clock()])])]));
+    pc.profile.started_through_opencore = Tri::Yes;
+    let plan = pc.plan();
+    assert!(plan.is_blocked() && plan.waiting.is_none() && !plan.hints.can_stay_asleep);
 }
 
 const NETWORK: &str = "06.R5.26";

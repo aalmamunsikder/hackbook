@@ -13,6 +13,9 @@ pub(crate) fn hints(pc: &Pc) -> AcpiHints {
     let mut xhci: Vec<_> = pc.xhci().into_iter().filter_map(|(_, id)| pc.ns.acpi_path(id)).collect();
     xhci.sort();
     xhci.dedup();
+    let gpio = gpio_ready(pc);
+    // Beside a second touch device, one of the two can stay dead with interrupts (VoodooI2C, issue 435).
+    let shared = gpio.is_yes() && touch_devices_on(pc) > 1;
     AcpiHints {
         pci_root: path(pc.root),
         lpc: path(pc.lpc.map(|lpc| lpc.path)),
@@ -20,7 +23,8 @@ pub(crate) fn hints(pc: &Pc) -> AcpiHints {
         xhci,
         i2c_hid_devices: pc.i2c_touch_devices().into_iter().filter_map(|id| pc.ns.acpi_path(id)).collect(),
         ec_has_wide_fields: wide_fields(pc.ns),
-        gpio_trackpad_ready: gpio_ready(pc),
+        gpio_trackpad_ready: if shared { Tri::Unknown } else { gpio },
+        gpio_trackpad_shared: shared,
         lenovo_keys: there(pc, &["INT33D5", "INTC1051", "INTC1054", "LEN0068", "LEN0268", "VPC2004"]),
         light_sensor: there(pc, &["ACPI0008"]),
         fingerprint_reader: there(pc, &["GXFP5A8B"]),
@@ -48,6 +52,11 @@ fn wide_fields(ns: &Namespace) -> Tri {
     let field = |bytes: &[u8]| bytes.windows(2).any(|pair| matches!(pair, [0x5B, 0x81 | 0x87]));
     let hidden = ns.dark.iter().any(|(table, area)| ns.bytes(*table).get(area.clone()).is_some_and(field));
     if hidden { Tri::Unknown } else { result }
+}
+
+/// Touch devices on the I2C bus that are not certainly switched off.
+fn touch_devices_on(pc: &Pc) -> usize {
+    pc.i2c_touch_devices().into_iter().filter(|id| !is_present(pc.ns, *id, &[]).is_no()).count()
 }
 
 /// The touchpad has an interrupt line, and the controller of that line is on.

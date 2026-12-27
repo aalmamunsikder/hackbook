@@ -19,6 +19,8 @@ pub struct Kept {
     pub version: &'static str,
     /// "859 MB". `None` if there is nothing, or if a job is using it.
     pub downloads: Option<String>,
+    /// A job is using the downloads, so nobody can say how large they are.
+    pub busy: bool,
     /// There are finished startup files.
     pub files: bool,
     /// The PC can get a new serial number.
@@ -49,14 +51,16 @@ fn this_pc(source: &Source) -> Option<&Pc> {
 }
 
 pub fn kept(folders: &Folders, pc: Option<&Pc>) -> Kept {
-    let downloads = || {
-        let _turn = TURN.try_lock().ok()?;
-        open_cache(folders).ok()?.1.size().ok()
+    let size = || open_cache(folders).ok()?.1.size().ok();
+    let (bytes, busy) = match turn() {
+        Ok(_turn) => (size(), false),
+        Err(_) => (None, true),
     };
     let builds = BuildFolder::open(&RealHost, &folders.builds).and_then(|builds| builds.finished());
     Kept {
         version: env!("CARGO_PKG_VERSION"),
-        downloads: downloads().filter(|bytes| *bytes > 0).map(size_text),
+        downloads: bytes.filter(|bytes| *bytes > 0).map(size_text),
+        busy,
         files: builds.is_ok_and(|builds| !builds.is_empty()),
         serial: pc.is_some(),
     }
@@ -140,6 +144,14 @@ pub struct Agents {
     pub command: String,
     /// The form that most agents have in their settings file.
     pub json: String,
+    /// macOS runs Hackbook from a place that is gone later. An agent would not find it there.
+    pub passing: bool,
+}
+
+/// An app that was only downloaded and opened runs from a folder with another name each time, and a disk image or a stick
+/// is taken out one day. Both end when the person moves the app with the Finder.
+fn passes(program: &str) -> bool {
+    program.contains("/AppTranslocation/") || program.starts_with("/Volumes/")
 }
 
 /// One word for the terminal of this system, whatever is in the path.
@@ -155,6 +167,7 @@ fn word(path: &str, windows: bool) -> String {
 }
 
 fn agents(program: &str, windows: bool) -> Agents {
+    let passing = !windows && passes(program);
     let quoted = serde_json::Value::from(program);
     let program = word(program, windows);
     Agents {
@@ -162,6 +175,7 @@ fn agents(program: &str, windows: bool) -> Agents {
         codex: format!("codex mcp add hackbook -- {program} mcp"),
         command: format!("{program} mcp"),
         json: format!("{{ \"mcpServers\": {{ \"hackbook\": {{\n  \"command\": {quoted},\n  \"args\": [\"mcp\"] }} }} }}"),
+        passing,
     }
 }
 
@@ -184,6 +198,31 @@ mod tests {
         assert_eq!(agents("/a/hackbook-cli", false).codex, "codex mcp add hackbook -- /a/hackbook-cli mcp");
         let others: serde_json::Value = serde_json::from_str(&agents(r"C:\a b\hackbook-cli.exe", true).json).unwrap();
         assert_eq!(others["mcpServers"]["hackbook"]["command"], r"C:\a b\hackbook-cli.exe");
+    }
+
+    /// The program is inside the app, and the way to it stays the same only in a folder like Applications.
+    #[test]
+    fn a_mac_app_has_to_be_in_its_place_first() {
+        let there = agents("/Users/a b/Applications/Hackbook.app/Contents/MacOS/hackbook-cli", false);
+        assert_eq!((there.passing, there.command.as_str()), (false, "'/Users/a b/Applications/Hackbook.app/Contents/MacOS/hackbook-cli' mcp"));
+        assert!(!agents("/Applications/Hackbook.app/Contents/MacOS/hackbook-cli", false).passing);
+        for path in ["/private/var/folders/x1/T/AppTranslocation/6E1C-4B/d/Hackbook.app/Contents/MacOS/hackbook-cli", "/Volumes/SanDisk Ultra/Hackbook.app/Contents/MacOS/hackbook-cli"] {
+            assert!(agents(path, false).passing, "{path}");
+        }
+    }
+
+    #[test]
+    fn downloads_in_use_are_not_called_none() {
+        let root = std::env::temp_dir().join(format!("hackbook-kept-{}", std::process::id()));
+        let folders = Folders::below(&root).unwrap();
+        let turn = TURN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = kept(&folders, None);
+        assert!(now.busy && now.downloads.is_none());
+        drop(turn);
+        // Another test can have the downloads for a moment.
+        let now = std::iter::repeat_with(|| kept(&folders, None)).find(|now| !now.busy).unwrap();
+        assert!(now.downloads.is_none() && !now.files);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

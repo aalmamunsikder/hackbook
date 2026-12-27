@@ -71,6 +71,16 @@ impl CpuGeneration {
             _ => CpuVendor::Intel,
         }
     }
+
+    /// Every processor of the generation has the random number command RDRAND, so it can run Apple's `HfsPlus.efi`.
+    /// False if some have none, as with the i3 and Celeron of Ivy Bridge, or if the generation is unknown.
+    pub const fn has_random_numbers(self) -> bool {
+        use CpuGeneration as G;
+        !matches!(
+            self,
+            G::Unknown | G::Penryn | G::Nehalem | G::Westmere | G::SandyBridge | G::IvyBridge | G::AmdFamily15h | G::AmdFamily16h
+        )
+    }
 }
 
 /// One table for everything that follows from the code name alone.
@@ -464,6 +474,18 @@ mod tests {
         assert_eq!(CpuCodename::Vermeer.vendor(), CpuVendor::Amd);
         assert_eq!(CpuCodename::Haswell.vendor(), CpuVendor::Intel);
         assert_eq!(CpuCodename::Unknown.vendor(), CpuVendor::Other);
+    }
+
+    #[test]
+    fn a_generation_with_exceptions_has_no_random_numbers() {
+        use CpuCodename as C;
+        let has = |codename: C| codename.generation().has_random_numbers();
+        for old in [C::Unknown, C::Cardinal, C::Penryn, C::Gulftown, C::SandyBridgeE, C::IvyBridge, C::IvyBridgeE, C::AmdFamily15h, C::AmdFamily16h] {
+            assert!(!has(old), "{old:?}");
+        }
+        for new in [C::Haswell, C::BayTrail, C::CometLakeS, C::SummitRidge, C::GraniteRidge] {
+            assert!(has(new), "{new:?}");
+        }
     }
 
     #[test]

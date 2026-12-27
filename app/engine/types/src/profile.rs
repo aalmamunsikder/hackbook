@@ -260,6 +260,20 @@ pub struct Firmware {
     /// A device uses memory above 4 GB. Only for "Details": "no" does not mean that
     /// the BIOS setting is off.
     pub memory_above_4g_seen: Tri,
+    /// Whether the firmware offers the deep sleep that macOS uses.
+    pub deep_sleep: Fact<DeepSleep>,
+}
+
+hw_enum! {
+    /// The sleep in which only the memory has power (S3). Newer laptops often have only the light sleep of Windows, in
+    /// which the PC goes on running with a dark screen (S0 low-power idle).
+    DeepSleep {
+        /// No table of the firmware has it, and all of them were read.
+        NotFound,
+        /// It is there, but the firmware says that a system should use the light one.
+        LightPreferred,
+        Found,
+    } or Unknown
 }
 
 hw_enum! {

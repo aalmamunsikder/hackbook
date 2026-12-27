@@ -34,6 +34,9 @@ pub struct LastFiles<A> {
     /// The drive that they were made for: see [`drive_mark`].
     pub drive: String,
     pub advice: A,
+    /// The USB ports in them are what the person had tried or chosen. Files from before 1.5.0 don't tell it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_ports: bool,
 }
 
 #[derive(Serialize, Deserialize)]

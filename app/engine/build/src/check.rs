@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use hackbook_types::{BuildPlan, BuildProfile, Evidence, RelPath, RuleId};
+use hackbook_types::{BuildPlan, BuildProfile, Evidence, FileKind, RelPath, RuleId};
 use serde::{Deserialize, Serialize};
 
 use crate::config::{ConfigFacts, KextFacts};
@@ -36,7 +36,8 @@ pub enum ProblemKind {
     BadTable,
     /// `config.plist` or an `Info.plist` can't be read.
     Unreadable,
-    /// `config.plist` names other kexts than the plan, or in another order.
+    /// `config.plist` names other kexts than the plan, or in another order, or it switches a table on that
+    /// has to wait.
     PlanDiffers,
     /// A kext is not the one that it should be.
     WrongKext,
@@ -173,7 +174,7 @@ pub(crate) fn check_tree(plan: &BuildPlan, tree: &Tree, report: &mut Report) {
         return;
     };
     report.rule("07.6.3.2", Evidence::Verified, named_files(&config, tree));
-    report.rule("07.6.3.3", Evidence::Verified, unnamed_files(&config, tree));
+    report.rule("07.6.3.3", Evidence::Verified, unnamed_files(plan, &config, tree));
     report.rule("07.6.3.4", Evidence::Verified, kexts(plan, &config, tree));
     report.rule("07.6.3.5", Evidence::Verified, start_settings(plan, &config));
     report.rule("07.6.3.8", Evidence::Verified, sample_identity(&config));
@@ -254,18 +255,28 @@ fn named_files(config: &ConfigFacts, tree: &Tree) -> Found {
 }
 
 /// Every file is named in the config. A plug-in that the plan does not use may stay
-/// inside its parent: OpenCore loads only what the config names.
-fn unnamed_files(config: &ConfigFacts, tree: &Tree) -> Found {
+/// inside its parent: OpenCore loads only what the config names. A table that is switched
+/// off is right only if the plan wants it that way.
+fn unnamed_files(plan: &BuildPlan, config: &ConfigFacts, tree: &Tree) -> Found {
     let mut found = Found::new();
+    let waits = |path: &RelPath| {
+        let off = config.tables_off.iter().any(|name| name.under(BuildPlan::ACPI_FOLDER).as_ref() == Ok(path));
+        off && plan.files.iter().any(|file| file.kind == FileKind::Acpi && file.path == *path)
+    };
     for (folder, names) in
         [(BuildPlan::ACPI_FOLDER, &config.tables), (DRIVERS, &config.drivers), (TOOLS, &config.tools)]
     {
         let extra = tree.inside(folder).filter(|path| {
             let name = path.as_str().get(folder.len().saturating_add(1)..);
-            !names.iter().any(|known| Some(known.as_str()) == name)
+            !names.iter().any(|known| Some(known.as_str()) == name) && !waits(path)
         });
         found.extend(extra.map(|path| (ProblemKind::ExtraFile, Some(path.to_string()))));
     }
+    // It must not be switched on by mistake either.
+    let on = plan.files.iter().filter(|file| {
+        file.kind == FileKind::Acpi && config.tables.iter().any(|name| name.under(BuildPlan::ACPI_FOLDER).as_ref() == Ok(&file.path))
+    });
+    found.extend(on.map(|file| (ProblemKind::PlanDiffers, Some(file.path.to_string()))));
     let extra = tree.inside(BuildPlan::KEXT_FOLDER).filter(|path| {
         !config.kexts.iter().any(|kext| is_inside(path, &format!("{}/{}", BuildPlan::KEXT_FOLDER, kext.bundle)))
     });

@@ -336,6 +336,35 @@ mod tests {
         assert_eq!(http.send_to(&address, &request).err(), Some(SendError::RefusedAddress));
     }
 
+    /// It gets the name and not an address, so it works where names are blocked. The feature of ureq has to be on:
+    /// without it, a request ends with a panic.
+    #[test]
+    fn a_socks_proxy_is_used_and_gets_the_name() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let proxy = std::thread::spawn(move || {
+            use std::io::Write;
+            let (mut stream, _) = server.accept().unwrap();
+            let mut hello = [0; 3];
+            stream.read_exact(&mut hello).unwrap();
+            stream.write_all(&[5, 0]).unwrap();
+            let mut wanted = [0; 5 + 11 + 2];
+            stream.read_exact(&mut wanted).unwrap();
+            (hello, wanted)
+        });
+        let send = || {
+            let proxy = crate::system::proxy_of(&format!("socks5://127.0.0.1:{port}"), "");
+            let http = UreqHttp::with_proxy("0.0.1".parse().unwrap(), proxy);
+            http.send(&Request::get(&WebUrl::https("https://example.org/").unwrap())).err()
+        };
+        assert_eq!(send(), Some(SendError::Interrupted));
+        let (hello, wanted) = proxy.join().unwrap();
+        assert_eq!(hello, [5, 1, 0]);
+        assert_eq!(wanted[..], [&[5, 1, 0, 3, 11][..], b"example.org", &443_u16.to_be_bytes()].concat());
+        // Nobody listens there any more.
+        assert_eq!(send(), Some(SendError::Offline));
+    }
+
     // Rule D5. That these limits work is tested with a silent server and a shorter time.
     #[test]
     fn the_time_limits_of_the_app() {

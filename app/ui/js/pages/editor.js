@@ -1,6 +1,6 @@
 // The editor for startup files: its pages, and the sheets that belong to it. It has its own sidebar and toolbar.
 import * as core from "../core.js";
-import { button, caution, dot, esc, heading, icon, lines, listing, note, onPick, radio, usbStick, tower, kindOf, words } from "../parts.js";
+import { button, caution, dot, esc, heading, icon, lines, listing, note, onPick, radio, single, usbStick, tower, kindOf, words } from "../parts.js";
 
 const SECTIONS = [["overview", "Overview", "shield"], ["options", "Start Options", "sliders"], ["drivers", "Drivers", "cpu"], ["tables", "Hardware Tables", "layers"],
   ["devices", "Devices", "gpu"], ["mac", "Mac Model", "about"], ["menu", "Start Menu", "phone"], ["all", "All Settings", "gear"]];
@@ -461,8 +461,8 @@ export function openEditor(app, frame) {
   app.go("editor");
 }
 
-/** The welcome page: files that Hackbook made, or any folder. */
-export async function chooseFiles(app) {
+/** The welcome page: files that Hackbook made, or any folder. Only one sheet, also after a double click. */
+export const chooseFiles = single(async (app) => {
   const list = await core.editor.places();
   let chosen = list[0]?.id;
   const row = (own, i) => `<label class="row">${radio("own", own.id, !i)}<span class="radio"></span><div><b>${esc(own.title)}</b><small>${esc(own.sub)}</small></div></label>`;
@@ -480,12 +480,17 @@ export async function chooseFiles(app) {
   const { title, body, versions: earlier } = opened.broken;
   const id = await pickVersion(app, earlier, title, `${body} It has earlier versions of these files, and can put one of them back.`);
   if (id) openEditor(app, await app.hold(core.editor.repair(id), "Going back..."));
-}
+});
 
 /** The files of the chosen version and drive. */
 export async function editMade(app) {
   const { pc, release, drive } = app.state;
-  const frame = await app.hold(core.editor.openMade(pc.id, release, drive));
+  // Changing files needs no drive. If the one that they were made for is gone, the core knows them only as the last files.
+  const lastOnes = async () => {
+    const last = await core.lastFiles(pc.id);
+    return last?.release === release ? core.editor.openOwn(last.id) : null;
+  };
+  const frame = await app.hold(drive ? core.editor.openMade(pc.id, release, drive) : lastOnes());
   if (frame) openEditor(app, frame);
   else await app.filesGone();
 }
@@ -522,7 +527,13 @@ function click(app, target, again) {
   // The second click of a double click, or a press on rows that are not up to date.
   if (ed.moving || (again && (performance.now() - ed.movedAt < 400 || on("remove") || on("go")))) return null;
   if ((hit = on("act"))) return ACTS[hit.act](app);
-  if ((hit = on("fix"))) return shift(app, () => core.editor.edit({ do: "fix", id: hit.fix }));
+  if ((hit = on("fix"))) {
+    const { fix: id } = hit, place = ed.frame.findings.find((f) => f.id === id)?.open;
+    const fixed = shift(app, () => core.editor.edit({ do: "fix", id }));
+    // What was added to a list is switched off, so the person sees it there.
+    const isHere = () => place && app.state.editor === ed && ed.section === "overview" && !ed.words;
+    return id.startsWith("extra:") ? fixed.then(() => (isHere() ? visit(app, { section: "all", trail: [place] }) : null)) : fixed;
+  }
   if ((hit = on("get"))) return getting(app, "Getting what is missing", () => core.editor.getDrivers(JSON.parse(hit.get)));
   if ((hit = on("show"))) return visit(app, { section: "all", trail: [JSON.parse(hit.show)] });
   if (on("up")) return visit(app, { trail: ed.trail.slice(0, -1) });

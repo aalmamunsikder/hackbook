@@ -472,7 +472,7 @@ pub fn identify_from_name(vendor: CpuVendor, brand: &str, reported: Option<CpuCo
     let sku = parse_sku(brand);
     let name = SkuView::new(sku.as_ref(), brand);
     let fits_vendor = |codename: &CpuCodename| vendor == CpuVendor::Other || codename.vendor() == vendor;
-    let worked_out = codename_from_sku(&name).or(fx_suffix(brand).map(|_| CpuCodename::AmdFamily15h)).filter(fits_vendor);
+    let worked_out = codename_from_sku(&name).or(older_amd(brand).map(|(codename, _)| codename)).filter(fits_vendor);
     let reported = reported.filter(|codename| codename.is_known()).filter(fits_vendor);
     let codename = match (worked_out, reported) {
         (Some(own), Some(theirs)) if !contradict(own, theirs, &name) => Fact::imported(theirs, "report"),
@@ -677,12 +677,58 @@ fn codename_from_sku(name: &SkuView) -> Option<CpuCodename> {
     })
 }
 
-/// The letters after the number of an `FX-8350`. `None` if it is not an FX. All with four
-/// digits belong to family 15h.
-fn fx_suffix(brand: &str) -> Option<String> {
-    let text = normalise(brand);
-    let number = text.split_whitespace().find_map(|word| word.strip_prefix("FX-"))?;
-    split_number(number, 4, 4).map(|(_, suffix)| suffix.unwrap_or_default())
+/// The AMD processors from between the Phenom and the Ryzen, by name, and whether they have AVX2. Family 15h
+/// is the big one (`FX-8350`, `A10-7850K`), and 16h the small one (`A4-5000`, `Athlon 5350`). The older
+/// ones with such names (Llano, Bobcat) lack SSE4.2 and get `None`. From the list of AMD processors with
+/// graphics on Wikipedia, read on 2026-12-28.
+fn older_amd(brand: &str) -> Option<(CpuCodename, Tri)> {
+    use CpuCodename::{AmdFamily15h as Big, AmdFamily16h as Small};
+    let text = normalise(brand).to_ascii_uppercase();
+    let words: Vec<&str> = text.split_whitespace().take(24).collect();
+    let after = |name: &str| words.iter().position(|word| *word == name).and_then(|at| words.get(at + 1..));
+    let number = |word: &str, least| split_number(word, least, 4).and_then(|(digits, suffix)| Some((digits.parse::<u32>().ok()?, suffix.unwrap_or_default())));
+
+    if let Some(word) = words.iter().find_map(|word| word.strip_prefix("FX-")) {
+        // The last ones for laptops have AVX2. The first `FX-60` was another processor.
+        return number(word, 3).map(|(_, suffix)| (Big, if suffix.starts_with('P') { Tri::Unknown } else { Tri::No }));
+    }
+    if let Some(rest) = after("ATHLON").or_else(|| after("SEMPRON")) {
+        let athlon = words.contains(&"ATHLON");
+        let kind = *rest.first()?;
+        return match (kind, number(rest.get(1).copied().unwrap_or_default(), 3)) {
+            ("X4", Some((530 | 550, _))) => Some((Small, Tri::No)),
+            ("X4", Some((835 | 845 | 900..=999, _))) => Some((Big, Tri::Unknown)),
+            ("X4", Some((730..=899, _))) | ("X2", Some((340 | 350 | 370 | 450, _))) if athlon => Some((Big, Tri::No)),
+            ("X2", Some((240 | 250, _))) if !athlon => Some((Big, Tri::No)),
+            _ => match number(kind, 4)?.0 {
+                5150 | 5350 | 5370 if athlon => Some((Small, Tri::No)),
+                2650 | 3850 if !athlon => Some((Small, Tri::No)),
+                _ => None,
+            },
+        };
+    }
+    // `A10-7850K`, `PRO A10-8700B`, `A8 PRO-7600B` and `A10 MICRO-6700T`.
+    let (at, series) = words.iter().enumerate().find_map(|(at, word)| {
+        let series = word.split('-').next()?;
+        matches!(series, "A4" | "A6" | "A8" | "A9" | "A10" | "A12" | "E1" | "E2").then_some((at, series))
+    })?;
+    let joined = if words[at].contains('-') { words[at] } else { words.get(at + 1)? };
+    let (before, name) = joined.split_once('-')?;
+    let (number, suffix) = number(name, 4)?;
+    let tiny = series.starts_with('E');
+    let small = match number / 1000 {
+        1 if !tiny => true,
+        2 if series == "E1" => true,
+        3 if number == 3000 && tiny && suffix.is_empty() || number == 3800 && tiny => true,
+        3 if matches!(number, 3340 | 3350) && suffix == "B" => true,
+        5 => matches!(number, 5000 | 5050 | 5100 | 5200),
+        6 => tiny || before == "MICRO" || matches!(number, 6210 | 6250 | 6310 | 6410),
+        7 => tiny || matches!(number, 7210 | 7310 | 7410),
+        4 | 8 | 9 => false,
+        _ => return None,
+    };
+    let newest = number >= 8000 || matches!(number, 7480 | 7680);
+    Some(if small { (Small, Tri::No) } else { (Big, if newest { Tri::Unknown } else { Tri::No }) })
 }
 
 /// What every processor of this family has: 64-bit mode, SSE4.2 and AVX2. The other features
@@ -703,8 +749,8 @@ pub(crate) fn family_features(codename: CpuCodename, brand: &str) -> CpuFeatures
         G::Unknown => (Tri::Unknown, Tri::Unknown),
         G::Penryn => (Tri::No, Tri::No),
         G::Nehalem | G::Westmere | G::SandyBridge | G::IvyBridge | G::IntelAtom | G::AmdFamily16h => (Tri::Yes, Tri::No),
-        // The last generation of this family has AVX2. Of the FX models, only some for laptops belong to it.
-        G::AmdFamily15h => (Tri::Yes, if fx_suffix(brand).is_some_and(|suffix| !suffix.starts_with('P')) { Tri::No } else { Tri::Unknown }),
+        // Only the last generation of this family has AVX2.
+        G::AmdFamily15h => (Tri::Yes, older_amd(brand).map_or(Tri::Unknown, |(_, avx2)| avx2)),
         // A Pentium D is a small server and not a small processor.
         G::Haswell | G::Broadwell | G::Skylake | G::KabyLake | G::AmberLake | G::CoffeeLake | G::WhiskeyLake | G::CometLake
             if small && !codename.is_hedt() => (Tri::Yes, Tri::No),
@@ -1058,7 +1104,7 @@ mod tests {
     #[test]
     fn strange_names_do_not_crash() {
         let words = ["Core", "i7", "i7-", "-", "Xeon", "v", "é", "8é00", "Ultra", "9", "AMD", "Ryzen", "AI", "EPYC", "é000",
-            "Athlon", "Pentium", "Gen", "13th", "th", "N", "N100", "Intel", "Embedded", "99999999999999", "8Y75", "(TM)", "@"];
+            "Athlon", "Pentium", "Gen", "13th", "th", "N", "N100", "A10", "A8-", "PRO-7600B", "E2-9000é", "FX-", "X4", "Sempron", "Intel", "Embedded", "99999999999999", "8Y75", "(TM)", "@"];
         for a in words {
             for b in words {
                 for c in words {
@@ -1132,6 +1178,61 @@ mod tests {
         // Here the number alone does not decide it.
         for brand in ["Intel(R) Celeron(R) CPU G3900E @ 2.40GHz", "Pentium(R) Dual-Core  CPU      E5400  @ 2.70GHz", "Intel(R) Pentium(R) CPU G9999"] {
             assert_eq!(identify_from_name(CpuVendor::Intel, brand, None).codename.value(), None, "{brand}");
+        }
+    }
+
+    /// A report has no family number, and these names are not in the table by model number.
+    #[test]
+    fn amd_processors_from_before_ryzen() {
+        use CpuCodename::{AmdFamily15h as Big, AmdFamily16h as Small};
+        use Tri::{No, Unknown};
+        for (brand, expected) in [
+            ("AMD FX(tm)-8350 Eight-Core Processor", Some((Big, No))),
+            ("AMD FX-9830P RADEON R7, 12 COMPUTE CORES 4C+8G", Some((Big, Unknown))),
+            ("AMD FX-670K Quad-Core Processor", Some((Big, No))),
+            ("AMD A10-7850K Radeon R7, 12 Compute Cores 4C+8G", Some((Big, No))),
+            ("AMD A8-6600K APU with Radeon(tm) HD Graphics", Some((Big, No))),
+            ("AMD A8 PRO-7600B Radeon R7, 10 Compute Cores 4C+6G", Some((Big, No))),
+            ("AMD PRO A10-8700B R6, 10 Compute Cores 4C+6G", Some((Big, Unknown))),
+            ("AMD A8-7680 Radeon R7, 10 Compute Cores 4C+6G", Some((Big, Unknown))),
+            ("AMD A9-9425 RADEON R5, 5 COMPUTE CORES 2C+3G", Some((Big, Unknown))),
+            ("AMD E2-9000e RADEON R2, 4 COMPUTE CORES 2C+2G", Some((Big, Unknown))),
+            ("AMD A4-5300 APU with Radeon(tm) HD Graphics", Some((Big, No))),
+            ("AMD A4-5000 APU with Radeon(TM) HD Graphics", Some((Small, No))),
+            ("AMD A8-7410 APU with AMD Radeon R5 Graphics", Some((Small, No))),
+            ("AMD A10 Micro-6700T APU with AMD Radeon R6 Graphics", Some((Small, No))),
+            ("AMD A10-6700T APU with Radeon(tm) HD Graphics", Some((Big, No))),
+            ("AMD E1-2100 APU with Radeon(TM) HD Graphics", Some((Small, No))),
+            ("AMD E2-3000 APU with Radeon(TM) HD Graphics", Some((Small, No))),
+            ("AMD Athlon(tm) X4 860K Quad Core Processor", Some((Big, No))),
+            ("AMD Athlon(tm) X4 950", Some((Big, Unknown))),
+            ("AMD Athlon(tm) X4 530 Quad Core Processor", Some((Small, No))),
+            ("AMD Athlon(tm) 5350 APU with Radeon(tm) R3", Some((Small, No))),
+            ("AMD Sempron(tm) 2650 APU with Radeon(tm) R3", Some((Small, No))),
+            ("AMD Sempron(tm) X2 240 Dual Core Processor", Some((Big, No))),
+            // Older ones, without SSE4.2.
+            ("AMD E2-3000M APU with Radeon(tm) HD Graphics", None),
+            ("AMD A8-3870 APU with Radeon(tm) HD Graphics", None),
+            ("AMD E1-1200 APU with Radeon(tm) HD Graphics", None),
+            ("AMD E2-1800 APU with Radeon(tm) HD Graphics", None),
+            ("AMD Athlon(tm) II X4 750 Processor", None),
+            ("AMD Athlon(tm) 64 X2 Dual Core Processor 5000+", None),
+            ("AMD Athlon(tm) X2 Dual Core Processor BE-2350", None),
+            ("AMD Sempron(tm) X2 198 Dual-Core Processor", None),
+            ("AMD Sempron(tm) Processor 2650+", None),
+            ("AMD Phenom(tm) II X4 965 Processor", None),
+            ("AMD Athlon(tm) 64 FX-60 Dual Core Processor", None),
+            // Newer ones.
+            ("AMD Athlon 3000G with Radeon Vega Graphics", None),
+            ("AMD Ryzen 7 5800X 8-Core Processor", None),
+        ] {
+            assert_eq!(older_amd(brand), expected, "{brand}");
+            let named = identify_from_name(CpuVendor::Amd, brand, None).codename;
+            if let Some((codename, avx2)) = expected {
+                assert_eq!(named, Fact::inferred(codename, "cpu.sku"), "{brand}");
+                let features = family_features(codename, brand);
+                assert_eq!((features.sse4_2, features.avx2), (Tri::Yes, avx2), "{brand}");
+            }
         }
     }
 

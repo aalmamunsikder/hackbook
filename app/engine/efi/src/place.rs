@@ -1,7 +1,7 @@
 //! Finds the startup files in a folder that a person has chosen. It only looks.
 
 use crate::opencore::{is_own_start, START_FILE};
-use crate::save::FILE_MOST;
+use crate::save::{FILE_MOST, NEW};
 use hackbook_build::{Host, Kind};
 use hackbook_plist::PlistError;
 use hackbook_types::Sha256Hash;
@@ -60,6 +60,8 @@ pub struct Spot {
     pub(crate) config: String,
     /// Everything in `OC`, and OpenCore's own `BOOT/BOOTx64.efi`. With `/`, from [`Self::efi`].
     pub(crate) files: BTreeSet<String>,
+    /// Half a file from a crash, or from a save that goes on now. They belong to nothing.
+    pub(crate) left: BTreeSet<String>,
     pub(crate) strange: bool,
 }
 
@@ -70,6 +72,17 @@ impl std::fmt::Debug for Spot {
 }
 
 impl Spot {
+    /// Belongs to exactly the files that are there now. Nothing if one of them can't be read.
+    pub fn print(&self, host: &dyn Host) -> Option<String> {
+        let now = look_at_rest(host, self.efi.clone(), self.oc.clone()).ok()?;
+        let mut hash = Sha256::new();
+        for file in &now.files {
+            let bytes = host.read(&now.efi.join(file), FILE_MOST).ok()?;
+            hash.update(file_hash(file, &bytes).0);
+        }
+        Some(Sha256Hash(hash.finalize().into()).to_string())
+    }
+
     pub(crate) fn sealed(&self) -> bool {
         ["vault.plist", "vault.sig"].iter().any(|name| self.files.iter().any(|file| file.eq_ignore_ascii_case(&format!("{}/{name}", self.oc))))
     }
@@ -173,7 +186,7 @@ pub fn broken(host: &dyn Host, picked: &Path) -> Option<Spot> {
         found.next().filter(|_| found.next().is_none())
     };
     let (efi, oc) = inside(picked).or_else(itself).or_else(|| has_oc(picked)).or_else(deeper)?;
-    Some(Spot { config: format!("{oc}/config.plist"), files: BTreeSet::new(), strange: false, efi, oc })
+    Some(Spot { config: format!("{oc}/config.plist"), files: BTreeSet::new(), left: BTreeSet::new(), strange: false, efi, oc })
 }
 
 /// Reads the names again.
@@ -184,13 +197,14 @@ pub(crate) fn look(host: &dyn Host, efi: PathBuf, oc: String) -> Result<Spot, Op
 
 /// The same for a folder that may have lost its settings. `config` is then the place where they belong.
 pub(crate) fn look_at_rest(host: &dyn Host, efi: PathBuf, oc: String) -> Result<Spot, OpenError> {
-    let mut spot = Spot { config: String::new(), files: BTreeSet::new(), strange: false, efi, oc };
+    let mut spot = Spot { config: String::new(), files: BTreeSet::new(), left: BTreeSet::new(), strange: false, efi, oc };
     walk(host, &spot.efi.clone(), &spot.oc.clone(), 0, &mut spot)?;
     let config = format!("{}/config.plist", spot.oc);
     spot.config = spot.files.iter().find(|file| file.eq_ignore_ascii_case(&config)).cloned().unwrap_or(config);
     let (names, _) = list(host, &spot.efi)?;
     if let Some(boot) = child(&names, "BOOT", Kind::Folder) {
         let (names, _) = list(host, &spot.efi.join(&boot))?;
+        spot.left.extend(names.iter().filter(|(name, kind)| *kind == Kind::File && name.starts_with(NEW)).map(|(name, _)| format!("{boot}/{name}")));
         let start = child(&names, START_FILE, Kind::File).map(|file| format!("{boot}/{file}"));
         spot.files.extend(start.filter(|start| !is_foreign_start(host, &spot.efi, start)));
     }
@@ -215,6 +229,9 @@ fn walk(host: &dyn Host, efi: &Path, folder: &str, depth: usize, spot: &mut Spot
     for (name, kind) in names {
         let path = format!("{folder}/{name}");
         match kind {
+            Kind::File if name.starts_with(NEW) => {
+                spot.left.insert(path);
+            }
             Kind::File => {
                 spot.files.insert(path);
             }

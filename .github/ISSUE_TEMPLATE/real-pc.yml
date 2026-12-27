@@ -5,27 +5,55 @@ labels: ["real pc"]
 body:
   - type: markdown
     attributes:
-      value: "**Please don't add your EFI folder, `config.plist` or a full log.** They hold serial numbers. The answer of `hackbook-cli read-start-logs` has them taken out."
+      value: "Hackbook can fill in most of this: choose **Tell Others How It Went...** there.\n\n**Please don't add your EFI folder, `config.plist` or a full log.** They hold serial numbers. The answer of `hackbook-cli read-start-logs` has them taken out."
+  # Hackbook fills in these fields by their ids: app/core/src/card.rs. Only text fields are known to work that way.
   - type: input
     id: pc
-    attributes: { label: PC, description: "Model or board, processor, graphics", placeholder: "ASUS PRIME B460M-A, Core i5-10400, Radeon RX 580" }
+    attributes: { label: Maker and model, description: Of the PC or its motherboard, placeholder: ASUS PRIME B460M-A }
+    validations: { required: true }
+  - type: input
+    id: processor
+    attributes: { label: Processor, placeholder: Intel Core i5-10400 }
+    validations: { required: true }
+  - type: input
+    id: graphics
+    attributes: { label: Graphics, placeholder: AMD Radeon RX 580 }
     validations: { required: true }
   - type: input
     id: macos
-    attributes: { label: macOS version, placeholder: Sonoma }
+    attributes: { label: macOS, placeholder: Sonoma 14 }
     validations: { required: true }
-  - type: dropdown
+  - type: input
     id: how-far
     attributes:
-      label: How far did it come?
-      options: ["macOS is installed and runs", "The installer started", "It stopped while text was running", "The start menu came, but no further", "The start menu did not come"]
+      label: How far it came
+      description: "One of these: **macOS is installed and runs**, **The installer started**, **It stopped while text was running**, **The start menu came, but no further**, or **The start menu did not come**"
+      placeholder: macOS is installed and runs
     validations: { required: true }
-  - type: textarea
+  - type: input
     id: works
-    attributes: { label: What works and what does not?, placeholder: "Sound, Wi-Fi, sleep, graphics" }
+    attributes: { label: Works, placeholder: "Picture, sound, USB sockets" }
+  - type: input
+    id: look
+    attributes: { label: Needs a look, placeholder: "Sleep: it wakes up by itself" }
+  - type: input
+    id: fails
+    attributes: { label: Does not work, placeholder: Wi-Fi and Bluetooth }
+  - type: input
+    id: untried
+    attributes: { label: Not tried or not sure, placeholder: Apple Account }
+  - type: input
+    id: last
+    attributes: { label: Last on the screen, description: Only if it stopped, placeholder: Still waiting for root device }
+  - type: input
+    id: tried
+    attributes: { label: Tried so far, description: Only if it stopped, placeholder: Another USB socket }
+  - type: input
+    id: hackbook
+    attributes: { label: Hackbook, description: "The version, from Settings", placeholder: 1.5.0 }
   - type: textarea
     id: changed
-    attributes: { label: Did you change something by hand?, description: A driver or setting that you had to add helps us most }
+    attributes: { label: "Did you change something by hand?", description: A driver or setting that you had to add helps us most }
   - type: textarea
     id: log
     attributes: { label: "Answer of hackbook-cli read-start-logs", render: text }

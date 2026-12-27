@@ -5,7 +5,7 @@
 //! download that does not end. Then `sticks`, `look_at_stick` and `write`. The files, macOS and
 //! the names of the drives stay here. The interface sends back only a number of a stick.
 
-use crate::commands::{open, Finished, JobEvent, Jobs, Pcs, Running, Source};
+use crate::commands::{open, told, Finished, JobEvent, Jobs, Pcs, Running, Source};
 use crate::system::System;
 use hackbook_build::{BuildFolder, FinishedBuild, Host, RealHost};
 use hackbook_core::macos::{self, Macos};
@@ -179,14 +179,17 @@ fn work(place: &Place, system: &System, order: Order<'_>, show: &dyn Fn(hackbook
     };
     let (drive, size) = place.desk.page().ok().and_then(|page| page.list.into_iter().find(|entry| entry.id == order.id)).map(|entry| (entry.name, entry.size)).unwrap_or_default();
     let result = stick::write(&place.desk, order, &files, show, stop, &began);
-    if result.is_ok() {
+    // The old files can be on it after a repair, and then it is no installer for this choice.
+    let is_new = matches!(&result, Ok(done) if done.older.is_none());
+    if is_new {
         let (pc, key, laptop) = &place.pc;
         let made_at = RealHost.now();
         why::made_installer(&system.folders, Installer { build: place.build.info.id.clone(), release: place.of.1, pc: pc.clone(), drive, size, key: key.map(str::to_owned), laptop: *laptop, made_at, runs: false, whole: place.macos.whole.is_some() });
     }
     // The last checks come after `began`, and they can refuse without a change.
     let untouched = matches!(&result, Err(failure) if failure.stick == Some(hackbook_usb::StickState::NothingChanged));
-    if let Some(before) = before.take().filter(|_| untouched) {
+    let is_older = result.is_ok() && !is_new;
+    if let Some(before) = before.take().filter(|_| untouched || is_older) {
         why::put_back(&system.folders, before);
     }
     // If nobody learns now that the stick is not ready, the next start has to say it.
@@ -194,6 +197,14 @@ fn work(place: &Place, system: &System, order: Order<'_>, show: &dyn Fn(hackbook
         note.end();
     }
     result
+}
+
+/// How the job ended, for the page. With older files on the stick it does not go on to the guide.
+fn ending(result: Result<stick::Done, Failure>) -> JobEvent {
+    match result {
+        Ok(stick::Done { older: Some(why), .. }) | Err(why) => JobEvent::Failed(why),
+        Ok(done) => JobEvent::Finished(Finished::Stick(done)),
+    }
 }
 
 fn system() -> Result<System, String> {
@@ -229,7 +240,9 @@ pub fn get_macos(jobs: State<Jobs>, bench: Shared<'_>, pcs: State<Pcs>, pc: usiz
         show(JobEvent::tasks(macos::tasks(whole)));
         // All of macOS can take hours, and nobody touches the PC meanwhile.
         let _awake = hackbook_usb::keep_awake();
-        let result = System::of_this_computer().and_then(|system| bench.get_macos(&system, release, whole, |now| show(JobEvent::Now(now)), &cancel));
+        let result = told("macOS was not finished, and nothing else was changed. Close Hackbook, open it again and try once more.", || {
+            System::of_this_computer().and_then(|system| bench.get_macos(&system, release, whole, |now| show(JobEvent::Now(now)), &cancel))
+        });
         show(match result {
             Ok(done) => JobEvent::Finished(Finished::Macos(done)),
             Err(failure) => JobEvent::Failed(failure),
@@ -319,10 +332,7 @@ pub fn write(jobs: State<Jobs>, bench: Shared<'_>, id: String, typed: String, sa
     std::thread::spawn(move || {
         let order = Order { id: &id, how, saved: saved == Some(true), typed: &typed };
         let result = System::of_this_computer().and_then(|system| work(&place, &system, order, &|now| talk.send(JobEvent::Now(now)), &stop, &|| talk.is_heard()));
-        talk.end(match result {
-            Ok(done) => JobEvent::Finished(Finished::Stick(done)),
-            Err(failure) => JobEvent::Failed(failure),
-        });
+        talk.end(ending(result));
     });
     Ok(())
 }

@@ -5,8 +5,8 @@ use std::path::Path;
 
 use hackbook_data::HardwareData;
 use hackbook_types::{
-    Board, BootMode, Chipset, Connector, CpuInfo, CpuTopology, CpuVendor, Fact, Firmware, Gpu, GpuFamily, GpuKind,
-    GpuVendor, Message, Monitor, PciId, Resolution, SecureBoot, Tri, UnknownReason,
+    Board, BootMode, Chipset, Connector, CpuInfo, CpuTopology, CpuVendor, DeepSleep, Fact, Firmware, Gpu, GpuFamily, GpuKind,
+    GpuVendor, Message, Monitor, PciId, Resolution, SecureBoot, Tri, UnknownReason, VideoPort,
 };
 
 use super::pci::{nearest_function, Node};
@@ -161,6 +161,25 @@ pub(super) fn firmware(tree: &Tree) -> Firmware {
             _ => super::not_exposed(),
         },
         memory_above_4g_seen: Tri::Unknown,
+        deep_sleep: deep_sleep(tree),
+    }
+}
+
+/// Linux lists `deep` here only if the firmware offers S3 now. Its tables can't be read without a password, so this is all
+/// that can be known on the check page. `s2idle` alone means that there is none, or that a setting of the BIOS hides it.
+/// Source: Documentation/admin-guide/pm/sleep-states.rst of Linux about `/sys/power/mem_sleep` ("a list of strings
+/// representing supported system suspend variants"), and `acpi_sleep_suspend_setup` in drivers/acpi/sleep.c.
+///
+/// If both are there, the chosen one says nothing: the person can have changed it. Without ACPI there is no word about the
+/// firmware.
+fn deep_sleep(tree: &Tree) -> Fact<DeepSleep> {
+    let Some(modes) = tree.text("sys/power/mem_sleep").filter(|_| tree.exists("sys/firmware/acpi")) else { return super::not_exposed() };
+    let mut modes = modes.split_whitespace().map(|mode| mode.trim_matches(['[', ']'])).collect::<Vec<_>>();
+    modes.sort_unstable();
+    match modes.as_slice() {
+        ["s2idle"] => Fact::measured(DeepSleep::NotFound, "sysfs.memSleep"),
+        modes if modes.contains(&"deep") => Fact::measured(DeepSleep::Found, "sysfs.memSleep"),
+        _ => super::not_exposed(),
     }
 }
 
@@ -262,26 +281,75 @@ pub(super) struct Screens {
     pub internal_exists: Tri,
 }
 
+/// Card and kind of a connector: `card1-HDMI-A-1` is `card1` and `HDMI-A`. The number at the end is left out.
+fn parts(name: &str) -> Option<(&str, &str)> {
+    let (card, rest) = name.strip_prefix("card")?.split_once('-')?;
+    let (kind, _) = rest.rsplit_once('-').filter(|_| card.bytes().all(|b| b.is_ascii_digit()))?;
+    Some((card, kind))
+}
+
+/// The graphics device that a connector belongs to.
+fn owner(tree: &Tree, name: &str, card: &str, gpus: &[Gpu]) -> Option<usize> {
+    let address = tree.real(&format!("sys/class/drm/{name}")).as_deref().and_then(nearest_function);
+    let address = address.or_else(|| nearest_function(&tree.real(&format!("sys/class/drm/card{card}/device"))?));
+    let key = address.map(hackbook_types::DeviceKey::pci)?;
+    gpus.iter().position(|gpu| gpu.key == key)
+}
+
+/// Asks the data wire of every HDMI connector for its port. Empty sockets have one too.
+pub(super) fn hdmi_ports(tree: &Tree, gpus: &mut [Gpu]) {
+    let (mut hdmi, mut shared) = (BTreeSet::new(), BTreeSet::new());
+    for name in tree.list("sys/class/drm") {
+        let Some((card, kind)) = parts(&name).filter(|(_, kind)| matches!(*kind, "HDMI-A" | "HDMI-B" | "DP")) else { continue };
+        let Some(at) = owner(tree, &name, card, gpus) else { continue };
+        let wire = tree.text(&format!("sys/class/drm/{name}/ddc/name")).unwrap_or_default();
+        if kind != "DP" {
+            hdmi.extend(wire.strip_prefix("i915 gmbus ").map(|wire| (at, video_port(wire.strip_prefix("dp").unwrap_or(wire)))));
+            continue;
+        }
+        // `AUX B/DDI B/PHY B`. A DisplayPort socket that can do both also has a connector of each kind. Older
+        // kernels don't name the port, and then every port may be such a one.
+        let ports: Vec<_> = wire.split(['/', ' ']).map(video_port).filter(|port| *port != VideoPort::Unknown).collect();
+        shared.extend(if ports.is_empty() { VideoPort::ALL.to_vec() } else { ports }.into_iter().map(|port| (at, port)));
+    }
+    for (at, port) in hdmi.difference(&shared).filter(|(_, port)| *port != VideoPort::Unknown) {
+        if let Some(gpu) = gpus.get_mut(*at).filter(|gpu| gpu.vendor() == GpuVendor::Intel) {
+            gpu.hdmi_ports.push(*port);
+        }
+    }
+}
+
+fn video_port(name: &str) -> VideoPort {
+    use VideoPort as P;
+    match name.to_ascii_lowercase().as_str() {
+        "a" => P::A,
+        "b" => P::B,
+        "c" => P::C,
+        "d" => P::D,
+        "e" => P::E,
+        "tc1" => P::Tc1,
+        "tc2" => P::Tc2,
+        "tc3" => P::Tc3,
+        "tc4" => P::Tc4,
+        "tc5" => P::Tc5,
+        "tc6" => P::Tc6,
+        _ => P::Unknown,
+    }
+}
+
 pub(super) fn screens(tree: &Tree, gpus: &[Gpu]) -> Screens {
     let mut found: Vec<(Option<usize>, String, Monitor)> = Vec::new();
     let (mut exists, mut connected) = (false, false);
     let mut cards_with_connectors = BTreeSet::new();
     for name in tree.list("sys/class/drm") {
-        // `card1-HDMI-A-1`: card, kind of connector, number.
-        let Some((card, rest)) = name.strip_prefix("card").and_then(|name| name.split_once('-')) else {
-            continue;
-        };
-        let Some((kind, _)) = rest.rsplit_once('-').filter(|_| card.bytes().all(|b| b.is_ascii_digit())) else {
+        let Some((card, kind)) = parts(&name) else {
             continue;
         };
         let Some((connector, internal)) = connector(kind) else {
             continue;
         };
         let dir = format!("sys/class/drm/{name}");
-        let address = tree.real(&dir).as_deref().and_then(nearest_function);
-        let address = address.or_else(|| nearest_function(&tree.real(&format!("sys/class/drm/card{card}/device"))?));
-        let key = address.map(hackbook_types::DeviceKey::pci);
-        let gpu = gpus.iter().position(|gpu| Some(&gpu.key) == key.as_ref());
+        let gpu = owner(tree, &name, card, gpus);
         cards_with_connectors.extend(gpu);
         exists |= internal;
         if tree.text(&format!("{dir}/status")).as_deref() != Some("connected") {

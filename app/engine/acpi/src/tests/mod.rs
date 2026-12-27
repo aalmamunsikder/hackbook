@@ -2,6 +2,7 @@
 
 mod compare;
 mod decoder;
+mod fields;
 mod fixtures;
 mod generator;
 mod golden;
@@ -11,3 +12,4 @@ mod interrupts;
 mod platforms;
 mod rules;
 mod added;
+mod sleep;

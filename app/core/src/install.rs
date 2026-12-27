@@ -4,16 +4,19 @@
 use crate::advice::Advice;
 use crate::drives::{name, size};
 use crate::graphics::Driver;
-use crate::guide::{how_to_open, keys, line, Guide, Line};
-use crate::pc::{mac, Pc};
+use crate::guide::{has_os_type, how_to_open, keys_for, line, other_list_keys, save, secure_boot, trouble, way, Guide, Keys, Line, Way, ERASED, SECURE_BOOT};
+use crate::pc::{data, mac, Pc};
 use crate::rows::{NO_INTERNET, OLD_SOUND, WIFI};
 use crate::versions::Release;
-use hackbook_types::{DeviceCategory, Drive, Message, NetKind, StorageMode, Tri};
+use hackbook_data::PciGroup;
+use hackbook_types::{DeviceCategory, Drive, GpuKind, GpuVendor, Message, NetKind, SecureBoot, StorageMode, Tri};
 
 /// These hide a drive from macOS, and Windows needs them as they were.
 pub(crate) const SATA: &str = "SATA mode";
 pub(crate) const VMD: &str = "Intel VMD";
 pub(crate) const SATA_OR_VMD: &str = "SATA mode, RAID or Intel VMD";
+/// The files for some graphics need more than the usual number.
+pub(crate) const DVMT: &str = "DVMT Pre-Allocated";
 
 fn full(drive: &Drive) -> String {
     format!("{}, {}", name(drive), size(drive))
@@ -34,25 +37,92 @@ impl Pc {
         let target = drives.iter().find(|d| d.key.as_str() == drive).ok_or("That drive is not in this PC.")?;
         let others: Vec<&Drive> = drives.iter().filter(|d| d.key != target.key).collect();
         Ok(Guide {
-            must: advice.bios.must.clone(),
+            must: self.must(target, &advice.bios.must),
             good: advice.bios.check.clone(),
-            save: advice.bios.save.clone(),
+            trouble: self.trouble(release, target, advice),
+            save: save(),
             install: self.install(release, target, &others, whole),
             after: self.after(release, target, &others, advice),
             target: full(target),
             keep: others.iter().map(|d| line(full(d), why_keep(d), None)).collect(),
             undo: self.undo(target),
-            bios: how_to_open(&self.maker()),
+            bios: self.how_to_open(),
             key: self.windows_key(),
+            way: Some(self.way_into_the_bios().0),
         })
     }
 
-    /// "F11", or words for a PC whose maker we don't know.
-    /// The key for the list of drives. `None` if we don't know the maker.
-    pub fn list_key(&self) -> Option<&'static str> {
-        keys(&self.maker()).map(|(_, key)| key)
+    /// The way into the BIOS, and what to have ready before. It needs no finished files.
+    pub fn way_into_the_bios(&self) -> (Way, Option<Line>) {
+        (way(self.keys(), self.is_laptop(), self.secure_boot_is_on()), self.windows_key())
     }
 
+    /// At the last check. `None` if nobody could tell, also if this PC has nothing of that name.
+    fn secure_boot_is_on(&self) -> Option<bool> {
+        match self.profile().firmware.secure_boot.or_unknown() {
+            SecureBoot::Enabled => Some(true),
+            SecureBoot::Disabled => Some(false),
+            SecureBoot::NotSupported | SecureBoot::Unknown => None,
+        }
+    }
+
+    /// What this PC still has to change. The list is from the build, and the person may have been in the BIOS since then.
+    fn must(&self, target: &Drive, list: &[Line]) -> Vec<Line> {
+        let mut list = list.to_vec();
+        if target.behind_vmd_or_raid == Tri::No {
+            list.retain(|l| ![SATA, VMD].contains(&l.title.as_str()));
+        }
+        let at = list.iter().position(|l| l.title == SECURE_BOOT);
+        match (self.profile().firmware.secure_boot.or_unknown(), at) {
+            (SecureBoot::Disabled | SecureBoot::NotSupported, Some(at)) => drop(list.remove(at)),
+            (SecureBoot::Enabled | SecureBoot::Unknown, Some(at)) => list[at] = self.secure_boot_row(),
+            (SecureBoot::Enabled, None) => list.insert(0, self.secure_boot_row()),
+            _ => {}
+        }
+        list
+    }
+
+    /// The row about Secure Boot, for a PC on which it is on or nobody could see it.
+    pub(crate) fn secure_boot_row(&self) -> Line {
+        secure_boot(self.secure_boot_is_on(), has_os_type(self.keys(), self.is_laptop()))
+    }
+
+    /// Some laptops name the maker of the board, and nobody knows it.
+    fn keys(&self) -> Option<Keys> {
+        let system = self.profile().board.system_manufacturer.clone().unwrap_or_default();
+        [self.maker(), system].iter().find_map(|maker| keys_for(maker, self.is_laptop()))
+    }
+
+    pub(crate) fn how_to_open(&self) -> String {
+        how_to_open(self.keys(), self.is_laptop())
+    }
+
+    /// More settings for a PC that stops. Not what the lists of the files have already.
+    fn trouble(&self, release: Release, target: &Drive, advice: &Advice) -> Vec<Line> {
+        let mut lines = trouble(has_os_type(self.keys(), self.is_laptop()));
+        let plan = self.plan(mac(release), &target.key).ok();
+        let shown_by = plan.and_then(|(plan, _)| self.profile().gpus.iter().find(|gpu| gpu.key == plan.gpu.display));
+        let listed = |title| advice.bios.must.iter().chain(&advice.bios.check).any(|l| l.title == title);
+        if shown_by.is_some_and(|gpu| gpu.vendor() == GpuVendor::Intel && gpu.kind.or_unknown() != GpuKind::Discrete) && !listed(DVMT) {
+            lines.push(line(DVMT, "Gives the graphics in your processor the memory that macOS expects. Many PCs don't have this setting.", Some("Set to 64 MB")));
+        }
+        if self.has_thunderbolt() {
+            lines.push(line("Thunderbolt", "Only for the installation. Turn it on again when macOS runs.", Some("Set to Off")));
+        }
+        lines
+    }
+
+    fn has_thunderbolt(&self) -> bool {
+        let listed = |id| data().is_ok_and(|data| data.pci_in(PciGroup::ThunderboltBridge, id) || data.pci_in(PciGroup::AmdUsb4, id));
+        self.profile().pci.iter().any(|part| listed(part.id) || ["Thunderbolt", "USB4"].iter().any(|word| part.name.contains(word)))
+    }
+
+    /// The key for the list of drives. `None` if we don't know the maker.
+    pub fn list_key(&self) -> Option<&'static str> {
+        self.keys().map(|keys| keys.list[0])
+    }
+
+    /// "F11", or words for a PC whose maker we don't know.
     fn start_key(&self) -> &'static str {
         self.list_key().unwrap_or("the key for the start-up list")
     }
@@ -146,31 +216,37 @@ impl Pc {
         steps.extend([
             line(
                 format!("Turn on the PC and tap {key}"),
-                "Tap it again and again as soon as the screen goes dark, until a list appears. If nothing happens, restart and try Esc, F8, F9, F11 or F12. Choose your USB stick. It may have UEFI in front of its name.",
+                format!("Tap it again and again as soon as the screen goes dark, until a list appears. {} Choose your USB stick. It may have UEFI in front of its name.", other_list_keys(self.keys())),
                 None,
             ),
             line(
                 format!("Choose Install macOS {os}"),
-                "Use the arrow keys and press Enter. If you don't see it, press the space bar once. Don't choose Reset NVRAM. A lot of white text is normal. Wait until a window appears.",
+                "Use the arrow keys and press Enter. Don't choose Reset NVRAM. White text for some minutes is normal, also with the word failed. If it stands still for 10 minutes, take a photo of it.",
                 None,
             ),
-            line("Open Disk Utility and show every drive", "Choose your language first. In Disk Utility, choose View at the top left, then Show All Devices.", None),
+            line("Open Disk Utility and show every drive", "Choose your language and the arrow. Select Disk Utility, then Continue. At the top left of its window, choose View, then Show All Devices.", None),
+            // Two steps, so that nobody looks for the drive and the button in the same long text.
+            line(
+                format!("Find {}", full(target)),
+                format!("Select its top line on the left. The name can end in Media, and the size can differ a little. If you can't see it, stop.{hidden}{twin}"),
+                None,
+            ),
             line(
                 format!("Erase {}", full(target)),
-                format!("Select its top line. If you can't see this name and size, stop.{hidden} Name it macOS, with the format APFS and the scheme GUID Partition Map.{twin}"),
+                format!("{ERASED} Choose Erase at the top. Name it macOS, with the format APFS and the scheme GUID Partition Map. Then choose Erase and Done."),
                 None,
             ),
         ]);
         steps.extend(if whole { from_the_stick(os).to_vec() } else { vec![
             line(
                 format!("Choose Reinstall macOS {os}"),
-                "Close Disk Utility first. The button may also say Install macOS. Apple shows its licence, so read it before you agree. Then pick the drive you just named macOS. This can take an hour or more.",
+                "Close Disk Utility first. The button may also say Install macOS. Choose Continue and wait, because the button can stay gray for a minute or longer. Apple shows its licence and asks twice. Read it before you agree. Then click the drive macOS and choose Continue. This can take several hours, and the time shown jumps. If it stops with an error such as PKDownloadError, the internet was gone for a moment. Choose OK and do this step again. The download then begins again.",
                 None,
             ),
         ] });
         steps.push(line(
                 "Let the PC restart a few times",
-                format!("Each time, tap {key} and choose the stick again. Then choose the entry without USB or dmg in its name, such as macOS Installer. Don't choose Install macOS {os} again."),
+                format!("Each time, tap {key} and choose the stick again. In the menu, macOS Installer is usually chosen already, so press Enter. When it is gone, take macOS. Don't choose Install macOS {os}, Recovery or Reset NVRAM."),
                 None,
         ));
         steps
@@ -179,16 +255,29 @@ impl Pc {
     fn after(&self, release: Release, target: &Drive, others: &[&Drive], advice: &Advice) -> Vec<Line> {
         let key = self.start_key();
         let mut after = vec![
-            line("Keep the USB stick in this PC", format!("To start macOS, tap {key} and choose the stick.{}", self.slow_start(target)), None),
-            line("Skip two things at first", "Choose Set Up Later for the Apple Account, and leave FileVault off.", None),
+            line("Keep the USB stick in this PC", format!("To start macOS, tap {key}, choose the stick, and then macOS.{}", self.slow_start(target)), None),
+            line("Skip three things at first", "Choose Set Up Later for the Apple Account, and leave FileVault off. For updates, choose Only Download Automatically.", None),
         ];
-        after.extend(self.told(release, &WIFI));
+        if !others.is_empty() {
+            after.push(line(
+                "If a disk is not readable, choose Ignore",
+                "Never choose Initialize. It leads to erasing a drive that macOS can't read.",
+                None,
+            ));
+        }
+        // The words from the check are about the time before. Here macOS runs already.
+        let heliport = self.problem_of(release, &WIFI).is_some_and(|problem| problem.key.as_str() == "compat.release.intelWifiAfterwards");
+        after.extend(if heliport {
+            Some(line("Connect to Wi-Fi with HeliPort", "Get this small free app with a cable or an iPhone, from github.com/OpenIntelWireless/HeliPort. Then choose your network in it.", None))
+        } else {
+            self.told(release, &WIFI)
+        });
         after.extend(self.told(release, &["compat.release.tahoeSound", "compat.release.tahoeSoundPatched", OLD_SOUND]));
         let needs = self.plan(mac(release), &target.key).ok().map(|(plan, _)| plan.needs);
         let driver = needs.and_then(|needs| Driver::of(&needs, mac(release)));
         after.extend(driver.into_iter().flat_map(Driver::steps));
         after.push(updates(release));
-        after.push(line("Start macOS without the stick", "When everything works, open the stick in macOS and double-click the file Start without the stick.", None));
+        after.push(line("Start macOS without the stick", "Once everything works, open the file Start without the stick on the stick.", None));
         let holds = |is: &dyn Fn(&Drive) -> bool| others.iter().any(|d| is(d));
         let system = if holds(&|d| d.holds_windows == Tri::Yes) {
             Some(("Going back to Windows", "Windows"))
@@ -230,7 +319,7 @@ pub(crate) fn from_the_stick(os: &str) -> [Line; 2] {
         line("Close Disk Utility and open Terminal", "Choose Utilities at the top of the screen, then Terminal. A window for typing opens.", None),
         line(
             format!("Type {command}"),
-            format!("Then press Return. Large and small letters matter. After a minute the installer for macOS {os} opens. Read Apple's licence before you agree, and pick the drive you named macOS. This can take an hour or more."),
+            format!("Then press Return. Large and small letters matter. Lines with the word failed are normal here. After a minute the installer for macOS {os} opens. Choose Continue. Apple shows its licence and asks twice. Read it before you agree. Then click the drive macOS and choose Continue."),
             None,
         ),
     ]

@@ -1,8 +1,8 @@
 //! From tables to the finished plan.
 
 use hackbook_types::{
-    AcpiHints, AcpiOutcome, AcpiPlan, AcpiQuirks, AcpiResult, Bytes, CpuGeneration, CpuVendor, DarwinVersion, DeviceKey, Evidence,
-    GeneratedTable, GpuPlan, HardwareProfile, InternetPlan, MacModelId, MacRelease, MacTarget, Offer, ResolvedPlan, Tri,
+    AcpiHints, AcpiOutcome, AcpiPatch, AcpiPlan, AcpiQuirks, AcpiResult, Bytes, CpuGeneration, CpuVendor, DarwinVersion, DeviceKey, Evidence,
+    GeneratedTable, GpuPlan, HardwareProfile, InternetPlan, MacModelId, MacRelease, MacTarget, Offer, ResolvedPlan, Tri, WaitingRepair,
 };
 
 use crate::aml::reader::{read, Namespace};
@@ -54,12 +54,21 @@ pub fn plan(input: &AcpiInput) -> AcpiPlan {
     plan_with(input, Maker::OURS, &Stop::never())
 }
 
+/// Why nobody can say what is in the tables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotRead {
+    /// The main one is not there.
+    Missing,
+    /// They are there, but damaged, too large, or with several main ones. [`plan`] refuses such tables too.
+    Damaged,
+}
+
 /// Only the change that keeps a PC asleep, for startup files that are finished already. `None` if these tables have no
 /// events that could wake it, or if they are changed for that already. The rest of the PC does not matter for it.
-pub fn stay_asleep(tables: &[RawTable]) -> Option<AcpiPlan> {
-    let Loaded { tables, .. } = load(tables, TableSource::LivePc).ok()?;
+pub fn stay_asleep(tables: &[RawTable]) -> Result<Option<AcpiPlan>, NotRead> {
+    let Loaded { tables, .. } = load(tables, TableSource::LivePc).map_err(|error| if error == LoadError::NoDsdt { NotRead::Missing } else { NotRead::Damaged })?;
     let stop = Stop::never();
-    let ns = read(&tables, &stop).ok()?;
+    let ns = read(&tables, &stop).map_err(|_| NotRead::Damaged)?;
     let profile = HardwareProfile::default();
     let nobody = DeviceKey::cpu();
     let resolved = ResolvedPlan {
@@ -76,7 +85,7 @@ pub fn stay_asleep(tables: &[RawTable]) -> Option<AcpiPlan> {
     };
     let mut parts = vec![rules::wake::rule(&Pc::new(&profile, &resolved, None, &ns, Maker::OURS))];
     keep_only_good(&ns, &mut parts);
-    Some(finish(parts, AcpiHints::default())).filter(|plan| !plan.tables.is_empty())
+    Ok(Some(finish(parts, AcpiHints::default())).filter(|plan| !plan.tables.is_empty()))
 }
 
 /// Like [`plan`], but it asks `stopped` again and again and gives up soon after the
@@ -99,7 +108,7 @@ pub fn started_through_opencore(tables: &[RawTable], other_signs: Tri) -> Tri {
     }
 }
 
-fn patched(ns: &Namespace, other_signs: Tri) -> Tri {
+pub(crate) fn patched(ns: &Namespace, other_signs: Tri) -> Tri {
     let new_name = |node: &crate::aml::reader::Node| PATCHED_NAMES.contains(&ns.last_name(node.path));
     if ns.tables.iter().any(has_known_maker) || ns.nodes.iter().any(new_name) { Tri::Yes } else { other_signs }
 }
@@ -131,7 +140,11 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     let mut hints = rules::hints::hints(&pc);
 
     let left = rules::firmware::scopes(&ns);
-    parts.push(scopes.filter(|_| left.result.outcome != AcpiOutcome::Blocked).unwrap_or(left));
+    parts.push(match scopes.filter(|_| left.result.outcome != AcpiOutcome::Blocked) {
+        // A repair of one place says nothing about another one that we could not judge.
+        Some(part) => left.result.notice.into_iter().fold(part, Part::notice),
+        None => left,
+    });
     parts.extend(repairs);
     parts.extend([
         rules::ec::rule(&pc),
@@ -182,7 +195,35 @@ pub(crate) fn plan_with(input: &AcpiInput, maker: Maker, stop: &Stop) -> AcpiPla
     if made(power) {
         hints.powered_off = powered_off;
     }
-    finish(parts, hints)
+    let waiting = if input.asked.stay_asleep { None } else { waiting(&original, &parts, wake, rules::wake::rule(&pc)) };
+    let plan = finish(parts, hints);
+    AcpiPlan { waiting: waiting.filter(|_| !plan.is_blocked()), ..plan }
+}
+
+/// The finished repair that nobody has asked for. Only if the same plan is still good with it, and if everything else stays
+/// exactly as it is without it. Then somebody can switch it on later without a new build.
+fn waiting(original: &Namespace, parts: &[Part], at: usize, mut repair: Part) -> Option<WaitingRepair> {
+    if repair.result.outcome != AcpiOutcome::Generated {
+        return None;
+    }
+    // In the files it comes after all other patches, so it is checked there.
+    repair.renames.iter_mut().for_each(|rename| rename.order = u8::MAX);
+    let mut table = repair.table.clone()?;
+    let patches: Vec<_> = repair.renames.iter().map(|rename| rename.patch.clone()).collect();
+    let mut with = parts.to_vec();
+    *with.get_mut(at)? = repair;
+    if !bad_parts(original, &with).is_empty() {
+        return None;
+    }
+    let (with, without) = (finish(with, AcpiHints::default()), finish(parts.to_vec(), AcpiHints::default()));
+    let others = with.tables.iter().filter(|other| other.file_name != table.file_name);
+    if !others.eq(&without.tables) || with.patches != [&without.patches[..], &patches[..]].concat() || with.deletes != without.deletes {
+        return None;
+    }
+    // Words that are right whether it is on or off.
+    table.comment += ". Only for a PC that wakes up by itself";
+    let patches = patches.into_iter().map(|patch| AcpiPatch { comment: format!("{}, only together with {}", patch.comment, table.file_name), ..patch }).collect();
+    Some(WaitingRepair { table, patches })
 }
 
 /// Takes back every part that the final check refuses, with all that belongs to it.

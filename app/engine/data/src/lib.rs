@@ -377,6 +377,8 @@ pub enum UsbGroup {
     BluetoothIntel,
     BluetoothBroadcom,
     BluetoothAtheros,
+    /// Chips that RealtekBluetoothFirmware drives.
+    BluetoothRealtek,
     /// Everything else, also Apple's own modules and the CSR chip.
     BluetoothOther,
     /// The CSR8510 chip in cheap adapters. Also in `BluetoothOther`.

@@ -5,10 +5,11 @@ use std::collections::BTreeSet;
 use hackbook_data::{NetworkFacts, PciGroup, SubsystemGroup, TouchpadGroup, UsbGroup};
 use hackbook_types::{
     AudioDevice, AudioEndpoint, AudioRole, Bus, CpuGeneration, CpuVendor, DeviceKey, Evidence, FormFactor, HwId,
-    InputDevice, InputKind, KernelRange, KextId, MacRelease, NetKind, NetworkDevice, StorageMode, Tri,
+    InputDevice, InputKind, KernelRange, KextId, MacRelease, NetKind, NetworkDevice, PciFunction, StorageMode, Tri,
 };
 
-use crate::table::{Table, When};
+use crate::smbus::{synaptics_over_smbus, OverSmbus};
+use crate::table::{BuildRow, Pcs, Table, When};
 use crate::KextInput;
 
 /// One "yes" to a question.
@@ -21,6 +22,10 @@ pub(crate) struct Hit {
     pub sure: Evidence,
 }
 
+/// SimpleBCM has the driver for eight Broadcom cards (`Bridge::identify` in 1.2.1). The driver in it finds three by
+/// itself, those that Apple's own one knew, and these only through AirPortBrcmNIC_Injector.
+const NEED_INJECTOR: [u16; 5] = [0x4331, 0x4353, 0x4357, 0x43B1, 0x43B2];
+
 /// How a touchpad has to be driven (04, section 3.9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Touch {
@@ -28,6 +33,8 @@ pub(crate) enum Touch {
     AlpsI2c,
     OtherI2c,
     SynapticsSmbus,
+    /// Only if the person asks.
+    SynapticsPerhaps,
     ElanSmbus,
 }
 
@@ -46,6 +53,8 @@ pub(crate) struct Facts<'a> {
     pub sound: Option<&'a AudioDevice>,
     /// A sound chip whose version the driver does not take. No layout helps it.
     pub refused_sound: Option<&'a AudioDevice>,
+    /// `Yes` if only the newer VoodooI2C knows the I2C controller, `Unknown` if neither does.
+    new_i2c: Tri,
     off: BTreeSet<&'a DeviceKey>,
 }
 
@@ -72,11 +81,13 @@ impl<'a> Facts<'a> {
             touch: Vec::new(),
             sound: None,
             refused_sound: None,
+            new_i2c: Tri::No,
             off: input.plan.disable.iter().map(|request| &request.device).collect(),
         };
         if laptop && !facts.surface {
             facts.touch = profile.input.iter().filter(|d| facts.is_on(&d.key)).filter_map(|d| Some((facts.touch(d)?, d))).collect();
             facts.touch.sort_by(|a, b| a.1.key.cmp(&b.1.key));
+            facts.new_i2c = facts.new_i2c();
         }
         // The chip with speakers or headphones comes first (05, section 3.5.1). The key
         // decides between equals, never the place in the list.
@@ -125,16 +136,51 @@ impl<'a> Facts<'a> {
                 _ => Touch::OtherI2c,
             }),
             Bus::Ps2 | Bus::Smbus if device.kind != InputKind::Keyboard => {
-                // On a touchpad without the faster way, the driver finds nothing and stays away.
-                let smbus = !device.smbus_capable.is_no() || device.transport == Bus::Smbus;
-                match group {
-                    Some(TouchpadGroup::ElanSmbus) => Some(Touch::ElanSmbus),
-                    _ if smbus && hid.is_some_and(|hid| hid.starts_with("SYN")) => Some(Touch::SynapticsSmbus),
+                match (group, synaptics_over_smbus(self.input.profile, device)) {
+                    (Some(TouchpadGroup::ElanSmbus), _) => Some(Touch::ElanSmbus),
+                    (_, Some(OverSmbus::Yes { .. })) => Some(Touch::SynapticsSmbus),
+                    (_, Some(OverSmbus::Perhaps)) => Some(Touch::SynapticsPerhaps),
                     _ => None,
                 }
             }
             _ => None,
         }
+    }
+
+    /// Compares the I2C controllers of the PC with the lists of both builds.
+    fn new_i2c(&self) -> Tri {
+        let all = &self.input.profile.pci;
+        let takes = |pcs: Pcs| {
+            let build = self.table.row(&KextId::from_static("VoodooI2C"))?.builds.iter().find(|build| build.pcs == pcs)?;
+            let meta = self.input.catalogue.get(build.component.as_ref()?, &build.bundles.first()?.path)?;
+            all.iter().filter_map(|function| meta.takes(function.id)).reduce(|a, b| a || b)
+        };
+        match (takes(Pcs::OtherI2c), takes(Pcs::NewI2c)) {
+            (Some(false), Some(true)) => Tri::Yes,
+            (Some(false), Some(false)) if all.iter().any(is_i2c_controller) => Tri::Unknown,
+            _ => Tri::No,
+        }
+    }
+
+    /// Neither build of VoodooI2C knows the controller that the touchpad hangs on.
+    pub fn is_i2c_unknown(&self) -> bool {
+        self.new_i2c == Tri::Unknown && self.touch.iter().any(|(_, device)| device.transport == Bus::I2c)
+    }
+
+    /// The build is for this macOS and for this PC.
+    pub fn takes(&self, build: &BuildRow) -> bool {
+        let fits = match build.pcs {
+            Pcs::All => true,
+            Pcs::NewI2c => self.new_i2c.is_yes(),
+            Pcs::OtherI2c => !self.new_i2c.is_yes(),
+        };
+        fits && build.kernel.overlaps(&self.target)
+    }
+
+    /// VoodooRMI drives a touchpad over SMBus, by itself or because the person asked.
+    pub fn is_rmi_over_smbus(&self) -> bool {
+        let asked = || self.input.choices.add.contains(&KextId::from_static("VoodooRMI"));
+        self.has_touch(Touch::SynapticsSmbus) || self.has_touch(Touch::SynapticsPerhaps) && asked()
     }
 
     /// The person will run OpenCore Legacy Patcher, because the graphics need it.
@@ -167,6 +213,11 @@ impl<'a> Facts<'a> {
         };
         let touch = |wanted: &[Touch]| {
             found(self.touch.iter().filter(|(kind, _)| wanted.contains(kind)).map(|(_, d)| (&d.key, None)).collect())
+        };
+        // The newer build has no release yet, and few people have used it.
+        let i2c = |wanted: &[Touch]| {
+            let sure = if self.new_i2c == Tri::No { Evidence::Verified } else { Evidence::ReferenceOnly };
+            touch(wanted).into_iter().map(|hit| Hit { sure, ..hit }).collect()
         };
         let needs = |need: hackbook_types::Need| self.input.plan.needs.contains(&need);
         match when {
@@ -202,6 +253,7 @@ impl<'a> Facts<'a> {
                 whole(hybrid && many && cpu.topology.efficiency_cores != Some(0))
             }
             When::CpuNameNeeded => whole(hackbook_types::needs_processor_name(cpu)),
+            When::TakenForAvx2 => whole(hackbook_types::is_taken_for_avx2(cpu)),
             When::MacProWarnings => whole(self.input.smbios.hints.needs_restrict_events),
             When::TouchIdModel => whole(self.input.smbios.hints.needs_no_touch_id),
             When::SoundAfterPatches if !self.is_patched() => vec![],
@@ -259,16 +311,27 @@ impl<'a> Facts<'a> {
                 let inside = |id: Option<HwId>| id.and_then(HwId::pci).is_some_and(|id| self.input.data.pci_in(*group, id));
                 found(self.network().into_iter().filter(|d| inside(d.id)).map(|d| (&d.key, d.id)).collect())
             }
-            When::I2cTouchpad => touch(&[Touch::SynapticsI2c, Touch::AlpsI2c, Touch::OtherI2c]),
-            When::I2cHidTouchpad => touch(&[Touch::AlpsI2c, Touch::OtherI2c]),
-            When::SynapticsOverI2c => touch(&[Touch::SynapticsI2c]),
+            // The patcher puts older parts of macOS beside it, and nobody has tried both together.
+            When::SimpleBcm | When::BesideSimpleBcm if self.is_patched() && self.release < MacRelease::Tahoe => vec![],
+            When::BesideSimpleBcm if self.hits(&When::Asked(KextId::from_static("SimpleBCM"))).is_empty() => vec![],
+            When::SimpleBcm | When::BesideSimpleBcm => {
+                let inside = |id: Option<HwId>| id.and_then(HwId::pci).is_some_and(|id| {
+                    let needs_injector = id.vendor == 0x14E4 && NEED_INJECTOR.contains(&id.device);
+                    needs_injector || *when == When::SimpleBcm && self.input.data.pci_in(PciGroup::WifiBroadcomNative, id)
+                });
+                found(self.network().into_iter().filter(|d| inside(d.id)).map(|d| (&d.key, d.id)).collect())
+            }
+            When::I2cTouchpad => i2c(&[Touch::SynapticsI2c, Touch::AlpsI2c, Touch::OtherI2c]),
+            When::I2cHidTouchpad => i2c(&[Touch::AlpsI2c, Touch::OtherI2c]),
+            When::SynapticsOverI2c => i2c(&[Touch::SynapticsI2c]),
             When::SynapticsOverSmbus => {
-                let sure = self.touch.iter().any(|(kind, d)| *kind == Touch::SynapticsSmbus && d.smbus_capable.is_yes());
+                let sure = self.touch.iter().any(|(kind, d)| *kind == Touch::SynapticsSmbus && matches!(synaptics_over_smbus(profile, d), Some(OverSmbus::Yes { sure: true })));
                 let hits = touch(&[Touch::SynapticsSmbus]).into_iter();
                 hits.map(|hit| if sure { hit } else { Hit { sure: Evidence::ReferenceOnly, ..hit } }).collect()
             }
+            When::SynapticsPerhaps => touch(&[Touch::SynapticsPerhaps]),
             // If both kinds are reported, VoodooRMI already contains what is needed.
-            When::ElanOverSmbus if self.has_touch(Touch::SynapticsSmbus) => vec![],
+            When::ElanOverSmbus if self.is_rmi_over_smbus() => vec![],
             When::ElanOverSmbus => match self.smbus_controller_known() {
                 Tri::Yes => touch(&[Touch::ElanSmbus]),
                 Tri::No => vec![],
@@ -328,6 +391,14 @@ impl<'a> Facts<'a> {
         let old = first_core || matches!(generation, G::SandyBridge | G::IvyBridge);
         (!first_core || xeon) && !(old && self.release >= MacRelease::Monterey)
     }
+}
+
+/// From Skylake on, Intel's I2C controllers are the functions of device 0x15, with one of two classes.
+fn is_i2c_controller(function: &PciFunction) -> bool {
+    let class = function.class.map(|class| class.base_and_sub());
+    function.id.vendor == 0x8086
+        && function.address.is_some_and(|at| (at.segment, at.bus, at.device) == (0, 0, 0x15))
+        && matches!(class, Some(0x0C80 | 0x1180))
 }
 
 /// A sound chip on the board. HDMI sound has its own driver.

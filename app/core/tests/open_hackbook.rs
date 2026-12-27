@@ -97,7 +97,7 @@ impl Mac {
 fn it_gets_the_newest_one_and_opens_it() {
     let mac = Mac::new("15.8.4");
     let (good, words) = mac.open(&[]);
-    assert!(good && words.contains("Hackbook 1.3.0 is in Applications now"), "{words}");
+    assert!(good && words.starts_with("\nHackbook for macOS\n\n") && words.contains("\n\nHackbook 1.3.0 is in Applications now") && !words.contains("\n "), "{words}");
     assert_eq!((mac.installed().as_deref(), mac.opened()), (Some("1.3.0"), 1));
     // The next time it only opens.
     let before = fs::read_to_string(mac.at("addresses")).unwrap().lines().count();

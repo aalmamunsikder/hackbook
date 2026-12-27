@@ -9,6 +9,13 @@ use hackbook_types::{Message, MessageKey};
 /// For Wi-Fi that the installer can't use. Whether the socket for a cable works is another question.
 const ONLINE: &str = "Have a USB network adapter made for Mac ready. If this PC has a socket for a network cable that works in macOS, a cable is enough.";
 
+/// The driver that Hackbook adds has none. ForbiddenItlwm is the other one.
+macro_rules! airdrop {
+    () => {
+        "The usual driver has no AirDrop. A test driver can do it with newer Intel cards (AX200 and later)."
+    };
+}
+
 /// One text with its gaps still open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Text {
@@ -109,6 +116,12 @@ pub const TEXTS: &[Text] = &[
         "No setting can change this. macOS needs another PC.",
     ),
     t(
+        "compat.cpuNobody",
+        "macOS does not start on this processor",
+        "Nobody we know of has started macOS on {cpu}.",
+        "No setting can change this. macOS needs another PC.",
+    ),
+    t(
         "compat.cpuTooOld",
         "This processor is too old",
         "{cpu} is missing features that macOS needs.",
@@ -189,6 +202,18 @@ pub const TEXTS: &[Text] = &[
         "No Mac has a processor like this, so Hackbook tells macOS that it is an older one. Every macOS version we cover should start that way. It may save less power than in Windows.",
         "",
     ),
+    t(
+        "compat.device.processorFew",
+        "{device} should work in some versions",
+        "People run macOS on this processor, in {releases}. Few of them have written down how, so expect to try some settings.",
+        "Choose one of these versions.",
+    ),
+    t(
+        "compat.device.processorNo",
+        "{device} can't run macOS",
+        "We know of nobody who has started macOS on it. It works in the system you use now as before.",
+        "",
+    ),
     t("compat.device.driveYes", "{device} should work", "Every macOS version we cover can use this drive.", ""),
     t(
         "compat.device.graphicsOff",
@@ -215,6 +240,12 @@ pub const TEXTS: &[Text] = &[
         "Expect problems, and keep another system on this PC.",
     ),
     t(
+        "compat.device.bluetoothYoung",
+        "Bluetooth with {device} is an experiment",
+        "Its driver is new and was tried with only a few chips. It is for macOS {releases}.",
+        "Keep a mouse and a keyboard with a cable ready.",
+    ),
+    t(
         "compat.device.driveHard",
         "{device} is an experiment",
         "Drives like this have known problems in macOS, or we could not check it.",
@@ -235,7 +266,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.device.intelWifi",
         "{device} works with limits",
-        "It should work in macOS {releases}. In macOS {app}, it works only after the installation, with a small free app called HeliPort. AirDrop does not work in any version.",
+        concat!("It should work in macOS {releases}. In macOS {app}, it works only after the installation, with a small free app called HeliPort. ", airdrop!()),
         ONLINE,
     ),
     t(
@@ -283,14 +314,44 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.device.radeonNavi24",
         "{device} will not work",
-        "The Radeon RX 6300, RX 6400 and RX 6500 XT share a chip called Navi 24. macOS has drivers for bigger cards of the same series, such as the RX 6600, but not for this chip. No setting and no other app can change that today.",
+        "The Radeon RX 6300, RX 6400 and RX 6500 XT share a chip called Navi 24. macOS has drivers for bigger cards of the same series, such as the RX 6600, but not for this chip. Hackbook knows no setting and no driver that changes that.",
         "",
     ),
     t(
         "compat.device.radeonTooNew",
         "{device} will not work",
-        "The macOS drivers for Radeon cards end with the RX 6000 series, and this card is newer. No setting and no other app can change that today.",
+        "The macOS drivers for Radeon cards end with the RX 6000 series, and this card is newer. Hackbook knows no setting and no driver that changes that.",
         "",
+    ),
+    t(
+        "compat.device.radeonNewest",
+        "{device} will not work yet",
+        "Volunteers are writing a driver for this card. It is new, and Hackbook does not add it yet.",
+        "",
+    ),
+    t(
+        "compat.device.graphicsVolunteers",
+        "{device} will not work yet",
+        "There is no driver that works on most PCs yet. Volunteers are working on one.",
+        "",
+    ),
+    t(
+        "compat.device.wifiMediaTek",
+        "Hackbook has no driver for {device}",
+        "Apple has no driver. There is a free test driver for macOS 15 and 26 by other people, AirportMtkWlan. Hackbook does not add it.",
+        ONLINE,
+    ),
+    t(
+        "compat.device.wifiMediaTekNew",
+        "Hackbook has no driver for {device}",
+        "Apple has no driver. Other people work on one for macOS 15 and 26. Hackbook does not add it. You can read about it at github.com/watchthelight-labs/WTLWireless.",
+        ONLINE,
+    ),
+    t(
+        "compat.device.wifiStick",
+        "Hackbook has no driver for {device}",
+        "Apple has no driver. A free test driver can make it work after the installation, in macOS Big Sur and newer: github.com/chris1111/macOS-RTL-WIFI.",
+        ONLINE,
     ),
     t(
         "compat.device.cableNo",
@@ -549,31 +610,31 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.release.intelWifi",
         "Wi-Fi works, also while installing",
-        "In {release}, {wifi} should work in the installer and afterwards, with the normal Wi-Fi menu. AirDrop will not work.",
+        "In {release}, {wifi} should work in the installer and afterwards, with the normal Wi-Fi menu. The usual driver has no AirDrop.",
         "Have your Wi-Fi password ready.",
     ),
     t(
         "compat.release.intelWifiInstallerOpen",
         "Wi-Fi may not work while installing",
-        "{wifi} should work in {release}, with the normal Wi-Fi menu. We can't tell whether the installer can use it too. AirDrop will not work. From macOS 14.4 on, iMessage and FaceTime may not work either, as the project behind the driver reports.",
+        "{wifi} should work in {release}, with the normal Wi-Fi menu. We can't tell whether the installer can use it too. The usual driver has no AirDrop. From macOS 14.4 on, iMessage and FaceTime may not work either, as the project behind the driver reports.",
         ONLINE,
     ),
     t(
         "compat.release.intelWifiAfterwards",
         "Wi-Fi works only after installing",
-        "The installer of {release} can't use {wifi}. Afterwards you connect with a small free app called HeliPort. AirDrop will not work.",
+        concat!("The installer of {release} can't use {wifi}. Afterwards you connect with a small free app called HeliPort. ", airdrop!()),
         ONLINE,
     ),
     t(
         "compat.release.intelWifiOpen",
         "Wi-Fi may not work",
-        "The installer of {release} can't use {wifi}. We can't tell whether it works afterwards. AirDrop will not work.",
+        "The installer of {release} can't use {wifi}. We can't tell whether it works afterwards. The usual driver has no AirDrop.",
         ONLINE,
     ),
     t(
         "compat.release.wifiRemoved",
         "Wi-Fi will not work in this version",
-        "Apple removed the driver for {wifi}. We leave it off, because bringing it back means changing the system.",
+        "Apple removed the driver for {wifi}. We leave it off, because the usual way to bring it back changes the system. For newer cards of this kind there is also a young driver. If yours is one of them, Hackbook offers it after you have installed macOS.",
         "Use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS. Or choose macOS Ventura or older if {wifi} matters to you.",
     ),
     t(
@@ -629,8 +690,8 @@ pub const TEXTS: &[Text] = &[
     t(
         "compat.realMac",
         "This looks like a Mac",
-        "This app is for PCs. A Mac gets macOS from Apple directly.",
-        "Use Apple's own installer.",
+        "This app is for PCs. A Mac gets macOS from Apple directly. If Apple has no newer macOS for your Mac, the free app OpenCore Legacy Patcher may bring one.",
+        "Use Apple's own installer. If Apple offers nothing newer, look at OpenCore Legacy Patcher.",
     ),
     t(
         "compat.repairSystem",
@@ -654,6 +715,12 @@ pub const TEXTS: &[Text] = &[
         "compat.server",
         "This looks like a server",
         "Servers often have parts that macOS was never made for. Our result is less certain here.",
+        "",
+    ),
+    t(
+        "compat.cameraNo",
+        "The built-in camera will not work",
+        "macOS has no driver for it. A USB camera does work.",
         "",
     ),
     t(
@@ -754,8 +821,8 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "compat.lastForPcs",
-        "macOS Tahoe is the last version for PCs",
-        "Later versions run only on computers with Apple's own chips.",
+        "macOS 27 is not for this PC",
+        "Apple made it only for its own chips. Volunteers have started it on a few PCs. Hackbook does not support it, and it is not for daily use.",
         "",
     ),
     // --- questions that need a yes ------------------------------------------------------------------

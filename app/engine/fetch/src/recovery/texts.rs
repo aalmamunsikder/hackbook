@@ -39,6 +39,8 @@ pub fn fill(message: &Message) -> Option<Filled> {
 pub const STEP_ASK: &str = "fetch.apple.stepAsk";
 /// [`crate::FetchStage::Recovery`], once it has a total.
 pub const STEP_DOWNLOAD: &str = "fetch.apple.stepDownload";
+/// [`crate::StageState::Waiting`]: only for the whole installer.
+pub const STEP_WAIT: &str = "fetch.apple.stepWait";
 /// [`crate::FetchStage::Check`]: an image that is here already.
 pub const STEP_CHECK: &str = "fetch.apple.stepCheck";
 
@@ -73,5 +75,6 @@ pub const TEXTS: &[Text] = &[
     ),
     t(STEP_ASK, "Asking Apple for macOS", "We ask Apple's server for the installer.", ""),
     t(STEP_DOWNLOAD, "Downloading macOS from Apple", "Every part is checked when it arrives.", ""),
+    t(STEP_WAIT, "Waiting for the internet", "The connection is gone. The download goes on by itself when it is back, and what is here stays.", ""),
     t(STEP_CHECK, "Checking the macOS installer", "It is on this PC already. We make sure that nothing in it has changed.", ""),
 ];

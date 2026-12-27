@@ -1,6 +1,6 @@
 //! `hackbook-cli look-at-files --files current`: the tools for a person, or for a script.
 
-use crate::tools::{tool, Call, Form, Stopper, Tool, TOOLS};
+use crate::tools::{all, here, home, tool, Call, Form, Stopper, Tool};
 use serde_json::{Map, Value};
 use std::io::{IsTerminal, Read, Write};
 use std::process::ExitCode;
@@ -12,13 +12,19 @@ fn shown(name: &str) -> String {
 
 /// The texts name the tools as an agent calls them.
 fn commands(text: &str) -> String {
-    TOOLS.iter().fold(text.to_owned(), |text, tool| text.replace(tool.name, &shown(tool.name)))
+    all().fold(text.to_owned(), |text, tool| text.replace(tool.name, &shown(tool.name)))
 }
 
 fn help() -> String {
     let mut text = "Hackbook without a window, for the command line and for AI agents.\n\nUsage:\n  hackbook-cli <command> [--name value …] [--json]\n  hackbook-cli <command> --help\n  hackbook-cli mcp          Serves an AI agent over the Model Context Protocol\n\nCommands:\n".to_owned();
-    for tool in &TOOLS {
+    for tool in here() {
         text += &format!("  {:<18}{}\n", shown(tool.name), tool.title);
+    }
+    if home().is_none() {
+        text += "\nOnly on a hackintosh that is running, with the hackbook-cli in Hackbook.app there:\n";
+        for tool in all().filter(|tool| tool.is_for_mac()) {
+            text += &format!("  {:<18}{}\n", shown(tool.name), tool.title);
+        }
     }
     text + "\nTo connect an AI agent, give the full path of this program:\n  Claude    claude mcp add --scope user hackbook -- hackbook-cli mcp\n  ChatGPT   codex mcp add hackbook -- hackbook-cli mcp\n"
 }
@@ -204,7 +210,7 @@ mod tests {
     #[test]
     fn everything_has_help() {
         let Ok(Asked::Help(all)) = ask("") else { panic!() };
-        for tool in &TOOLS {
+        for tool in crate::tools::all() {
             assert!(all.contains(&shown(tool.name)));
             let Ok(Asked::Help(one)) = ask(&format!("{} --help", shown(tool.name))) else { panic!() };
             assert!(tool.fields().iter().all(|field| one.contains(&format!("--{} <", shown(field.name)))));

@@ -6,7 +6,7 @@
 Needs Xvfb and WebKitWebDriver. With --wayland it uses a private GNOME Shell without a screen instead of Xvfb.
 That window gets no keyboard focus, so leave out --wayland for the keyboard and erase scenarios. Prints one line per check and exits with 1 if one fails."""
 import argparse, base64, json, os, plistlib, shutil, signal, socket, subprocess, sys, tempfile, threading, time, traceback
-import urllib.error, urllib.request
+import urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -77,8 +77,12 @@ class App:
         if name in MACS:  # macOS runs here. Its programs are only a list of answers.
             made_up_mac.write(self.home / "mac.json", **MACS[name])
             self.pc |= {"HACKBOOK_DEMO": "", "HACKBOOK_MAC": str(self.home / "mac.json")}
+        if name == "real-bios":  # a folder stands in for the restart. Without it nothing can be restarted at all.
+            (self.home / "bios").mkdir()
+            self.pc["HACKBOOK_BIOS"] = str(self.home / "bios")
         if name in EDITS:  # a text file stands in for the person in a file dialog
             self.pc["HACKBOOK_PICK"] = str(self.home / "pick.txt")
+        self.pc["HACKBOOK_BROWSER"] = str(self.home / "browser.txt")  # what would open in the browser is only written down
         self.binary, self.shell = binary, shell
         try:
             self.start(binary, shell)
@@ -120,6 +124,7 @@ class App:
         elif self.name in OFFLINE and DOWNLOADS.exists() and not (self.home / "CACHE_HOME/hackbook").exists():
             # The same downloads, but no macOS from the last run.
             shutil.copytree(DOWNLOADS / "hackbook", self.home / "CACHE_HOME/hackbook", ignore=shutil.ignore_patterns("temporary"))
+        self.env = env
         if WAYLAND:
             env |= {"GDK_BACKEND": "wayland", "WAYLAND_DISPLAY": "hackbook-test"}
             env.pop("DISPLAY", None)
@@ -572,6 +577,9 @@ def after_installing(a):
         a.press("It Works Now", "finish" if at == 4 else "works")
     a.expect("the PC is ready", "text('.head h2') === 'Your PC is ready' && /all seven checks/.test(text('.head p')) && $$('.turns .good').length === 7 && $$('.things .row').length === 3")
     a.expect("every step has its tick", "$$('#sidebar [aria-label$=finished]').length === 6")
+    a.press("Tell Others How It Went...", "sheet")
+    a.expect("a sample PC is not told to anybody", "text('.panel h2') === 'This is a sample PC'")
+    a.press("OK")
     fits_window(a, "ready")
     a.press("Look...", "choose")
     a.press("After Installing", "works")
@@ -732,18 +740,35 @@ LAYOUT = r"""
 const bad = [], page = $("#page"), name = (n) => `${n.tagName.toLowerCase()}.${n.className} "${plain(n.textContent).slice(0, 40)}"`;
 if (page.scrollHeight > page.clientHeight + 1 && !$(".in.editor")) bad.push(`#page scrolls: ${page.scrollHeight} > ${page.clientHeight}`);
 for (const n of $$("#window *").filter((n) => seen(n) && !n.closest("svg, .hidden, .stage :not(.caption, .caption *), .badge img, .meter"))) {
-  if (!n.matches("#sidebar .pc b") && /hidden|clip|auto/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth + 1 && !n.matches(".stage, .badge")) bad.push(`cut off: ${name(n)} ${n.scrollWidth} > ${n.clientWidth}`);
+  // Long names of devices and sockets end in dots.
+  if (!n.matches("#sidebar .pc b, .name, .socket small span") && /hidden|clip|auto/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth + 1 && !n.matches(".stage, .badge")) bad.push(`cut off: ${name(n)} ${n.scrollWidth} > ${n.clientWidth}`);
   const box = n.parentElement.closest(".group, .note, .version, .stick, .stage, .panel, #sidebar, #toolbar, #foot"), r = n.getBoundingClientRect(), b = box?.getBoundingClientRect();
-  if (b && (r.left < b.left - 1 || r.right > b.right + 1 || r.top < b.top - 1 || r.bottom > b.bottom + 1)) bad.push(`sticks out of ${box.id || box.className}: ${name(n)}`);
+  const long = box && /auto/.test(getComputedStyle(box).overflowY);   // a list that scrolls by itself
+  if (b && (r.left < b.left - 1 || r.right > b.right + 1 || !long && (r.top < b.top - 1 || r.bottom > b.bottom + 1))) bad.push(`sticks out of ${box.id || box.className}: ${name(n)}`);
 }
+for (const n of $$("#window .btn").filter(seen)) {   // a button that is squeezed has its words at the edge
+  const words = document.createRange(), r = n.getBoundingClientRect(); words.selectNodeContents(n);
+  const w = words.getBoundingClientRect(), room = Math.min(w.left - r.left, r.right - w.right);
+  if (w.width && room < 9) bad.push(`squeezed: ${name(n)}, ${room.toFixed(1)} px at the side`);
+}
+// The text in a drawn screen is a part of the picture, and is cut off at its edge.
 const lines = [], walk = document.createTreeWalker($("#window"), NodeFilter.SHOW_TEXT), range = document.createRange();
-for (let t; (t = walk.nextNode());) if (t.data.trim() && seen(t.parentElement) && !!t.parentElement.closest("#sheet") === !!sheet()) {
+// What an element with its own scroll bar, or one that ends a long name in dots, does not show, can't be in the way.
+const shown = (t, r) => {
+  let [left, top, right, bottom] = [r.left, r.top, r.right, r.bottom];
+  for (let n = t.parentElement; n && n.id !== "body"; n = n.parentElement) if (/auto|hidden/.test(getComputedStyle(n).overflowY) && !n.matches("#sidebar *")) {
+    const b = n.getBoundingClientRect();
+    [left, top, right, bottom] = [Math.max(left, b.left), Math.max(top, b.top), Math.min(right, b.right), Math.min(bottom, b.bottom)];
+  }
+  return right > left && bottom > top && new DOMRect(left, top, right - left, bottom - top);
+};
+const above = (t) => !!t.parentElement.closest(".picks, .hint");    // a menu lies above the page
+for (let t; (t = walk.nextNode());) if (t.data.trim() && seen(t.parentElement) && !t.parentElement.closest("svg") && !!t.parentElement.closest("#sheet") === !!sheet()) {
   range.selectNodeContents(t);
-  const clip = t.parentElement.closest("#page")?.getBoundingClientRect();   // the pages of the editor scroll
-  for (const r of range.getClientRects()) if (!clip || (r.bottom > clip.top && r.top < clip.bottom)) lines.push([t, clip ? new DOMRect(r.x, Math.max(r.y, clip.y), r.width, Math.min(r.bottom, clip.bottom) - Math.max(r.y, clip.y)) : r]);
+  for (const r of range.getClientRects()) if (shown(t, r)) lines.push([t, shown(t, r)]);
 }
 lines.forEach(([t, r], i) => lines.slice(i + 1).forEach(([u, s]) => {
-  if (t !== u && Math.min(r.right, s.right) - Math.max(r.left, s.left) > 2 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 4) bad.push(`text overlaps: "${plain(t.data).slice(0, 30)}" and "${plain(u.data).slice(0, 30)}"`);
+  if (t !== u && above(t) === above(u) && Math.min(r.right, s.right) - Math.max(r.left, s.left) > 2 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 4) bad.push(`text overlaps: "${plain(t.data).slice(0, 30)}" and "${plain(u.data).slice(0, 30)}"`);
 }));
 for (const s of $$("#window b + small").filter(seen)) if (s.previousElementSibling.getBoundingClientRect().bottom > s.getBoundingClientRect().top + 6) bad.push(`a title and its line are in one row: ${name(s)}`);
 for (const i of document.images) if (!i.complete || !i.naturalWidth) bad.push(`image not loaded: ${i.getAttribute("src")}`);
@@ -756,13 +781,15 @@ return [...new Set(bad)];
 SIZES = {"smallest": (1040, 660), "large": (1400, 900), "usual": (1120, 660)}   # the last one stays
 
 
-def fits_window(a, name, sizes=("smallest", "large", "usual")):
+def fits_window(a, name, sizes=("smallest", "large", "usual"), scrolls=False):
+    """`scrolls`: a list that is as long as the PC needs it. It may go on below the edge, but nowhere else."""
     for size in sizes:
         a.size(*SIZES[size])
         for theme in ("light", "dark"):
             a.js("document.documentElement.dataset.theme = arguments[0]", theme)
             a.settle()
-            a.check(f"{name} fits, {size}, {theme}", not (bad := a.js(LAYOUT)), "; ".join(bad), f"{name} {size} {theme}")
+            bad = [b for b in a.js(LAYOUT) if not (scrolls and size != "large" and b.startswith("#page scrolls"))]
+            a.check(f"{name} fits, {size}, {theme}", not bad, "; ".join(bad), f"{name} {size} {theme}")
 
 
 def real_desktop(a):
@@ -984,13 +1011,13 @@ def real_build(a):
     a.sheet("Make new files")
     a.expect("a change that helped stays", "/Sound settings number 2 stays in the files/.test(text('.panel'))")
     new_files(a, "the build with two changes")
-    both = ("Sound settings number 2", "Other settings for the memory")
+    both = ("Sound settings number 2", "Other startup settings")
     a.expect("both changes are in the files", used(*both) + " && on('Start Fresh...')")
     opened("no sound")
     fits_window(a, "files with two changes")
     a.click(of("no sound"))
     a.sheet("Did the last change help?")
-    a.expect("only the last change is in question", "/Other settings for the memory/.test(text('.panel'))")
+    a.expect("only the last change is in question", "/Other startup settings/.test(text('.panel'))")
     a.press("No, Leave It Out")
     new_files(a, "the build without the change that did not help")
     a.expect("a change that did not help is gone, and one for the same thing is replaced", used("Sound settings number 3") + " && !buttons('Start Fresh...').length")
@@ -1204,7 +1231,7 @@ def real_stick(a):
     confirm(a, "erase")
     a.wait("on('Erase and Create')")
     a.plug()
-    a.sheet("The stick was removed")
+    a.sheet("The connection to the stick was lost")
     a.expect("a stick that is pulled out takes its question along", "/Nothing on it was changed/.test(text('.panel'))", "pulled out")
     a.press("OK")
     a.wait("$('.stage.empty')")
@@ -1232,17 +1259,20 @@ def real_stick(a):
     a.pick("I have saved my key")
     a.press("Continue", "settings")
     a.expect("there is no made-up code for a phone", "!$('.code') && /START HERE.html/.test(text('.guide aside'))")
-    fits_window(a, "settings")
+    fits_window(a, "settings", scrolls=True)
     a.press("Continue", "install")
     a.expect("the drive to erase is named", "/EXAMPLE DATA 1TB, 1 TB/.test(text('.only')) && /Do not erase.*EXAMPLE SSD 500/.test(text('.only'))")
     fits_window(a, "install")
     a.js("$$('.numbered summary').at(-1).focus()")
     a.key("Return", pause=.3)
     a.expect("the keyboard opens another step", "$$('.numbered details[open]').length === 1 && $$('.numbered details').at(-1).open")
-    a.click(a.js("return $$('.numbered details').find((d) => /^[0-9]Erase/.test(text(`#x`) + plain(d.textContent))).querySelector('summary')"))
-    fits_window(a, "install erase step")
+    step = "$$('.numbered details').find((d) => /^[0-9]%s/.test(plain(d.textContent)))"
+    a.expect("the right drive comes before the button that erases it", f"/stop\\./.test(plain({step % 'Find'}.textContent)) && {step % 'Find'}.nextElementSibling === {step % 'Erase'}")
+    for name in ("Find", "Erase"):
+        a.click(a.js(f"return {step % name}.querySelector('summary')"))
+        fits_window(a, f"install {name.lower()} step")
     a.press("Continue", "after")
-    fits_window(a, "after")
+    fits_window(a, "after", scrolls=True)
     a.expect("Hackbook does not offer to restart a real PC", "!buttons('Restart into the BIOS...').length && on('How to Restart...')")
     a.press("How to Restart...", "sheet")
     a.expect("it says how to do it by hand", "/Tap Delete/.test(text('.panel')) && /leave the USB stick plugged in/.test(text('.panel')) && !buttons('Restart').length", "how to restart")
@@ -1549,7 +1579,7 @@ def real_stick_faults(a):
     a.wait("/Copying macOS/.test(text('.caption'))", 20)
     a.press("Stop", "sheet")
     a.plug()
-    a.sheet("The stick was removed")
+    a.sheet("The connection to the stick was lost")
     a.expect("a stick that is pulled out while copying is told, and the other question is gone", "/Do not start a PC with it/.test(text('.panel')) && !buttons('Keep Going').length", "removed")
     a.press("OK", "usb")
     a.wait("$('.stage.empty')")
@@ -1585,7 +1615,7 @@ def real_stick_stops(a):
     a.press("OK")
     a.check("closing the window while it erases changes nothing", a.page() == "write", a.page())
     a.plug()
-    a.sheet("The stick was removed")
+    a.sheet("The connection to the stick was lost")
     a.press("OK", "usb")
 
     # The window is drawn again in the middle. The new page hears how the stick goes on.
@@ -1800,6 +1830,16 @@ def real_not_yet(a):
     fits_window(a, "not yet")
 
 
+def real_bluetooth(a):
+    """Bluetooth that is an experiment is told before the first decision."""
+    a.press("Check This PC", "check")
+    result(a)
+    a.press("Continue", "sheet")
+    a.expect("a note about the PC says it, and what to have ready", "/Bluetooth with .* is an experiment.*a mouse and a keyboard with a cable/.test(text('.panel'))", "note about bluetooth")
+    fits_window(a, "note about bluetooth")
+    a.press("Continue", "terms")
+
+
 def real_many(a):
     """Six versions need two rows, and the warning about the drive still fits."""
     a.press("Check This PC", "check")
@@ -1951,6 +1991,72 @@ def private(a, what, *folders):
     numbers = {config(f)["PlatformInfo"]["Generic"][k] for f in folders for k in ("SystemSerialNumber", "MLB", "SystemUUID")}
     seen = a.js("return document.documentElement.innerHTML + $$('input').map((n) => n.value).join()")
     a.check(what, not any(n and n in seen for n in numbers))
+
+
+def real_again(a):
+    """Files whose drive is gone, old files that are made anew, and the marks in the sidebar for another macOS."""
+    builds = a.home / "DATA_HOME/hackbook/builds"
+    to_build(a)
+    a.press("Build", "build")
+    built(a, "the build")
+
+    def last(then=None):
+        a.again("welcome")
+        a.press("Check This PC", "check")
+        result(a)
+        a.press("Open Last Files", then)
+
+    # The drive that they were made for is not in the PC any more.
+    disk = a.home / "system/sys/block/sdb"
+    to = os.readlink(disk)
+    disk.unlink()
+    last("files")
+    a.expect("the last files are there without their drive", "on('Edit...') && !sheet()")
+    a.press("Edit...", "editor")
+    a.expect("they can be changed all the same", "!sheet() && /macOS Sequoia/.test(text('#sidebar .file')) && !/invalid args/i.test(document.body.textContent)", "files without their drive")
+    a.press("Close the Editor", "files")
+    disk.symlink_to(to)
+
+    # They are from an older Hackbook. The question comes once, and not again for the new ones.
+    manifest, = builds.glob("*/build-manifest.json")
+    manifest.write_text(json.dumps(json.loads(manifest.read_text()) | {"appVersion": "1.3.0", "opencoreVersion": "1.0.7"}))
+    last()
+    a.sheet("Build new startup files?")
+    a.expect("it says what this PC gains", "/with Hackbook 1.3.0/.test(text('.panel')) && /OpenCore 1.0.8/.test(text('.panel .what'))", "build again")
+    a.press("Build Again...")
+    a.until(lambda: a.js("return !!sheet() && !/Build new startup files/.test(text('.panel h2'))"), 20, "the questions before the build")
+    a.sheet()
+    to_question(a)
+    a.press("Build", "build")
+    built(a, "the new build")
+    a.press("Continue", "files")
+    to_way(a)
+    a.press("I understand, download from Apple", "macos")
+    a.wait("on('Continue')", 40)
+    a.press("Continue", "usb")
+    a.wait("$('.stage.empty') && /Waiting/.test(text('.stage.empty'))")
+    begin(a, 1)
+    a.wait("on('Continue')", 60)
+    a.press("After Installing", "works")
+    time.sleep(1)
+    a.expect("new files are not offered again", "!sheet()", "after new files")
+
+    # macOS runs, and then the person looks at another one. What is finished belongs only to the first.
+    marks = "$$('#sidebar button').filter((b) => /^step [234]$/.test(b.dataset.do))"
+    a.again()
+    a.on("return")
+    a.click("[data-way=yes]")
+    a.on("works")
+    a.expect("everything before is finished", f"{marks}.length === 3 && {marks}.every((b) => !b.disabled && /finished/.test(b.getAttribute('aria-label')))")
+    step(a, "Choose macOS")
+    a.on("choose")
+    a.pick("macOS 14")
+    a.settle()
+    a.expect("nothing is finished for another macOS", f"{marks}.every((b) => b.disabled && !b.getAttribute('aria-label'))", "another macOS")
+    a.pick("macOS 15")
+    a.pick("EXAMPLE DATA 1TB")
+    a.settle()
+    a.expect("the old choice brings everything back", f"{marks}.every((b) => !b.disabled && /finished/.test(b.getAttribute('aria-label')))", "the old choice again")
 
 
 def real_editor(a):
@@ -2347,7 +2453,11 @@ def real_editor_folder(a):
         if not a.js("return !!$('[data-fix]')"):
             break
         left = a.js("return $$('.found .row').length")
+        adds = a.js("return $('[data-fix]').dataset.fix.startsWith('extra:')")
         a.click("[data-fix]")
+        if adds:   # the list opens, because the new entry is off
+            a.wait("$$('#page [data-path] .switch').at(-1)?.getAttribute('aria-checked') === 'false'")
+            section(a, "Overview")
         a.wait(f"$$('.found .row').length < {left}")
     a.expect("one button each repairs them", "text('.head h2') === 'No mistakes found'", "repaired")
 
@@ -2433,6 +2543,19 @@ def real_editor_folder(a):
     a.press("Don't Save", "welcome")
     logs = b"".join(p.read_bytes() for p in a.home.rglob("*.log"))
     a.check("no serial number is in a log", c["PlatformInfo"]["Generic"]["SystemSerialNumber"].encode() not in logs)
+
+    # A file that is not in the list. Nobody knows if this PC needs it, so it is added switched off.
+    (stick / "EFI/OC/ACPI/SSDT-OTHER.aml").write_bytes(b"SSDT" + (44).to_bytes(4, "little") + bytes(36))
+    pick.write_text(str(stick))
+    a.press("Edit Startup Files...", "sheet")
+    a.press("Choose Folder...", "editor")
+    a.expect("a file that is not in the list is told", "/SSDT-OTHER.aml is not in the list/.test(text('#page')) && !!$('[data-fix=\"extra:ACPI\"]')")
+    a.click("[data-fix='extra:ACPI']")
+    a.wait("/SSDT-OTHER.aml/.test(text('#page')) && !$('.found')")
+    a.expect("the list opens, and the new entry is off", "$$('#page [data-path] .switch').at(-1).getAttribute('aria-checked') === 'false' && on('Undo')", "added to the list")
+    a.press("Close the Editor")
+    a.sheet("Close without saving")
+    a.press("Don't Save", "welcome")
 
 
 def old_opencore(kind, version):
@@ -2709,7 +2832,7 @@ def real_ports(a):
     a.press("Open Last Files", "files")
     tries_page(a)
     a.js("$$('.fold summary').at(-1).click()")
-    a.press("Check USB Ports...", "ports")
+    a.press("Check or Choose USB Ports...", "ports")
     a.expect("the sockets are known after a restart", "text('.head h2') === 'Your USB sockets are known' && $$('.sockets .row').length === 6")
     a.press("Check Again")
     live("Waiting for the first socket")
@@ -2739,7 +2862,7 @@ def real_ports_known(a):
     a.press("Continue", "files")
     tries_page(a)
     a.js("$$('.fold summary').at(-1).click()")
-    a.press("Check USB Ports...", "ports")
+    a.press("Check or Choose USB Ports...", "ports")
     a.expect("the page tells what was found", "text('.head h2') === 'Your USB sockets are known' && /found them by itself/.test(text('.head p')) && text('.caption b') === '5 sockets found'")
     rows = a.js("return $$('.sockets .row').map((r) => plain(r.querySelector('b').textContent) + ': ' + plain(r.querySelector('small').textContent))")
     a.check("in groups", rows == ["3 sockets: USB 3", "2 sockets: USB 2", "1 built-in device: Such as a camera or Bluetooth. Hackbook keeps them too."], rows)
@@ -2748,8 +2871,8 @@ def real_ports_known(a):
     a.check("the same files need no new build", len(made()) == 1, made())
     tries_page(a)
     a.js("$$('.fold summary').at(-1).click()")
-    a.press("Check USB Ports...", "ports")
-    a.press("Try Them Yourself")
+    a.press("Check or Choose USB Ports...", "ports")
+    a.press("Try Them")
     a.wait("text('.head h2') === 'Try your USB sockets' && off('Continue') && on('Skip')")
     made_up_pc.plug(a.home / "system", 2, 1)
     a.wait("text('.caption b') === 'Found socket 1'", 12)
@@ -2766,7 +2889,7 @@ def real_ports_many(a):
     pc = a.home / "system"
     files = lambda: list((a.home / "DATA_HOME/hackbook").rglob("*.sockets"))
     to_ports(a)
-    a.expect("the page says once that some are slower", "text('.head h2') === 'Your USB sockets are known' && /Every socket works/.test(text('.head p')) && on('Continue') && on('Try Them Yourself') && /2 sockets are slower/.test(text('#foot'))")
+    a.expect("the page says once that some are slower", "text('.head h2') === 'Your USB sockets are known' && /Every socket works/.test(text('.head p')) && on('Continue') && on('Try Them') && /2 sockets are slower/.test(text('#foot'))")
     rows = a.js("return $$('.sockets .row').map((r) => plain(r.querySelector('b').textContent) + ': ' + plain(r.querySelector('small').textContent))")
     a.check("it tells how many", rows == ["6 sockets: USB 3", "2 sockets: USB 3. No room for the fast half, so they are slower in macOS.", "1 built-in device: Such as a camera or Bluetooth. Hackbook keeps them too."], rows)
     a.expect("and what gives more room", "/USB hub/.test(text('.note')) && /15 ports/.test(text('.note'))")
@@ -2793,6 +2916,739 @@ def real_ports_many(a):
     ports = plistlib.loads(made.read_bytes())["IOKitPersonalities"]["Controller 1"]["IOProviderMergeProperties"]["ports"]
     numbers = sorted(p["usb-port-number"][0] for p in ports.values())
     a.check("every socket is in the map, and the one that was used is fast", len(numbers) == 15 and set(range(1, 10)) <= set(numbers) and 17 in numbers, numbers)
+
+
+def by_hand_pc(root):
+    """Eight sockets, one of them USB-C and one only for USB 2, a camera, and ten ports that the BIOS calls unused. 26 in all."""
+    return made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), pairs=[(1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, None), (7, 6), (8, 7)], count=(16, 10), type_c=(3,))
+
+
+def three_controllers(root):
+    """All ports of the first controller but one are unused, a card has two sockets, and nobody can tell the ports of another card apart."""
+    made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), pairs=[], count=(10, 6))
+    made_up_pc.sockets(root, where=made_up_pc.usb_card(root, 0), buses=(3, 4), pairs=[(1, 1), (2, 2)], count=(2, 2), built_in=False, type_c=(2,))
+    return made_up_pc.sockets(root, where=made_up_pc.usb_card(root, 1, "1106:3483"), buses=(5, 6), pairs=[(1, 1), (2, 2)], count=(2, 2), built_in=False, numbers=False)
+
+
+PORTS = """const cell = (r, half) => { const b = r.querySelector(`[data-half=${half}]`); return b ? (b.getAttribute("aria-checked") === "true" ? "on" : "off") + (b.ariaDisabled === "true" ? ", locked" : "") : "-"; };
+    return $$(".socket").map((r) => [r.querySelector(".name").value, plain(r.querySelector("small").textContent), plain(r.querySelector(".plug").textContent), cell(r, "usb2"), cell(r, "usb3")]);"""
+
+
+def table(a):
+    """The rows of the open table by their names: what is in it, plug, USB 2, USB 3."""
+    return {name: rest for name, *rest in a.js(PORTS)}
+
+
+def of_port(a, name, css):
+    """A part of the row with this name."""
+    return a.until(lambda: a.js("return $$('.socket').find((r) => r.querySelector('.name').value === arguments[0])?.querySelector(arguments[1])", name, css), 4, f"{css} of {name}")
+
+
+def flip(a, name, half="usb2"):
+    before = a.js("return arguments[0].ariaChecked", of_port(a, name, f"[data-half={half}]"))
+    a.click(of_port(a, name, f"[data-half={half}]"))
+    a.until(lambda: a.js("return arguments[0].ariaChecked", of_port(a, name, f"[data-half={half}]")) != before, 4, f"{half} of {name}")
+
+
+def is_lit(a, name, seconds=6):
+    a.until(lambda: a.js("return $('.socket.lit .name')?.value ?? null") == name, seconds, f"the light in the row {name}")
+    a.settle()
+
+
+def at_keys(a):
+    """What has the keyboard: its label, and its text if it is a field."""
+    return a.js("const at = document.activeElement; return [at.ariaLabel ?? label(at), at.value ?? '']")
+
+
+CONTRAST = """const at = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), row = $(".socket.lit");
+    const paint = (...colors) => { for (const color of colors) { at.fillStyle = color; at.fillRect(0, 0, 1, 1); } return [...at.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const glow = (color) => color.map((v) => v / 255).map((v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+    const back = [getComputedStyle(document.getElementById("window")).backgroundColor, getComputedStyle(row.closest(".group")).backgroundColor, getComputedStyle(row, "::after").backgroundColor];
+    return [...row.querySelectorAll("small, small span, .name, .plug")].filter((one) => plain(one.textContent || one.value)).map((one) => {
+      const [a, b] = [glow(paint(...back)), glow(paint(...back, getComputedStyle(one).color))].sort((x, y) => y - x);
+      return [plain(one.textContent || one.value), Math.round((a + .05) / (b + .05) * 100) / 100];
+    });"""
+
+
+def easy_to_read(a, name):
+    """The words in the row that is lit, on its blue ground."""
+    for theme in ("light", "dark"):
+        a.js("document.documentElement.dataset.theme = arguments[0]", theme)
+        a.settle()
+        words = a.js(CONTRAST)
+        a.check(f"{name} can be read, {theme}", len(words) > 2 and min(ratio for _, ratio in words) >= 4.5, words)
+
+
+def ask_to_close(a, title):
+    """The window's own button to close it, and then Cancel."""
+    a.click("[aria-label='Close']")
+    a.sheet(title)
+    a.expect("the safe answer keeps the window open", "text('.panel .primary') === 'Cancel'")
+    a.press("Cancel")
+    a.wait("!sheet()")
+    time.sleep(.4)  # the second click of a double click would be ignored
+
+
+def picture(a):
+    return a.js("return text('.taken > b') + ', ' + $$('.places .on').length")
+
+
+def real_ports_by_hand(a):
+    """The person chooses the ports in a table, with the mouse and with the keyboard. The sticks are files in the made-up system."""
+    pc = a.home / "system"
+    saved = lambda: list((a.home / "DATA_HOME/hackbook").rglob("*.ports"))
+    made = lambda: sorted((a.home / "DATA_HOME/hackbook/builds").glob("*/EFI/OC/Kexts/HackbookUSB.kext/Contents/Info.plist"), key=lambda p: p.stat().st_mtime)
+    numbers = lambda at: {p["usb-port-number"][0]: p["usb-port-type"] for p in plistlib.loads(made()[at].read_bytes())["IOKitPersonalities"]["Controller 1"]["IOProviderMergeProperties"]["ports"].values()}
+
+    to_ports(a)
+    a.expect("the page offers both ways", "$$('#foot button').map(label).join() === 'Back,Try Them,Choose Yourself...,Continue'")
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand')")
+    rows = table(a)
+    a.check("every socket has a row", list(rows) == [f"Port {n}" for n in range(1, 10)], rows)
+    a.check("with its plug and its halves", rows["Port 3"][1:] == ["USB-C", "on", "on"] and rows["Port 6"][1:] == ["USB-A", "on", "-"] and rows["Port 9"][:3] == ["Camera, built in", "Built in", "on"], rows)
+    a.check("it begins with what fits", picture(a) == "15 of 15, 15" and rows["Port 8"][2:] == ["on", "off, locked"], rows)
+    a.expect("there is no Skip, and what the BIOS calls unused is closed", "$$('#foot button').map(label).join() === 'Back,Use Automatic,Continue' && /^10 ports that the BIOS calls unused/.test(text('.fold-row')) && $$('.socket').length === 9")
+    fits_window(a, "by hand")
+
+    # No room, and then room.
+    a.click(of_port(a, "Port 8", "[data-half=usb3]"))
+    a.wait("$('.hint')")
+    a.expect("a switch without room says why, also to a screen reader", "/^All 15 ports are taken ?Turn off another one first/.test(text('.hint'))")
+    a.wait("/^All 15 ports are taken/.test(text('#live'))")
+    fits_window(a, "by hand no room", ("usual",))
+    a.key("Escape")
+    a.check("and nothing has changed", a.js("return !$('.hint')") and picture(a) == "15 of 15, 15")
+    flip(a, "Port 1")
+    a.check("without USB 2 the whole socket is off", table(a)["Port 1"][2:] == ["off", "off"] and picture(a) == "13 of 15, 13", table(a)["Port 1"])
+    flip(a, "Port 8", "usb3")
+    a.check("now there is room for the fast half", picture(a) == "14 of 15, 14")
+    a.expect("the place that is left is told", "/although there is room/.test(text('#foot'))")
+
+    # A stick in a socket that is off.
+    made_up_pc.plug(pc, 2, 1, "Red Stick")
+    is_lit(a, "Port 1")
+    a.expect("the row says that the socket is off", "text('.caption b') === 'This is Port 1' && /off in macOS/.test(text('.caption')) && /Red Stick, now/.test(text('.socket.lit'))")
+    a.wait("/^This is Port 1/.test(text('#live'))")
+    fits_window(a, "by hand off")
+    a.click(of_port(a, "Port 1", "[data-offer]"))
+    a.wait("$('.socket.lit [data-half=usb2]').ariaChecked === 'true'")
+    a.check("Turn On takes what fits", table(a)["Port 1"][2:] == ["on", "off, locked"] and "Slower in macOS." in table(a)["Port 1"][0] and picture(a) == "15 of 15, 15", table(a)["Port 1"])
+    a.check("and the keyboard goes on in the same row", at_keys(a)[0] == "USB 2, Port 1", at_keys(a))
+    made_up_pc.unplug(pc, 2, 1)
+    a.wait("/Used before/.test(text('.socket'))", 6)
+
+    # A name, while a stick goes in.
+    field = of_port(a, "Port 2", ".name")
+    a.click(field)
+    a.check("a click on a name takes all of it", a.js("return getSelection().toString() || arguments[0].value.slice(arguments[0].selectionStart, arguments[0].selectionEnd)", field) == "Port 2")
+    for letter in "Front le":
+        a.key(letter, pause=0)
+    made_up_pc.plug(pc, 2, 6, "Blue Stick")
+    a.until(lambda: a.js("return $('.socket.lit .name').value") == "Port 7", 6, "the light in the row Port 7")
+    a.check("what is typed stays while another row lights up", at_keys(a) == ["Name of port 2", "Front le"], at_keys(a))
+    for letter in "ft":
+        a.key(letter, pause=0)
+    a.key("Return")
+    a.until(lambda: a.js("return $$('.name')[1].getAttribute('value')") == "Front left", 4, "the new name")
+    a.check("Return keeps the name and does not leave the page", a.page() == "ports" and at_keys(a) == ["Name of port 2", "Front left"], at_keys(a))
+    a.key("x")
+    a.key("Escape")
+    a.check("Escape brings the last name back", at_keys(a) == ["Name of port 2", "Front left"], at_keys(a))
+
+    # A name in the closed part, and a stick right there.
+    a.click("[data-unused]")
+    a.wait("$$('.socket').length === 19")
+    fits_window(a, "by hand all ports")
+    a.click(of_port(a, "Port 12", ".name"))
+    for letter in "In":
+        a.key(letter, pause=0)
+    made_up_pc.plug(pc, 1, 12, "Green Stick")
+    a.until(lambda: a.js("return $('.socket.lit')?.dataset.place.includes('12')"), 6, "the light in the row Port 12")
+    a.expect("the row has moved up into the list", "$$('.socket').indexOf($('.socket.lit')) === 9 && /^9 ports/.test(text('.fold-row'))")
+    a.check("and its name is still being typed", at_keys(a) == ["Name of port 12", "In"], at_keys(a))
+    for letter in "side":
+        a.key(letter, pause=0)
+    a.key("Tab")
+    a.until(lambda: "Inside" in table(a), 4, "the name Inside")
+    a.check("Tab keeps the name and goes on in the row", at_keys(a)[0] == "Plug of Inside: USB-A", at_keys(a))
+    made_up_pc.unplug(pc, 1, 12)
+    a.click("[data-unused]")
+    a.wait("$$('.socket').length === 10")
+
+    # A menu, while a stick goes in. All of it with the keyboard.
+    a.js("arguments[0].focus()", of_port(a, "Port 4", ".plug"))
+    a.key("Down")
+    a.wait("$('.picks')")
+    a.expect("the menu begins at the plug that is set", "document.activeElement.ariaChecked === 'true' && /^USB-A/.test(text('.picks :focus')) && $$('.picks button').length === 3")
+    fits_window(a, "by hand menu", ("usual",))
+    made_up_pc.unplug(pc, 2, 6)
+    made_up_pc.plug(pc, 2, 2, "White Stick")
+    time.sleep(2)
+    a.expect("an open menu stays as it is", "$$('.picks button').length === 3 && /^USB-A/.test(text('.picks :focus'))")
+    a.key("Down")
+    a.key("Return")
+    a.until(lambda: table(a)["Port 4"][1] == "USB-C", 4, "the new plug")
+    a.check("the choice counts, and the keyboard is where it was", a.js("return !$('.picks')") and at_keys(a)[0] == "Plug of Port 4: USB-C", at_keys(a))
+    is_lit(a, "Front left")
+    a.key("Tab")
+    a.check("Tab leads to the switches", at_keys(a)[0] == "USB 2, Port 4", at_keys(a))
+    a.key(" ")
+    a.until(lambda: table(a)["Port 4"][2:] == ["off", "off"], 4, "USB 2 of Port 4 off")
+    a.key("Tab")
+    a.key(" ")
+    a.until(lambda: table(a)["Port 4"][2:] == ["on", "on"], 4, "USB 3 of Port 4 on, with USB 2")
+    a.key("Tab", "Shift")
+    a.key("Tab", "Shift")
+    a.key("Return")
+    a.wait("$('.picks')")
+    a.key("Escape")
+    a.check("Escape closes the menu and changes nothing", a.js("return !$('.picks')") and table(a)["Port 4"][1] == "USB-C" and at_keys(a)[0] == "Plug of Port 4: USB-C", at_keys(a))
+
+    # Long names.
+    a.click(of_port(a, "Port 5", ".name"))
+    for letter in "WWWW MMMM WWWW MMMM WWWW MMMM WWWW":
+        a.key(letter, pause=0)
+    a.key("Return")
+    a.until(lambda: a.js("return $$('.name')[4].getAttribute('value').length") == 29, 4, "a name with 30 letters")
+    made_up_pc.unplug(pc, 2, 2)
+    made_up_pc.plug(pc, 2, 5, "A Stick With a Very Long Name That Nobody Can Read in One Line")
+    is_lit(a, a.js("return $$('.name')[4].value"))
+    flip(a, a.js("return $$('.name')[4].value"))
+    a.wait("$('[data-offer]')")
+    flip(a, "Inside")
+    fits_window(a, "by hand long names")
+
+    # The question at Continue.
+    a.press("Continue", "sheet")
+    a.sheet("Turn these off in macOS?")
+    a.expect("what is in use and off is asked for", "$$('.turned-off .row').length === 1 && /is in it/.test(text('.turned-off')) && /installer stick/.test(text('.panel .aside')) && text('.panel .primary') === 'Go Back'")
+    fits_window(a, "by hand question")
+    a.key("Return")
+    a.wait("!sheet()")
+    time.sleep(.4)  # the second click of a double click would be ignored
+    a.check("the Return key goes back, and nothing is saved", a.js("return !!$('.by-hand')") and not saved(), saved())
+    a.press("Back", "choose")
+    ask_to_close(a, "Close without saving your USB ports")
+    a.press("Continue", "sheet")
+    a.press("Use This Drive", "ports")
+    a.check("the way back does not lose the choice", {"Front left", "Inside"} <= set(table(a)), table(a))
+    a.press("Continue", "sheet")
+    a.press("Turn Off", "sheet")
+    if a.js("return /usual way|Did this PC/.test(text('.panel h2'))"):
+        a.press("Yes, It Did")
+    a.sheet("Build the startup files")
+    file = saved()[0].read_text() if len(saved()) == 1 else ""
+    a.check("the choice is saved with its names, and names no device", "Front left" in file and "Inside" in file and "Stick" not in file, file)
+    a.press("Cancel")
+    a.expect("after Cancel the choice is shown", "text('.head h2') === 'You chose the USB ports yourself' && /Front left/.test(text('.sockets')) && $$('#foot button').map(label).join() === 'Back,Use Automatic,Choose Yourself...,Continue'")
+    fits_window(a, "by hand saved")
+    a.press("Continue", "sheet")
+    a.press("Build", "build")
+    built(a, "the build with the choice")
+    ports = numbers(0)
+    a.check("exactly the sockets of the table are in the map", 5 not in ports and 21 not in ports and {1, 2, 3, 4, 6, 7, 8, 9, 12} <= set(ports), ports)
+    a.check("with their plugs", (ports[1], ports[2], ports[4], ports[9]) == (3, 3, 9, 255), ports)
+    a.check("the map says that a person has made it, and has no names", b"HackbookPortsByHand" in made()[0].read_bytes() and b"Front left" not in made()[0].read_bytes() and b"Stick" not in made()[0].read_bytes())
+    a.press("Continue", "files")
+    a.js("$$('#page button').find((b) => /More/.test(label(b)))?.click()")
+    a.wait("sheet()")
+    a.expect("the files say what to do if a socket is dead", "/You chose the USB ports yourself/.test(text('.panel')) && /Use Automatic/.test($('.panel').textContent)", "by hand files")
+    a.key("Escape")
+    a.wait("!sheet()")
+    time.sleep(.4)  # the second click of a double click would be ignored
+
+    # It is opened again, also after a restart.
+    a.press("Back", "build")
+    a.press("Back", "ports")
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand')")
+    a.press("Continue", "files")
+    a.check("nothing was changed, so no new files are made", len(made()) == 1, made())
+    a.again("welcome")
+    a.press("Check This PC", "check")
+    result(a)
+    a.press("Open Last Files", "files")
+    tries_page(a)
+    a.js("$$('.fold summary').at(-1).click()")
+    a.press("Check or Choose USB Ports...", "ports")
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand')")
+    a.check("switches, plugs and names are there again", {"Front left", "Inside"} <= set(table(a)) and table(a)["Port 4"][1] == "USB-C", table(a))
+    a.expect("a socket that the person knows about gets no caution sign", "!$('.socket .care')")
+
+    # New files, although the table is not finished. The way back leads to the files.
+    flip(a, "Port 7")
+    a.back("files")
+    a.press("Try This...", "sheet")
+    a.sheet("Build without your USB choice?")
+    fits_window(a, "by hand not finished", ("usual",))
+    a.press("Open USB Ports", "ports")
+    a.check("the table is as it was", table(a)["Port 7"][2:] == ["off", "off"], table(a))
+    flip(a, "Port 7")
+
+    # Another choice, Cancel, and the way on: the old files must not come back without a word.
+    flip(a, "Port 7")
+    a.press("Continue", "sheet")
+    if a.js("return /Turn these off/.test(text('.panel h2'))"):
+        a.press("Turn Off", "sheet")
+    a.press("Cancel")
+    old_files(a)
+    a.again("welcome")
+    a.press("Check This PC", "check")
+    result(a)
+    a.press("Open Last Files", "files")
+    old_files(a)
+    fits_window(a, "by hand old files", ("smallest", "usual"))
+
+    # A keyboard in a socket that is off.
+    made_up_pc.plug(pc, 2, 6, "Desk Keyboard", "03 01 01")
+    tries_page(a)
+    a.js("$$('.fold summary').at(-1).click()")
+    a.press("Check or Choose USB Ports...", "ports")
+    a.expect("the page of the choice says that the keyboard is dead", "text('.head h2') === 'You chose the USB ports yourself' && $$('.sockets .row.care').some((r) => /^Port 7 ?Desk Keyboard is in it, but it is off in macOS/.test(plain(r.textContent))) && /off in macOS/.test(text('#foot'))")
+    fits_window(a, "by hand keyboard off")
+
+    a.press("Use Automatic", "sheet")
+    a.sheet("Go back to the automatic map?")
+    a.press("Cancel")
+    a.wait("!sheet()")
+    a.check("Cancel changes nothing, and opens no table", len(saved()) == 1 and a.js("return !$('.by-hand') && text('.head h2') === 'You chose the USB ports yourself'"), saved())
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand')")
+    a.expect("so does the table", "/^Port 7 is off in macOS/.test(text('.caption b')) && /Off in macOS/.test(text('.socket:has(.care)'))")
+    fits_window(a, "by hand keyboard in the table")
+    a.press("Continue", "sheet")
+    a.sheet("Leave these off in macOS?")
+    a.press("Leave Off", "sheet")
+    a.press("Cancel")
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand')")
+    a.expect("nobody asks twice", "!$('.socket .care')")
+    made_up_pc.unplug(pc, 2, 6)
+
+    # An update of the BIOS takes the numbers of the ports away. The choice is not used, and the person hears it.
+    numbered = list((pc / "sys/devices").rglob("firmware_node/adr"))
+    for file in numbered:
+        file.rename(file.with_name("adr.away"))
+    a.again("welcome")
+    a.press("Check This PC", "check")
+    result(a)
+    a.press("Open Last Files", "files")
+    tries_page(a)
+    a.js("$$('.fold summary').at(-1).click()")
+    a.press("Check or Choose USB Ports...", "ports")
+    a.expect("without numbers the page says what became of the choice", "/^Your own USB choice does not fit any more/.test(text('.hints .note')) && /Your choice is kept/.test(text('.hints')) && $$('#foot button').map(label).join() === 'Back,Continue'")
+    a.check("and the choice is still there", len(saved()) == 1 and "Front left" in saved()[0].read_text(), saved())
+    fits_window(a, "by hand no numbers")
+    for file in numbered:
+        file.with_name("adr.away").rename(file)
+    a.back("files")
+    a.js("$$('.fold summary').at(-1).click()")
+    a.press("Check or Choose USB Ports...", "ports")
+    a.wait("text('.head h2') === 'You chose the USB ports yourself'")
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand')")
+    a.press("Use Automatic", "sheet")
+    a.press("Use Automatic")
+    a.wait("text('.head h2') === 'Your USB sockets are known'")
+    a.check("Use Automatic forgets the choice", not saved() and a.js("return on('Choose Yourself...')"), saved())
+    a.press("Continue", "sheet")
+    if a.js("return /usual way|Did this PC/.test(text('.panel h2'))"):
+        a.press("Yes, It Did")
+    a.sheet("Build the startup files")
+    a.press("Build", "build")
+    built(a, "the automatic build")
+    a.check("the new files have the automatic map", len(made()) == 2 and b"HackbookPortsByHand" not in made()[1].read_bytes() and len(numbers(1)) == 15, len(made()))
+
+
+def old_files(a):
+    """The files are from before the last choice. No way goes on with them without a question."""
+    if a.page() == "ports":
+        a.back("files")
+    a.press("What to do next")
+    a.expect("the page of the files says that they are old", "/USB ports have changed since/.test(text('.head'))")
+    a.press("Continue", "sheet")
+    a.sheet("Use files without your last USB choice?")
+    a.expect("new files are the first answer", "text('.panel .primary') === 'Make New Files' && on('Use These Files')")
+    a.press("Cancel")
+    a.wait("!sheet()")
+    time.sleep(.4)  # the second click of a double click would be ignored
+
+
+def usb_maps(a):
+    """The USB map of all finished files, the newest last: the numbers of its ports on the first controller, and whether the
+    person has chosen them. None for files without one."""
+    folders = sorted((a.home / "DATA_HOME/hackbook/builds").glob("*/EFI/OC/Kexts"), key=lambda p: p.stat().st_mtime)
+
+    def read(info):
+        if not info.is_file():
+            return None
+        info = plistlib.loads(info.read_bytes())
+        ports = info["IOKitPersonalities"]["Controller 1"]["IOProviderMergeProperties"]["ports"].values()
+        return sorted(p["usb-port-number"][0] for p in ports), "HackbookPortsByHand" in info
+    return [read(folder / "HackbookUSB.kext/Contents/Info.plist") for folder in folders]
+
+
+def kept_choice(a):
+    """What Hackbook has saved about the USB ports, or nothing."""
+    return next((f.read_text() for f in (a.home / "DATA_HOME/hackbook").rglob("*.ports")), None)
+
+
+def files_page(a):
+    """The files page, from another page of the same step or a later one."""
+    if a.page() != "files":
+        step(a, "Build")
+        a.on("files")
+
+
+def usb_ports(a):
+    """From the finished files to the page USB Ports."""
+    files_page(a)
+    tries_page(a)
+    a.js("$$('.fold summary').at(-1).click()")
+    a.press("Check or Choose USB Ports...", "ports")
+
+
+def open_table(a):
+    usb_ports(a)
+    if a.js("return !$('.by-hand')"):
+        a.press("Choose Yourself...")
+        a.wait("$('.by-hand')")
+
+
+def choose_and_cancel(a, *names):
+    """Turns these sockets off and saves that. The finished files stay as they are."""
+    open_table(a)
+    for name in names:
+        flip(a, name)
+    a.press("Continue", "sheet")
+    if a.js("return /usual way|Did this PC/.test(text('.panel h2'))"):
+        a.press("Yes, It Did")
+    a.sheet("Build the startup files")
+    a.press("Cancel")
+    a.wait("!sheet()")
+    time.sleep(.4)  # the second click of a double click would be ignored
+
+
+def cancel(a):
+    a.press("Cancel")
+    a.wait("!sheet()")
+    time.sleep(.4)  # the second click of a double click would be ignored
+
+
+def last_opened(a):
+    """The program starts again, and the person opens the last files."""
+    a.again("welcome")
+    a.press("Check This PC", "check")
+    result(a)
+    a.press("Open Last Files", "files")
+
+
+OLD_FILES = "Use files without your last USB choice?"
+
+
+def real_ports_old_files(a):
+    """The person chooses the USB ports after the files were made. Every way to the stick asks, and every answer is kept."""
+    pc = a.home / "system"
+    # The BIOS does not number the ports yet, so there is no map in the files.
+    numbered = list((pc / "sys/devices").rglob("firmware_node/adr"))
+    for file in numbered:
+        file.rename(file.with_name("adr.away"))
+    to_build(a)
+    a.press("Build", "build")
+    built(a, "the build without numbers")
+    a.check("there is no map in these files", usb_maps(a) == [None], usb_maps(a))
+    a.press("Continue", "files")
+    to_way(a)
+    a.press("I understand, download from Apple", "macos")
+    a.wait("on('Continue')", 40)
+    a.press("Continue", "usb")
+    for file in numbered:
+        file.with_name("adr.away").rename(file)
+
+    # The arrow in the toolbar.
+    choose_and_cancel(a, "Port 1")
+    choice = kept_choice(a)
+    a.click("#toolbar [data-do=back]")
+    a.on("files")
+    a.click("#toolbar [data-do=back]")
+    a.until(lambda: a.page() != "files", 4, "the page before the files")
+    a.check("the arrow does not lead old files to the stick", a.page() not in ("usb", "macos"), a.page())
+    files_page(a)
+
+    # After a restart the program knows it too, although the files have no map to compare.
+    last_opened(a)
+    old_files(a)
+
+    # Use These Files.
+    a.press("Continue", "sheet")
+    a.sheet(OLD_FILES)
+    a.press("Use These Files", "sheet")
+    a.sheet("How do you want to install macOS?")
+    cancel(a)
+    a.expect("the page of the files does not ask any more either", "!/USB ports|Continue asks/.test(text('.head'))", "use these files")
+    a.check("the files and the choice are as they were", usb_maps(a) == [None] and kept_choice(a) == choice, usb_maps(a))
+    step(a, "Choose macOS")
+    a.on("choose")
+    a.press("Continue", "sheet")
+    a.press("Use This Drive", "files")
+    a.press("Continue", "sheet")
+    a.sheet("How do you want to install macOS?")
+    a.pick("With internet")
+    a.press("Continue")
+    a.until(lambda: a.page() in ("macos", "usb"), 10, "the way to the stick")
+    if a.page() == "macos":
+        a.wait("on('Continue')", 40)
+        a.press("Continue", "usb")
+
+    # The step in the sidebar. Another choice makes the answer from before void.
+    choose_and_cancel(a, "Port 2")
+    choice = kept_choice(a)
+    step(a, "USB Stick")
+    a.sheet(OLD_FILES)
+    cancel(a)
+    a.check("Cancel stays on the page", a.page() == "ports", a.page())
+    step(a, "USB Stick")
+    a.sheet(OLD_FILES)
+    a.press("Use These Files", "usb")
+    a.check("the step goes on with the same files", usb_maps(a) == [None] and kept_choice(a) == choice, usb_maps(a))
+    choose_and_cancel(a, "Port 3")
+    step(a, "USB Stick")
+    a.sheet(OLD_FILES)
+    a.press("Make New Files", "sheet")
+    a.sheet("Build the startup files")
+    a.expect("the choice is used, so there is no word about it", "!/does not fit/.test(text('.panel'))")
+    a.press("Build", "build")
+    built(a, "the build with the choice")
+    numbers, by_hand = usb_maps(a)[-1]
+    a.check("new files have exactly the last choice", by_hand and len(usb_maps(a)) == 2 and not {1, 2, 3} & set(numbers) and {4, 5, 6, 7, 8, 9} <= set(numbers), numbers)
+    a.press("Continue", "files")
+    a.press("Continue", "sheet")
+    a.sheet("How do you want to install macOS?")
+    cancel(a)
+
+    # An agent makes the new files while the window is open.
+    choose_and_cancel(a, "Port 4")
+    files_page(a)
+    a.press("What to do next")
+    a.expect("the files are old again", "/USB ports have changed since/.test(text('.head'))")
+    line = lambda *words: json.loads(subprocess.run([Path(a.binary).parent / "hackbook-cli", *words, "--json"], env=a.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=200).stdout)
+    drive = next(d["id"] for d in line("check-pc")["drives"] if "EXAMPLE DATA" in d["name"])
+    order = ("build-files", "--release", "sequoia", "--drive", drive, "--started-directly", "yes")
+    made = line(*order, "--confirm", line(*order)["confirm"])
+    a.check("the agent has made new files with the choice", made.get("built") and len(usb_maps(a)) == 3 and usb_maps(a)[-1][1] and 4 not in usb_maps(a)[-1][0], made)
+    a.js("dispatchEvent(new Event('focus'))")
+    a.wait("!/USB ports have changed since/.test(text('.head'))")
+    a.press("Continue", "sheet")
+    a.expect("nobody asks about files that have the choice", "text('.panel h2') === 'How do you want to install macOS?'")
+    a.pick("With internet")
+    a.press("Continue", "usb")
+
+    # A new card, while the person is on the page with the sticks. The choice does not fit any more.
+    made_up_pc.sockets(pc, where=made_up_pc.usb_card(pc, 0), buses=(3, 4), pairs=[(1, 1), (2, 2)], count=(2, 2), built_in=False)
+    choice = kept_choice(a)
+    a.wait("$('.stage.empty')")
+    a.plug((*STICK, 1, {}))
+    a.wait(READY)
+    a.click(".stick")
+    a.press("Make USB Stick...", "sheet")
+    a.sheet("Your own USB choice does not fit any more")
+    a.expect("before the erase it says why, and leads to the ports", "text('.panel .primary') === 'Open USB Ports' && on('Use These Files') && !buttons('Make New Files').length")
+    cancel(a)
+    a.check("nothing was written", not on_stick(a, "EFI/OC/config.plist"))
+    last_opened(a)
+    a.expect("after a restart the page says it too", "/your own choice in these files does not fit any more/.test(text('.head'))")
+    fits_window(a, "choice does not fit", ("smallest", "usual"))
+    a.press("Continue", "sheet")
+    a.sheet("Your own USB choice does not fit any more")
+    fits_window(a, "choice does not fit question", ("smallest", "usual"))
+    a.press("Open USB Ports", "ports")
+    a.expect("there the person can choose again", "/does not fit any more/.test(text('.hints .note')) && on('Choose Yourself...')")
+    a.press("Continue", "sheet")
+    if a.js("return /usual way|Did this PC/.test(text('.panel h2'))"):
+        a.press("Yes, It Did")
+    a.sheet("Build the startup files")
+    a.expect("the last question says that the choice is not used", "/Your own USB choice does not fit any more/.test(text('.panel .note')) && /Your choice is kept/.test(text('.panel .note'))")
+    fits_window(a, "build without the choice", ("smallest", "usual"))
+    a.press("Build", "build")
+    built(a, "the build after the card")
+    a.check("these files have the automatic map, and the choice is kept", not usb_maps(a)[-1][1] and 1 in usb_maps(a)[-1][0] and kept_choice(a) == choice, usb_maps(a)[-1])
+    a.press("Continue", "files")
+    a.expect("the files say it too", "/Your own USB choice does not fit any more/.test(text('#page aside'))")
+    a.press("Continue", "sheet")
+    a.sheet("How do you want to install macOS?")
+
+
+def close_from_outside(a):
+    """What the taskbar does: it asks the window to close."""
+    a.js("window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' }).catch(() => {}); return 1")
+
+
+def real_ports_closing(a):
+    """The table of the USB ports has changes that are not saved. The window asks once, whatever is going on, and nothing holds it."""
+    pc = a.home / "system"
+    title = "Close without saving your USB ports"
+    x = lambda: a.click("[aria-label='Close']")
+    to_ports(a)
+    a.press("Continue", "sheet")
+    if a.js("return /usual way|Did this PC/.test(text('.panel h2'))"):
+        a.press("Yes, It Did")
+    a.sheet("Build the startup files")
+    a.press("Build", "build")
+    built(a, "the build")
+    a.press("Continue", "files")
+
+    # A stick that does not answer. The switches work all the same, and so does closing.
+    open_table(a)
+    flip(a, "Port 1")
+    made_up_pc.plug(pc, 2, 6, "Slow Stick")
+    silent = made_up_pc.hub_of(pc, 2) / "2-6/product"
+    silent.unlink()
+    os.mkfifo(silent)
+    time.sleep(2)
+    flip(a, "Port 3")
+    a.check("a switch works while a device does not answer", table(a)["Port 3"][2:] == ["off", "off"], table(a)["Port 3"])
+    ask_to_close(a, title)
+    close_from_outside(a)
+    a.sheet(title)
+    cancel(a)
+    waiting = silent.rename(silent.with_name("silent"))
+    silent.write_text("Slow Stick\n")
+    waiting.write_text("Slow Stick\n")  # for the look that has begun
+    is_lit(a, "Port 7", 12)
+    flip(a, "Port 3")
+
+    # The answer to a change does not come at all for a while.
+    a.js("""const real = window.fetch;
+        window.fetch = (url, ...rest) => {
+          if (!String(url).endsWith("/choose_ports")) return real(url, ...rest);
+          window.fetch = real;
+          return new Promise((r) => setTimeout(r, 8000)).then(() => real(url, ...rest));
+        };""")
+    before = time.time()
+    a.click(of_port(a, "Port 4", "[data-half=usb2]"))
+    x()
+    a.sheet(title)
+    a.check("the window does not wait for the answer", time.time() - before < 6, time.time() - before)
+    cancel(a)
+    a.until(lambda: table(a)["Port 4"][2:] == ["off", "off"], 15, "the late answer")
+
+    # Another question is open. It makes room for the one about closing.
+    a.back("files")
+    a.press("Try This...", "sheet")
+    a.sheet("Build without your USB choice?")
+    for ask in (x, lambda: close_from_outside(a)):
+        ask()
+        a.sheet(title)
+        cancel(a)
+        a.press("Try This...", "sheet")
+        a.sheet("Build without your USB choice?")
+
+    # Build Without It. It is not asked again until the table is on the screen.
+    fits_window(a, "build without the table", ("smallest", "usual"))
+    a.press("Build Without It", "sheet")
+    a.sheet("Make new files with this change?")
+    cancel(a)
+    a.press("Try This...", "sheet")
+    a.sheet("Make new files with this change?")
+    a.press("Make New Files", "build")
+    built(a, "the build without the table")
+    a.check("the new files have the automatic map, and no choice is saved", len(usb_maps(a)) == 2 and not usb_maps(a)[1][1] and {1, 4} <= set(usb_maps(a)[1][0]) and not kept_choice(a), usb_maps(a))
+    a.press("Continue", "files")
+    open_table(a)
+    a.check("the table still has its changes", [table(a)[name][2] for name in ("Port 1", "Port 3", "Port 4")] == ["off", "on", "off"], table(a))
+    ask_to_close(a, title)
+
+    # Don't Save keeps the choice from before.
+    a.press("Continue", "sheet")
+    if a.js("return /Turn these off/.test(text('.panel h2'))"):
+        a.press("Turn Off", "sheet")
+    if a.js("return /usual way|Did this PC/.test(text('.panel h2'))"):
+        a.press("Yes, It Did")
+    a.sheet("Build the startup files")
+    cancel(a)
+    choice = kept_choice(a)
+    a.check("the choice is saved", choice and '"by_hand":[' in choice.replace(" ", ""), choice)
+    open_table(a)
+    flip(a, "Port 5")
+    a.check("no errors before the window closes", not a.errors(), a.errors())
+    x()
+    a.sheet(title)
+    a.press("Don't Save")
+    end, gone = time.time() + 5, False
+    while time.time() < end and not gone:
+        try:
+            a.js("return 1")
+            time.sleep(.2)
+        except (Problem, OSError):
+            gone = True
+    a.check("Don't Save closes the window", gone)
+    a.check("and the choice from before is unchanged", kept_choice(a) == choice, kept_choice(a))
+    last_opened(a)
+    open_table(a)
+    a.check("so the table begins with it", [table(a)[name][2] for name in ("Port 1", "Port 4", "Port 5")] == ["off", "off", "on"], table(a))
+
+
+def real_ports_two_controllers(a):
+    """Three USB controllers. Each has its own ports, and in one of them nobody can choose."""
+    pc = a.home / "system"
+    to_ports(a)
+    a.expect("the sockets can also be tried", "text('.head h2') === 'Try your USB sockets' && on('Skip')")
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand.several')")
+    a.expect("each controller has its own count", "$$('.controllers section').map((s) => text.call(null, '#' + (s.id = 'c' + s.dataset.same.slice(-1)) + ' .over')).join('; ') === 'USB controller 11 of 15 ports; USB controller 24 of 15 ports; USB controller 3macOS decides here'")
+    a.expect("the last one says why nobody can choose there", "/Its ports can't be told apart/.test(text('.closed')) && !$('.closed button')")
+    a.expect("Select counts for all of them", "$$('[data-select]').length === 1")
+    fits_window(a, "controllers")
+
+    made_up_pc.plug(pc, 3, 2, "USB2.0 Hub", "09", behind=["Red Stick"])
+    is_lit(a, "Port 2")
+    a.expect("what is in a hub is told", "text('.socket.lit small') === 'USB hub: Red Stick, now'")
+    a.check("the picture shows the controller of the row", a.js("return text('.taken > b + span')") == "ports of controller 2" and picture(a) == "4 of 15, 4", picture(a))
+    fits_window(a, "controllers lit")
+    easy_to_read(a, "the row that is lit")
+    a.check("a screen reader hears which Port 2 it is", a.js("return $('.socket.lit [data-half=usb2]').ariaLabel") == "USB 2, Port 2, USB controller 2" and a.js("return $('.socket.lit .name').ariaLabel") == "Name of port 2, USB controller 2", a.js("return $('.socket.lit').innerHTML"))
+    a.check("the scroll bar does not cover the numbers", a.js("const list = $('.several .controllers'); return $$('.controllers .over').every((one) => one.getBoundingClientRect().right <= list.getBoundingClientRect().right - 12)"))
+    made_up_pc.unplug(pc, 3, 2)
+
+    flip(a, "Port 2")
+    a.click("#page [data-place*='06:00.0'] [data-half=usb3]")
+    a.until(lambda: picture(a) == "1 of 15, 1", 4, "only one port on the card")
+    a.click("#page [data-place*='06:00.0'] [data-half=usb2]")
+    a.wait("$('.hint')")
+    a.expect("the last port of a controller stays on", "/^One port has to stay on/.test(text('.hint'))", "last port")
+    a.check("and it is still on", picture(a) == "1 of 15, 1", picture(a))
+
+    a.click("[data-select]")
+    a.press("All That Fit")
+    a.until(lambda: picture(a) == "4 of 15, 4", 4, "all ports of the card")
+    a.click("[data-select]")
+    a.press("Only Sockets That Were Used...", "sheet")
+    a.sheet("Keep only the sockets that you have used?")
+    a.expect("it says how many turn off, and Cancel is the safe answer", "/sockets? turns? off/.test(text('.panel')) && text('.panel .primary') === 'Cancel'")
+    fits_window(a, "only used", ("usual",))
+    a.press("Turn Them Off")
+    a.until(lambda: picture(a) == "2 of 15, 2", 4, "only the socket that was used")
+    on_card = lambda port: f"#page [data-same$='06:00.0 {port}'] [data-half=usb2]"
+    a.click(on_card(1))
+    a.until(lambda: picture(a) != "2 of 15, 2", 4, "the other socket of the card")
+    a.click(on_card(2))
+    a.wait(f"$(\"{on_card(2)}\").ariaChecked === 'false'")
+    a.press("Continue", "sheet")
+    a.sheet("Turn these off in macOS?")
+    a.expect("the question names the controller too", "/^Port 2, controller 2/.test(text('.turned-off .row'))")
+    a.press("Go Back")
+    a.wait("!sheet()")
+    time.sleep(.4)  # the second click of a double click would be ignored
+    a.press("Use Automatic", "sheet")
+    a.press("Use Automatic")
+    a.wait("text('.head h2') === 'Try your USB sockets'")
+    a.press("Choose Yourself...")
+    a.wait("$('.by-hand')")
+    a.press("Use Automatic")
+    a.wait("text('.head h2') === 'Try your USB sockets'")
+    a.check("without a change there is no question", a.js("return !sheet()"))
 
 
 def real_ports_unknown(a):
@@ -2878,7 +3734,7 @@ def real_no_way_around(a):
     a.press("Continue", "files")
     tries_page(a)
     a.js("$$('.fold summary').at(-1).click()")
-    a.press("Check USB Ports...", "ports")
+    a.press("Check or Choose USB Ports...", "ports")
     made_up_pc.plug(a.home / "system", 2, 1)
     a.wait("text('.caption b') === 'Found socket 1'", 12)
     a.press("Continue", "sheet")
@@ -2892,7 +3748,7 @@ def real_no_way_around(a):
     a.expect("nothing claims that the stick is still to come", "!/still to come/.test(text('.head'))")
     tries_page(a)
     a.js("$$('.fold summary').at(-1).click()")
-    a.press("Check USB Ports...", "ports")
+    a.press("Check or Choose USB Ports...", "ports")
     a.expect("the sockets are known", "/are known/.test(text('.head h2'))")
     a.press("Continue", "sheet")
     to_question(a)
@@ -3006,11 +3862,11 @@ def real_two_sticks(a):
     a.expect("the version that was on it before is not", f"{install}.disabled")
 
 
-STICKS = ("real-return", "real-stick", "real-offline", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone")
-DRIVES = {"real-return": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"], "real-editor-update": ["drives/SanDisk Ultra"], "mac-files": ["drives/SanDisk Ultra"]}
-EDITS = ("mac-files", "real-why", "real-editor-update", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
-MACS = {"mac": {}, "mac-files": {}}   # macOS runs already: what is different there
-OFFLINE = (*STICKS, *EDITS, "mac-files", "real-ports", "real-ports-known", "real-ports-many", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
+STICKS = ("real-return", "real-again", "real-stick", "real-offline", "real-editor-stick", "real-stick-choice", "real-settings", "real-two-sticks", "real-stick-faults", "real-stick-stops", "real-by-hand", "real-gone", "real-bios", "real-ports-old-files")
+DRIVES = {"real-tell": ["drives/SanDisk Ultra"], "real-return": ["sticks/stick"], "real-bios": ["sticks/stick"], "real-why": ["drives/SanDisk Ultra", "drives/Kingston"], "real-seen": ["drives/SanDisk Ultra"], "real-editor-update": ["drives/SanDisk Ultra"], "mac-files": ["drives/SanDisk Ultra"], "mac-repairs": ["drives/SanDisk Ultra"]}
+EDITS = ("mac-files", "mac-repairs", "real-why", "real-seen", "real-editor-update", "real-laptop", "real-tower", "real-editor", "real-editor-care", "real-editor-damaged", "real-editor-stick", "real-editor-folder", "real-report")
+MACS = {"tell": {}, "mac": {}, "mac-files": {}, "mac-repairs": {}, "mac-sleep": {}, "mac-agent": {}}   # macOS runs already: what is different there
+OFFLINE = (*STICKS, *EDITS, "real-ports", "real-ports-known", "real-ports-many", "real-ports-by-hand", "real-ports-two-controllers", "real-ports-closing", "real-no-way-around", "real-quick-hands")   # they build with the downloads that real-build has left
 REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723") for name in STICKS}, "real-desktop": made_up_pc.desktop, "real-build": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), "real-raid": lambda root: made_up_pc.desktop(root, raid=True), "this-pc": "/",
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
         "real-cores": lambda root: made_up_pc.desktop(root, amd=True, count=False),
@@ -3023,16 +3879,24 @@ REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:
         "real-opencore": lambda root: made_up_pc.desktop(root, seller="Acidanthera"),
         "real-three": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]", third=True),
         "real-many": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]"),
+        "real-bluetooth": lambda root: made_up_pc.desktop(root, usb=[("0bda:c822", "Example Bluetooth Radio")]),
         "real-missing": lambda root: made_up_pc.desktop(root, usb=[("06cb:00bd", "Example Fingerprint Sensor"), ("0cf3:3004", "Example Bluetooth Radio")]),
         "real-ports": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), sure=False),
         "real-ports-known": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723")),
         "real-ports-many": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), pairs=[(n, n) for n in range(1, 9)], count=(9, 8)),
+        "real-ports-by-hand": by_hand_pc,
+        "real-ports-old-files": by_hand_pc,
+        "real-ports-closing": by_hand_pc,
+        "real-ports-two-controllers": three_controllers,
         "real-ports-unknown": lambda root: made_up_pc.sockets(made_up_pc.desktop(root), numbers=False),
         "real-no-way-around": lambda root: made_up_pc.sockets(made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), sure=False),
         "real-editor": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
+        "real-tell": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
+        "real-seen": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
         "real-why": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
         "real-tower": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"),
         "real-laptop": lambda root: made_up_pc.desktop(root, "8086:1916", "Skylake GT2 [HD Graphics 520]", laptop=True, skylake=True, wifi="8086:2723"),
+        "real-light-sleep": lambda root: made_up_pc.desktop(root, "8086:1916", "Skylake GT2 [HD Graphics 520]", laptop=True, skylake=True, wifi="8086:2723", sleep="[s2idle]"),
         "real-laptop-new": lambda root: made_up_pc.desktop(root, "8086:a7a8", "Raptor Lake-P [UHD Graphics]", laptop=True, new=True, wifi="8086:51f1"),
         "real-two-chips": lambda root: made_up_pc.desktop(root, "10de:2503", "GA106 [GeForce RTX 3060]", inside=("8086:3e92", "CoffeeLake-S GT2 [UHD Graphics 630]")),
         "real-laptop-screen": lambda root: made_up_pc.desktop(root, chassis=10, skylake=True, wifi="8086:2723"),
@@ -3052,7 +3916,7 @@ START = """00:000 00:000 OC: Starting OpenCore...
 """
 MISSING = "00:060 00:010 OC: Driver HfsPlus.efi at 1 cannot be found!\n"
 MENU = "00:100 00:040 OCB: Showing menu...\n"
-MACOS = """05:000 04:900 OCB: Should boot from 1. Install macOS Sequoia (T:32|F:0|G:0|E:1|DEF:0)
+MACOS = """05:000 04:900 OCB: Should boot from 1. Install macOS Sequoia (T:2|F:0|G:0|E:1|DEF:0)
 05:500 00:500 AAPL: #[EB|LOG:INIT] 2026-12-23T10:15:05
 07:000 01:500 OC: Prelinked status - Success
 08:000 01:000 AAPL: [EB|#LOG:EXITBS:START] 2026-12-23T10:15:08
@@ -3162,7 +4026,7 @@ def real_why(a):
     a.on("welcome")
     a.click("[data-why]")
     a.on("why")
-    a.expect("the new start is compared with the one before", "text('.pill') === 'Not certain' && /further/.test(text('.compared')) && $$('.options .row').length >= 2 && $$('.options .primary').length === 1")
+    a.expect("the new start is compared with the one before", "text('.pill') === 'Not certain' && /further/.test(text('.compared')) && $$('.options .row').length >= 2 && !$('.options .primary') && $$('#page .primary').map(label).join() === 'Choose...'")
     fits_window(a, "not certain")
     before = quirks(drive)
     apply_change(a, "Try This...", "Try this change?", "Try This")
@@ -3173,7 +4037,7 @@ def real_why(a):
     a.on("welcome")
     a.click("[data-why]")
     a.on("why")
-    a.expect("a try that did not help is not offered again", "/Only the screen shows/.test(text('.compared')) && !/Other settings for the memory/.test(text('.options'))")
+    a.expect("a try that did not help is not offered again", "/Only the screen shows/.test(text('.compared')) && !/Other startup settings/.test(text('.options'))")
     fits_window(a, "second try", ("usual",))
     apply_change(a, "Try This...", "Try this change?", "Try This", ask="No, the Same")
     a.check("the next try takes the place of the last one", {k: v for k, v in quirks(drive).items() if v != before[k]} == {"SetupVirtualMap": not before["SetupVirtualMap"]}, quirks(drive))
@@ -3236,7 +4100,7 @@ def real_why(a):
     a.wait("$('.found .way')")
     a.click(".found .way")
     a.on("why")
-    a.expect("when every try is used up, the page says so and promises nothing", "/no other change/.test(text('.head p')) && !$('[data-change]') && !/Try one/.test(text('#foot p'))")
+    a.expect("when every try is used up, the page says so and promises nothing", "/What the screen showed last can tell more/.test(text('.head p')) && !$('[data-change]') && !$('h3.or') && on('Choose...') && !/Try one/.test(text('#foot p'))")
     fits_window(a, "nothing left", ("usual",))
     (drive / hfs.relative_to(away)).unlink()
     write_log(drive, 26, START, MISSING.replace("HfsPlus.efi", hfs.name), MENU)
@@ -3273,6 +4137,186 @@ def real_why(a):
     a.sheet("Make the startup files first")
     a.press("OK")
     a.check("the checked PC is open", a.page() == "check" and a.js("return on('Open Last Files')"), a.page())
+
+
+def real_seen(a):
+    """The question what the screen showed last, and one change after the other."""
+    drive = a.home / DRIVES["real-seen"][0]
+    main = "$$('#foot .primary, #page .primary').map(label).join()"
+    to_build(a)
+    a.press("Build", "build")
+    built(a, "the build")
+    made = next((a.home / "DATA_HOME/hackbook/builds").glob("*/EFI")).parent
+    drive.mkdir(parents=True)
+    shutil.copytree(made / "EFI", drive / "EFI")
+    write_log(drive, 0, START, MENU, MACOS)
+    a.press("Continue", "files")
+    tries_page(a)
+    a.press("Find Out Why...", "why")
+    a.expect("the page asks for the screen first", f"{main} === 'Choose...' && text('h3.or') === 'Or try a change right away' && $$('.options .row').length >= 2 && /Try one change/.test(text('#foot p'))")
+    fits_window(a, "the way in")
+
+    # The question.
+    a.press("Choose...", "shown")
+    a.expect("there are eight pictures, and nothing is chosen for the person", "$$('.shot').length === 8 && !$('.shot :checked') && $$('.shot .screen').every((s) => s.getBoundingClientRect().height > 90) && off('Continue') && on('None of These')")
+    fits_window(a, "what the screen showed")
+    a.pick("It stopped at EXITBS")
+    a.expect("one is chosen", "$$('.shot :checked').length === 1 && on('Continue')")
+    fits_window(a, "one is chosen")
+
+    # None of these.
+    a.press("None of These", "none")
+    a.expect("four other ways", "$$('.ways .way').length === 4 && $$('.journey li').length === 6")
+    fits_window(a, "none of these")
+    a.click("[data-way=missed]")
+    a.sheet("Restart when you are ready")
+    a.expect("it says how to start once more", "/SanDisk Ultra/.test(text('.panel')) && /photo/.test(text('.panel'))")
+    a.press("Done")
+    a.click("[data-way=usual]")
+    a.on("reason")
+    a.expect("the PC went past the drive", "text('.head h2') === 'The PC did not start from the drive' && on('How to Restart...')")
+    fits_window(a, "went past the drive", ("usual",))
+    a.back("none")
+    a.back("shown")
+    a.expect("the choice is still there", "$('.shot :checked').value === 'exitbs' && on('Continue')")
+
+    # The first change, and its way back.
+    before = quirks(drive)
+    a.press("Continue", "answer")
+    a.expect("the answer has one change", f"text('.pill') === 'Not certain' && text('.mend b') === 'Other startup settings' && {main} === 'Try This...' && /It stopped at EXITBS/.test(text('.stage')) && /You typed no line/.test(text('.stage'))")
+    a.check("an answer changes nothing", quirks(drive) == before)
+    fits_window(a, "stopped at exitbs")
+    apply_change(a, "Try This...", "Try this change?", "Try This")
+    first = quirks(drive)
+    a.check("the memory settings are changed", first != before, first)
+
+    # Hackbook was closed. The same picture again means that it did not help.
+    write_log(drive, 5, START, MENU, MACOS)
+    a.again()
+    a.click("[data-why]")
+    a.on("why")
+    a.press("Choose...", "shown")
+    a.pick("It stopped at EXITBS")
+    a.press("Continue", "answer")
+    a.expect("the next change says what did not help", "/^Other startup settings did not help/.test(text('.compared')) && text('.mend b') !== 'Other startup settings'")
+    fits_window(a, "the next change", scrolls=True)
+
+    # Another picture can be further or not, so the person is asked. Then the change goes back before a step by hand.
+    a.back("shown")
+    a.pick("Black screen")
+    a.press("Continue", "sheet")
+    a.sheet("Did macOS come further than before?")
+    a.press("Cancel")
+    a.check("Cancel stays with the question", a.page() == "shown")
+    a.pick("Waiting for root")
+    line = "Still waiting for root device <b>"
+    a.type("#last-line", line)
+    a.press("Continue")
+    a.until(lambda: a.page() == "answer" or a.js("return !!sheet()"), 5, "the answer")
+    if a.js("return !!sheet()"):
+        a.press("No, the Same", "answer")
+        a.expect("the last change goes back first", f"text('.mend b') === 'Take the last change back' && {main} === 'Take It Back...'")
+        fits_window(a, "take it back")
+        a.press("Take It Back...", "sheet")
+        a.press("Take It Back")
+        a.wait("/USB socket/.test(text('.mend b'))")
+        a.check("the files are as before", quirks(drive) == before, quirks(drive))
+    a.expect("the typed line is shown as it is", "text('.stage .line') === 'You typed: Still waiting for root device <b>' && !$('.stage .line b')")
+    a.expect("a step by hand", f"/USB socket/.test(text('.mend b')) && {main} === 'How to Restart...' && on('It Did Not Help')")
+    fits_window(a, "root device")
+    a.expect("what the person has done can have helped, and there is a way to say so", "/It shows something else now/.test(text('.follows')) && !!$('.follows [data-act=other]')")
+    a.js("const b = buttons('It Did Not Help')[0]; b.click(); b.click(); (buttons('It Did Not Help')[0] ?? b).click()")
+    a.wait("/XHCI/.test(text('.mend b'))")
+    time.sleep(1)
+    a.expect("a second press does not count for the next card", "/XHCI/.test(text('.mend b'))")
+    a.expect("without a way to restart into the BIOS the keys are there", "$$('.caps kbd').length === 2 && !buttons('Restart into the BIOS...').length")
+    fits_window(a, "a setting of the bios", scrolls=True)
+
+    # It goes on there after a new start of Hackbook.
+    a.again()
+    a.click("[data-why]")
+    a.on("answer")
+    a.expect("what was tried is remembered", "/XHCI/.test(text('.mend b')) && /Another USB socket did not help/.test(text('.compared'))")
+    a.back("why")
+    a.press("Choose...", "shown")
+    a.expect("the answer is still in the question", "$('.shot :checked').value === 'root' && /root device/.test($('#last-line').value)")
+
+    # Above 4G Decoding, for a BIOS that does not have it.
+    a.pick("The text stopped")
+    a.type("#last-line", "[ PCI configuration begin ]", clear=True)
+    a.press("Continue", "answer")
+    a.expect("the line decides", "text('.mend b') === 'Turn on Above 4G Decoding' && on(\"My BIOS Doesn't Have It\")")
+    fits_window(a, "above 4g", scrolls=True)
+    a.press("My BIOS Doesn't Have It")
+    a.wait("/doesn't have Above 4G Decoding/.test(text('.compared'))")
+    a.expect("Hackbook does its work in the files", f"{main} === 'Try This...'")
+    time.sleep(.5)  # a new page ignores the second click of a double click
+    a.back("shown")
+
+    # The other pictures.
+    for words, name in (("A circle with a line", "circle"), ("The bar stands still", "bar"), ("Black screen", "black"), ("It restarted by itself", "restarted"), ('Text with "panic', "panic")):
+        a.pick(words)
+        a.type("#last-line", " ", clear=True)
+        a.press("Continue", "answer")
+        a.expect(f"{name}: one thing to try", "$$('.mend').length === 1 && $('.stage .screen') && $$('.follows .row, .mend').length >= 1 && !/tested/.test(text('#page'))")
+        fits_window(a, name, ("smallest", "usual"), scrolls=True)
+        a.back("shown")
+
+    # A good start leaves the same log as one that stopped. The person can say so, and nothing is changed.
+    kept = files_of(drive)
+    a.press("None of These", "none")
+    a.click("[data-way=good]")
+    a.sheet("This start was good")
+    a.expect("a good start is not a mistake", "/change nothing/.test(text('.panel'))")
+    a.shot("the installer appeared")
+    a.press("Close")
+    a.check("a good start changes nothing", files_of(drive) == kept)
+    a.back("shown")
+    a.back("why")
+    write_log(drive, 30, START, MENU, MACOS)
+    a.again()
+    a.click("[data-why]")
+    a.on("why")
+    a.expect("the log of a start that went well is not told as a failure", "text('.head h2') === 'macOS took over' && /The log ends here/.test(text('.journey .now')) && !/It stopped here/.test(text('#page')) && on('The Installer Appeared')")
+    a.expect("nor does it get a warning sign", "!!$('.journey .now > .ring') && !$('.journey .now > .i') && getComputedStyle($('.journey .now small')).color === getComputedStyle($('.journey > p')).color")
+    fits_window(a, "macos took over")
+    a.press("The Installer Appeared", "sheet")
+    a.sheet("This start was good")
+    a.press("Close")
+
+    # A crash, with and without a line that Hackbook does not know.
+    unknown = "panic(cpu 0 caller 0x1): something new"
+
+    def crashed(line, card, name):
+        a.pick('Text with "panic')
+        a.type("#last-line", line, clear=True)
+        a.press("Continue", "answer")
+        a.expect(name, f"text('.mend b') === '{card}' && $$('.follows .row').length === 3 && !!$('.compared') === {json.dumps(line == unknown)}")
+        fits_window(a, name)
+
+    a.press("Choose...", "shown")
+    crashed(" ", "Get the reason onto the drive", "the report of a crash")
+    a.back("shown")
+    crashed(unknown, "Get the reason onto the drive", "the report after a line")
+
+    # Files from an older Hackbook: OpenCore can't save the report with them.
+    config = drive / "EFI/OC/config.plist"
+    settings = plistlib.loads(config.read_bytes())
+    settings["Kernel"]["Quirks"]["PanicNoKextDump"] = True
+    config.write_bytes(plistlib.dumps(settings))
+    a.again()
+    a.click("[data-why]")
+    a.on("answer")
+    a.back("why")
+    a.press("Choose...", "shown")
+    crashed(unknown, "Let OpenCore save the reason", "older files after a line")
+    a.back("shown")
+    crashed(" ", "Let OpenCore save the reason", "older files")
+    apply_change(a, "Try This...", "Try this change?", "Try This")
+    a.check("OpenCore can save the report now", plistlib.loads(config.read_bytes())["Kernel"]["Quirks"]["PanicNoKextDump"] is False)
+    a.expect("the first step says how to start from the drive", "/Tap F[^.]* when the screen goes dark. Choose SanDisk Ultra. Let macOS crash once more/.test(text('.lines .row'))")
+    a.expect("nobody is told to come back after the first crash", "/second start/.test(text('.note')) && !/Come back/.test(text('#page'))")
+    fits_window(a, "let it crash once more")
 
 
 def sound_numbers(folder):
@@ -3376,6 +4420,160 @@ def real_return(a):
     a.check("nobody is asked again", a.page() == "welcome", a.page())
 
 
+def secure_boot(a, on):
+    """Whether Secure Boot is on in the made-up PC. None: it does not tell."""
+    file = a.home / "system/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    file.unlink(missing_ok=True) if on is None else file.write_bytes(bytes([6, 0, 0, 0, on]))
+
+
+def real_bios(a):
+    """The restart into the BIOS and the way back. Everything about it is a folder: this computer is never restarted."""
+    pc = a.home / "bios"
+    calls = lambda: (pc / "calls").read_text().splitlines() if (pc / "calls").exists() else []
+    blue = "[...document.querySelectorAll('#foot .primary, #page .primary')].map((b) => b.textContent).join()"
+
+    def into():
+        """The person says yes, and the PC goes down."""
+        (pc / "calls").unlink(missing_ok=True)
+        (pc / "up").write_text("9000")  # it has been running for a while since the last one
+        a.press("Restart into the BIOS...", "sheet")
+        a.press("Restart")
+        a.until(lambda: calls()[-1:] == ["restart"], 5, "the restart")
+        a.wait("/Restarting/.test(text('#foot p')) && off('Continue')")
+
+    def back():
+        a.again()
+        a.until(lambda: a.page() == "settings", 30, "the guide after the BIOS")
+        a.on("settings")
+
+    secure_boot(a, True)
+    (pc / "answer").write_text("stuck")
+    to_build(a)
+    a.press("Build", "build")
+    built(a, "the build")
+    a.press("Continue", "files")
+    to_way(a)
+    a.press("I understand, download from Apple", "macos")
+    a.wait("on('Continue')", 40)
+    a.press("Continue", "usb")
+    a.wait("$('.stage.empty') && /Waiting/.test(text('.stage.empty'))")
+    begin(a, 1)
+    a.wait("on('Continue')", 60)
+    a.press("Continue", "key")
+    a.pick("I have saved my key")
+    a.press("Continue", "settings")
+    a.expect("the page says how the PC is now, and where the switch is", "/^Must change.*Secure Boot.*It is on now.*Look under Boot or Security.*choose Other OS.*Set to Off/.test(text('.guide .cols > div').replace(/^Take a photo.*?Enabled\\.\\s*/, '')) && /Secure Boot is on/.test(text('#foot p'))")
+    a.expect("the only blue button is the one in the card", f"{blue} === 'Restart into the BIOS...' && on('Continue')")
+    a.expect("the keys are those of the maker", "$$('.caps kbd').map((k) => k.textContent).join() === 'Delete,F2' && /Tap Delete again and again/.test(text('.into'))")
+    fits_window(a, "bios settings", scrolls=True)
+    a.press("Restart into the BIOS...", "sheet")
+    a.expect("the sheet says what happens and names the Windows key", "text('.panel h2') === 'Restart into the BIOS?' && /Save your work first/.test(text('.panel')) && /This window closes/.test(text('.then')) && /aka.ms.myrecoverykey/.test(text('.tell')) && !/password/.test(text('.panel'))")
+    fits_window(a, "restart sheet", scrolls=True)
+    a.press("Not Now")
+    a.check("without a yes nothing is asked of the PC", calls() == [], calls())
+    a.js("window.print = () => { window.__printed = text('#print'); }")
+    a.press("Restart into the BIOS...", "sheet")
+    a.press("Print the Guide...")
+    a.sheet("Restart into the BIOS?")
+    a.expect("the paper has the words for the way back", "/Take a photo of each setting first/.test(window.__printed) && /exit without saving/.test(window.__printed) && /If a start menu with macOS appears/.test(window.__printed)")
+    a.press("Restart")
+    a.wait("/did not let Hackbook/.test(text('.guide aside'))")
+    a.check("a refused restart is taken back", calls() == ["aim at the BIOS", "restart", "take it back"] and (pc / "next").read_text() == "system", calls())
+    a.expect("then only the keys are left", "!buttons('Restart into the BIOS...').length && $$('.caps kbd').length === 2 && on('Continue')")
+    fits_window(a, "the pc refused", scrolls=True)
+    a.again()
+    a.check("without a restart, Hackbook opens as always", a.page() == "return", a.page())
+
+    # The system wants a password first. Then the PC restarts, and nothing was changed in the BIOS.
+    (pc / "answer").write_text("asks")
+    a.click("[data-way=later]")
+    a.until(lambda: a.page() in ("settings", "key"), 20, "the guide")
+    if a.page() == "key":
+        a.pick("I have saved my key")
+        a.press("Continue", "settings")
+    a.press("Restart into the BIOS...", "sheet")
+    a.expect("the sheet announces the question of the system", "/may ask for your password/.test(text('.then'))", "asks for a password")
+    a.press("Not Now")
+    into()
+    back()
+    a.expect("Secure Boot is still on, and the steps to it come first", f"text('.lines.now b') === 'Secure Boot is still on' && /Where the switch is.*Advanced Mode, Boot, Secure Boot.*If the switch is gray/.test(text('.guide .cols > div')) && {blue} === 'Restart into the BIOS...'")
+    fits_window(a, "still on")
+    a.click(".trouble summary")
+    a.expect("on this board, Other OS is the right one", "/OS Type.*Set to Other OS/.test(text('.trouble')) && !/Set to Windows UEFI/.test(text('.trouble'))", "the other settings")
+
+    into()
+    secure_boot(a, False)
+    back()
+    a.expect("Secure Boot is off now", f"text('.lines.now b') === 'Secure Boot is off now' && !/It is on now/.test(text('#page')) && {blue} === 'Continue' && on('Restart into the BIOS...')")
+    a.expect("somebody who has started from the stick already can say that it stopped", "on('macOS Stopped...')")
+    fits_window(a, "off now", scrolls=True)
+
+    into()
+    secure_boot(a, None)
+    back()
+    a.expect("what nobody can see is not told", "!$('.lines.now') && !/Secure Boot is/.test(text('#page') + text('#foot'))", "nobody can tell")
+    a.press("macOS Stopped...")
+    a.on("why")
+    a.again()
+    a.check("the note counts only once", a.page() == "return", a.page())
+
+    # macOS has stopped, and one setting of the BIOS is next. The way back is the question how it went, not the guide.
+    def answer(picture, line=""):
+        a.press("Choose...", "shown")
+        a.expect("nothing is chosen for the person", "!$('.shot :checked')")
+        a.pick(picture)
+        if line:
+            a.type("#last-line", line)
+        a.press("Continue", "answer")
+
+    stick, above = a.home / DRIVES["real-bios"][0], "text('.mend b') === 'Turn on Above 4G Decoding'"
+    write_log(stick, 0, START, MENU, MACOS)
+    a.click("[data-way=no]")
+    a.on("why")
+    answer("The text stopped", "[ PCI configuration begin ]")
+    a.expect("Hackbook can open the BIOS for it", f"{above} && {blue} === 'Restart into the BIOS...'")
+    fits_window(a, "one setting of the bios")
+    (pc / "calls").unlink()
+    (pc / "answer").write_text("closed")
+    a.press("Restart into the BIOS...", "sheet")
+    a.expect("the sheet names the one setting, and not the guide", "/In the BIOS, turn on Above 4G Decoding, save, and start from the USB stick/.test(text('.then')) && !/guide|settings list/.test(text('.panel'))")
+    fits_window(a, "restart sheet for one setting")
+    a.press("Restart")
+    a.sheet("Your PC was not restarted")
+    a.expect("a question that was closed is no refusal of the PC", "/needs your permission/.test(text('.panel'))", "not allowed")
+    a.press("OK")
+    a.expect("the button stays", f"{blue} === 'Restart into the BIOS...'")
+    (pc / "answer").write_text("busy")
+    a.press("Restart into the BIOS...", "sheet")
+    a.press("Restart")
+    a.sheet("Not now")
+    a.expect("an update is not cut off", "/an update/.test(text('.panel'))", "an update is going on")
+    a.press("OK")
+    a.check("while an update runs, nothing is asked of the PC", calls() == ["aim at the BIOS", "take it back"], calls())
+    (pc / "answer").write_text("yes")
+    a.press("Restart into the BIOS...", "sheet")
+    a.press("Restart")
+    a.until(lambda: calls()[-1:] == ["restart"], 5, "the restart")
+    a.again()
+    a.check("Hackbook asks how it went", a.page() == "return", a.page())
+    a.click("[data-way=no]")
+    a.on("answer")
+    a.expect("nothing was started from the stick, so the same setting is there", above)
+    write_log(stick, 5, START, MENU, MACOS)
+    a.again()
+    a.click("[data-way=no]")
+    a.on("why")
+    a.expect("after a new start the screen can have shown something else", "/What did the screen show last/.test(text('.group.asks'))")
+    answer("The text stopped", "[ PCI configuration begin ]")
+    a.expect("the setting is still the next one, because nobody has said that it did not help", above)
+    a.click("[data-act=other]")
+    a.on("shown")
+    a.expect("the question is empty again", "!$('.shot :checked') && !$('#last-line').value")
+    a.pick("Waiting for root")
+    a.press("Continue", "answer")
+    a.expect("it came further", "/USB socket/.test(text('.mend b')) && !/did not help/.test(text('#page .compared') ?? '')")
+
+
 def watch_picture(a):
     """Notes every place of the outline, every angle of the fans, and how far the middle of a fan moves."""
     a.js("""window.__marks = new Set(); window.__turned = new Set(); window.__middle = {}; window.__shaken = 0; window.__pairs = {};
@@ -3464,6 +4662,18 @@ def real_laptop(a):
     a.expect("at the end nothing is outlined and the fan stands still", "!$('.marks i') && !$('.tower.busy')")
     a.check("the fan turns around its own middle", a.js("return window.__shaken") < 1, a.js("return window.__shaken"))
     fits_window(a, "ready", ("usual",))
+
+
+def real_light_sleep(a):
+    """A laptop without deep sleep is told before anything is made. That stops nothing."""
+    a.press("Check This PC", "check")
+    result(a)
+    labels = lambda: a.js("return $$('.parts [name=part]').map((i) => i.getAttribute('aria-label'))")
+    a.check("sleep has a row of its own, the last one", labels()[-1] == "Sleep, No deep sleep found, With limits", labels())
+    a.js("[...$$('.parts [name=part]')].pop().click()")
+    a.expect("it says what to do, and nothing in the picture is marked", "/This laptop may not sleep in macOS/.test(text('#page')) && /Shut it down instead of closing the lid/.test(text('#page')) && !$('.marks i')")
+    a.expect("it stops nothing", "/able to run macOS/.test(text('.head h2')) && on('Continue')")
+    fits_window(a, "no deep sleep")
 
 
 def real_laptop_new(a):
@@ -3667,10 +4877,26 @@ def mac(a):
     a.expect("everything works", "text('.head h2') === 'Everything works' && $$('.turns path.good').length === 7", "everything works")
 
 
-def mac_files(a):
-    """Updates, Startup, Repairs and Backups, with startup files that macOS opens after its password."""
+def installed(a):
+    """Startup files on the drive with macOS and on a stick, and what tells how macOS was started."""
     efi, stick = a.home / "efi", a.home / "drives/SanDisk Ultra"
     other_files(a).rename(efi)
+    stick.parent.mkdir(parents=True, exist_ok=True)
+    started = lambda booted, there=True, more={}, **files: made_up_mac.write(a.home / "mac.json", files={"efi": str(efi), "stick": str(stick) if there else None, "booted": booted, **files}, **more)
+    return efi, stick, started
+
+
+def to_problem(a, problem):
+    a.click("#sidebar [data-do='area repairs']")
+    a.on("repairs")
+    a.wait("$$('.tile-card').length === 8", 20)
+    a.click(f"[data-problem={problem}]")
+    a.on("repair")
+
+
+def mac_files(a):
+    """Updates, Startup, Repairs and Backups, with startup files that macOS opens after its password."""
+    efi, stick, started = installed(a)
     (efi / "EFI/OC/OpenCore.efi").write_bytes(old_opencore(b"DBG", "1.0.7"))
     (efi / "EFI/BOOT/BOOTx64.efi").write_bytes(b"MZ" + "EFI\\OC\\OpenCore.efi".encode("utf-16le"))
     settings = config(efi)
@@ -3682,10 +4908,8 @@ def mac_files(a):
     for name in [f"Image/Blackosx/BsxM1/{name}.icns" for name in names] + [f"Font/Font_{name}" for name in ("1x.bin", "1x.png", "2x.bin", "2x.png")]:
         (efi / "EFI/OC/Resources" / name).parent.mkdir(parents=True, exist_ok=True)
         (efi / "EFI/OC/Resources" / name).write_bytes(b"old look")
-    stick.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(efi, stick)
     before, began = files_of(efi), int(time.time())
-    started = lambda booted, there=True, from_stick=False: made_up_mac.write(a.home / "mac.json", files={"efi": str(efi), "stick": str(stick) if there else None, "booted": booted, "from_stick": from_stick})
     started(began - 9000)
     a.again()
     a.on("overview")
@@ -3697,7 +4921,7 @@ def mac_files(a):
     a.expect("a page asks before the password", "/May Hackbook look/.test(text('.look')) && !$('.copies')")
     a.press("Look and Copy...")
     a.wait("$('.copies')", 20)
-    a.expect("there is a copy of the first files", "$$('.copies .row').length === 2 && /The first files/.test(text('.copies')) && $$('.copies .dot.good').length === 2 && /same files as the drive/.test(text('.caption')) && off('Update the Stick...')", "backups at first")
+    a.expect("there is a copy of the first files", "$$('.copies .row').length === 2 && /The first files/.test(text('.copies')) && $$('.copies .dot.good').length === 2 && /fit the ones on the drive/.test(text('.caption')) && off('Update the Stick...')", "backups at first")
     a.check("looking changes nothing", files_of(efi) == before)
 
     a.click("#sidebar [data-do='area updates']")
@@ -3717,9 +4941,35 @@ def mac_files(a):
     a.settle()
     a.press("Update...", "sheet")
     a.expect("the question is about the drive", "text('.panel h2') === 'Update OpenCore to 1.0.8?' && /on a drive of this PC/.test(text('.panel p'))")
-    a.press("Update")
-    a.until(lambda: a.js("return document.documentElement.dataset.page === 'updated' || (!!sheet() && on('OK'))"), 60, "the end of the update")
+    a.press("Cancel")
+    a.settle()
+    a.js("$$('.renew button.row')[0].click()")
+    a.sheet("macOS Tahoe 26")
+    a.press("OK")
+    a.expect("after Cancel the list is still there, and its buttons work", "$$('.renew .btn').length === 2 && on('Update...') && document.documentElement.dataset.page === 'updates'")
+
+    def update():
+        a.press("Update...", "sheet")
+        a.press("Update")
+        a.until(lambda: a.js("return document.documentElement.dataset.page === 'updated' || (!!sheet() && on('OK'))"), 60, "the end of the update")
+        a.on("updated")
+
+    update()
+    a.click("#sidebar [data-do='area updates']")
+    a.on("updates")
+    a.wait("$('.renew')", 20)
+    a.expect("the update is not offered twice", "!buttons('Update...').length", "updates after the update")
+    a.click("#toolbar [aria-label=Back]")
     a.on("updated")
+    a.press("Undo the Update...", "sheet")
+    a.press("Go Back")
+    a.sheet("The earlier files are back")
+    a.press("OK")
+    a.on("updates")
+    a.wait("$('.renew')", 20)
+    a.expect("after going back the update is offered again", "/^OpenCore 1.0.8/.test(text('.renew .row b')) && on('Update...')", "updates after going back")
+    a.check("the files from before are back", files_of(efi) == before)
+    update()
     a.expect("the page belongs to this area", "text('#toolbar h1') === 'Updates' && /WD Blue SN570/.test(text('.stage')) && /choose Backups/.test(text('.lines')) && !!$('#sidebar [aria-current=page]')", "after the update")
     a.check("OpenCore is new and the settings stay", len(files_of(efi)["EFI/OC/OpenCore.efi"]) > 10000 and config(efi)["Misc"]["Boot"]["Timeout"] == 5)
     a.check("the stick keeps the old one", files_of(stick) == before)
@@ -3801,20 +5051,22 @@ def mac_files(a):
     a.on("repairs")
     a.check("the drive has it too, once", len(patches(efi)) == len(patches(stick)) == 1)
 
-    # A change that did not help goes back.
-    before_first = files_of(stick)
+    # A change that did not help goes back. OpenCore puts the drive in front that it was started from, so this one is never made on the stick.
+    before_first, on_stick_first = files_of(efi), files_of(stick)
     started(int(time.time()) - 1, from_stick=True)
     time.sleep(1.1)
     a.wait("$$('.tile-card').length === 8", 20)
     a.click("[data-problem=windows]")
     a.on("repair")
-    a.press("Put on the Stick...", "sheet")
-    a.press("Put on the Stick")
+    fits_window(a, "windows")
+    a.press("Change the Files...", "sheet")
+    a.expect("the question names the drive", "/It goes on the drive with macOS/.test(text('.panel'))", "the question before a change of the drive")
+    a.press("Change the Files")
     a.wait("text('.head h2') === 'The change is ready. Start with it'", 20)
-    a.check("OpenCore puts itself in front", config(stick)["Misc"]["Boot"]["LauncherOption"] == "Full")
+    a.check("OpenCore puts itself in front, on the drive", config(efi)["Misc"]["Boot"]["LauncherOption"] == "Full" and config(efi)["UEFI"]["Quirks"]["RequestBootVarRouting"] is True and files_of(stick) == on_stick_first)
     a.press("It Did Not Help")
     a.wait("text('.head h2') === 'Windows has put itself in front'", 20)
-    a.check("the change is gone again", files_of(stick) == before_first)
+    a.check("the change is gone again", files_of(efi) == before_first)
     a.press("Back", "repairs")
 
     # Every problem has a page that fits.
@@ -3839,8 +5091,14 @@ def mac_files(a):
     a.press("Update Anyway...")
     a.sheet("Put the files of WD Blue SN570 on SanDisk Ultra?")
     a.press("Update the Stick")
-    a.wait("/same files as the drive/.test(text('.caption'))", 30)
-    oc = lambda place: {name: data for name, data in files_of(place).items() if name.startswith("EFI/")}
+    a.wait("/fit the ones on the drive/.test(text('.caption'))", 30)
+    def oc(place):
+        """The files, without the two settings that are right for a stick and wrong for a drive, or the other way round."""
+        all_of = {name: data for name, data in files_of(place).items() if name.startswith("EFI/")}
+        settings = plistlib.loads(all_of["EFI/OC/config.plist"])
+        kept.append((settings["Misc"]["Boot"].pop("Timeout"), settings["Misc"]["Debug"].pop("Target")))
+        return {**all_of, "EFI/OC/config.plist": settings}
+    kept = []
     a.check("both have the same files now", oc(stick) == oc(efi))
     a.js("$$('[data-back]').at(-1).click()")
     a.sheet("Go back to the files from")
@@ -3857,30 +5115,50 @@ def mac_files(a):
     a.sheet("The copy is saved")
     a.press("OK")
     a.check("the copy is complete", oc(out) == oc(efi))
-    # A change that did not help, and the stick was changed after it. The question must end all the same.
-    a.click("#sidebar [data-do='area repairs']")
-    a.wait("$$('.tile-card').length === 8", 20)
-    a.click("[data-problem=windows]")
-    a.on("repair")
-    a.press("Put on the Stick...", "sheet")
-    a.press("Put on the Stick")
+
+    # Nobody knows yet if macOS starts with the new files of the stick. After a start from it, they can go on the drive.
+    a.expect("files that macOS has not started with stay on the stick", "!buttons('Copy to the Drive...').length && /not the same/.test(text('.caption'))")
+    time.sleep(1.1)
+    started(int(time.time()) + 60, from_stick=True)
+    a.again()
+    a.on("overview")
+    a.wait("on('Check Again') || on('Continue')", 20)
+    a.click("#sidebar [data-do='area backups']")
+    a.on("backups")
+    def to_drive():
+        a.wait("on('Copy to the Drive...')", 20)
+        a.press("Copy to the Drive...", "sheet")
+        a.expect("the question names both", "text('.panel h2') === 'Put the files of SanDisk Ultra on WD Blue SN570?' && /files from before are kept/.test(text('.panel'))", "to the drive")
+        a.press("Copy to the Drive")
+        a.sheet("The drive has the files of the stick now")
+        a.press("OK")
+        a.wait("/fit the ones on the drive/.test(text('.caption')) && !buttons('Copy to the Drive...').length", 20)
+        a.check("the drive has the files of the stick", oc(efi) == oc(stick))
+        a.check("the menu of the drive goes on by itself, and nothing writes a log there", kept[-2][0] != 0 and kept[-2][1] != 67, kept[-2:])
+        a.expect("the way back is in the list", "/Before the files of the stick/.test(text('.copies'))")
+
+    a.press("Copy to the Drive...", "sheet")
+    a.press("Cancel")
+    a.check("Cancel changes nothing on the drive", files_of(efi) == before)
+    to_drive()
+    # A change that did not help, and the drive was changed after it. The question must end all the same.
+    to_problem(a, "windows")
+    a.press("Change the Files...", "sheet")
+    a.press("Change the Files")
     a.wait("text('.head h2') === 'The change is ready. Start with it'", 20)
     a.click("#sidebar [data-do='area backups']")
     a.on("backups")
-    a.wait("on('Update the Stick...') || on('Look and Copy...')", 20)
-    if a.js("return on('Look and Copy...')"):
-        a.press("Look and Copy...")
-        a.wait("on('Update the Stick...')", 20)
-    a.press("Update the Stick...", "sheet")
-    if a.js("return on('Update Anyway...')"):
-        a.press("Update Anyway...")
-        a.sheet("Put the files of WD Blue SN570 on SanDisk Ultra?")
-    a.press("Update the Stick")
-    a.wait("/same files as the drive/.test(text('.caption'))", 30)
-    a.click("#sidebar [data-do='area repairs']")
-    a.wait("$$('.tile-card').length === 8", 20)
-    a.click("[data-problem=windows]")
-    a.on("repair")
+    a.wait("$('.copies')", 20)
+    a.expect("OpenCore in front of Windows is a matter of the drive, so the stick still fits", "/fit the ones on the drive/.test(text('.caption')) && !buttons('Copy to the Drive...').length")
+    a.click("#sidebar [data-do='area startup']")
+    a.on("startup")
+    a.wait("$('.starts select')", 20)
+    a.js("const s = $('[data-choose=wait]'); s.value = '15'; s.dispatchEvent(new Event('change', { bubbles: true }))")
+    a.press("Review and Save...", "sheet")
+    a.press("Save" if a.js("return on('Save')") else "Save Anyway")
+    a.sheet("Saved")
+    a.press("OK")
+    to_problem(a, "windows")
     a.press("It Did Not Help")
     a.sheet("The change is still in the files")
     a.shot("changed again since then")
@@ -3896,7 +5174,369 @@ def mac_files(a):
     a.check("the page has no errors", not a.errors(), a.errors())
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (mac, mac_files, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_known, real_ports_many, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_return, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
+def mac_sleep(a):
+    """A laptop that does not wake up. The settings of macOS change only after a question, and come back exactly as they were."""
+    laptop = "MacBookPro16,1"
+
+    def now(log=None, booted=None, typed=True, **more):
+        booted = {"sysctl -n kern.boottime": f"{{ sec = {booted}, usec = 1 }} Thu"} if booted else {}
+        made_up_mac.write(a.home / "mac.json", model=laptop, log=log, also=made_up_mac.sleeps(typed=typed) | booted, **more)
+
+    def look():
+        a.again()
+        a.on("overview")
+        a.wait("on('Check Again') || on('Continue')", 20)
+        if a.js("return on('Continue')"):
+            a.press("Continue")
+            a.wait("on('Check Again')", 20)
+
+    # macOS never says why, so the page does not say it either. The person does.
+    now(made_up_mac.no_waking(), int(time.time()) - 600, typed=False)
+    look()
+    to_problem(a, "sleep")
+    a.expect("it says only what macOS wrote down", "text('.head h2') === 'macOS wrote down no waking' && $$('.night li').length === 2 && /Did not wake up/.test(text('.night')) && on('It Does Not Wake Up') && !$('[data-card]')")
+    fits_window(a, "no waking")
+    a.press("It Does Not Wake Up")
+    a.wait("on('Change Sleep Settings...')", 20)
+    a.expect("the page says that it can be the reason", "text('.head h2') === 'Hibernation can be the reason' && /changes three settings of macOS, not the startup files/.test(text('.mend')) && /If the battery runs empty, unsaved work is lost/.test(text('.mend'))")
+    fits_window(a, "sleep without hibernating")
+    a.press("Change Sleep Settings...", "sheet")
+    a.expect("the question names every setting", "text('.panel h2') === 'Sleep without hibernating?' && $$('.asked .row').length === 3 && text('.named') === 'In macOS: hibernatemode, standby, autopoweroff'")
+    fits_window(a, "the question before")
+    a.press("Cancel")
+    a.expect("Cancel changes nothing", "on('Change Sleep Settings...')")
+    a.press("Change Sleep Settings...", "sheet")
+    a.press("Change Settings")
+    a.sheet("The sleep settings were not changed")
+    a.shot("the password was not typed")
+    a.press("OK")
+    a.expect("the change is still offered", "on('Change Sleep Settings...')")
+
+    now(made_up_mac.no_waking(), int(time.time()) - 600)
+    a.press("Change Sleep Settings...", "sheet")
+    a.press("Change Settings")
+    a.wait("text('.head h2') === 'Let it sleep for a night'", 20)
+    a.expect("Undo and what to do now are there", "/macOS sleeps without hibernating/.test(text('.mend')) && on('Undo...') && on('Done')")
+    fits_window(a, "changed, with Undo")
+
+    # The PC started anew after the change, and no log tells of a sleep.
+    now(made_up_mac.no_waking(), int(time.time()) + 200)
+    look()
+    a.expect("the overview asks too", "/Did the change for sleep help/.test(text('.checks'))")
+    to_problem(a, "sleep")
+    a.expect("it asks if it helped", "text('.head h2') === 'Did it help?' && on('It Did Not Help') && on('It Works Now')")
+    a.shot("a start after the change")
+
+    # The same thing again: only one answer is possible.
+    now(made_up_mac.no_waking(ahead=2), int(time.time()) + 36000)
+    look()
+    to_problem(a, "sleep")
+    a.expect("a night without a waking can't be a yes", "text('.head h2') === 'Did it help?' && $('.night') && !on('It Works Now')")
+    fits_window(a, "did it help")
+    a.press("It Did Not Help")
+    a.wait("text('.head h2') === 'Something else keeps it from waking up'", 20)
+    a.expect("the settings are back, and other ways come first", "$('.lines') && on('Change Sleep Settings...') && !buttons('Undo...').length")
+    fits_window(a, "it did not help")
+
+    # Once more, and the PC wakes up. Undo stays on the page.
+    now(None, int(time.time()) - 600, wakes=())
+    look()
+    to_problem(a, "sleep")
+    a.press("It Does Not Wake Up")
+    a.wait("on('Change Sleep Settings...')", 20)
+    a.press("Change Sleep Settings...", "sheet")
+    a.press("Change Settings")
+    a.wait("text('.head h2') === 'Let it sleep for a night'", 20)
+    now(None, int(time.time()) + 200, wakes=())
+    look()
+    to_problem(a, "sleep")
+    a.press("It Works Now")
+    a.sheet("Good")
+    a.press("OK")
+    to_problem(a, "sleep")
+    a.wait("on('Undo...')", 20)
+    a.press("Undo...", "sheet")
+    a.shot("the question before Undo")
+    a.press("Undo")
+    a.wait("!buttons('Undo...').length", 20)
+    kept = json.loads(next(a.home.rglob("installed.json")).read_text())
+    a.check("nothing is left of the change", kept["no_hibernation"] is None, kept["no_hibernation"])
+
+
+def mac_agent(a):
+    """In macOS too, a person finds how to connect an AI agent, and what it can do there."""
+    built = Path(a.binary)
+
+    def place(folder):
+        """The program runs from another folder, as an app in macOS does."""
+        folder.mkdir(parents=True)
+        shutil.copy(built, folder / "hackbook")
+        shutil.copy(built.with_name("hackbook-cli"), folder / "hackbook-cli")
+        a.binary = folder / "hackbook"
+        a.again()
+        a.on("overview")
+        a.wait("on('Check Again') || on('Continue')", 20)
+
+    def to_agent():
+        a.click("#sidebar [data-do='area repairs']")
+        a.on("repairs")
+        a.wait("$$('.tile-card').length === 8", 20)
+
+    # The way to the app has a space in it.
+    app = a.home / "My Apps/Hackbook.app/Contents/MacOS"
+    place(app)
+    a.press("Continue")
+    a.wait("on('Check Again')", 20)
+    to_agent()
+    a.expect("Repairs has a way to an agent", "on('Connect an AI Agent...') && on('Open the Editor...')")
+    fits_window(a, "repairs with the agent")
+    a.press("Connect an AI Agent...")
+    a.sheet("Connect an AI Agent")
+    a.expect("it says what an agent can do here", "/look at this hackintosh/.test(text('.panel')) && !/build or repair startup files/.test(text('.panel')) && /your serial numbers or your password/.test(text('.safe'))")
+    a.expect("a path with a space is one word in the terminal", f"$('.command code').textContent === `claude mcp add --scope user hackbook -- '{app}/hackbook-cli' mcp`")
+    a.expect("the settings file has the plain path", f"JSON.parse($$('.command code')[1].textContent).mcpServers.hackbook.command === '{app}/hackbook-cli'")
+    fits_window(a, "agent in macOS")
+    a.press("Done")
+    a.on("repairs")
+    a.press("Settings", "sheet")
+    a.expect("the settings say it too", "/find out what does not work here/.test(text('.panel'))")
+    a.press("Set Up...")
+    a.sheet("Connect an AI Agent")
+    a.press("Done")
+    a.sheet("Settings")
+    a.press("Done")
+
+    # macOS runs an app that was only downloaded from a folder that is gone later.
+    place(a.home / "AppTranslocation/6E1C/d/Hackbook.app/Contents/MacOS")
+    to_agent()
+    a.press("Connect an AI Agent...")
+    a.sheet("Connect an AI Agent")
+    a.expect("a path that is gone later is not given", "/Move Hackbook to Applications first/.test(text('.panel')) && !$('.command')")
+    fits_window(a, "agent before Applications")
+    a.press("Done")
+    a.on("repairs")
+
+
+def mac_repairs(a):
+    """Repairs that go another way than usual: a stick that comes at the wrong moment, a no that becomes a yes, and an
+    OpenCore that does not say where it was started from."""
+    efi, stick, started = installed(a)
+    settings = config(efi)
+    options = settings["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]
+    options["boot-args"] += " alcid=99"
+    (efi / "EFI/OC/config.plist").write_bytes(plistlib.dumps(settings))
+    shutil.copytree(efi, stick)
+    first = files_of(efi)
+    sound = lambda place: config(place)["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"].split()
+
+    def restart(ahead=0, **more):
+        """`ahead`: two starts in the same minute count as one, so a later one can be some seconds in the future."""
+        time.sleep(1.1)
+        started(int(time.time()) + ahead, **more)
+        time.sleep(1.1)
+        a.again()
+        a.on("overview")
+        a.wait("on('Check Again') || on('Continue') || on('Look and Copy...')", 20)
+
+    # Backups is left before its list is there, and the stick comes after that.
+    restart(there=False)
+    a.click("#sidebar [data-do='area backups']")
+    a.on("backups")
+    a.press("Look and Copy...")
+    a.wait("$('.copies') && /Plug it in/.test(text('.caption'))", 20)
+    a.click("#sidebar [data-do='area repairs']")
+    a.on("repairs")
+    slow(a, "home_backups", 2000)
+    a.click("#sidebar [data-do='area backups']")
+    a.on("backups")
+    a.click("#sidebar [data-do='area repairs']")
+    a.on("repairs")
+    time.sleep(2.5)
+    started(int(time.time()) - 60)
+    a.click("#sidebar [data-do='area backups']")
+    a.wait("/SanDisk Ultra/.test(text('.caption'))", 20)
+    a.expect("a stick that came later is seen", "/fit the ones on the drive/.test(text('.caption')) && !buttons('Copy to the Drive...').length", "the stick came later")
+
+    # The page names the drive, and then there is a stick.
+    started(int(time.time()) - 60, there=False)
+    to_problem(a, "sleep")
+    a.press("Change the Files...", "sheet")
+    started(int(time.time()) - 60)
+    a.press("Change the Files")
+    a.sheet("There is a USB stick now")
+    a.shot("a stick at the wrong moment")
+    a.press("OK")
+    a.wait("on('Put on the Stick...')")
+    a.check("nothing was changed", files_of(efi) == files_of(stick) == first)
+
+    # No sound, and then it was only turned down.
+    a.click("#sidebar [data-do='area overview']")
+    a.on("overview")
+    if a.js("return on('Continue')"):
+        a.press("Continue")
+    a.wait("on('Play a Sound')", 20)
+    a.press("Play a Sound")
+    a.sheet("Do you hear the music?")
+    a.press("No Sound")
+    a.wait("$('[data-row=sound][data-act=look]')")
+    a.click("[data-row=sound]")
+    a.on("repair")
+    a.expect("a no can be taken back", "text('.head h2') === 'Try other settings for the sound' && on('It Works Now') && !buttons('It Did Not Help').length", "after a no")
+    a.press("It Works Now")
+    a.sheet("Good")
+    a.press("OK")
+    a.on("repairs")
+    a.click("#sidebar [data-do='area overview']")
+    a.on("overview")
+    a.expect("the overview knows it", "/You heard it today/.test(text('.checks'))")
+
+    # The settings on the stick did not help, and then they did after all. They have to go on the drive.
+    to_problem(a, "sound")
+    number = a.js("return text('.mend b, .options b').match(/[0-9]+/)[0]")
+    a.press("Put on the Stick...", "sheet")
+    a.press("Put on the Stick")
+    a.wait("text('.head h2') === 'The change is ready. Start with it'", 20)
+    a.check("only the stick has the new number", f"alcid={number}" in sound(stick) and "alcid=99" in sound(efi), (sound(stick), sound(efi)))
+    restart(from_stick=True)
+    to_problem(a, "sound")
+    a.expect("it asks after a start from the stick", "text('.head h2') === 'Did it help?' && on('It Did Not Help')")
+    a.press("It Did Not Help")
+    a.wait("/^Try the next settings|^You have tried all/.test(text('.head h2'))", 20)
+    a.press("It Works Now", "sheet")
+    a.expect("a late yes leads to the drive too", "text('.panel h2') === 'Make the same change on the drive?'", "a late yes")
+    a.press("Change the Drive")
+    a.sheet("The drive has the change too")
+    a.press("OK")
+    a.check("the drive has the number", f"alcid={number}" in sound(efi) and "alcid=99" not in sound(efi), sound(efi))
+
+    # Nobody knows where macOS was started from.
+    to_problem(a, "sleep")
+    a.press("Put on the Stick...", "sheet")
+    a.press("Put on the Stick")
+    a.wait("text('.head h2') === 'The change is ready. Start with it'", 20)
+    restart(200, from_stick=True, tells=False)
+    to_problem(a, "sleep")
+    a.expect("Hackbook says that it does not know, and asks", "text('.head h2') === 'Did it help?' && /does not say where it was started from/.test(text('.head p')) && on('Change the Drive...')")
+    fits_window(a, "nobody knows the start")
+    a.click("#sidebar [data-do='area backups']")
+    a.on("backups")
+    a.wait("$('.copies') && on('Update the Stick...')", 20)
+    a.expect("no copy is called not started, and the files of the stick are not offered", "!/Not started with yet|Restart to try them/.test(text('.copies')) && !buttons('Copy to the Drive...').length")
+    a.press("Update the Stick...")
+    a.sheet("Has macOS started with these files?")
+    a.press("Cancel")
+
+    # More sockets than macOS can use: the longest list of steps.
+    started(int(time.time()) - 60, more={"sockets": 16})
+    a.click("#sidebar [data-do='area overview']")
+    a.on("overview")
+    a.press("Check Again")
+    a.wait("$('[data-row=usb]') && on('Check Again')", 20)
+    to_problem(a, "usb")
+    a.expect("too many sockets are told", "text('.head h2') === 'There are more sockets than macOS can use' && /Copy to the Drive/.test(text('.lines')) && /Yes, macOS is running/.test(text('.lines'))")
+    fits_window(a, "too many sockets")
+    a.check("the page has no errors", not a.errors(), a.errors())
+
+
+def told(a):
+    """The lines on the sheet: {label: value}. What can be typed or chosen counts as it is."""
+    return a.js("""return Object.fromEntries($$('.public .row').map((r) => {
+        const field = r.querySelector('input, select');
+        return [plain(r.firstElementChild.firstChild.textContent), plain(!field ? r.querySelector('b').textContent : field.value && (field.selectedOptions?.[0].textContent ?? field.value))];
+    }))""")
+
+
+def opened_page(a):
+    """What would be in the browser now: {field: text}."""
+    file = a.home / "browser.txt"
+    a.until(file.exists, 5, "the address")
+    address = file.read_text()
+    file.unlink()
+    a.check("only the form of Hackbook is opened", address.startswith("https://github.com/aalmamunsikder/hackbook/issues/new?template=real-pc.yml&") and len(address) <= 2000, address)
+    return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(address).query))
+
+
+def tell(a):
+    """What others can read about this PC, in macOS. The person sees every line first."""
+    a.on("overview")
+    a.wait("on('Continue')", 20)
+    a.expect("the first page does not ask for a report", "!on('Tell Others How It Went...')")
+    a.press("Continue")
+    a.wait("on('Check Again')", 20)
+    fits_window(a, "overview with the button")
+    a.press("Tell Others How It Went...")
+    a.sheet("Tell others how it went")
+    lines = told(a)
+    a.check("every line is known, and the PC is empty because macOS says it is a Mac", {name: text for name, text in lines.items() if name != "Hackbook"} == {
+        "Maker and model": "", "Processor": "Intel Core i5-10400", "Graphics": "AMD Radeon RX 6600", "macOS": "Sequoia 15.8.4", "How far it came": "macOS is installed and runs",
+        "Works": "Picture, Wi-Fi and Bluetooth, USB sockets, start without the stick", "Needs a look": "Sleep: it wakes up by itself", "Not tried or not sure": "Sound, Apple Account"}, lines)
+    a.expect("it says what is never sent", "/Never sent: serial numbers, your name/.test(text('.never-sent')) && /nothing is public until you send it there/.test(text('.never-sent'))")
+    a.type(".public input", "MSI MAG B460 TOMAHAWK")
+    fits_window(a, "tell others")
+    a.press("Copy Text")
+    a.expect("copying keeps the sheet open", "sheet() && on('Copied')", "copied")
+    a.wait("on('Copy Text')", 4)
+    a.check("nothing is opened before the person wants it", not (a.home / "browser.txt").exists())
+    a.press("Open on GitHub...")
+    form = opened_page(a)
+    a.check("the form has the same lines", form.get("pc") == "MSI MAG B460 TOMAHAWK" and form.get("how-far") == lines["How far it came"] and form.get("works") == lines["Works"] and form.get("look") == lines["Needs a look"], form)
+    a.check("no drive is named", "WD Blue" not in json.dumps(form) and "iMac" not in json.dumps(form), form)
+    a.settle()
+    a.click("#sidebar [data-do=help]")
+    a.sheet("Get Help")
+    fits_window(a, "help with the button", ("usual",))
+    a.press("Tell Others How It Went...")
+    a.sheet("Tell others how it went")
+    a.press("Cancel")
+    a.settle()
+    a.check("Cancel opens nothing", not (a.home / "browser.txt").exists() and not a.js("return !!sheet()"))
+
+
+def real_tell(a):
+    """After a start that stopped, and without any start."""
+    a.press("Check This PC", "check")
+    result(a)
+    a.click("#sidebar [data-do=help]")
+    a.sheet("Get Help")
+    a.press("Tell Others How It Went...")
+    a.sheet("Tell others how it went")
+    lines = told(a)
+    a.check("what Hackbook does not know is asked", lines.get("How far it came") == "" and lines.get("Processor") == "Intel Core i7-6700K" and "macOS" not in lines, lines)
+    fits_window(a, "tell others, nothing known")
+    a.js("const s = $('.public select'); s.value = 'installer'; s.dispatchEvent(new Event('change', { bubbles: true }))")
+    a.press("Open on GitHub...")
+    form = opened_page(a)
+    a.check("the choice of the person is in the form", form.get("how-far") == "The installer started", form)
+
+    drive = a.home / DRIVES["real-tell"][0]
+    drive.parent.mkdir(parents=True, exist_ok=True)
+    other_files(a).rename(drive)
+    write_log(drive, 0, START, MENU, MACOS)
+    a.again()
+    a.on("welcome")
+    a.click("[data-why]")
+    a.on("why")
+    a.press("Choose...", "shown")
+    a.pick("Waiting for root")
+    a.type("#last-line", "Still waiting for root device")
+    a.press("Continue", "answer")
+    a.press("It Did Not Help")
+    a.wait("on('Tell Others How It Went...')", 20)
+    time.sleep(.5)  # a new page ignores the second click of a double click
+    a.press("Tell Others How It Went...")
+    a.until(lambda: a.js("return !!sheet()"), 20, "the look at this PC")
+    a.sheet("Tell others how it went")
+    lines = told(a)
+    a.check("after a stop there is the last line and what was tried", lines.get("How far it came") == "It stopped while text was running" and lines.get("Last on the screen") == "Still waiting for root device" and lines.get("Tried so far") == "Another USB socket" and "Works" not in lines, lines)
+    a.check("the parts are there although nobody has checked this PC since the start", lines.get("Processor") == "Intel Core i7-6700K" and lines.get("Graphics") == "AMD Radeon RX 6600", lines)
+    fits_window(a, "tell others after a stop", scrolls=True)
+    a.js("const f = $('.public [data-line=last]'); f.value = 'en0 00:11:22:33:44:55 <b>&title=x'; f.dispatchEvent(new Event('input', { bubbles: true }))")
+    a.press("Open on GitHub...")
+    form = opened_page(a)
+    a.check("a network address is taken out, and nothing else can be put into the address", form.get("last") == "en0 [taken out] <b>&title=x" and form.get("title", "").startswith("[PC] "), form)
+
+
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (tell, real_tell, mac, mac_files, mac_repairs, mac_sleep, mac_agent, real_light_sleep, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_known, real_ports_many, real_ports_by_hand, real_ports_old_files, real_ports_closing, real_ports_two_controllers, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_bluetooth, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_seen, real_return, real_again, real_bios, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

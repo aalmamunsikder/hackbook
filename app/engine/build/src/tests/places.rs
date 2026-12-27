@@ -170,7 +170,7 @@ fn linux_drives_are_recognised() {
     link("sys/dev/block/252:1", locked_usb);
     link("sys/dev/block/7:0", looped);
     write("dev/sdb1", "");
-    link("dev/disk/by-uuid/34D3-D86D", "dev/sdb1");
+    link("dev/disk/by-uuid/1234-ABCD", "dev/sdb1");
     link("dev/disk/by-uuid/0a1b", "dev/dm-0");
     write(
         "proc/self/mountinfo",
@@ -202,7 +202,7 @@ fn linux_drives_are_recognised() {
     assert_eq!(is_drive_root(&root, Path::new("/data/USB disk")), Tri::Yes);
     assert_eq!(is_drive_root(&root, Path::new("/data/USB disk/x")), Tri::No);
     // Each stick has its own number, also if two of them get the same path.
-    assert_eq!(volume(&root, Path::new("/data/USB disk/EFI")).as_deref(), Some("34D3-D86D"));
+    assert_eq!(volume(&root, Path::new("/data/USB disk/EFI")).as_deref(), Some("1234-ABCD"));
     assert_eq!(volume(&root, Path::new("/home/x")).as_deref(), Some("0a1b"), "Btrfs is found by its name");
     assert_eq!(volume(&root, Path::new("/data/card/x")), None);
     assert_eq!(volume(&root, Path::new("/tmp/x")), None);

@@ -11,6 +11,7 @@
 //! | The last finished files after a restart | [`IdentityStore::last_files`] |
 //! | Whether the files for one macOS are still there | [`IdentityStore::last_files_of`] |
 //! | Whether a stick was left half finished | [`StickNote`] |
+//! | A restart into the BIOS, and the way back | [`firmware`] |
 //! | What the running macOS says about itself | [`mac::look`] |
 //! | English words for the errors | [`texts`] |
 //!
@@ -124,6 +125,9 @@
 
 mod admin;
 mod checker;
+pub mod firmware;
+#[cfg(any(windows, hackbook_check_windows))]
+mod firmware_windows;
 mod folders;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod frames;
@@ -143,6 +147,8 @@ mod tests;
 
 pub use admin::{AdminError, AdminTables};
 pub use checker::{SettingsChecker, CAN_CHECK, Opinion};
+#[cfg(any(windows, hackbook_check_windows))]
+pub use firmware_windows::ThisWindows;
 pub use folders::{real_place, Folders, FoldersError};
 pub use helper::{is_administrator, run_helper_if_asked, HELPER_ARGUMENT};
 pub use identity::{fresh_random, IdentityStore, PcKey, StoreError};

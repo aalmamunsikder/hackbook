@@ -212,6 +212,8 @@ export async function stopStick(app, closing = false) {
 
 /** Failures that the person can clear up, and then the same job can go on. */
 const AGAIN = ["no_password", "no_internet", "no_space"];
+/** Some of the others help themselves too, such as a file that a virus scanner held. Then their own words say so. */
+const mayAgain = ({ kind, body } = {}) => AGAIN.includes(kind) || (kind === "other" && /\btry again\b/i.test(body));
 const yesNo = (app, title, body, yes) => app.sheet({ title, body, buttons: [{ label: "Cancel", value: false }, { label: yes, kind: "primary", value: true }], cancel: false });
 
 // ---------------------------------------------------------------- the startup files
@@ -236,7 +238,7 @@ export const build = working({
   async explain(app, error) {
     const { state } = app;
     if (error?.stopped) return false;
-    if (AGAIN.includes(error?.kind)) return yesNo(app, error.title, error.body, "Try Again");
+    if (mayAgain(error ?? {})) return yesNo(app, error.title, error.body, "Try Again");
     if (error?.kind === "start_not_known") {
       state.direct = false;
       return askStart(app);

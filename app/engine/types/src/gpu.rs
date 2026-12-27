@@ -104,6 +104,11 @@ hw_enum! {
     } or Unknown
 }
 
+hw_enum! {
+    /// A video port of Intel's built-in graphics, as Linux names its data wire: `dpb`, `tc1`.
+    VideoPort { A, B, C, D, E, Tc1, Tc2, Tc3, Tc4, Tc5, Tc6 } or Unknown
+}
+
 impl GpuFamily {
     /// GCN cards older than Polaris. The newer Mac Pro models do not suit them.
     pub const fn is_older_gcn(self) -> bool {
@@ -128,6 +133,10 @@ pub struct Gpu {
     pub large_bar: Fact<bool>,
     /// The firmware showed its first picture on this device.
     pub boot_display: Tri,
+    /// The ports that lead to HDMI sockets and to nothing else, used or not. Only Linux tells them, and only for
+    /// Intel's built-in graphics. Empty means not known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hdmi_ports: Vec<VideoPort>,
 }
 
 impl Gpu {
@@ -143,6 +152,7 @@ impl Gpu {
             codename: Fact::default(),
             large_bar: Fact::default(),
             boot_display: Tri::Unknown,
+            hdmi_ports: Vec::new(),
         }
     }
 

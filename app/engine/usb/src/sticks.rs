@@ -25,6 +25,11 @@ const ARRIVAL_LIMIT: Duration = Duration::from_secs(15 * 60);
 const CONFIRM_LIMIT: Duration = Duration::from_secs(2 * 60);
 /// After waking up, the system finds drives again that were there all the time.
 const SETTLE_TIME: Duration = Duration::from_secs(30);
+/// A stick that is plugged in so often within this time has no good connection. Once or twice is what we ask for.
+const ARRIVALS_MANY: usize = 3;
+const ARRIVALS_TIME: Duration = Duration::from_secs(3 * 60);
+/// So long a job that ended because the stick was gone still counts against its connection.
+const LOSS_TIME: Duration = Duration::from_secs(60 * 60);
 /// The two clocks differ by more than this only if the computer has slept.
 const SLEEP_NOTICED: Duration = Duration::from_secs(2);
 
@@ -82,7 +87,7 @@ pub struct StickView {
     pub size_bytes: u64,
     /// `Eligible`, `NeedsReplug` or `Blocked`.
     pub verdict: Verdict,
-    /// Why it can't be used. The text is in [`crate::texts`].
+    /// Why it can't be used, or that its connection is not steady. The text is in [`crate::texts`].
     pub message: Option<Message>,
     pub volumes: Vec<VolumeView>,
     /// A hard drive, an SSD or a very large stick. Only with [`Allowed::ExternalToo`].
@@ -205,11 +210,18 @@ struct Looked {
     look: Look,
 }
 
+/// Maker, model, serial number and size.
+type Who = (String, String, String, u64);
+
 #[derive(Default)]
 struct State {
     known: Vec<Known>,
     /// Drives that were there from the start, but could not be read then.
     unclear: BTreeSet<String>,
+    /// When a drive was plugged in.
+    arrivals: BTreeMap<Who, Vec<Duration>>,
+    /// When a job ended because a drive was gone.
+    losses: BTreeMap<Who, Vec<Duration>>,
     service: String,
     slept: Duration,
     /// Until then nothing counts as plugged in.
@@ -273,6 +285,7 @@ impl Sticks {
         if !reading.unclear.is_empty() {
             hidden.insert(Hide::NotSure, reading.unclear.len());
         }
+        let state = &*state;
         for drive in &reading.drives {
             let Some(known) = state.known.iter().find(|known| known.hardware == drive.identity.hardware) else { continue };
             match self.judge(drive, known) {
@@ -280,7 +293,7 @@ impl Sticks {
                     let count = hidden.entry(why).or_default();
                     *count = count.saturating_add(1);
                 }
-                verdict => sticks.push(self.view(drive, known, verdict)),
+                verdict => sticks.push(self.view(drive, known, verdict, self.came_often(state, &drive.identity.hardware))),
             }
         }
         let hidden = hidden.into_iter().map(|(why, count)| HiddenDrives { why, count, message: hidden_key(why) }).collect();
@@ -305,10 +318,11 @@ impl Sticks {
             return Err(Problem::Changed.into());
         }
         let mut state = self.state();
+        let often = self.came_often(&state, &after.identity.hardware);
         let known = state.known.iter_mut().find(|known| known.id == id).ok_or(Problem::UnknownStick)?;
         known.looked = Some(Looked { identity: after.identity.clone(), look: found });
         let verdict = self.judge(&after, known);
-        Ok(self.view(&after, known, verdict))
+        Ok(self.view(&after, known, verdict, often))
     }
 
     /// The person has decided. [`Self::look`] has to come first.
@@ -403,6 +417,32 @@ impl Sticks {
         verdict(&facts, self.needed, self.has_arrived(known), self.allowed())
     }
 
+    /// It came and went several times a moment ago, or it was lost in the middle of a job.
+    pub(crate) fn has_left(&self, hardware: &Hardware) -> bool {
+        let state = self.state();
+        self.came_often(&state, hardware) || self.count(&state.losses, hardware, LOSS_TIME) > 0
+    }
+
+    /// How the job with this drive ended. The next one has to know if its connection was lost.
+    pub(crate) fn note_end<T>(&self, hardware: &Hardware, result: Result<T, Problem>) -> Result<T, Problem> {
+        let mut state = self.state();
+        match &result {
+            Err(Problem::Removed) => state.losses.entry(who(hardware)).or_default().push(self.clock.now().all),
+            Ok(_) => drop(state.losses.remove(&who(hardware))),
+            Err(_) => {}
+        }
+        result
+    }
+
+    fn came_often(&self, state: &State, hardware: &Hardware) -> bool {
+        self.count(&state.arrivals, hardware, ARRIVALS_TIME) >= ARRIVALS_MANY || self.count(&state.losses, hardware, LOSS_TIME) > 1
+    }
+
+    fn count(&self, all: &BTreeMap<Who, Vec<Duration>>, hardware: &Hardware, within: Duration) -> usize {
+        let now = self.clock.now().all;
+        all.get(&who(hardware)).into_iter().flatten().filter(|at| now.saturating_sub(**at) <= within).count()
+    }
+
     fn has_arrived(&self, known: &Known) -> bool {
         known.arrived.is_some_and(|at| self.clock.now().all.saturating_sub(at.all) <= ARRIVAL_LIMIT)
     }
@@ -437,13 +477,16 @@ impl Sticks {
             let hardware = &drive.identity.hardware;
             if !state.known.iter().any(|known| known.hardware == *hardware) {
                 let was_there = settling || state.unclear.remove(&hardware.drive);
+                if !was_there {
+                    state.arrivals.entry(who(hardware)).or_default().push(now.all);
+                }
                 state.known.push(Known::new(drive, (!was_there).then_some(now))?);
             }
         }
         Ok(())
     }
 
-    fn view(&self, drive: &Drive, known: &Known, verdict: Verdict) -> StickView {
+    fn view(&self, drive: &Drive, known: &Known, verdict: Verdict, often: bool) -> StickView {
         let looked = known.looked.as_ref().filter(|looked| looked.identity == drive.identity).map(|looked| &looked.look);
         let volumes = drive.volumes.iter().enumerate().filter(|(_, volume)| !volume.part.as_ref().is_some_and(|p| p.container));
         let volumes = volumes.map(|(at, volume)| VolumeView {
@@ -461,7 +504,7 @@ impl Sticks {
             size: size_text(drive.identity.hardware.size),
             size_bytes: drive.identity.hardware.size,
             verdict,
-            message: self.why(verdict),
+            message: self.why(verdict).or_else(|| often.then(|| Message::info("usb.stick.unsteady"))),
             external: is_external(&drive.facts),
             ssd: is_external(&drive.facts) && is_ssd(&drive.facts, &drive.identity.hardware.name()),
             volumes: volumes.collect(),
@@ -503,6 +546,12 @@ impl Drop for Working<'_> {
         self.0.drives.done();
         self.0.working.store(false, Ordering::SeqCst);
     }
+}
+
+/// The same drive, whenever it was plugged in. Two sticks without a serial number can look like one, so this never
+/// decides anything about a drive.
+fn who(hardware: &Hardware) -> Who {
+    (hardware.vendor.clone(), hardware.model.clone(), hardware.serial.clone(), hardware.size)
 }
 
 fn not_allowed(verdict: Verdict, needed: Room) -> Problem {

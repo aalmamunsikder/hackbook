@@ -17,8 +17,8 @@ use hackbook_core::make::{Failure, FailureKind};
 use hackbook_core::pc::Pc;
 use hackbook_core::versions::Release;
 use hackbook_efi::save::{Copies, Earlier};
-use hackbook_efi::{broken, driver_words, find, At, ChangeLine, Edit, Editor, Finding, Known, KnownDriver, KnownOpenCore, Level, List, NewFile, OpenError, Page, Section, Spot, Status, OPENCORE_FILE, PICTURE_MENU};
-use hackbook_fetch::{Cancel, Catalogue, FetchFailure, Fetcher, NoProgress, Payload, SystemClock, Unpacked};
+use hackbook_efi::{broken, driver_words, find, At, ChangeLine, Edit, Editor, Finding, Known, KnownDriver, KnownOpenCore, Level, List, NewFile, OpenError, Page, Section, Spot, Status, Writing, APPLE_HFS, APPLE_HFS_OLD, OPENCORE_FILE, PICTURE_MENU};
+use hackbook_fetch::{Cache, Cancel, Catalogue, FetchError, FetchFailure, Fetcher, NoProgress, Payload, SystemClock, Unpacked};
 use hackbook_host::{Folders, IdentityStore, SettingsChecker};
 use hackbook_types::ComponentId;
 use serde::{Deserialize, Serialize};
@@ -29,8 +29,8 @@ use std::sync::{Mutex, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const OWN_DRIVERS: [&str; 4] = ["OpenRuntime.efi", "OpenHfsPlus.efi", "ResetNvramEntry.efi", PICTURE_MENU];
-/// Apple's own driver, which our builds use. It works with every OpenCore.
-const APPLE_DRIVER: (&str, &str) = ("HfsPlus.efi", "hfsplus");
+/// Apple's own drivers, of which our builds use one. They belong to no version of OpenCore.
+const APPLE_DRIVERS: [(&str, &str); 2] = [(APPLE_HFS, "hfsplus"), (APPLE_HFS_OLD, "hfspluslegacy")];
 const FILE_MOST: u64 = 128 << 20;
 const FILES_MOST: usize = 4_000;
 const CHECK_WAIT: Duration = Duration::from_secs(40);
@@ -93,7 +93,7 @@ pub(crate) fn newest_opencore() -> String {
 }
 
 /// What the list of downloads says about OpenCore and its drivers.
-fn known() -> Known {
+pub(crate) fn known() -> Known {
     let Some(catalogue) = hackbook_core::pc::catalogue() else { return Known::default() };
     known_from(catalogue)
 }
@@ -138,11 +138,18 @@ fn known_from(catalogue: &Catalogue) -> Known {
     if let Some(item) = opencore {
         drivers.extend(OWN_DRIVERS.map(|file| efi_driver(file, OPENCORE, &item.version)));
     }
-    let (file, component) = APPLE_DRIVER;
-    if part(component).is_some() {
-        drivers.push(efi_driver(file, component, ""));
-    }
-    Known { opencore: main, drivers }
+    drivers.extend(APPLE_DRIVERS.into_iter().filter(|(_, component)| part(component).is_some()).map(|(file, component)| efi_driver(file, component, "")));
+    Known { opencore: main, drivers, no_rdrand: false }
+}
+
+/// Asks the processor itself, because its generation doesn't tell. On some old ones Linux hides the command, although
+/// they have it, so this is never sure.
+fn lacks_rdrand() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    let has = std::arch::is_x86_feature_detected!("rdrand");
+    #[cfg(not(target_arch = "x86_64"))]
+    let has = true;
+    !has
 }
 
 /// The download with the files of OpenCore.
@@ -193,7 +200,8 @@ fn open_own(folders: &Folders, known: Known, id: &str) -> Result<Open, Failure> 
     let gone = || failure("The files are not there any more", "Somebody moved, deleted or changed them. If you have changed them yourself, use Choose Folder to open them.");
     let build = own_files(folders)?.into_iter().find(|build| build.info.id == id).ok_or_else(gone)?;
     builds(folders)?.verify(&build).map_err(|_| gone())?;
-    let editor = open_at(&build.folder, known)?;
+    // Hackbook makes files only for the PC that it runs on. Those from elsewhere can be for any PC.
+    let editor = open_at(&build.folder, Known { no_rdrand: lacks_rdrand(), ..known })?;
     Ok(Open { number: number(), editor, title: title_of(&build), sub: made(&build), own: Some(build), used: None })
 }
 
@@ -309,11 +317,13 @@ impl Desk {
         self.see(|editor| editor.updates().len()).ok()
     }
 
-    pub(crate) fn add_tables(&self, plan: &hackbook_types::AcpiPlan) -> Result<(), Failure> {
-        self.with(|open| plan.tables.iter().enumerate().try_for_each(|(index, table)| {
-            // The renames belong to all of them together.
-            open.editor.add_table(table, if index == 0 { &plan.patches } else { &[] }).map_err(refused)
-        }))
+    /// What the files have of the repair for a PC that wakes up by itself.
+    pub(crate) fn asleep(&self) -> Result<hackbook_efi::Asleep, Failure> {
+        self.see(|editor| editor.asleep(&RealHost))
+    }
+
+    pub(crate) fn keep_asleep(&self, plan: &hackbook_types::AcpiPlan) -> Result<(), Failure> {
+        self.with(|open| open.editor.keep_asleep(&RealHost, plan).map_err(refused))
     }
 
     /// Saves files from elsewhere at once, for a repair that the person has seen. `false` if they had all of it already.
@@ -347,6 +357,13 @@ impl Desk {
         open(&self.open).as_ref()?.own.as_ref().map(|build| build.info.id.clone())
     }
 
+    /// Belongs to exactly the files that are on the drive now, also if the settings can't be read. Nothing if somebody took
+    /// the drive out.
+    pub fn print(&self) -> Option<String> {
+        let spot = open(&self.open).as_ref().map(|open| open.editor.spot.clone());
+        spot.or_else(|| open(&self.broken).clone())?.print(&RealHost)
+    }
+
     pub fn way_to(&self, text: &str) -> Result<Vec<At>, Failure> {
         self.with(|open| Ok(open.editor.way_to(text)))
     }
@@ -357,9 +374,12 @@ impl Desk {
     }
 
     /// Belongs to exactly these files with exactly these changes, in every process. The same request
-    /// on the same files gives the same one.
+    /// on the same files gives the same one, until something is saved: that makes a new earlier version.
+    /// So nobody can repeat a change that the person has taken back.
     pub fn seal(&self) -> Result<String, Failure> {
+        let folders = folders()?;
         self.with(|open| {
+            let versions = versions(&folders, open)?;
             let editor = &open.editor;
             let mut hash = Sha256::new();
             let mut add = |part: &[u8]| {
@@ -376,6 +396,10 @@ impl Desk {
             add(&[]);
             for name in &changed.gone {
                 add(name.as_bytes());
+            }
+            add(&[]);
+            for version in &versions {
+                add(version.id.as_bytes());
             }
             Ok(hash.finalize().iter().take(12).map(|byte| format!("{byte:02x}")).collect())
         })
@@ -602,8 +626,9 @@ fn open_picked(folders: &Folders, desk: &Desk, folder: &Path) -> Result<Opened, 
 }
 
 fn repair(folders: &Folders, desk: &Desk, id: &str) -> Result<Frame, Failure> {
-    let spot = open(&desk.broken).take().ok_or_else(not_open)?;
+    let spot = open(&desk.broken).clone().ok_or_else(not_open)?;
     Copies::new(&RealHost, &folders.backups).restore(&spot, id).map_err(|e| failure(e.words().0, e.words().1))?;
+    *open(&desk.broken) = None;
     Ok(desk.put(open_any(folders, known(), &spot.efi).map_err(wrong)?))
 }
 
@@ -806,6 +831,8 @@ pub enum Check {
     Unknown { why: &'static str },
 }
 
+const BUSY: &str = "Hackbook is busy with a download, so it could not check the settings now.";
+
 fn check(folders: &Folders, editor: &Editor) -> Check {
     if !hackbook_host::CAN_CHECK {
         return Check::Unknown { why: "OpenCore's check program does not run on this system." };
@@ -816,8 +843,12 @@ fn check(folders: &Folders, editor: &Editor) -> Check {
     let _turn = match TURN.try_lock() {
         Ok(turn) => turn,
         Err(TryLockError::Poisoned(turn)) => turn.into_inner(),
-        Err(TryLockError::WouldBlock) => return Check::Unknown { why: "Hackbook is busy with a download, so it could not check the settings now." },
+        Err(TryLockError::WouldBlock) => return Check::Unknown { why: BUSY },
     };
+    // The same in another window of Hackbook, or an agent downloads something.
+    if matches!(Cache::open(&folders.downloads), Err(FetchError::AlreadyRunning)) {
+        return Check::Unknown { why: BUSY };
+    }
     let Ok(id) = variant(editor.opencore().is_some_and(|now| now.logs)).parse::<ComponentId>() else { return Check::Unknown { why: "The check program is missing." } };
     // The program comes with OpenCore. Without a network nobody should wait for long.
     let cancel = Cancel::new();
@@ -878,6 +909,8 @@ fn save_own(folders: &Folders, build: &FinishedBuild, editor: &Editor) -> Result
         gone: changed.gone.iter().map(path).collect::<Result<_, _>>()?,
     };
     let job = Job::new("edit", |_| {});
+    // The new set counts only after the app has noted it.
+    let _writing = Writing::begin();
     let new = builds(folders)?.save_edit(build, &edited, &job).map_err(|BuildStopped { error, .. }| Failure::from(&hackbook_prepare::PrepareError::from(error)))?.build;
     let used = follow(folders, build, &new)?;
     Ok((new, used))
@@ -912,7 +945,7 @@ fn save(folders: &Folders, desk: &Desk, mark: &str) -> Result<(Saved, Option<Pat
             let reason = open.editor.other_opencore().map(|version| format!("Before OpenCore {version}"));
             Copies::new(&RealHost, &folders.backups).save_as(&open.editor, reason.as_deref()).map_err(|e| failure(e.words().0, e.words().1))?;
             open.editor.saved();
-            ("The files are changed where they are. A copy of the ones from before is on this computer, under Earlier versions.", None, None)
+            ("The files are changed where they are. A copy of the ones from before is on this computer, so you can go back.", None, None)
         };
         Ok((Saved { title: "Saved", body: body.into(), frame: open.frame(), used }, folder))
     })
@@ -989,9 +1022,11 @@ mod tests {
         assert_eq!(known.opencore.iter().map(|known| (known.version.as_str(), known.logs)).collect::<Vec<_>>(), [("1.0.8", false), ("1.0.8", true)]);
         assert!(known.drivers.len() > 40, "{}", known.drivers.len());
         for driver in &known.drivers {
-            assert!(driver.note.ends_with('.') && driver.version.is_empty() == (driver.file == APPLE_DRIVER.0) && driver.component.parse::<ComponentId>().is_ok(), "{driver:?}");
+            assert!(driver.note.ends_with('.') && driver.version.is_empty() == APPLE_DRIVERS.iter().any(|(file, _)| driver.file == *file) && driver.component.parse::<ComponentId>().is_ok(), "{driver:?}");
             assert_eq!(known.drivers.iter().filter(|other| other.file == driver.file).count(), 1, "{}", driver.file);
         }
+        // Both of Apple's can be added, and nothing is said about a processor that nobody has asked.
+        assert!(APPLE_DRIVERS.iter().all(|(file, _)| known.drivers.iter().any(|driver| driver.file == *file)) && !known.no_rdrand);
     }
 
     #[test]
@@ -1042,5 +1077,25 @@ mod tests {
         let ids = |used: &[&str]| places(&all, &used.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>()).into_iter().map(|own| (own.id, own.sub.ends_with(", in use"))).collect::<Vec<_>>();
         assert_eq!(ids(&["b"]), [("b".to_owned(), true)]);
         assert_eq!(ids(&["a"]), [("a".to_owned(), true), ("b".to_owned(), false)]);
+    }
+
+    /// Another window or an agent has the downloads. The settings are not wrong because of that.
+    #[test]
+    fn a_check_during_a_download_says_so() {
+        if !hackbook_host::CAN_CHECK {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("hackbook-busy-{}", std::process::id()));
+        let oc = root.join("stick/EFI/OC");
+        fs::create_dir_all(&oc).unwrap();
+        fs::write(oc.join("OpenCore.efi"), "MZ").unwrap();
+        fs::write(oc.join("config.plist"), "<plist version=\"1.0\"><dict/></plist>").unwrap();
+        let hash = Sha256::digest(format!("OpenCore.efi\x002\0{}\n", hackbook_types::Sha256Hash(Sha256::digest("MZ").into())));
+        let known = Known { opencore: vec![KnownOpenCore { hash: hackbook_types::Sha256Hash(hash.into()), version: "1.0.8".into(), logs: true }], ..Known::default() };
+        let editor = Editor::open(&RealHost, find(&RealHost, &root.join("stick")).unwrap(), known).unwrap();
+        let folders = Folders { builds: root.join("a"), downloads: root.join("b"), identities: root.join("c"), backups: root.join("d"), temporary: root.join("e") };
+        let _other = Cache::open(&folders.downloads).unwrap();
+        assert_eq!(check(&folders, &editor), Check::Unknown { why: BUSY });
+        fs::remove_dir_all(&root).unwrap();
     }
 }

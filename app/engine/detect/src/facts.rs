@@ -78,6 +78,11 @@ fn series(name: &str) -> Option<char> {
     name.chars().find(char::is_ascii_digit)
 }
 
+/// Boards of the 800 series have the chips of the 600 series. Some of their parts have a new id and others the old one.
+fn family(name: &str) -> Option<char> {
+    series(name).map(|digit| if digit == '8' { '6' } else { digit })
+}
+
 pub(crate) fn chipset(name: &str, data: &HardwareData, cpu: CpuGeneration, lpc_id: Option<PciId>) -> Chipset {
     // Retail names are one short word with a digit. `Sunrise Point-H` and `500 Series` are families.
     let exact = series(name).is_some() && !name.contains([' ', '-']) && !name.starts_with(|c: char| c.is_ascii_digit());
@@ -111,13 +116,13 @@ pub(crate) fn intel_chipset(bridge: Option<PciId>, all: &[PciId], data: &Hardwar
 pub(crate) fn amd_chipset(board: &Board, all: &[PciId], data: &HardwareData, cpu: CpuGeneration, portable: Tri) -> Fact<Chipset> {
     let by_name = amd_name(board, data);
     let mut by_part: Vec<&str> = all.iter().filter_map(|id| data.chipsets.amd_series.get(id)).map(String::as_str).collect();
-    // `X370` says more than `300 Series`, so exact names come first.
-    by_part.sort_by_key(|name| (name.starts_with(|c: char| c.is_ascii_digit()), *name));
-    let parts_agree = by_part.windows(2).all(|pair| series(pair[0]) == series(pair[1]));
+    // `X370` says more than `300 Series`, so exact names come first. A part of the 800 series is only on its boards.
+    by_part.sort_by_key(|name| (name.starts_with(|c: char| c.is_ascii_digit()), series(name) != Some('8'), *name));
+    let parts_agree = by_part.windows(2).all(|pair| family(pair[0]) == family(pair[1]));
     let found = |name: &str, source: &'static str| Fact::measured(chipset(name, data, cpu, None), source);
     match (by_name, by_part.first()) {
         (_, Some(_)) if !parts_agree => Fact::unknown(UnknownReason::Conflict),
-        (Some(name), Some(part)) if series(name) != series(part) => Fact::unknown(UnknownReason::Conflict),
+        (Some(name), Some(part)) if family(name) != family(part) => Fact::unknown(UnknownReason::Conflict),
         (Some(name), _) => found(name, "board name"),
         (None, Some(part)) => found(part, "chipset part"),
         // In laptops the chipset is a part of the processor.
@@ -414,9 +419,9 @@ mod tests {
 
     fn data() -> HardwareData {
         let mut data = HardwareData::default();
-        let names = ["B450", "B550", "X670", "X670E", "TRX40", "AMD", "500 Series"];
+        let names = ["B450", "B550", "X670", "X670E", "B850", "X870", "X870E", "TRX40", "AMD", "500 Series"];
         data.chipsets.amd_names = names.map(str::to_owned).into();
-        data.chipsets.amd_series = [(0x43d5, "400 Series"), (0x43ee, "500 Series"), (0x43f7, "600 Series"), (0x43b9, "X370"), (0x43b7, "300 Series")]
+        data.chipsets.amd_series = [(0x43d5, "400 Series"), (0x43ee, "500 Series"), (0x43f7, "600 Series"), (0x43f6, "600 Series"), (0x43fc, "800 Series"), (0x43fd, "800 Series"), (0x43b9, "X370"), (0x43b7, "300 Series")]
             .map(|(id, name)| (PciId::new(0x1022, id), name.to_owned()))
             .into();
         data.chipsets.by_bridge = [(PciId::new(0x8086, 0xa305), "Z390".to_owned())].into();
@@ -463,6 +468,13 @@ mod tests {
         assert_eq!(name(&find("Prime", &[id(0x43b7), id(0x43b9)], Tri::No)), exact("X370"));
         let series = Some(("500 Series".to_owned(), ChipsetPrecision::SeriesOnly));
         assert_eq!(name(&find("Default", &[id(0x43ee)], Tri::No)), series);
+        // The controller for the drives has the id of the 600 series on both.
+        assert_eq!(name(&find("X870E AORUS ELITE WIFI7", &[id(0x43fd), id(0x43f6)], Tri::No)), exact("X870E"));
+        assert_eq!(name(&find("B850 board", &[id(0x43fc), id(0x43f6)], Tri::No)), exact("B850"));
+        let series = |text: &str| Some((text.to_owned(), ChipsetPrecision::SeriesOnly));
+        assert_eq!(name(&find("Default", &[id(0x43f6), id(0x43fc)], Tri::No)), series("800 Series"));
+        assert_eq!(name(&find("Default", &[id(0x43f7), id(0x43f6)], Tri::No)), series("600 Series"));
+        assert_eq!(find("B550 PRO", &[id(0x43fc), id(0x43f6)], Tri::No).reason(), Some(UnknownReason::Conflict));
         // Part of a longer word or number is not a name.
         assert_eq!(name(&find("AB4502", &[], Tri::No)), None);
         assert_eq!(find("B450 PRO", &[id(0x43ee)], Tri::No).reason(), Some(UnknownReason::Conflict));

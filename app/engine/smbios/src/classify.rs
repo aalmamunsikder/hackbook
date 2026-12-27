@@ -110,10 +110,10 @@ fn class(
         (Shape::Desktop, Graphics::IntelOnly) => (desktop_ladder(family, cpu)?, Evidence::Verified),
         (Shape::MiniPc, Graphics::IntelOnly) => (mini_ladder(family, cpu)?, Evidence::Verified),
         (_, Graphics::AmdBuiltIn) => (&l::D5, Evidence::Verified),
-        (_, Graphics::CardOnly) => card_ladder(family, &gpus)?,
+        (_, Graphics::CardOnly) => card_ladder(family, &profile.cpu, &gpus)?,
         (_, Graphics::IntelAndCard) => match paired_ladder(family, cpu)? {
             Some(ladder) => (ladder, Evidence::Verified),
-            None => card_ladder(family, &gpus)?,
+            None => card_ladder(family, &profile.cpu, &gpus)?,
         },
     };
     let evidence = Evidence::weakest([shape_evidence, evidence]);
@@ -216,8 +216,7 @@ impl Family {
         let big = cpu.is_hedt() == Tri::Yes;
         Ok(match generation {
             G::Unknown => return missing(PROCESSOR),
-            G::Penryn => return Err(SmbiosError::GenerationUnsupported),
-            G::Nehalem | G::Westmere => Family::FirstCore,
+            G::Penryn | G::Nehalem | G::Westmere => Family::FirstCore,
             G::SandyBridge | G::IvyBridge if big => Family::OldHedt,
             G::SandyBridge => Family::Sandy,
             G::IvyBridge => Family::Ivy,
@@ -291,9 +290,11 @@ fn is_old_card(family: GpuFamily) -> bool {
 }
 
 /// Rows D1 to D4: a card and no running Intel graphics.
-fn card_ladder(family: Family, gpus: &[&Gpu]) -> Result<(&'static Ladder, Evidence), SmbiosError> {
+fn card_ladder(family: Family, cpu: &CpuInfo, gpus: &[&Gpu]) -> Result<(&'static Ladder, Evidence), SmbiosError> {
     if family == Family::FirstCore {
-        return Ok((&l::D0, Evidence::Verified));
+        // No source names a model for High Sierra on a Core 2 with a newer card.
+        let known = cpu.generation() != CpuGeneration::Penryn;
+        return Ok((&l::D0, if known { Evidence::Verified } else { Evidence::Uncertain }));
     }
     if matches!(family, Family::Sandy | Family::Ivy | Family::OldHedt) {
         return Ok((&l::D1, Evidence::Verified));

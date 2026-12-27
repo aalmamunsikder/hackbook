@@ -89,7 +89,7 @@ cd app
 cargo test --offline -p hackbook-types
 ```
 
-GitHub runs all tests on Windows too, but no real PC with Windows has tried Hackbook yet. What was tested, what is only a guess and what somebody has to try there is in `detect/WINDOWS.md`. This checks the types of the Windows code on Linux:
+GitHub runs all tests on Windows too. On a real PC with Windows, only the check and the build were tried, not writing a stick. What was tested, what is only a guess and what somebody has to try there is in `detect/WINDOWS.md`. This checks the types of the Windows code on Linux:
 
 ```
 RUSTFLAGS="--cfg hackbook_check_windows" CARGO_TARGET_DIR=target/check-windows \

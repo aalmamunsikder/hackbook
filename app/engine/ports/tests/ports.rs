@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use hackbook_kexts::{usb_map_plist, ControllerMatch, UsbPlug, MAX_PORTS};
-use hackbook_ports::{read, PortCheck, SocketKind, Used};
+use hackbook_ports::{read, Choice, DeviceKind, HandRow, Locked, Place, Plug, PortCheck, Reach, SocketKind, Switch, Used};
 use hackbook_types::MacRelease;
 
 static COUNT: AtomicU32 = AtomicU32::new(0);
@@ -82,6 +82,19 @@ impl Pc {
             put(&part, file, code);
         }
         symlink(format!("../../{bus}-{own}"), self.port(place, bus, own).join("device")).unwrap();
+        self
+    }
+
+    /// Something in a hub that is plugged in already. `way` is `6.2` for the second port of the hub in port 6.
+    fn plug_behind(&self, place: &str, bus: u8, way: &str, name: &str, class: [&str; 3]) -> &Self {
+        let mut dir = self.pci(place).join(format!("usb{bus}"));
+        for (at, _) in way.match_indices('.').chain([(way.len(), "")]) {
+            dir.push(format!("{bus}-{}", &way[..at]));
+        }
+        put(&dir, "product", name);
+        for (file, code) in ["bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"].iter().zip(class) {
+            put(&dir.join(format!("{bus}-{way}:1.0")), file, code);
+        }
         self
     }
 
@@ -198,7 +211,9 @@ fn never_more_than_15_and_the_tried_ones_first() {
         assert_eq!(ports, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 19, 20]);
         let lost: Vec<usize> = outcome.left_out.clone();
         // Three sockets lose their fast half, and the empty built-in place everything.
-        assert_eq!((lost.len(), map.left_out, outcome.only_slow.len()), (4, 4, 3));
+        assert_eq!((lost.len(), outcome.missed.len(), outcome.only_slow.len()), (4, 3, 3));
+        // Nobody can miss the empty place, so the warning does not count it.
+        assert_eq!(map.left_out, 3);
         assert_eq!(map.controllers[0].split_ports().1, [], "the driver plan has nothing more to cut");
         assert_eq!(map.controllers[0].ports.iter().find(|p| p.index == 14).unwrap().plug, UsbPlug::Internal);
     }
@@ -238,6 +253,46 @@ fn a_chip_that_never_moves_is_built_in() {
     pc.plug(XHC, 2, 3, "Camera", ["0e", "01", "00"]);
     check.update(read(&pc.0));
     assert_eq!(kinds(&check), [BuiltIn, Outside, Outside]);
+}
+
+/// The key for airplane mode takes the chip off the bus, and nobody has plugged it in when it is back.
+#[test]
+fn a_chip_that_goes_away_for_a_moment_stays_built_in() {
+    let pc = Pc::new();
+    pc.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("hardwired", 1, 4));
+    let chip = |on: bool| if on { pc.plug(XHC, 1, 4, "Bluetooth", ["e0", "01", "01"]) } else { pc.unplug(XHC, 1, 4) };
+    let fourth = |check: &PortCheck| (check.sockets()[3].kind, check.outcome(false).map.unwrap().controllers[0].ports[3].plug);
+    let built_in = (SocketKind::BuiltIn, UsbPlug::Internal);
+    let spot = |used: &Used| serde_json::to_value(used).unwrap()[0]["spot"].as_str().unwrap().to_owned();
+    chip(true);
+    let mut check = pc.check();
+    for on in [false, true] {
+        chip(on);
+        check.update(read(&pc.0));
+        assert_eq!((fourth(&check), spot(&check.used(&Used::default())).as_str()), (built_in, "builtIn"), "{on}");
+    }
+    // It was not there in the first look.
+    chip(false);
+    let mut late = pc.check();
+    chip(true);
+    late.update(read(&pc.0));
+    let used = late.used(&Used::default());
+    assert_eq!((fourth(&late), spot(&used).as_str()), (built_in, "builtIn"));
+    // An older Hackbook has kept it as something from the outside.
+    let old: Used = serde_json::from_str(&serde_json::to_string(&used).unwrap().replace("builtIn", "outside")).unwrap();
+    let next = PortCheck::start_with(read(&pc.0), &old);
+    assert_eq!((fourth(&next), next.used(&old)), (built_in, used));
+    // The firmware is wrong about a port in which a stick was, also after a camera.
+    chip(false);
+    let mut check = pc.check();
+    pc.plug(XHC, 1, 4, "Stick", STICK);
+    check.update(read(&pc.0));
+    assert_eq!(fourth(&check).0, SocketKind::Outside);
+    chip(false);
+    late.update(read(&pc.0));
+    pc.plug(XHC, 1, 4, "Stick", STICK);
+    late.update(read(&pc.0));
+    assert_eq!(fourth(&late).0, SocketKind::Outside);
 }
 
 #[test]
@@ -510,4 +565,343 @@ fn a_socket_that_was_used_once_is_never_built_in() {
     let next = PortCheck::start_with(read(&pc.0), &used);
     assert_eq!(next.sockets()[0].kind, SocketKind::Outside);
     assert_eq!(next.used(&used), used);
+}
+
+// ---- the choice by hand ---------------------------------------------------
+
+const HUB: [&str; 3] = ["09", "00", "00"];
+
+fn at(controller: &str, port: u8) -> Place {
+    Place { controller: controller.parse().unwrap(), port }
+}
+
+fn row(check: &PortCheck, choice: &Choice, place: Place) -> HandRow {
+    check.places(choice).into_iter().flat_map(|controller| controller.rows).find(|row| row.place == place).unwrap()
+}
+
+/// The numbers of the ports that are on, of each controller that has a map.
+fn on(check: &PortCheck, choice: &Choice) -> Vec<Vec<u8>> {
+    check.map_of(choice).unwrap().controllers.iter().map(|one| one.ports.iter().map(|port| port.index).collect()).collect()
+}
+
+fn plug(check: &PortCheck, choice: &Choice, port: u8) -> UsbPlug {
+    check.map_of(choice).unwrap().controllers[0].ports.iter().find(|one| one.index == port).unwrap().plug
+}
+
+/// What the startup files need of every choice, whatever the person does.
+fn is_usable(check: &PortCheck, choice: &Choice) {
+    let map = check.map_of(choice).unwrap();
+    assert!(map.by_hand && map.left_out == 0 && check.still_fits(&map));
+    assert!(map.controllers.iter().all(|one| (1..=MAX_PORTS).contains(&one.ports.len()) && one.split_ports().1.is_empty()));
+    usb_map_plist(&map, &"iMac20,1".parse().unwrap(), MacRelease::Sequoia).unwrap();
+    assert_eq!(on(check, &check.choice_from(&map, [])), on(check, choice), "it can be opened again");
+}
+
+#[test]
+fn a_choice_never_has_more_than_15_ports() {
+    let check = big().check();
+    let mut choice = check.start_choice();
+    is_usable(&check, &choice);
+    // 11 slow halves and 4 of the 6 fast ones. Port 5 is the first without its fast half.
+    assert_eq!(check.places(&choice)[0].used, MAX_PORTS);
+    let locked = Switch { on: false, locked: Some(Locked::NoRoom { needs: 1, free: 0 }) };
+    let fifth = row(&check, &choice, at(XHC, 5));
+    assert_eq!((fifth.usb2, fifth.usb3), (Some(Switch { on: true, locked: None }), Some(locked)));
+    assert!(fifth.is_on() && fifth.is_slower());
+    let before = choice.clone();
+    assert!(!check.turn_fast(&mut choice, at(XHC, 5), true) && choice == before);
+
+    // Whatever is pressed, in whatever order.
+    for round in 0..3 {
+        for port in 1..=20 {
+            check.turn_socket(&mut choice, at(XHC, port), port % 4 != round);
+            check.turn_fast(&mut choice, at(XHC, 21 - port), port % 3 != round);
+            is_usable(&check, &choice);
+        }
+    }
+    // The start is always one step away.
+    assert_eq!(check.all_that_fit(&choice), before);
+}
+
+#[test]
+fn a_socket_without_room_for_its_fast_half_gets_the_slow_one() {
+    let check = big().check();
+    let mut choice = check.start_choice();
+    assert!(check.turn_socket(&mut choice, at(XHC, 11), false) && check.turn_socket(&mut choice, at(XHC, 6), false));
+    assert!(check.turn_fast(&mut choice, at(XHC, 5), true));
+    assert!(check.turn_socket(&mut choice, at(XHC, 6), true));
+    let sixth = row(&check, &choice, at(XHC, 6));
+    assert!(sixth.is_slower() && check.places(&choice)[0].used == MAX_PORTS);
+    // Now there is no room at all, and the eleventh says so.
+    assert!(!check.turn_socket(&mut choice, at(XHC, 11), true));
+    assert_eq!(row(&check, &choice, at(XHC, 11)).usb2.unwrap().locked, Some(Locked::NoRoom { needs: 1, free: 0 }));
+    // On once more changes nothing, also if there is room again.
+    check.turn_socket(&mut choice, at(XHC, 10), false);
+    assert!(check.turn_socket(&mut choice, at(XHC, 6), true) && row(&check, &choice, at(XHC, 6)).is_slower());
+}
+
+/// A Type-C socket without a switch: 2, with the fast halves 21 and 22. 20 slow sockets are beside it.
+fn both_sides() -> Pc {
+    let pc = Pc::new();
+    pc.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_");
+    pc.half(XHC, 1, "480", &slow("hotplug", 1, 20)).half(XHC, 2, "10000", &slow("hotplug", 21, 2));
+    pc.pair(XHC, (1, 2), (2, 1));
+    for (bus, own) in [(1, 2), (2, 1), (2, 2)] {
+        put(&pc.port(XHC, bus, own), "location", "0x80000007");
+    }
+    pc
+}
+
+#[test]
+fn the_fast_half_of_a_usb_c_socket_can_cost_two_ports() {
+    let pc = both_sides();
+    let check = pc.check();
+    let mut choice = check.start_choice();
+    let second = |choice: &Choice| row(&check, choice, at(XHC, 2));
+    assert_eq!((second(&choice).socket.ports, second(&choice).usb3.unwrap().locked), (3, Some(Locked::NoRoom { needs: 2, free: 0 })));
+    check.turn_socket(&mut choice, at(XHC, 1), false);
+    assert_eq!(second(&choice).usb3.unwrap().locked, Some(Locked::NoRoom { needs: 2, free: 1 }));
+    assert!(!check.turn_fast(&mut choice, at(XHC, 2), true), "one of the two would be a plug that works only one way round");
+    check.turn_socket(&mut choice, at(XHC, 3), false);
+    assert!(check.turn_fast(&mut choice, at(XHC, 2), true) && second(&choice).usb3.unwrap().on);
+    let numbers = on(&check, &choice).remove(0);
+    assert!(numbers.len() == MAX_PORTS && [2, 21, 22].iter().all(|port| numbers.contains(port)), "{numbers:?}");
+    assert_eq!(plug(&check, &choice, 21), UsbPlug::TypeCWithoutSwitch);
+    is_usable(&check, &choice);
+}
+
+/// The automatic map can have room for only one of the two.
+#[test]
+fn half_of_a_fast_half_is_not_in_the_start() {
+    let pc = Pc::new();
+    pc.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_");
+    pc.half(XHC, 1, "480", &slow("hotplug", 1, 14)).half(XHC, 2, "10000", &slow("hotplug", 21, 2)).pair(XHC, (1, 2), (2, 1));
+    for (bus, own) in [(1, 2), (2, 1), (2, 2)] {
+        put(&pc.port(XHC, bus, own), "location", "0x80000007");
+    }
+    let check = pc.check();
+    assert!(indexes(&check, true).contains(&21) && !indexes(&check, true).contains(&22));
+    let choice = check.start_choice();
+    assert_eq!(on(&check, &choice), [(1..=14).collect::<Vec<u8>>()]);
+    is_usable(&check, &choice);
+}
+
+/// The place of the half that was taken out goes to the next socket, as long as there is one that wants it.
+#[test]
+fn no_place_stays_free_while_a_switch_still_fits() {
+    let pc = Pc::new();
+    pc.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_");
+    // 1 has two fast halves, 9 and 10. The others have one each.
+    pc.half(XHC, 1, "480", &slow("hotplug", 1, 8)).half(XHC, 2, "5000", &slow("hotplug", 9, 9)).pair(XHC, (1, 1), (2, 1));
+    for (bus, own) in [(1, 1), (2, 1), (2, 2)] {
+        put(&pc.port(XHC, bus, own), "location", "0x80000007");
+    }
+    for own in 2..=8 {
+        pc.pair(XHC, (1, own), (2, own + 1));
+    }
+    let check = pc.check();
+    let choice = check.start_choice();
+    assert_eq!(check.places(&choice)[0].used, MAX_PORTS);
+    assert!((1..=8).all(|own| row(&check, &choice, at(XHC, own)).is_on()));
+    assert!(check.places(&choice)[0].rows.iter().all(|row| row.usb3.is_none_or(|half| half.on || half.locked.is_some())), "a switch that is off has no room");
+    assert_eq!(on(&check, &check.all_that_fit(&choice)), on(&check, &choice));
+    is_usable(&check, &choice);
+}
+
+/// The system did not know which halves belong together. Now it does, and one of the two is off in the old map.
+#[test]
+fn a_map_with_only_the_fast_half_does_not_fit_any_more() {
+    let pc = Pc::new();
+    pc.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("hotplug", 1, 2)).half(XHC, 2, "5000", &slow("hotplug", 3, 1));
+    let check = pc.check();
+    let mut choice = check.start_choice();
+    let whole = check.map_of(&choice).unwrap();
+    assert!(check.turn_fast(&mut choice, at(XHC, 3), false));
+    let slower = check.map_of(&choice).unwrap();
+    assert!(check.turn_socket(&mut choice, at(XHC, 3), true) && check.turn_socket(&mut choice, at(XHC, 1), false));
+    let dead = check.map_of(&choice).unwrap();
+    assert!([&whole, &slower, &dead].iter().all(|map| check.still_fits(map)));
+    pc.pair(XHC, (1, 1), (2, 1));
+    let check = pc.check();
+    assert_eq!([&whole, &slower, &dead].map(|map| check.still_fits(map)), [true, true, false]);
+}
+
+const CARD: &str = "0000:03:00.0";
+
+/// `big`, and a card with two fast sockets.
+fn with_card(kind: &str) -> Pc {
+    let pc = big();
+    pc.controller(CARD, "0x2222", "\\_SB_.PCI0.RP05.CARD").half(CARD, 3, "480", &slow(kind, 1, 2)).half(CARD, 4, "5000", &slow(kind, 3, 2));
+    pc.pair(CARD, (3, 1), (4, 1)).pair(CARD, (3, 2), (4, 2));
+    pc
+}
+
+#[test]
+fn each_controller_has_its_own_15_ports_and_keeps_one() {
+    let check = with_card("hotplug").check();
+    let mut choice = check.start_choice();
+    let used = |choice: &Choice| check.places(choice).iter().map(|one| one.used).collect::<Vec<_>>();
+    assert_eq!(used(&choice), [15, 4]);
+    // The same number is another socket on the other controller.
+    assert!(check.turn_socket(&mut choice, at(CARD, 1), false));
+    assert!(row(&check, &choice, at(XHC, 1)).is_on() && !row(&check, &choice, at(CARD, 1)).is_on());
+    assert_eq!(used(&choice), [15, 2]);
+    // The last socket stays, but not its fast half.
+    assert_eq!(row(&check, &choice, at(CARD, 2)).usb2.unwrap().locked, Some(Locked::LastPort));
+    assert_eq!(row(&check, &choice, at(CARD, 2)).usb3.unwrap().locked, None);
+    assert!(!check.turn_socket(&mut choice, at(CARD, 2), false));
+    assert!(check.turn_fast(&mut choice, at(CARD, 2), false) && used(&choice) == [15, 1]);
+    is_usable(&check, &choice);
+}
+
+#[test]
+fn usb_2_off_takes_usb_3_with_it() {
+    let check = small().check();
+    let mut choice = check.start_choice();
+    assert_eq!(on(&check, &choice), [[1, 2, 3, 4, 5, 6]]);
+    check.turn_socket(&mut choice, at(XHC, 1), false);
+    assert_eq!(on(&check, &choice), [[2, 3, 4, 6]]);
+    // USB 3 brings USB 2 back.
+    check.turn_fast(&mut choice, at(XHC, 1), true);
+    assert_eq!(on(&check, &choice), [[1, 2, 3, 4, 5, 6]]);
+    check.turn_fast(&mut choice, at(XHC, 1), false);
+    assert_eq!(on(&check, &choice), [[1, 2, 3, 4, 6]]);
+    // A slow socket has no such half, and 5 is no socket of its own.
+    assert_eq!(row(&check, &choice, at(XHC, 3)).usb3, None);
+    let before = choice.clone();
+    for (place, fast) in [(at(XHC, 3), true), (at(XHC, 5), true), (at(XHC, 99), true), (at(CARD, 1), true)] {
+        assert!(!check.turn_fast(&mut choice, place, fast) && choice == before);
+    }
+}
+
+#[test]
+fn a_fast_port_without_a_partner_stands_alone() {
+    let pc = Pc::new();
+    pc.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("hotplug", 1, 1)).half(XHC, 2, "5000", &slow("hotplug", 2, 1));
+    let check = pc.check();
+    let mut choice = check.start_choice();
+    let alone = row(&check, &choice, at(XHC, 2));
+    assert_eq!((alone.usb2, alone.usb3), (None, Some(Switch { on: true, locked: None })));
+    assert!(check.turn_fast(&mut choice, at(XHC, 2), false) && on(&check, &choice) == [[1]]);
+    assert!(check.turn_socket(&mut choice, at(XHC, 2), true) && check.turn_socket(&mut choice, at(XHC, 1), false));
+    assert_eq!(row(&check, &choice, at(XHC, 2)).usb3, Some(Switch { on: true, locked: Some(Locked::LastPort) }));
+    assert!(!check.turn_fast(&mut choice, at(XHC, 2), false));
+    is_usable(&check, &choice);
+}
+
+/// The firmware is wrong about some of them, or the controller would have no socket at all.
+#[test]
+fn a_controller_with_only_unused_ports_still_starts_with_ports() {
+    let check = with_card("not used").check();
+    assert_eq!(check.outcome(true).map.unwrap().open.len(), 1, "the automatic map leaves it to macOS then");
+    let choice = check.start_choice();
+    let card = &check.places(&choice)[1];
+    assert_eq!((card.reach, card.used), (Reach::Open, 4));
+    assert!(card.rows.iter().all(|row| row.unused && row.is_on()));
+    // On the other one they are off.
+    assert_eq!(check.places(&choice)[0].rows.iter().filter(|row| row.unused).map(|row| (row.place.port, row.is_on())).collect::<Vec<_>>(), [(12, false), (14, false)]);
+    is_usable(&check, &choice);
+    let only = Pc::new();
+    only.controller(XHC, "0x1111", "\\_SB_.PCI0.XHC_").half(XHC, 1, "480", &slow("not used", 1, 16));
+    let check = only.check();
+    assert!(check.outcome(true).map.is_none());
+    is_usable(&check, &check.start_choice());
+}
+
+#[test]
+fn the_plug_and_the_halves_give_the_number_of_apple() {
+    let check = small().check();
+    let mut choice = check.start_choice();
+    assert_eq!((plug(&check, &choice, 1), plug(&check, &choice, 3), plug(&check, &choice, 4)), (UsbPlug::TypeAUsb3, UsbPlug::TypeAUsb2, UsbPlug::Internal));
+    for port in [1, 3] {
+        assert!(check.set_plug(&mut choice, at(XHC, port), Plug::UsbC));
+    }
+    check.set_plug(&mut choice, at(XHC, 4), Plug::UsbA);
+    check.set_plug(&mut choice, at(XHC, 2), Plug::BuiltIn);
+    let numbers = |ports: [u8; 6]| ports.map(|port| plug(&check, &choice, port));
+    use UsbPlug::{Internal, TypeAUsb2, TypeCUsb2, TypeCWithSwitch};
+    assert_eq!(numbers([1, 2, 3, 4, 5, 6]), [TypeCWithSwitch, Internal, TypeCUsb2, TypeAUsb2, TypeCWithSwitch, Internal]);
+    let map = check.map_of(&choice).unwrap();
+    let file = String::from_utf8(usb_map_plist(&map, &"iMac20,1".parse().unwrap(), MacRelease::Sequoia).unwrap()).unwrap();
+    for number in [0, 8, 9, 255] {
+        assert!(file.contains(&format!("<integer>{number}</integer>")), "{number}");
+    }
+    assert!(!check.set_plug(&mut choice, at(XHC, 5), Plug::UsbC), "5 is a half of the first socket");
+    // The plug stays when the socket is off, and when everything goes back to the start.
+    check.turn_socket(&mut choice, at(XHC, 1), false);
+    assert_eq!(row(&check, &choice, at(XHC, 1)).plug, Plug::UsbC);
+    choice = check.all_that_fit(&choice);
+    assert_eq!(plug(&check, &choice, 5), TypeCWithSwitch);
+}
+
+#[test]
+fn only_the_sockets_that_were_used() {
+    let pc = with_card("hotplug");
+    let mut check = pc.check();
+    let start = check.start_choice();
+    assert_eq!(check.only_used(&start), start, "nothing was ever used, so nothing is turned off");
+    for own in [6, 9] {
+        pc.plug(XHC, 1, own, "Stick", STICK);
+        check.update(read(&pc.0));
+        pc.unplug(XHC, 1, own);
+        check.update(read(&pc.0));
+    }
+    // 13 is a built-in place. Its chip is off now, and Hackbook has never seen it.
+    let used = check.only_used(&start);
+    assert_eq!(on(&check, &used), [vec![6, 9, 13, 20], vec![1, 2, 3, 4]], "nobody has tried the card");
+    is_usable(&check, &used);
+    // Also from an earlier day.
+    let next = PortCheck::start_with(read(&pc.0), &check.used(&Used::default()));
+    assert_eq!(on(&next, &next.only_used(&next.start_choice())), on(&check, &used));
+    // What the person calls built in is.
+    let mut own = start;
+    check.set_plug(&mut own, at(XHC, 7), Plug::BuiltIn);
+    assert_eq!(on(&check, &check.only_used(&own))[0], [6, 7, 9, 13, 20]);
+}
+
+#[test]
+fn something_new_behind_a_hub_is_news() {
+    let pc = small();
+    pc.plug(XHC, 1, 3, "USB2.0 Hub", HUB).plug_behind(XHC, 1, "3.1", "Second Hub", HUB);
+    let mut check = pc.check();
+    assert_eq!(check.sockets()[2].what, Some(DeviceKind::Hub));
+    pc.plug_behind(XHC, 1, "3.1.4", "Red Stick", STICK);
+    let before = check.sockets().remove(2);
+    assert_eq!(check.update(read(&pc.0)), [2]);
+    let socket = check.sockets().remove(2);
+    let stick = socket.new_behind(&before).unwrap();
+    assert_eq!((stick.way.as_slice(), stick.name.as_deref(), stick.what), (&[1, 4][..], Some("Red Stick"), DeviceKind::Drive));
+    assert!(before.new_behind(&socket).is_none());
+    assert!(check.update(read(&pc.0)).is_empty());
+    fs::remove_dir_all(pc.pci(XHC).join("usb1/1-3/1-3.1/1-3.1.4")).unwrap();
+    assert!(check.update(read(&pc.0)).is_empty(), "pulling it out is no news");
+}
+
+#[test]
+fn a_device_says_what_it_is() {
+    let what = |class| {
+        let pc = small();
+        pc.plug(XHC, 1, 3, "Device", class);
+        pc.check().sockets()[2].what
+    };
+    let kinds = [HUB, STICK, ["03", "01", "01"], ["03", "01", "02"], ["e0", "01", "01"], ["0e", "01", "00"], ["ff", "00", "00"]].map(what);
+    use DeviceKind::{Bluetooth, Camera, Drive, Hub, Keyboard, Mouse, Other};
+    assert_eq!(kinds, [Hub, Drive, Keyboard, Mouse, Bluetooth, Camera, Other].map(Some));
+}
+
+/// Old controllers and those without numbers are told, and nobody can change them.
+#[test]
+fn a_controller_that_nobody_can_choose() {
+    let pc = small();
+    pc.controller(CARD, "0x2222", "\\_SB_.PCI0.RP05.CARD").half(CARD, 3, "480", &[("hotplug", 0), ("hotplug", 0)]);
+    let old = "0000:00:1a.0";
+    pc.controller(old, "0x3333", "\\_SB_.PCI0.EHCI").half(old, 4, "480", &slow("hotplug", 1, 2));
+    put(&pc.pci(old), "class", "0x0c0320");
+    let check = pc.check();
+    let mut choice = check.start_choice();
+    let all = check.places(&choice);
+    assert_eq!(all.iter().map(|one| (one.reach, one.rows.is_empty())).collect::<Vec<_>>(), [(Reach::Open, false), (Reach::Old, true), (Reach::CantTell, true)]);
+    assert!(!check.turn_socket(&mut choice, at(old, 1), false));
+    assert_eq!(check.map_of(&choice).unwrap().open.len(), 2);
+    is_usable(&check, &choice);
 }

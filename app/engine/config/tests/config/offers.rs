@@ -280,7 +280,7 @@ fn follow(pc: &HardwareProfile, plan: &ResolvedPlan) -> Vec<String> {
         kexts: &kexts,
         build: BuildProfile::Install,
         opencore_version: OPENCORE_VERSION,
-        amd_patches: plan.needs.contains(&Need::AmdKernelPatches).then_some(patches),
+        amd_patches: [Need::AmdKernelPatches, Need::ClockPatches].iter().any(|need| plan.needs.contains(need)).then_some(patches),
         network_patches: None,
         settings: ConfigSettings::default(),
         variants: &[],
@@ -300,7 +300,7 @@ const NOT_YET: [&str; 5] = [
     // Polaris 12 cards that no table lists, and Coffee Lake graphics other than UHD 630 on
     // High Sierra.
     "config: NoGraphicsIdentity",
-    // Atom, Lakefield, and Intel processors newer than the 14th generation.
+    // Servers with Ice Lake.
     "config: UnknownChipset",
 ];
 
@@ -414,6 +414,24 @@ fn what_compat_offers_gets_its_settings() {
         outcome.add(&name, &pc);
         assert!(outcome.plans > before, "{name} is not possible at all");
     }
+    assert!(outcome.failures.is_empty(), "{:#?}", outcome.failures);
+}
+
+/// No processor may be offered in the report and then end in an error, on no release. The PC has a card that every
+/// one of them can use, so only the processor and its usual board decide. Servers with Ice Lake are left out: no source
+/// has settings for them, and `hackbook-prepare` says so before anybody chooses a macOS.
+#[test]
+fn every_processor_that_compat_offers_gets_its_settings() {
+    let mut outcome = Outcome::default();
+    for codename in CpuCodename::ALL.iter().copied().filter(|codename| codename.is_known() && *codename != CpuCodename::IceLakeSp) {
+        let intel = codename.vendor() != CpuVendor::Amd;
+        let form = if codename.segment() == CpuSegment::Mobile { FormFactor::Laptop } else { FormFactor::Desktop };
+        for line in [None, intel.then_some(SkuLine::PentiumCeleron)] {
+            let (name, pc) = made_up((codename, form, None, Some("1002-67DF")), line);
+            outcome.add(&name, &pc);
+        }
+    }
+    assert!(outcome.plans > 500, "{}", outcome.plans);
     assert!(outcome.failures.is_empty(), "{:#?}", outcome.failures);
 }
 

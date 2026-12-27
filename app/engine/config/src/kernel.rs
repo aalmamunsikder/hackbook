@@ -16,9 +16,11 @@ use crate::{ConfigError, ConfigInput};
 /// The ACPI crate owns the content. We only write it down (00, 6.1).
 pub(crate) fn acpi(draft: &mut Draft, plan: &AcpiPlan) {
     let acpi = &mut draft.config.ACPI;
-    acpi.Add = plan.tables.iter().map(|table| AcpiAdd {
+    let waiting = plan.waiting.iter();
+    let tables = plan.tables.iter().map(|table| (table, true)).chain(waiting.clone().map(|repair| (&repair.table, false)));
+    acpi.Add = tables.map(|(table, on)| AcpiAdd {
         Comment: table.comment.clone(),
-        Enabled: true,
+        Enabled: on,
         Path: table.file_name.to_string(),
     }).collect();
     acpi.Delete = plan.deletes.iter().map(|delete| AcpiDelete {
@@ -29,12 +31,13 @@ pub(crate) fn acpi(draft: &mut Draft, plan: &AcpiPlan) {
         TableLength: delete.table.length.into(),
         TableSignature: delete.table.signature.into(),
     }).collect();
-    acpi.Patch = plan.patches.iter().map(|patch| AcpiPatch {
+    let patches = plan.patches.iter().map(|patch| (patch, true)).chain(waiting.flat_map(|repair| &repair.patches).map(|patch| (patch, false)));
+    acpi.Patch = patches.map(|(patch, on)| AcpiPatch {
         Base: patch.base.as_ref().map(ToString::to_string).unwrap_or_default(),
         BaseSkip: patch.base_skip.into(),
         Comment: patch.comment.clone(),
         Count: patch.count.into(),
-        Enabled: true,
+        Enabled: on,
         Find: patch.find.clone(),
         Limit: patch.limit.into(),
         Mask: patch.mask.clone(),
@@ -217,7 +220,9 @@ pub(crate) fn processor(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Resu
         notes.push((name, why));
     };
     let locked = "config.lockedProcessorSetting";
-    if pc.is_intel_up_to(G::IvyBridge) {
+    if pc.generation == G::Penryn {
+        // It has no such lock (Dortania, page about Penryn).
+    } else if pc.is_intel_up_to(G::IvyBridge) {
         on(&mut quirks.AppleCpuPmCfgLock, "AppleCpuPmCfgLock", why("05.KQ-01", locked, Evidence::Verified));
     } else if !pc.is_amd() && input.settings.cfg_lock_off != Tri::Yes {
         on(&mut quirks.AppleXcpmCfgLock, "AppleXcpmCfgLock", why("05.KQ-02", locked, Evidence::Verified));
@@ -242,11 +247,10 @@ pub(crate) fn processor(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Resu
             on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::Verified));
         }
         G::AlderLake => on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::Verified)),
-        G::RaptorLake => {
+        // Of four configs that people published for Arrow Lake, three have it on. One of those PCs hangs without it.
+        G::RaptorLake | G::ArrowLake => {
             on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::ReferenceOnly));
         }
-        // The author of CpuTopologyRebuild says that Arrow Lake does not need it.
-        G::ArrowLake => {}
         // They also have two kinds of core. Nobody we read says more.
         G::Lakefield | G::MeteorLake | G::LunarLake | G::PantherLake => {
             on(&mut quirks.ProvideCurrentCpuInfo, "ProvideCurrentCpuInfo", cpu_info(Evidence::Uncertain));
@@ -346,6 +350,9 @@ pub(crate) fn clock_patches(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> 
     Ok(())
 }
 
+/// The comment of the patches below. A variant finds them by it.
+pub(crate) const THREADS: &str = "Threads in a package as the processor counts them, not 128";
+
 /// `ProvideCurrentCpuInfo` of OpenCore 1.0.8 tells macOS that a processor with two kinds of core has 128 threads
 /// in a package. macOS divides the number that the processor itself gives by this one, and a smaller number,
 /// as many laptops have it, makes zero and stops the start. OpenCore wrote the right number in December 2026,
@@ -388,7 +395,7 @@ pub(crate) fn thread_numbers(draft: &mut Draft, pc: &Pc) {
         draft.config.Kernel.Patch.push(schema::KernelPatch {
             Arch: "x86_64".to_owned(),
             Base: "_cpuid_set_info".to_owned(),
-            Comment: "Threads in a package as the processor counts them, not 128".to_owned(),
+            Comment: THREADS.to_owned(),
             Count: 1,
             Enabled: true,
             Find: Bytes(find.to_vec()),
@@ -407,7 +414,7 @@ pub(crate) fn thread_numbers(draft: &mut Draft, pc: &Pc) {
 
 fn has_two_kinds(generation: CpuGeneration) -> bool {
     use CpuGeneration as G;
-    matches!(generation, G::Lakefield | G::AlderLake | G::RaptorLake | G::MeteorLake | G::LunarLake | G::PantherLake)
+    matches!(generation, G::Lakefield | G::AlderLake | G::RaptorLake | G::MeteorLake | G::LunarLake | G::ArrowLake | G::PantherLake)
 }
 
 pub(crate) fn amd_patches(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Result<(), ConfigError> {

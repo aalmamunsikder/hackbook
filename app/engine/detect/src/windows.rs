@@ -345,6 +345,8 @@ fn firmware(snapshot: &Snapshot) -> Firmware {
         },
         boot_mode,
         memory_above_4g_seen: if windows.is_empty() { Tri::Unknown } else { windows.iter().any(|window| window.above_4g).into() },
+        // It is in the tables, and those are read elsewhere: `hackbook_acpi::deep_sleep`.
+        deep_sleep: Fact::default(),
     }
 }
 

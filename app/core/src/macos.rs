@@ -145,8 +145,12 @@ impl<F> Shown<F> {
 
 impl<F: Fn(Now) + Sync> Progress for Shown<F> {
     fn event(&self, event: FetchEvent) {
-        if event.state != StageState::Running {
+        let waits = event.state == StageState::Waiting;
+        if event.state != StageState::Running && !waits {
             return;
+        }
+        if waits {
+            self.bar.pause();
         }
         let (task, key) = match (event.stage, event.total) {
             (FetchStage::Recovery, None) => (1, texts::STEP_ASK),
@@ -155,7 +159,7 @@ impl<F: Fn(Now) + Sync> Progress for Shown<F> {
         };
         let second = self.second.load(Ordering::SeqCst);
         let task = if second { 2 } else { task };
-        let words = says(&hackbook_types::Message::info(key));
+        let words = says(&hackbook_types::Message::info(if waits { texts::STEP_WAIT } else { key }));
         let known = event.total.filter(|total| *total > 0);
         let inside = known.map_or(0.0, |total| event.done as f64 / total as f64);
         let (task, part) = self.bar.at(task, inside);
@@ -172,7 +176,7 @@ impl<F: Fn(Now) + Sync> Progress for Shown<F> {
                 let text = amount(done, total);
                 if sure { text } else { text.replacen("of ", "of about ", 1) }
             }),
-            left: all.filter(|_| timed).map_or_else(String::new, |(done, total, _)| self.bar.left(measured, done, total)),
+            left: all.filter(|_| timed && !waits).map_or_else(String::new, |(done, total, _)| self.bar.left(measured, done, total)),
             can_stop: true,
             about: None,
         });
@@ -401,6 +405,18 @@ mod tests {
         assert_eq!(tell(0, None), "0.8 of about 16.6 GB");
         assert_eq!(tell(1_000_000_000, Some(16_000_000_000)), "1.9 of 16.9 GB");
         assert_eq!(tell(16_000_000_000, Some(16_000_000_000)), "16.9 of 16.9 GB");
+    }
+
+    #[test]
+    fn a_missing_internet_is_said_and_the_bar_stays() {
+        let seen = std::sync::Mutex::new(Vec::new());
+        let shown = Shown { bar: Bar::new(&SHARE_WHOLE), show: |now: Now| seen.lock().unwrap().push(now), usual: Some(15_700_000_000), first: AtomicU64::new(0), second: AtomicBool::new(true) };
+        for state in [StageState::Running, StageState::Waiting, StageState::Running, StageState::Failed] {
+            shown.event(FetchEvent { stage: FetchStage::Recovery, state, item: None, done: 8_000_000_000, total: Some(16_000_000_000) });
+        }
+        let seen = seen.into_inner().unwrap();
+        assert_eq!(seen.iter().map(|now| now.title.as_str()).collect::<Vec<_>>(), ["Downloading macOS from Apple", "Waiting for the internet", "Downloading macOS from Apple"]);
+        assert!(seen[1].left.is_empty() && seen[1].can_stop && seen[1].amount == seen[0].amount && seen[1].part == seen[0].part && seen[1].detail.contains("by itself"), "{seen:?}");
     }
 
     #[test]

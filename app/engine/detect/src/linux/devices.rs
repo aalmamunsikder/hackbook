@@ -441,10 +441,11 @@ fn dsp_microphones(tree: &Tree, nodes: &[Node]) -> Option<AudioDevice> {
 
 // ---- Bluetooth, readers -------------------------------------------------
 
+/// Some numbers of Realtek are Wi-Fi sticks as well, with and without Bluetooth. For those only the class counts.
 pub(crate) fn is_listed_bluetooth(id: UsbId, data: &HardwareData) -> bool {
-    [UsbGroup::BluetoothIntel, UsbGroup::BluetoothBroadcom, UsbGroup::BluetoothAtheros, UsbGroup::BluetoothOther]
-        .iter()
-        .any(|group| data.usb_in(*group, id))
+    use UsbGroup::{BluetoothAtheros, BluetoothBroadcom, BluetoothIntel, BluetoothOther, BluetoothRealtek};
+    let listed = [BluetoothIntel, BluetoothBroadcom, BluetoothAtheros, BluetoothRealtek, BluetoothOther];
+    listed.iter().any(|group| data.usb_in(*group, id)) && !is_usb_wifi(id, data)
 }
 
 pub(crate) fn usb_radios(usb: &[UsbDevice], data: &HardwareData) -> Vec<BluetoothDevice> {
@@ -596,7 +597,8 @@ pub(super) fn input(tree: &Tree, usb: &[UsbDevice], portable: Tri, data: &Hardwa
         let node = |file: &str| tree.text(&format!("{place}/firmware_node/{file}"));
         let acpi_hid = match transport {
             Bus::Ps2 => tree.text(&format!("{place}/firmware_id")).as_deref().and_then(ps2_hid),
-            Bus::I2c | Bus::Smbus => node("hid").filter(|hid| is_hid(hid)),
+            Bus::I2c => node("hid").filter(|hid| is_hid(hid)),
+            Bus::Smbus => node("hid").filter(|hid| is_hid(hid)).or_else(|| ps2_name(tree).filter(|_| kind == InputKind::Touchpad)),
             _ => None,
         };
         let hex16 = |file: &str| tree.hex(&format!("{dir}/id/{file}")).and_then(|value| u16::try_from(value).ok()).filter(|value| *value != 0);
@@ -669,6 +671,13 @@ pub(crate) fn is_hid(text: &str) -> bool {
 fn ps2_hid(text: &str) -> Option<String> {
     let mut names = text.strip_prefix("PNP:")?.split_whitespace();
     names.find(|name| is_hid(name) && !name.starts_with("PNP0F") && !name.starts_with("PNP03")).map(str::to_owned)
+}
+
+/// A touchpad that Linux has moved to SMBus has no name there. The PS/2 port that it said hello on keeps it:
+/// `PNP: LEN0071 PNP0f13`. The keyboard of a ThinkPad can have the same name, but not the general one for a mouse.
+fn ps2_name(tree: &Tree) -> Option<String> {
+    let names = tree.list("sys/bus/serio/devices").into_iter().filter_map(|port| tree.text(&format!("sys/bus/serio/devices/{port}/firmware_id")));
+    names.filter(|names| names.to_ascii_uppercase().contains("PNP0F")).find_map(|names| ps2_hid(&names))
 }
 
 // ---- ACPI ---------------------------------------------------------------

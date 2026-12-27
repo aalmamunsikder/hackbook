@@ -15,10 +15,12 @@ mod reference_data;
 mod rename;
 mod rules;
 mod simulate;
+mod sleep;
 mod table;
 #[cfg(test)]
 mod tests;
 
 pub use fingerprint::{structure_id, StructureId};
-pub use plan::{plan, plan_unless, stay_asleep, refused_without_tables, started_through_opencore, AcpiInput, Asked};
+pub use plan::{plan, plan_unless, stay_asleep, refused_without_tables, started_through_opencore, AcpiInput, Asked, NotRead};
+pub use sleep::deep_sleep;
 pub use table::{RawTable, TableSource, KNOWN_TABLE_MAKERS, OUR_CREATOR_ID, OUR_OEM_ID};

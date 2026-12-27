@@ -12,9 +12,11 @@ mod kext;
 mod opencore;
 mod place;
 pub mod save;
+mod sleep;
 mod usb;
 mod view;
 mod words;
+mod writing;
 
 /// What a driver does, by the name of its file.
 pub use words::driver as driver_words;
@@ -25,9 +27,12 @@ pub use findings::{Finding, Level};
 pub use kext::Kext;
 pub use opencore::{Newer, START_FILE};
 pub use place::{broken, find, OpenError, Spot};
+pub use sleep::Asleep;
 pub use view::{versions, Add, Bit, Control, Crumb, Group, Page, Place, Row, Section};
+pub use writing::Writing;
 
 use hackbook_build::{Host, LABELS_FROM_FILES, MENU_PICTURES};
+use hackbook_config::{LOG_TO_FILE, LOG_TO_SCREEN};
 use hackbook_plist::{Document, Entry, Kind, Step, Value};
 use hackbook_types::Sha256Hash;
 use serde::{Deserialize, Serialize};
@@ -61,6 +66,8 @@ pub(crate) fn ats(path: &[Step]) -> Vec<At> {
 
 /// The driver that shows the start menu with pictures. They are in the folder `Resources`.
 pub const PICTURE_MENU: &str = "OpenCanopy.efi";
+/// Keeps the list of drivers out of the text of a crash. OpenCore saves a crash report only if it finds that list.
+pub const SHORT_CRASH: &str = "Kernel/Quirks/PanicNoKextDump";
 pub(crate) const RESOURCES: &str = "Resources";
 pub const OPENCORE_FILE: &str = "OpenCore.efi";
 
@@ -88,7 +95,14 @@ pub(crate) fn below(path: &[Step], step: impl Into<Step>) -> Vec<Step> {
 pub struct Known {
     pub opencore: Vec<KnownOpenCore>,
     pub drivers: Vec<KnownDriver>,
+    /// The files are for a processor that does not say that it has the command RDRAND. [`APPLE_HFS`] needs it.
+    pub no_rdrand: bool,
 }
+
+/// Apple's own driver for its older format.
+pub const APPLE_HFS: &str = "HfsPlus.efi";
+/// The same without the command RDRAND, so that it runs on every processor.
+pub const APPLE_HFS_OLD: &str = "HfsPlusLegacy.efi";
 
 /// A file `OpenCore.efi` that Hackbook knows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +189,8 @@ pub struct Editor {
     pub known: Known,
     /// What another OpenCore said about itself when the files were opened.
     pub(crate) old: Option<opencore::Old>,
+    /// The table that keeps a PC asleep, as it is on the drive.
+    pub(crate) prw: Option<Arc<[u8]>>,
     pub(crate) first: State,
     pub(crate) now: State,
     undo: Vec<State>,
@@ -232,7 +248,8 @@ impl Editor {
         let kexts = kext::all(&spot, |file| host.read(&spot.efi.join(file), 4 << 20).ok());
         let files = spot.files.iter().map(|file| (file.clone(), None)).collect();
         let first = State { doc, files, kexts, main };
-        Ok(Editor { spot, known, old, now: first.clone(), first, undo: Vec::new(), redo: Vec::new(), mark: 0, read_only })
+        let prw = sleep::on_drive(host, &spot);
+        Ok(Editor { spot, known, old, prw, now: first.clone(), first, undo: Vec::new(), redo: Vec::new(), mark: 0, read_only })
     }
 
     /// The file `OpenCore.efi` as it is now, if Hackbook knows it.
@@ -251,6 +268,19 @@ impl Editor {
             Some(Value::Integer(target)) => target,
             _ => 0,
         };
+        self.logs_with(target)
+    }
+
+    /// The same for a stick after it got these files with [`save::Goal::Stick`]. The log goes on there, but OpenCore stays the
+    /// one of these files, and the one without logs writes only mistakes.
+    pub fn start_logs_on_stick(&self) -> StartLogs {
+        match self.at("Misc/Debug/Target").map(|entry| entry.value()) {
+            Some(Value::Integer(target)) if target == LOG_TO_SCREEN.into() && self.can_change() => self.logs_with(LOG_TO_FILE.into()),
+            _ => self.start_logs(),
+        }
+    }
+
+    fn logs_with(&self, target: i128) -> StartLogs {
         match self.opencore() {
             _ if target & 0x41 != 0x41 => StartLogs::Off,
             None => StartLogs::Unknown,
@@ -319,7 +349,7 @@ impl Editor {
     }
 
     pub fn status(&self) -> Status {
-        let model = self.text("PlatformInfo/Generic/SystemProductName");
+        let model = mac_model(&self.now.doc);
         Status {
             can_undo: !self.undo.is_empty(),
             can_redo: !self.redo.is_empty(),
@@ -328,7 +358,7 @@ impl Editor {
             version: self.version().map(str::to_owned),
             newer: self.newer(),
             logs: self.start_logs(),
-            model: model.filter(|model| !model.is_empty()),
+            model: Some(model).filter(|model| !model.is_empty()),
             drivers: self.items("Kernel/Add").iter().filter(|(path, _)| self.is_on(path)).count(),
         }
     }
@@ -348,6 +378,12 @@ impl Editor {
             Value::Bool(on) => Some(on),
             _ => None,
         }
+    }
+
+    /// Whether OpenCore should save crash reports and can't, because the text of a crash has no list of drivers.
+    pub fn loses_reports(&self) -> bool {
+        let on = |place| self.is_switched_on(place) == Some(true);
+        on("Misc/Debug/ApplePanic") && on(SHORT_CRASH)
     }
 
     /// Whether the folder has this driver, switched on or not: `Lilu.kext`.
@@ -544,6 +580,7 @@ impl Editor {
 
     /// The files are on the drive now, so this is the new beginning.
     pub fn saved(&mut self) {
+        self.prw = self.sleep_table();
         for bytes in self.now.files.values_mut() {
             *bytes = None;
         }
@@ -557,6 +594,17 @@ impl Editor {
 
 pub(crate) fn starts_in(file: &str, folder: &str) -> bool {
     file.len() > folder.len() && file.as_bytes()[folder.len()] == b'/' && file.get(..folder.len()).is_some_and(|start| start.eq_ignore_ascii_case(folder))
+}
+
+/// Whether OpenCore fills in everything about the Mac from the group `Generic`. Not if it is told not to.
+pub(crate) fn fills_in(doc: &Document) -> bool {
+    !matches!(doc.get(&way("PlatformInfo/Automatic")).ok().flatten().map(|entry| entry.value()), Some(Value::Bool(false)))
+}
+
+/// The Mac model that macOS sees: iMac20,1. Empty if there is none.
+pub(crate) fn mac_model(doc: &Document) -> String {
+    let group = if fills_in(doc) { "Generic" } else { "SMBIOS" };
+    doc.get(&way(&format!("PlatformInfo/{group}/SystemProductName"))).ok().flatten().and_then(text).unwrap_or_default()
 }
 
 pub(crate) fn text(entry: Entry<'_>) -> Option<String> {

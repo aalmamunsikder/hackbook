@@ -28,9 +28,9 @@ thiserror = "2"
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1", features = ["event", "process"] }
 
-# Declarations of Windows functions, only for `src/windows/system.rs`.
+# Declarations of Windows functions, only for `src/windows/system.rs` and `src/firmware_windows.rs`.
 [target.'cfg(any(windows, hackbook_check_windows))'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 hackbook-data = { path = "../engine/data" }

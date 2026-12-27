@@ -32,11 +32,13 @@ const APP_LATER: &str = "Look for a newer version of this app later.";
 const REPORT: &str = "If macOS does not start, please send us the report.";
 const DRIVERS: &str = "Go back and undo your changes to the drivers.";
 
+const TRY_BROADCOM: &str = "While installing, use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS. Once macOS runs, you can try the driver: look under What do you see? in your startup files.";
 const CABLE_OR_ADAPTER: &str = "Use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS.";
 
 /// The key, where its next step leads to, and the next step if there is no such macOS.
 const STEPS: &[(&str, Way, &str)] = &[
     ("compat.device.some", Way::Another, ""),
+    ("compat.device.processorFew", Way::Another, ""),
     ("compat.device.graphicsHard", Way::Another, ""),
     ("compat.release.noGraphics", Way::Another, ""),
     ("compat.noMacModel", Way::Another, ""),
@@ -69,6 +71,7 @@ const STEPS: &[(&str, Way, &str)] = &[
     ("kexts.notForRelease", Way::Another, DRIVERS),
     ("kexts.gpuDriverNotYet", Way::Another, LATER),
     ("kexts.wifiRemovedByApple", Way::Only(Ventura), CABLE_OR_ADAPTER),
+    ("kexts.wifiRemovedTry", Way::Only(Ventura), TRY_BROADCOM),
     ("kexts.audioTahoe", Way::Only(Sequoia), ""),
     ("kexts.tahoeAmdGraphics", Way::Only(Sequoia), ""),
     ("config.processorNotProven", Way::Another, REPORT),
@@ -147,6 +150,11 @@ mod tests {
         let wifi = "compat.release.wifiRemoved";
         assert!(!next(wifi, Some(Sequoia), &[MacRelease::Sonoma]).contains("Ventura"));
         assert!(next(wifi, Some(Sequoia), &[Monterey]).contains("Ventura or older"));
+        // The way to the driver that a person can try stays, whichever macOS is left.
+        for can_make in [&[Ventura][..], &[MacRelease::Sonoma], &[]] {
+            assert!(next("kexts.wifiRemovedTry", Some(Sequoia), can_make).contains("What do you see?"));
+        }
+        assert!(!next("kexts.wifiRemovedTry", Some(Sequoia), &[]).contains("Ventura"));
         // No other macOS in the text: always the same.
         assert_eq!(next("prepare.diskFull", None, &[]), "Free some space and try again.");
         assert_eq!(next_step(&Message::info("no.such.key"), None, &[]), None);

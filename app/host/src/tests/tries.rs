@@ -60,7 +60,7 @@ fn the_last_files_are_saved_beside_the_tries_and_say_nothing_about_the_drive() {
     let mark = drive_mark(&drive);
     drive.bytes = Some(500);
     assert!(mark.len() == 16 && mark != drive_mark(&drive));
-    let last = LastFiles { build: "0123".into(), drive: mark.clone(), advice: list(&["what to do"]) };
+    let last = LastFiles { build: "0123".into(), drive: mark.clone(), advice: list(&["what to do"]), own_ports: false };
     store.remember_tries(&pc("Board One"), MacRelease::Sequoia, &[]).unwrap();
     store.remember_files(&pc("Board One"), MacRelease::Sequoia, &last).unwrap();
     let files: Vec<_> = names(&folder.0).into_iter().filter(|name| name != ".lock").collect();
@@ -100,7 +100,7 @@ fn the_usb_ports_are_kept_for_one_pc_until_they_are_forgotten() {
 fn every_pc_with_the_old_files_gets_the_changed_ones() {
     let folder = TestFolder::new();
     let store = IdentityStore::open(&folder.0).unwrap();
-    let last = |build: &str| LastFiles { build: build.into(), drive: "d".into(), advice: list(&["a"]) };
+    let last = |build: &str| LastFiles { build: build.into(), drive: "d".into(), advice: list(&["a"]), own_ports: false };
     store.remember_files(&pc("One"), MacRelease::Sequoia, &last("old")).unwrap();
     store.remember_files(&pc("Two"), MacRelease::Sonoma, &last("old")).unwrap();
     store.remember_files(&pc("Two"), MacRelease::Sequoia, &last("other")).unwrap();

@@ -21,6 +21,8 @@ pub(crate) struct NetView {
     pub own_app: BTreeSet<MacRelease>,
     /// Here its driver may lose the connection.
     pub unstable: BTreeSet<MacRelease>,
+    /// The text for a part that only a driver of other people knows, and Hackbook does not add it.
+    pub own_words: Option<&'static str>,
 }
 
 /// Only what the messages need.
@@ -61,6 +63,7 @@ pub(crate) fn check(device: &NetworkDevice, data: &HardwareData) -> NetView {
             family: NetFamily::Other,
             own_app: BTreeSet::new(),
             unstable: BTreeSet::new(),
+            own_words: None,
         };
     };
     let family = id.pci().map_or(NetFamily::Other, |id| family(id, row, data));
@@ -78,7 +81,13 @@ pub(crate) fn check(device: &NetworkDevice, data: &HardwareData) -> NetView {
         let facts = row.releases.iter().filter(move |(_, facts)| facts.driver.as_deref() == Some(name));
         facts.map(|(release, _)| *release).collect()
     };
-    NetView { known: true, cells, support, family, own_app: driven_by(WITH_OWN_APP), unstable: driven_by(UNSTABLE) }
+    let own_words = match row.rule.as_str() {
+        "wifiMediaTek7921" => Some("compat.device.wifiMediaTek"),
+        "wifiMediaTek7925" => Some("compat.device.wifiMediaTekNew"),
+        "wifiRealtekStick" => Some("compat.device.wifiStick"),
+        _ => None,
+    };
+    NetView { known: true, cells, support, family, own_app: driven_by(WITH_OWN_APP), unstable: driven_by(UNSTABLE), own_words }
 }
 
 /// `None` means that it does not work.

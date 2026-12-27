@@ -8,7 +8,7 @@ use crate::make::{amount, Failure, FailureKind, Now};
 use crate::paper::has_guide;
 use crate::pc::{mac, Question};
 use crate::progress::Bar;
-use crate::words::{listed, says, says_key};
+use crate::words::{in_one, listed, says, says_key};
 use crate::Release;
 use hackbook_build::{BuildFolder, FinishedBuild};
 use hackbook_types::{MacRelease, MessageKey};
@@ -41,7 +41,7 @@ pub struct Row {
     pub name: String,
     pub size: String,
     pub state: RowState,
-    /// Why it can't be used now, and what to do.
+    /// Why it can't be used now, and what to do. For one that can be used: its connection is not steady.
     pub note: Option<Question>,
     /// The names of what is on it, such as "PHOTOS".
     pub labels: Vec<String>,
@@ -342,7 +342,7 @@ fn name(stick: &StickView) -> String {
 pub fn tasks(how: How) -> &'static [&'static str] {
     match how {
         How::Erase => &["Check your files", "Erase the stick", "Copy the macOS installer", "Copy your startup files and guide", "Read everything back to check"],
-        How::Update => &["Check your files", "Copy your startup files and guide", "Read everything back to check"],
+        How::Update => &["Check your files", "Copy your startup files and guide", "Read the startup files back to check"],
         How::Repair => &["Check the stick", "Repair the startup files"],
     }
 }
@@ -384,11 +384,16 @@ fn now(how: How, bar: &Bar, event: &StickEvent) -> Now {
     let inside = total.map_or(if event.state == StepState::Done { 1.0 } else { 0.0 }, |total| event.done as f64 / total as f64);
     let (task, part) = bar.at(task, from + of * inside);
     let words = says_key(&event.message);
+    let detail = match (how, event.step) {
+        // The rest of the stick stays as it is, and nobody looks at it.
+        (How::Update, Step::CheckCopy) => "We read the new startup files back and compare them.".into(),
+        _ => words.body,
+    };
     Now {
         task,
         part,
         title: words.title,
-        detail: words.body,
+        detail,
         amount: total.map_or_else(String::new, |total| amount(event.done, total)),
         left: total.map_or_else(String::new, |total| bar.left(step_name(event.step), event.done, total)),
         can_stop: event.can_stop,
@@ -464,6 +469,10 @@ pub struct Done {
     pub notes: Vec<Question>,
     /// The person can take it out. If not, the first note says what to do.
     pub released: bool,
+    /// The files on it are not the ones of this job, although nothing is wrong with the stick. Says what to do. The page
+    /// must not go on to the guide with it.
+    #[serde(skip)]
+    pub older: Option<Failure>,
 }
 
 /// For everything that is found out before the stick is written to.
@@ -504,7 +513,31 @@ pub fn write(desk: &Desk, order: Order<'_>, files: &Files<'_>, show: &dyn Fn(Now
         How::Update => desk.sticks.update(confirmed, &load, stop, &listener),
         How::Repair => desk.sticks.repair(confirmed, stop, &listener),
     };
-    made.map(|made| done(&made, files.macos.note.as_ref())).map_err(failure)
+    made.map(|made| {
+        let info = &files.build.info;
+        // After a repair the old files can be on it, or those for another choice.
+        let is_this = made.build_id == info.id && made.release == info.release;
+        let older = match made.whole || !desk.whole {
+            _ if !is_this => Some(older(&made, "But these are not the startup files that you have now.", "to get your new files on it")),
+            false => Some(older(&made, "It has the startup files that you have now, but it can't install macOS without internet.", "to put all of macOS on it. It has to be erased for that")),
+            true => None,
+        };
+        Done { older, ..done(&made, files.macos.note.as_ref()) }
+    })
+    .map_err(failure)
+}
+
+/// The stick is good, but not what the person wanted. `but`: what it is instead. `again`: why to choose it once more.
+fn older(made: &Made, but: &str, again: &str) -> Failure {
+    let messages = made.messages();
+    let mut words = messages.iter().filter(|key| key.as_str() != "usb.done.released").map(says_key);
+    let first = words.next().unwrap_or_else(|| Question::new("", ""));
+    // The next step of the engine leads to the guide, or to an update that begins with the choice of the stick anyway.
+    let first_body = messages.first().and_then(|key| hackbook_usb::texts::text(key)).map_or(first.body, |text| text.body.to_owned());
+    let mut body = vec![format!("{first_body} {but}")];
+    body.extend(words.map(in_one));
+    body.push(format!("Put the stick back in and choose it again {again}."));
+    Failure { stick: Some(StickState::NothingChanged), ..Failure::new(FailureKind::Stick, first.title, body.join("\n\n")) }
 }
 
 fn done(made: &Made, note: Option<&Question>) -> Done {
@@ -512,12 +545,13 @@ fn done(made: &Made, note: Option<&Question>) -> Done {
     let (first, rest) = messages.split_first().map_or((None, &[][..]), |(first, rest)| (Some(first), rest));
     let words = first.map_or_else(|| Question::new("", ""), says_key);
     let mut notes: Vec<_> = rest.iter().map(says_key).collect();
-    if !made.released {
-        // Pulling it out too early is the only thing that can still go wrong.
-        notes.reverse();
-    }
     notes.extend(note.cloned());
-    Done { title: words.title, body: words.body, notes, released: made.released }
+    // The page shows only the first note at once, and nobody may miss this.
+    let body = match made.unsteady {
+        true => format!("{} But its connection was not steady. Use another cable or another USB socket before you start from it.", words.body),
+        false => words.body,
+    };
+    Done { title: words.title, body, notes, released: made.released, older: None }
 }
 
 /// Every text ends with what the stick is good for now.

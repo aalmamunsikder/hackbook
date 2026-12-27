@@ -1,7 +1,8 @@
 //! What is wrong with the files. Only what can be seen in them, never whether macOS will start.
 
-use crate::edit::{self, entries, kind_of, new_value, right_order, EditError, List};
-use crate::{ats, below, kext, pattern, text, way, words, At, Editor, KnownDriver, StartLogs, State, APPLE_NVRAM, OPENCORE_FILE, PICTURE_MENU};
+use crate::edit::{self, entries, kind_of, right_order, EditError, List};
+use crate::sleep::cleaned;
+use crate::{ats, below, fills_in, kext, mac_model, pattern, text, way, words, At, Editor, KnownDriver, StartLogs, State, APPLE_NVRAM, APPLE_HFS, APPLE_HFS_OLD, OPENCORE_FILE, PICTURE_MENU, SHORT_CRASH};
 use hackbook_config::plist::Value as Base;
 use hackbook_plist::{Change, Kind, NewValue, Step, Value};
 use hackbook_smbios::identity::{check_serial, IdentityError, RANDOM_LEN};
@@ -109,17 +110,27 @@ impl Editor {
             }
             let extra = self.not_listed(list, &listed);
             if !extra.is_empty() && list != List::Tools {
-                let (is, it) = if extra.len() == 1 { ("is", "The file is") } else { ("are", "The files are") };
-                add(&format!("extra:{folder}"), Level::Advice, format!("{} {is} not in the list", names(&extra.iter().map(|file| short(file).into()).collect::<Vec<_>>())), format!("{it} in the folder {folder}, but OpenCore loads only what is in the list."), Some("Add to the List"), way(list.place()));
+                let (is, it, off) = if extra.len() == 1 { ("is", "The file is", "It is added switched off, so turn it on if this PC needs it.") } else { ("are", "The files are", "They are added switched off, so turn on those that this PC needs.") };
+                add(&format!("extra:{folder}"), Level::Advice, format!("{} {is} not in the list", names(&extra.iter().map(|file| short(file).into()).collect::<Vec<_>>())), format!("{it} in the folder {folder}, but OpenCore loads only what is in the list. {off}"), Some("Add to the List"), way(list.place()));
             }
         }
         if let Some((_, second, name)) = self.double() {
             add("double", Level::Problem, format!("{name} is there twice"), "Two entries load the same driver for the same versions of macOS. Only one of them is needed.".into(), Some("Remove One"), kext::entry_path(second));
         }
-        let order = right_order(&self.now);
-        if let Some(place) = order.iter().enumerate().position(|(to, from)| to != *from) {
-            let file = entries(&self.now.doc, List::Kexts).get(order[place]).cloned().unwrap_or_default();
+        let blanks = self.blanks();
+        if let Some((first, ..)) = blanks.first() {
+            let mut who: Vec<String> = blanks.iter().map(|(.., name)| name.clone()).collect();
+            who.dedup();
+            let (is, text) = if who.len() == 1 { ("is", "Its entry doesn't say where its files are, so macOS starts without it.") } else { ("are", "Their entries don't say where their files are, so macOS starts without them.") };
+            add("blank", Level::Problem, format!("{} {is} not used", names(&who)), format!("{text} Hackbook can fill that in from the folder Kexts."), Some("Fill It In"), first[..first.len() - 1].to_vec());
+        }
+        let wrong = |sound: bool| right_order(&self.now, sound).into_iter().enumerate().find(|(to, from)| to != from).map(|(_, from)| from);
+        if let Some(first) = wrong(false) {
+            let file = entries(&self.now.doc, List::Kexts).get(first).cloned().unwrap_or_default();
             add("order", Level::Stop, "Drivers in the wrong order".into(), format!("{} has to come before the drivers that need it. Otherwise they don't load.", short(&file)), Some("Correct the Order"), way("Kernel/Add"));
+        } else if wrong(true).is_some() {
+            // Not `order:`, because it is never the reason for a stopped start.
+            add("sound", Level::Advice, "Sound over the screen cable may be missing".into(), "A screen on HDMI or DisplayPort has sound only if AppleALC comes after NootedRed in the list.".into(), Some("Correct the Order"), way("Kernel/Add"));
         }
         for (needs, who, id) in self.needs() {
             add(&format!("needs:{id}"), Level::Problem, format!("{needs} is missing"), format!("{who} can't work without {needs}. Add it, or switch {who} off."), None, way("Kernel/Add"));
@@ -127,6 +138,9 @@ impl Editor {
         let on = |name: &str| self.on_kexts().any(|kext| kext.name().eq_ignore_ascii_case(name));
         if on("VirtualSMC") && on("FakeSMC") {
             add("smc", Level::Stop, "Two drivers for the same thing".into(), "VirtualSMC and FakeSMC both answer in the place of a Mac's chip. Use only one of them.".into(), Some("Switch FakeSMC Off"), way("Kernel/Add"));
+        }
+        if on("IntelBTPatcher") && on("RealtekBTPatcher") {
+            add("bluetooth", Level::Stop, "Two drivers for the same thing".into(), "IntelBTPatcher and RealtekBTPatcher change the same part of macOS, and it may stop while it starts. Use only one of them. With a chip from Intel, that is IntelBTPatcher.".into(), Some("Switch RealtekBTPatcher Off"), way("Kernel/Add"));
         }
         if on("NootedRed") && on("WhateverGreen") {
             add("graphics", Level::Stop, "Two drivers for the graphics".into(), "NootedRed and WhateverGreen change the same parts of macOS. For the graphics of an AMD processor, use only NootedRed.".into(), Some("Switch WhateverGreen Off"), way("Kernel/Add"));
@@ -144,6 +158,10 @@ impl Editor {
         if !efi_on("openhfsplus") && !efi_on("hfsplus") {
             add("hfs", Level::Advice, "The installer may stay hidden".into(), "No driver reads Apple's older format. Without OpenHfsPlus.efi or HfsPlus.efi, the start menu doesn't show an installer of macOS.".into(), None, way("UEFI/Drivers"));
         }
+        if self.runs_out_of_commands() {
+            let fix = self.has_old_hfs().then_some("Use the Other One");
+            add("processor", Level::Problem, format!("{APPLE_HFS} may not run on this processor"), format!("It needs a command (RDRAND) that this processor doesn't report. OpenCore then stops before the start menu. {APPLE_HFS_OLD} does the same and runs on every processor."), fix, way("UEFI/Drivers"));
+        }
 
         // The menu with pictures. Older versions need other pictures.
         let wants = self.text("Misc/Boot/PickerMode").as_deref() == Some("External");
@@ -158,9 +176,13 @@ impl Editor {
         // Without a log nobody can say why macOS does not start.
         let logs = self.start_logs();
         if matches!(logs, StartLogs::Off | StartLogs::Mistakes) && self.can_change() {
-            let (title, what) = if logs == StartLogs::Off { ("Start logs are off", "OpenCore keeps no file about a start.") } else { ("Start logs are short", "OpenCore writes only mistakes to its file.") };
+            let (title, what) = if logs == StartLogs::Off { ("Start logs are off", "OpenCore keeps no file about a start. That is right for a drive that starts well.") } else { ("Start logs are short", "OpenCore writes only mistakes to its file.") };
             let fix = self.downloads_for("logs").is_empty().then_some("Turn On");
             add("logs", Level::Advice, title.into(), format!("{what} If macOS does not start, turn on the full logs: they show how far it came. Turn them off again when everything works."), fix, way("Misc/Debug"));
+        }
+        // Files that older versions of Hackbook have made have both on.
+        if self.loses_reports() {
+            add("reports", Level::Advice, "Crash reports are not saved".into(), "If macOS crashes, OpenCore should save the reason to a file. With shorter crash text it can't, because it needs the whole text.".into(), Some("Save Them"), way(SHORT_CRASH));
         }
 
         // Names and kinds of the settings.
@@ -179,6 +201,16 @@ impl Editor {
                     add(id, level, title, format!("{body} {}.", names(&list)), fix, open);
                 }
             }
+        }
+
+        let lost = self.lost_patches();
+        if let Some((first, _)) = lost.first() {
+            let patches = if lost.len() == 1 { "A patch for a table no longer finds it".to_owned() } else { format!("{} patches for tables no longer find them", lost.len()) };
+            add("headers", Level::Problem, patches, "The setting “Clean table names” (NormalizeHeaders) is on, so OpenCore writes ? in place of every sign in these names that can't be printed. A patch then has to name the table in the same way.".into(), Some("Correct the Names"), first[..first.len() - 1].to_vec());
+        }
+
+        if self.half_asleep() {
+            add("sleep", Level::Problem, "Only a part of the sleep repair is on".into(), "The table SSDT-PRW.aml and the patches for GPRW and UPRW belong together. With only some of them, the PC may not sleep or wake up as it should.".into(), Some("Switch All of It Off"), way("ACPI/Patch"));
         }
 
         // Rules of the house.
@@ -200,11 +232,13 @@ impl Editor {
             }
         }
         let generic = way("PlatformInfo/Generic");
-        let model = self.text_in(&generic, "SystemProductName");
+        let model = mac_model(&self.now.doc);
         let serial = self.text_in(&generic, "SystemSerialNumber");
         let id = model.parse::<MacModelId>().ok();
         if model.is_empty() {
-            add("model", Level::Stop, "No Mac model is set".into(), "macOS needs to know which Mac this PC says it is.".into(), None, generic.clone());
+            add("model", Level::Stop, "No Mac model is set".into(), "macOS needs to know which Mac this PC says it is.".into(), None, if fills_in(&self.now.doc) { generic } else { way("PlatformInfo") });
+        } else if !fills_in(&self.now.doc) {
+            // OpenCore does not look at the numbers in this group.
         } else if self.has_sample_numbers() {
             add("serial", Level::Problem, "There is no serial number yet".into(), "The numbers are empty or come from the sample of OpenCore. iMessage and FaceTime don't work with them.".into(), Some("Make New Ones"), generic.clone());
         } else if id.is_some_and(|id| matches!(check_serial(&id, &serial), Err(IdentityError::Invalid { .. }))) {
@@ -242,6 +276,7 @@ impl Editor {
             ("needs", library) => (List::Kexts, vec![format!("{}.kext", library.rsplit('.').next().unwrap_or(library))]),
             ("runtime", _) => (List::Drivers, vec!["OpenRuntime.efi".into()]),
             ("hfs", _) => (List::Drivers, vec!["OpenHfsPlus.efi".into()]),
+            ("processor", _) => (List::Drivers, vec![APPLE_HFS_OLD.into()]),
             ("menu", "") => (List::Drivers, vec![PICTURE_MENU.into()]),
             ("logs", _) => {
                 let better = self.opencore().is_some_and(|now| !now.logs && self.known.opencore.iter().any(|known| known.logs && known.version == now.version));
@@ -254,9 +289,52 @@ impl Editor {
         self.known.drivers.iter().filter(fits).filter(missing).map(|known| known.file.clone()).collect()
     }
 
+    fn runs_out_of_commands(&self) -> bool {
+        let is_on = |(index, file): (usize, String)| file.eq_ignore_ascii_case(APPLE_HFS) && self.is_on(&below(&way("UEFI/Drivers"), index));
+        self.known.no_rdrand && entries(&self.now.doc, List::Drivers).into_iter().enumerate().any(is_on)
+    }
+
+    fn has_old_hfs(&self) -> bool {
+        self.file(&self.spot.inside(List::Drivers.folder(), APPLE_HFS_OLD)).is_some()
+    }
+
+    /// The patches that are on and name a table as it was before `NormalizeHeaders`, with the name as OpenCore sees it
+    /// then: `AcpiNormalizeTableHeaders` of OpenCore 1.0.8. A name of zeros stands for every table.
+    fn lost_patches(&self) -> Vec<(Vec<Step>, Vec<u8>)> {
+        self.unclean_names(|entry| self.is_on(entry))
+    }
+
+    pub(crate) fn cleans_names(&self) -> bool {
+        matches!(self.at("ACPI/Quirks/NormalizeHeaders").map(|entry| entry.value()), Some(Value::Bool(true)))
+    }
+
+    /// The same for the patches that `wanted` chooses, also if they are off.
+    pub(crate) fn unclean_names(&self, wanted: impl Fn(&[Step]) -> bool) -> Vec<(Vec<Step>, Vec<u8>)> {
+        if !self.cleans_names() {
+            return Vec::new();
+        }
+        self.items("ACPI/Patch").into_iter().filter(|(entry, _)| wanted(entry)).filter_map(|(entry, _)| {
+            let path = below(&entry, "OemTableId");
+            let Some(Value::Data(old)) = self.get(&path).map(|entry| entry.value()) else { return None };
+            let new = cleaned(&old);
+            (new[..] != old[..]).then_some((path, new))
+        }).collect()
+    }
+
     /// The drivers that are switched on and in the folder.
     pub(crate) fn on_kexts(&self) -> impl Iterator<Item = &kext::Kext> {
         self.items("Kernel/Add").into_iter().filter(|(path, _)| self.is_on(path)).filter_map(|(path, _)| self.kext(&self.text_in(&path, "BundlePath")))
+    }
+
+    /// The empty paths of drivers that are on, with what belongs there and the name of the driver. OpenCore
+    /// skips an entry without the first one, and leaves the program out without the second one.
+    fn blanks(&self) -> Vec<(Vec<Step>, String, String)> {
+        self.items("Kernel/Add").into_iter().filter(|(entry, _)| self.is_on(entry)).filter_map(|(entry, _)| Some((self.kext(&self.text_in(&entry, "BundlePath"))?, entry))).flat_map(|(kext, entry)| {
+            // Many drivers have no program.
+            let program = kext.executable.clone().filter(|file| self.file(&self.spot.inside("Kexts", &format!("{}/{file}", kext.path))).is_some());
+            let paths = [("PlistPath", Some(kext.plist.clone())), ("ExecutablePath", program)];
+            paths.into_iter().filter_map(|(key, file)| self.text_in(&entry, key).is_empty().then_some((below(&entry, key), file?, kext.name().to_owned()))).collect::<Vec<_>>()
+        }).collect()
     }
 
     /// Whether everything that an entry names is in the folder.
@@ -414,9 +492,18 @@ impl Editor {
                 let (_, second, _) = self.double().ok_or(EditError::NotThere)?;
                 next.doc.apply(&[Change::Remove { path: kext::entry_path(second) }])?;
             }
-            ("order", _) => edit::reorder(&mut next.doc, &right_order(&self.now))?,
-            (two @ ("smc" | "graphics"), _) => {
-                let other = if two == "smc" { "FakeSMC" } else { "WhateverGreen" };
+            ("blank", _) => {
+                for (path, file, _) in self.blanks() {
+                    set(next, &path, NewValue::Text(file))?;
+                }
+            }
+            ("order" | "sound", _) => edit::reorder(&mut next.doc, &right_order(&self.now, true))?,
+            (two @ ("smc" | "bluetooth" | "graphics"), _) => {
+                let other = match two {
+                    "smc" => "FakeSMC",
+                    "bluetooth" => "RealtekBTPatcher",
+                    _ => "WhateverGreen",
+                };
                 for (path, _) in self.items("Kernel/Add") {
                     if self.kext(&self.text_in(&path, "BundlePath")).is_some_and(|kext| kext.name().eq_ignore_ascii_case(other)) {
                         off(next, &path)?;
@@ -426,14 +513,14 @@ impl Editor {
             ("keys", what) => {
                 // From the end, so that the numbers of the others stay right.
                 for misfit in self.misfits().iter().rev() {
-                    let base = || edit::base(&misfit.path).map(new_value).ok_or(EditError::Other);
+                    let usual = || edit::usual(&misfit.path).ok_or(EditError::Other);
                     match (what, misfit.what) {
-                        ("missing", What::Missing) => set(next, &misfit.path, base()?)?,
+                        ("missing", What::Missing) => set(next, &misfit.path, usual()?)?,
                         ("type", What::WrongType) => {
                             let kept = self.get(&misfit.path).and_then(|entry| edit::converted(entry.value(), &misfit.path));
                             set(next, &misfit.path, match kept {
                                 Some(kept) => kept,
-                                None => base()?,
+                                None => usual()?,
                             })?;
                         }
                         ("unknown", What::Unknown) => next.doc.apply(&[Change::Remove { path: misfit.path.clone() }])?,
@@ -442,17 +529,30 @@ impl Editor {
                 }
             }
             ("logs", _) => self.log_settings(next, true)?,
+            ("reports", _) => set(next, &way(SHORT_CRASH), NewValue::Bool(false))?,
             ("menu", "show") => set(next, &way("Misc/Boot/PickerMode"), NewValue::Text("External".into()))?,
             ("menu", _) => {
                 set(next, &way("Misc/Boot/PickerMode"), NewValue::Text("Builtin".into()))?;
-                self.switch_menu(next, false)?;
+                self.switch_driver(next, PICTURE_MENU, false)?;
             }
+            ("processor", _) => {
+                if !self.has_old_hfs() {
+                    return Err(EditError::NotThere);
+                }
+                self.use_old_hfs(next)?;
+            }
+            ("headers", _) => {
+                for (path, name) in self.lost_patches() {
+                    set(next, &path, NewValue::Data(name))?;
+                }
+            }
+            ("sleep", _) => self.wake_as_before(next)?,
             ("vault", _) => set(next, &way("Misc/Security/Vault"), NewValue::Text("Optional".into()))?,
             ("scan", _) => set(next, &way("Misc/Security/ScanPolicy"), NewValue::Integer(0))?,
             ("serial", _) => self.new_numbers(next, random)?,
             ("usb", "old") => self.renew_maps(next),
             ("usb", _) => {
-                let model = self.text_in(&way("PlatformInfo/Generic"), "SystemProductName");
+                let model = mac_model(&self.now.doc);
                 self.maps_for(next, &self.maps_for_others(&model), &model);
             }
             ("bootargs", _) => {

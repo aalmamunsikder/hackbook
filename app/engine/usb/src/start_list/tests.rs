@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 
-const MINE: [u8; 16] = [0xa6, 0xee, 0x8d, 0xda, 0xa8, 0xa1, 0x15, 0x40, 0xb4, 0xa9, 0x78, 0x63, 0xed, 0x69, 0xf2, 0x9d];
+const MINE: [u8; 16] = [0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0x9d];
 
 /// A list in the memory. `stubborn` is a variable that the PC says it has changed, but has not. `full` refuses new ones.
 #[derive(Clone, Default)]
@@ -65,7 +65,7 @@ fn an_entry_has_the_form_that_a_pc_expects() {
     let entry = option::read(&bytes).unwrap();
     assert!(entry.starts(&part) && entry.is_ours());
     assert!(!entry.starts(&area(1, &[]).part));
-    assert_eq!(guid_text(&part.guid), "da8deea6-a1a8-4015-b4a9-7863ed69f29d");
+    assert_eq!(guid_text(&part.guid), "00112233-4455-6677-8899-aabbccddee9d");
     // Nothing that was cut short is an entry, and nothing stops the program.
     for length in 0..bytes.len() {
         assert_eq!(option::read(&bytes[..length]), None, "{length}");
@@ -79,7 +79,7 @@ fn an_entry_has_the_form_that_a_pc_expects() {
 fn once_then_always_then_as_before() {
     let (before, areas) = (pc(), [area(0x9d, &SHARED), area(1, &["BOOT", "Microsoft"])]);
     let mut made = before.clone();
-    let done = Answer::Done { place: Place { id: "da8deea6-a1a8-4015-b4a9-7863ed69f29d".into(), drive: "WD Blue SN570".into(), systems: vec!["Windows".into(), "Ubuntu".into()] } };
+    let done = Answer::Done { place: Place { id: "00112233-4455-6677-8899-aabbccddee9d".into(), drive: "WD Blue SN570".into(), systems: vec!["Windows".into(), "Ubuntu".into()] } };
     assert_eq!(change(Step::Once, None, &mut made, &areas), done);
     // The usual start is the same, and only the next one is ours.
     assert_eq!((order(&made), &made.all["BootNext"]), (vec![3, 0, 5, 1], &vec![1, 0]));
@@ -108,6 +108,54 @@ fn only_a_drive_that_is_certain() {
     let Answer::Done { place } = change(Step::Once, Some(&places[1].id), &mut made, &two) else { panic!("one drive") };
     assert_eq!(place, places[1]);
     assert_eq!(change(Step::Once, Some("another"), &mut pc(), &two), Answer::Nowhere);
+}
+
+/// Another program has made an entry for the same startup files. We may use it, but never remove it.
+#[test]
+fn an_entry_of_the_person_goes_back_to_the_end() {
+    let foreign = |guid| {
+        let mut entry = option::write(&area(guid, &[]).part);
+        // "macOS" becomes "nacOS".
+        entry[6] = b'n';
+        entry
+    };
+    let mut before = pc();
+    before.all.extend([("Boot0007".to_owned(), foreign(1)), ("Boot0008".to_owned(), foreign(2)), ("BootOrder".to_owned(), bytes(&[3, 0, 5, 8, 7]))]);
+    let areas = [area(1, &SHARED)];
+    let mut made = before.clone();
+    assert!(matches!(change(Step::Once, None, &mut made, &areas), Answer::Done { .. }));
+    assert_eq!((order(&made), &made.all["BootNext"]), (vec![3, 0, 5, 8, 7], &vec![7, 0]));
+    // The next start would still be OpenCore.
+    assert_eq!(change(Step::Out, None, &mut made, &areas), Answer::Gone);
+    assert_eq!(made.all, before.all);
+    assert!(matches!(change(Step::Always, None, &mut made, &areas), Answer::Done { .. }));
+    assert_eq!(order(&made), [7, 3, 0, 5, 8]);
+    let id = guid_text(&areas[0].part.guid);
+    // The id is enough if the drive can't be read, and without both nobody knows which one is meant.
+    let mut other = made.clone();
+    assert_eq!(change(Step::Out, None, &mut other, &[]), Answer::Gone);
+    assert_eq!(order(&other), [7, 3, 0, 5, 8]);
+    assert_eq!(change(Step::Out, Some(&id), &mut other, &[]), Answer::Gone);
+    assert_eq!(other.all, before.all);
+    assert_eq!(change(Step::Out, None, &mut made, &areas), Answer::Gone);
+    assert_eq!(made.all, before.all);
+}
+
+/// Copies of a whole drive have the same names for their partitions. The PC would choose one of them, and we can't say which.
+#[test]
+fn two_drives_that_are_copies_are_left_alone() {
+    let (twin, twins) = (guid_text(&area(1, &[]).part.guid), [area(1, &SHARED), area(1, &SHARED), area(2, &SHARED)]);
+    for (wanted, areas) in [(None, &twins[..2]), (Some(twin.as_str()), &twins[..2]), (Some(twin.as_str()), &twins[..])] {
+        for step in [Step::Once, Step::Always] {
+            let mut made = pc();
+            assert_eq!(change(step, wanted, &mut made, areas), TWINS);
+            assert_eq!(made.all, pc().all);
+        }
+    }
+    let Answer::Several { places } = change(Step::Once, None, &mut pc(), &twins) else { panic!("there is a third") };
+    let id = &places.last().unwrap().id;
+    assert_ne!(*id, twin);
+    assert!(matches!(change(Step::Once, Some(id), &mut pc(), &twins), Answer::Done { .. }));
 }
 
 #[test]
@@ -148,10 +196,10 @@ fn a_strange_list_stays_as_it_is() {
 
 #[test]
 fn only_these_words_reach_the_administrator() {
-    let id = "da8deea6-a1a8-4015-b4a9-7863ed69f29d";
+    let id = "00112233-4455-6677-8899-aabbccddee9d";
     assert_eq!(asked(&["once"]), Some((Step::Once, None)));
     assert_eq!(asked(&["always", id]), Some((Step::Always, Some(id.into()))));
-    for words in [&[][..], &["twice"], &["once", "../../etc"], &["once", id, id], &["once", "DA8DEEA6-a1a8-4015-b4a9-7863ed69f29d"]] {
+    for words in [&[][..], &["twice"], &["once", "../../etc"], &["once", id, id], &["once", "00112233-4455-6677-8899-AABBCCDDEE9D"]] {
         assert_eq!(asked(words), None, "{words:?}");
     }
     assert_eq!(system("Pop_OS-1234"), Some("Pop!_OS".into()));
@@ -199,7 +247,7 @@ fn the_drives_and_the_list_of_linux() {
         put(&format!("{disk}/{name}/partition"), "1");
         put(&format!("{disk}/{name}/dev"), &format!("{dev}\n"));
         std::os::unix::fs::symlink(root.join(disk).join(name), root.join("sys/class/block").join(name)).unwrap();
-        put(&format!("run/udev/data/b{dev}"), &format!("S:disk\nE:ID_PART_ENTRY_SCHEME=gpt\nE:ID_PART_ENTRY_UUID=da8deea6-a1a8-4015-b4a9-7863ed69f29d\nE:ID_PART_ENTRY_TYPE={kind}\nE:ID_PART_ENTRY_NUMBER=1\nE:ID_PART_ENTRY_OFFSET=2048\nE:ID_PART_ENTRY_SIZE=204800\n"));
+        put(&format!("run/udev/data/b{dev}"), &format!("S:disk\nE:ID_PART_ENTRY_SCHEME=gpt\nE:ID_PART_ENTRY_UUID=00112233-4455-6677-8899-aabbccddee9d\nE:ID_PART_ENTRY_TYPE={kind}\nE:ID_PART_ENTRY_NUMBER=1\nE:ID_PART_ENTRY_OFFSET=2048\nE:ID_PART_ENTRY_SIZE=204800\n"));
     }
     for file in ["area/EFI/Microsoft/Boot/bootmgfw.efi", "area/EFI/OC/OpenCore.efi", "area/EFI/hackbook.txt"] {
         put(file, "x");

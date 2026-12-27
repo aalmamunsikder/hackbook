@@ -1,7 +1,7 @@
 //! The small start areas (EFI) of the drives, where OpenCore is. macOS hides those of the drives inside the PC and opens
 //! one only for somebody who may change the computer, so macOS itself asks for the password. Hackbook never sees it.
 
-use super::{read, Drive, Programs};
+use super::{read, Denied, Drive, Programs};
 use plist::Value as Plist;
 use std::path::PathBuf;
 
@@ -40,18 +40,15 @@ pub fn areas(programs: &dyn Programs) -> Vec<Area> {
     found
 }
 
-/// Opens it. macOS asks for the password in its own window, and that can take as long as the person needs. `None` if
-/// the person has said no, or it did not work.
-pub fn open(programs: &dyn Programs, partition: &str) -> Option<PathBuf> {
+/// Opens it. macOS asks for the password in its own window, and that can take as long as the person needs.
+pub fn open(programs: &dyn Programs, partition: &str) -> Result<PathBuf, Denied> {
     // It becomes a part of a command.
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    let (disk, part) = partition.strip_prefix("disk")?.split_once('s')?;
-    if !digits(disk) || !digits(part) {
-        return None;
+    if !partition.strip_prefix("disk").and_then(|rest| rest.split_once('s')).is_some_and(|(disk, part)| digits(disk) && digits(part)) {
+        return Err(Denied::Failed);
     }
-    let script = format!("do shell script \"/usr/sbin/diskutil mount {partition}\" with prompt \"Hackbook wants to open the startup files of this PC.\" with administrator privileges");
-    programs.ask_person("/usr/bin/osascript", &["-e", &script])?;
-    folder(programs, partition)
+    programs.ask_password(&format!("/usr/sbin/diskutil mount {partition}"), "Hackbook wants to open the startup files of this PC.")?;
+    folder(programs, partition).ok_or(Denied::Failed)
 }
 
 /// Where a partition is open.

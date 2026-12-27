@@ -178,7 +178,10 @@ pub fn made(target: &str, kind: FileKind, bytes: &[u8]) -> FilePlacement {
 pub fn config_text(plan: &BuildPlan) -> String {
     let entry = |body: String| format!("<dict><key>Enabled</key><true/>{body}</dict>");
     let named = |name: &str| entry(format!("<key>Path</key><string>{name}</string>"));
-    let tables: String = plan.tables.iter().map(|table| named(table.file_name.as_str())).collect();
+    let mut tables: String = plan.tables.iter().map(|table| named(table.file_name.as_str())).collect();
+    // A table among the other files waits, switched off.
+    let waiting = plan.files.iter().filter_map(|file| file.path.as_str().strip_prefix("EFI/OC/ACPI/"));
+    tables.extend(waiting.map(|name| named(name).replace("<true/>", "<false/>")));
     let files = |folder: &str| -> String {
         let names = plan.files.iter().filter_map(|file| file.path.as_str().strip_prefix(folder));
         names.map(named).collect()

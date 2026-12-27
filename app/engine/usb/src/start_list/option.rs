@@ -29,12 +29,21 @@ pub(super) struct Entry {
 
 impl Entry {
     pub fn starts(&self, part: &Part) -> bool {
-        self.active && self.guid == Some(part.guid) && self.program.as_deref().is_some_and(|program| program.eq_ignore_ascii_case(PROGRAM))
+        self.active && self.guid == Some(part.guid) && self.starts_ours()
+    }
+
+    /// It starts OpenCore from the partition with this name, whoever has made it.
+    pub fn starts_from(&self, id: &str) -> bool {
+        self.active && self.starts_ours() && self.guid.is_some_and(|guid| super::guid_text(&guid) == id)
+    }
+
+    fn starts_ours(&self) -> bool {
+        self.program.as_deref().is_some_and(|program| program.eq_ignore_ascii_case(PROGRAM))
     }
 
     /// One that Hackbook has made.
     pub fn is_ours(&self) -> bool {
-        self.name == NAME && self.program.as_deref().is_some_and(|program| program.eq_ignore_ascii_case(PROGRAM))
+        self.name == NAME && self.starts_ours()
     }
 }
 

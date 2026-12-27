@@ -2,7 +2,7 @@
  "schema": 1,
  "table": "network_support",
  "about": "Which network devices work, with which driver, on which release. Apple's installer and the finished macOS are two facts, because the installer has to download macOS.",
- "asOf": "2026-12-22",
+ "asOf": "2026-12-26",
  "madeBy": "hand",
  "sources": [
   {"project": "Hackbook specs", "url": "docs/specs/04-kexts.md, section 3.7", "version": "2026-12-22", "licence": "BSD-3-Clause"},
@@ -15,7 +15,7 @@
   "Nothing here was tested by us. The answers are about the drivers that this version of the app may add, so 'no' also means: a driver may exist, but we do not use it.",
   "'unknown' means that the sources disagree, or that nobody we read says it.",
   "A driver that OpenCore loads is also there in the installer. That is why wired rows have the same answer twice. It is our conclusion, not a test.",
-  "Tahoe is experimental: no row for it is better than uncertain, unless the answer is no.",
+  "Tahoe is experimental: no row for it is better than uncertain, unless the answer is no. One guide speaks for the newer Intel Wi-Fi cards.",
   "04 lists drivers from Big Sur up. The rows for older releases follow the version limits of the drivers."
  ],
  "data": [
@@ -76,13 +76,28 @@
    {"from": "bigSur", "to": "tahoe", "installer": "unknown", "macos": "unknown", "driver": "CatalinaBCM5701Ethernet", "evidence": "uncertain"}],
    "note": "Some of these chips are in old Macs, so older releases may know them. Apple's driver of Catalina brings them back, with a kernel patch. We know no report about PCs."},
 
-  {"rule": "wifiIntel", "groups": {"pci": ["wifiIntel"]}, "releases": [
+  {"rule": "wifiIntel", "ids": {"pci": ["8086-02F0", "8086-06F0", "8086-2720", "8086-2723", "8086-2725", "8086-2726", "8086-2729", "8086-34F0",
+   "8086-3DF0", "8086-43F0", "8086-4DF0", "8086-51F0", "8086-51F1", "8086-54F0", "8086-7A70", "8086-7AF0", "8086-7E40", "8086-7F70",
+   "8086-A0F0"]}, "releases": [
+   {"from": "highSierra", "to": "catalina", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "uncertain"},
+   {"from": "bigSur", "to": "ventura", "installer": "yes", "macos": "yes", "driver": "AirportItlwm", "evidence": "verified"},
+   {"from": "sonoma", "to": "sonoma", "installer": "unknown", "macos": "yes", "driver": "AirportItlwm", "evidence": "uncertain"},
+   {"from": "sequoia", "to": "sequoia", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "verified"},
+   {"from": "tahoe", "to": "tahoe", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "referenceOnly"}],
+   "note": "AirportItlwm works in the installer, itlwm does not. Up to Catalina, AirportItlwm needs Apple Secure Boot or a forced system extension, so itlwm takes its place. On Sonoma we turn Secure Boot off, and nobody confirms the installer then (00, C01). These are the Wi-Fi 6 and newer cards of the group wifiIntel. For Tahoe, a guide says that itlwm 2.3.0 with HeliPort works on an AX210 (github.com/perez987/Intel-AX210-on-Sonoma-Sequoia-Tahoe)."},
+  {"rule": "wifiIntelOlder", "ids": {"pci": ["8086-0060", "8086-0064", "8086-0082", "8086-0083", "8086-0084", "8086-0085", "8086-0087", "8086-0089",
+   "8086-008A", "8086-008B", "8086-0090", "8086-0091", "8086-00A0", "8086-00A4", "8086-0260", "8086-0264", "8086-02A0", "8086-0887",
+   "8086-0888", "8086-088E", "8086-088F", "8086-0890", "8086-0891", "8086-0892", "8086-0893", "8086-0894", "8086-0895", "8086-0896",
+   "8086-0897", "8086-08AE", "8086-08AF", "8086-08B1", "8086-08B2", "8086-08B3", "8086-08B4", "8086-095A", "8086-095B", "8086-24F3",
+   "8086-24F4", "8086-24F5", "8086-24F6", "8086-24FB", "8086-24FD", "8086-2526", "8086-271B", "8086-271C", "8086-30DC", "8086-3165",
+   "8086-3166", "8086-31DC", "8086-40A4", "8086-4229", "8086-422B", "8086-422C", "8086-4230", "8086-4232", "8086-4235", "8086-4236",
+   "8086-4237", "8086-4238", "8086-4239", "8086-423A", "8086-423B", "8086-423C", "8086-423D", "8086-42A4", "8086-9DF0", "8086-A370"]}, "releases": [
    {"from": "highSierra", "to": "catalina", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "uncertain"},
    {"from": "bigSur", "to": "ventura", "installer": "yes", "macos": "yes", "driver": "AirportItlwm", "evidence": "verified"},
    {"from": "sonoma", "to": "sonoma", "installer": "unknown", "macos": "yes", "driver": "AirportItlwm", "evidence": "uncertain"},
    {"from": "sequoia", "to": "sequoia", "installer": "no", "macos": "yes", "driver": "itlwm", "evidence": "verified"},
    {"from": "tahoe", "to": "tahoe", "installer": "no", "macos": "unknown", "driver": "itlwm", "evidence": "uncertain"}],
-   "note": "AirportItlwm works in the installer, itlwm does not. Up to Catalina, AirportItlwm needs Apple Secure Boot or a forced system extension, so itlwm takes its place. On Sonoma we turn Secure Boot off, and nobody confirms the installer then (00, C01). itlwm on Tahoe is an open question (04, section 10 no. 2)."},
+   "note": "The rest of that group. itlwm on Tahoe is an open question for these (04, section 10 no. 2)."},
 
   {"rule": "wifiBroadcomNative", "ids": {"pci": ["14E4-43A0", "14E4-43A3", "14E4-43BA"]}, "releases": [
    {"from": "highSierra", "to": "ventura", "installer": "yes", "macos": "yes", "evidence": "verified"},
@@ -122,13 +137,19 @@
    {"from": "highSierra", "to": "ventura", "installer": "no", "macos": "no", "evidence": "uncertain"},
    {"from": "sonoma", "to": "tahoe", "installer": "no", "macos": "unknown", "evidence": "uncertain"}],
    "note": "The driver AirPort_RTW89 is a preview, so it is only offered."},
-  {"rule": "wifiMediaTek", "ids": {"pci": ["14C3-0608", "14C3-0616", "14C3-0717", "14C3-7603", "14C3-7612", "14C3-7615", "14C3-7630", "14C3-7650", "14C3-7662", "14C3-7663",
-   "14C3-7902", "14C3-7915", "14C3-7916", "14C3-7922", "14C3-7925", "14C3-7927", "14C3-7961", "1814-0101", "1814-0200", "1814-0201",
+  {"rule": "wifiMediaTek", "ids": {"pci": ["14C3-7603", "14C3-7612", "14C3-7615", "14C3-7630", "14C3-7650", "14C3-7662", "14C3-7663",
+   "14C3-7902", "14C3-7915", "14C3-7916", "14C3-7927", "1814-0101", "1814-0200", "1814-0201",
    "1814-0300", "1814-0301", "1814-0302", "1814-0401", "1814-0601", "1814-0681", "1814-0701", "1814-0781", "1814-3060", "1814-3062",
    "1814-3090", "1814-3091", "1814-3092", "1814-3290", "1814-3592", "1814-359F", "1814-5360", "1814-5362", "1814-5390", "1814-5392",
    "1814-539B", "1814-539F", "1814-5592", "1814-E932"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
    "note": "MediaTek, and Ralink that is part of it. Neither Apple nor anybody else has a driver that we know. The names are from pci.ids."},
+  {"rule": "wifiMediaTek7921", "ids": {"pci": ["14C3-0608", "14C3-0616", "14C3-7920", "14C3-7922", "14C3-7961"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "The driver AirportMtkWlan (github.com/Arxusion/AirportMtkWlan) takes these on macOS 15 and 26. It is a test version, and we do not add it."},
+  {"rule": "wifiMediaTek7925", "ids": {"pci": ["14C3-0717", "14C3-7925"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "The driver WTLWireless (github.com/watchthelight-labs/WTLWireless) takes these on macOS 15 and 26. We do not add it."},
   {"rule": "wifiQualcomm", "ids": {"pci": ["17CB-1101", "17CB-1103", "17CB-1104", "17CB-1107", "17CB-1109", "168C-003C", "168C-003E", "168C-0040", "168C-0041", "168C-0042",
    "168C-0046", "168C-0050"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
@@ -146,8 +167,59 @@
   {"rule": "wifiRealtekUsb", "groups": {"usb": ["wifiRtw88", "wifiRtw89"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
    "note": "The drivers above know only cards inside the PC."},
-  {"rule": "wifiUsbSticks", "groups": {"usb": ["wifiOther"]}, "releases": [
+  {"rule": "wifiRealtekStick", "ids": {"usb": ["038B-0100", "0409-0408", "0411-0242", "0411-025D", "0411-029B", "0411-029D", "04BB-094C",
+   "04BB-0952", "04BB-0953", "04BB-0959", "04BB-095A", "04CA-8602", "04F2-AFF7", "04F2-AFF8", "04F2-AFF9", "04F2-AFFA", "04F2-AFFB",
+   "04F2-AFFC", "050D-1004", "050D-1102", "050D-1105", "050D-1106", "050D-1109", "050D-110A", "050D-120A", "050D-2102", "050D-2103",
+   "056E-4007", "056E-4008", "056E-4009", "056E-400B", "056E-400D", "056E-400E", "056E-400F", "056E-4010", "056E-4011", "0586-341F",
+   "0586-3426", "058C-FF20", "06F8-E033", "06F8-E035", "0789-016D", "0789-016E", "07AA-0056", "07B8-0811", "07B8-8178", "07B8-8179",
+   "07B8-8189", "07B8-818B", "07B8-8812", "0846-9021", "0846-9041", "0846-9051", "0846-9052", "0846-9054", "0846-9055", "0846-F001",
+   "08C4-0115", "0B05-17AB", "0B05-17BA", "0B05-17C0", "0B05-17D2", "0B05-1817", "0B05-1841", "0B05-184C", "0B05-1852", "0B05-1853",
+   "0B05-1870", "0B05-1874", "0B05-18E9", "0B05-18F0", "0B05-18F1", "0BDA-0170", "0BDA-0179", "0BDA-018A", "0BDA-0811", "0BDA-0823",
+   "0BDA-0A8A", "0BDA-1E1E", "0BDA-2003", "0BDA-2005", "0BDA-2006", "0BDA-2102", "0BDA-2E2E", "0BDA-317F", "0BDA-318B", "0BDA-5088",
+   "0BDA-8011", "0BDA-8176", "0BDA-8177", "0BDA-8178", "0BDA-8179", "0BDA-817A", "0BDA-817B", "0BDA-817F", "0BDA-818A", "0BDA-818B",
+   "0BDA-818C", "0BDA-8192", "0BDA-8194", "0BDA-8812", "0BDA-8813", "0BDA-881A", "0BDA-881B", "0BDA-881C", "0BDA-A179", "0BDA-A811",
+   "0BDA-A812", "0BDA-B711", "0BDA-B720", "0BDA-B812", "0BDA-B814", "0BDA-B81A", "0BDA-B82C", "0BDA-C811", "0BDA-C812", "0BDA-C820",
+   "0BDA-C82B", "0BDA-C82C", "0BDA-F192", "0DF6-0052", "0DF6-005C", "0DF6-0061", "0DF6-0070", "0DF6-0074", "0DF6-0076", "0DF6-0077",
+   "0DF6-007A", "0DF6-007B", "0E0B-9071", "0E66-0019", "0E66-0020", "0E66-0022", "0E66-0023", "0E66-0024", "0E66-0025", "0E66-0026",
+   "103C-1629", "1058-0632", "13B1-003F", "13B1-0043", "13B1-0045", "13D3-3357", "148F-9097", "1668-8105", "1668-8108", "1740-0100",
+   "1EDA-2520", "1EDA-2525", "2001-3307", "2001-3308", "2001-3309", "2001-330A", "2001-330B", "2001-330D", "2001-330E", "2001-330F",
+   "2001-3310", "2001-3311", "2001-3312", "2001-3313", "2001-3314", "2001-3315", "2001-3316", "2001-3318", "2001-3319", "2001-331A",
+   "2001-331B", "2001-331C", "2001-331D", "2001-331E", "2001-331F", "2001-3320", "2001-3322", "2019-1201", "2019-4902", "2019-AB2A",
+   "2019-AB2B", "2019-AB2E", "2019-AB30", "2019-AB32", "2019-AB33", "2019-ED17", "20F4-108A", "20F4-624D", "20F4-648B", "20F4-648C",
+   "20F4-664B", "20F4-804B", "20F4-805A", "20F4-805B", "20F4-808A", "20F4-809A", "2357-0101", "2357-0103", "2357-0106", "2357-0107",
+   "2357-0108", "2357-0109", "2357-010C", "2357-010D", "2357-010E", "2357-010F", "2357-0111", "2357-0112", "2357-0113", "2357-0114",
+   "2357-0115", "2357-0116", "2357-0117", "2357-011E", "2357-011F", "2357-0120", "2357-0121", "2357-0122", "2357-0126", "2357-0127",
+   "2357-0128", "2357-0129", "2357-012A", "2357-012C", "2357-012D", "2357-012E", "2357-012F", "2357-0132", "2357-0138", "2604-0012",
+   "2C2B-0002", "4855-0090", "4855-0091", "4856-0091", "7392-7811", "7392-7822", "7392-A611", "7392-A811", "7392-A812", "7392-A813",
+   "7392-A822", "7392-A833", "7392-A834", "7392-B611", "7392-B722", "7392-B811", "7392-B822", "7392-C822", "7392-D822", "7392-E822",
+   "7392-F822", "CDAB-8010", "CDAB-8011"]}, "releases": [
    {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
-   "note": "We only recognise these sticks. No driver is known to us."}
+   "note": "The part of the group wifiOther that macOS-RTL-WIFI (github.com/chris1111/macOS-RTL-WIFI) lists: Realtek 802.11n and ac. It is a test driver for macOS 11 to 26, and we do not add it."},
+  {"rule": "wifiUsbSticks", "ids": {"usb": ["0411-00E8", "0411-0148", "0411-0150", "0411-015D", "0471-200F", "04BB-0944", "04BB-0945",
+   "050D-8053", "050D-815C", "056E-400A", "0586-3416", "0586-3418", "0586-341A", "0586-341E", "0586-3425", "0789-0164", "0789-0166",
+   "0789-0168", "0789-0169", "07AA-002F", "07AA-003C", "07AA-003F", "07AA-0041", "07AA-0042", "07B8-2770", "07B8-2870", "07B8-3070",
+   "07B8-3071", "07B8-3072", "07B8-7610", "07D1-3317", "07D1-3C08", "07D1-3C09", "07D1-3C0A", "07D1-3C0B", "07D1-3C0D", "07D1-3C0E",
+   "07D1-3C0F", "07D1-3C11", "07D1-3C13", "07D1-3C15", "07D1-3C16", "07D1-3C17", "07D1-3C1B", "07D1-3D02", "083A-6618", "083A-7511",
+   "083A-7512", "083A-7522", "083A-8522", "083A-A512", "083A-A618", "083A-A701", "083A-A702", "083A-A703", "083A-B522", "083A-D522",
+   "083A-F511", "0846-9012", "0846-9053", "0B05-1731", "0B05-1732", "0B05-1742", "0B05-1760", "0B05-1761", "0B05-1784", "0B05-179D",
+   "0B05-17A7", "0B05-17AD", "0B05-17BC", "0B05-17D1", "0B05-17DB", "0B05-17EB", "0B05-180B", "0B05-1833", "0CDE-0022", "0DB0-3870",
+   "0DB0-6899", "0DB0-870A", "0DB0-899A", "0DF6-0017", "0DF6-002B", "0DF6-002C", "0DF6-002D", "0DF6-0039", "0DF6-003B", "0DF6-003C",
+   "0DF6-003E", "0DF6-0040", "0DF6-0041", "0DF6-0042", "0DF6-0047", "0DF6-0048", "0DF6-004A", "0DF6-004D", "0DF6-0050", "0DF6-0051",
+   "0DF6-0062", "0DF6-0067", "0DF6-0068", "0DF6-0069", "0DF6-006A", "0DF6-006E", "0DF6-006F", "0E66-0001", "0E66-0002", "0E66-0003",
+   "0E66-0004", "0E66-0009", "0E66-000A", "0E66-000B", "0E66-000C", "0E66-0013", "0E66-0017", "0E66-0018", "0E66-0021", "0E8D-7610",
+   "0E8D-7612", "0E8D-761A", "0E8D-761B", "0E8D-7652", "0E8D-7662", "100D-9031", "100D-9032", "1044-800B", "1044-800C", "1044-800D",
+   "13B1-003B", "13B1-003E", "13D3-3247", "13D3-3262", "13D3-3305", "148F-2070", "148F-2770", "148F-2870", "148F-3070", "148F-3071",
+   "148F-3072", "148F-3370", "148F-3572", "148F-3573", "148F-5370", "148F-5372", "148F-5572", "148F-7601", "148F-760B", "148F-7610",
+   "148F-761A", "148F-8070", "14B2-3C06", "14B2-3C07", "14B2-3C08", "14B2-3C11", "14B2-3C12", "14B2-3C23", "14B2-3C25", "14B2-3C27",
+   "157E-300E", "15A9-0006", "15A9-0010", "1690-0740", "1690-0744", "1737-0070", "1737-0071", "1737-0078", "1740-0600", "1740-0602",
+   "1740-0605", "1740-0615", "1740-9701", "1740-9702", "1740-9703", "1740-9705", "1740-9706", "1740-9707", "1740-9708", "1740-9709",
+   "1740-9801", "1761-0B05", "177F-0302", "18C5-0008", "18C5-0011", "18C5-0012", "18E8-6259", "1B75-2770", "1B75-2870", "1B75-3072",
+   "1D4D-0001", "1D4D-0002", "1D4D-000C", "1D4D-000E", "2001-3C15", "2001-3C19", "2001-3C1A", "2001-3C1B", "2001-3C1C", "2001-3C1D",
+   "2001-3C1F", "2001-3C20", "2001-3C21", "2001-3C22", "2001-3C24", "2019-AB24", "2019-AB25", "2019-AB29", "2019-AB31", "2019-ED06",
+   "2019-ED10", "2019-ED14", "2019-ED15", "203D-1480", "203D-149A", "203D-14A1", "203D-14A9", "20B8-8888", "20F4-806B", "2357-0105",
+   "2357-010B", "2357-0123", "5702-293C", "5A57-0283", "5A57-0284", "5A57-5257", "7392-7710", "7392-7711", "7392-7717", "7392-7718",
+   "7392-7722", "7392-7733", "7392-A711", "7392-A722", "7392-B711", "7392-B720", "7392-C711", "F201-5370"]}, "releases": [
+   {"from": "highSierra", "to": "tahoe", "installer": "no", "macos": "no", "evidence": "uncertain"}],
+   "note": "The rest of that group. We only recognise these sticks. No driver is known to us."}
  ]
 }

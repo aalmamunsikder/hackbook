@@ -3,7 +3,7 @@
 //! size are limited, and an area that cannot be read is remembered as "dark", so
 //! that no rule takes "I did not see it" for "it is not there".
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -21,6 +21,10 @@ const MAX_NODES: usize = 1_000_000;
 const MAX_PATHS: usize = 2_000_000;
 /// Rounds to learn how many arguments the methods take. Real tables need two or three.
 const MAX_ROUNDS: usize = 8;
+/// The second byte of the three kinds of field lists.
+const FIELD: u8 = 0x81;
+const INDEX_FIELD: u8 = 0x86;
+const BANK_FIELD: u8 = 0x87;
 
 // --- names -----------------------------------------------------------------
 
@@ -66,6 +70,11 @@ impl Names {
         self.entries.push((parent, name, depth));
         self.index.insert((parent, name), id);
         Ok(id)
+    }
+
+    /// The path that `name` has in `base`, whether or not something is there.
+    fn path(&mut self, base: PathId, name: &NameString) -> Result<PathId, Bad> {
+        name.segments.iter().try_fold(base, |at, seg| self.add(at, *seg))
     }
 
     /// The scope that a name string starts from.
@@ -188,18 +197,182 @@ pub(crate) struct Block {
     pub end: usize,
     /// Where the list ends that this block stands in.
     pub limit: usize,
+    /// The scope that it stands in.
+    pub scope: PathId,
 }
 
-/// A scope, outside any condition, whose target was not certainly declared before.
+/// A scope, outside any condition, whose target was not certainly declared before. Or a list of fields of
+/// the main table for which something else is missing.
 #[derive(Clone, Debug)]
 pub(crate) struct Orphan {
     pub table: usize,
+    /// What is missing, or what is there but can't be used for this.
     pub path: PathId,
     /// The whole block, from the opcode on.
     pub at: usize,
     pub end: usize,
     /// Its name starts at the root, so it means the same wherever it stands.
     pub absolute: bool,
+    /// Only for a list of fields.
+    pub fields: Option<Early>,
+    /// Only for a scope: something further out has the same name, and that is certainly there.
+    outer: Option<PathId>,
+}
+
+/// A list of fields that macOS reads too early.
+#[derive(Clone, Debug)]
+pub(crate) struct Early {
+    /// The scope that it stands in.
+    pub scope: PathId,
+    /// Everything that has to be there first.
+    pub needs: Vec<PathId>,
+    /// These fields can't move. Either another thing with the same name is further out: which of them the PC
+    /// uses depends on a condition, so after a change the fields could stand for something else. Or they would
+    /// be no better in another place, see [`FieldList::never_works`] and [`Area`].
+    pub stuck: bool,
+    /// It needs other fields, not only a region.
+    pub on_fields: bool,
+    /// Only their place is wrong, see [`Area`].
+    pub lost: bool,
+}
+
+/// `Field`, `IndexField` or `BankField` of the main table, outside any condition.
+#[derive(Clone, Debug)]
+pub(crate) struct FieldList {
+    op: u8,
+    pub at: usize,
+    pub end: usize,
+    scope: PathId,
+    /// The region, or the two fields of an index field, or the region and the field of the bank.
+    names: Vec<NameString>,
+    /// What these names mean, in the same order.
+    pub needs: Vec<PathId>,
+    stuck: bool,
+}
+
+impl FieldList {
+    /// This list as something that stands too early, because `path` is missing.
+    pub fn too_early(&self, path: PathId) -> Orphan {
+        let fields = Early { scope: self.scope, needs: self.needs.clone(), stuck: self.stuck, on_fields: self.op != FIELD, lost: false };
+        Orphan { table: 0, path, at: self.at, end: self.end, absolute: false, fields: Some(fields), outer: None }
+    }
+
+    /// macOS may stop although all names are there: a field can only be made of some things.
+    fn does_not_fit(&self, name: usize, kind: &Kind, later: bool) -> bool {
+        match (self.op, name) {
+            (FIELD, _) | (BANK_FIELD, 0) => !matches!(kind, Kind::Region { .. }),
+            (INDEX_FIELD, _) if later => !matches!(kind, Kind::Field { .. }),
+            _ => matches!(kind, Kind::Device | Kind::Processor { .. } | Kind::PowerResource | Kind::ThermalZone | Kind::Method { .. }),
+        }
+    }
+
+    /// Those of them for which macOS certainly stops, each seen on 2026-12-27 with macOS 15 in a virtual PC: a
+    /// field on a number instead of a region, an index field on a device, because macOS then looks for the new
+    /// fields in that device, and an index field before the numbers that it is made of.
+    fn never_works(&self, kind: &Kind, later: bool) -> bool {
+        match self.op {
+            FIELD => *kind == Kind::Name,
+            INDEX_FIELD => *kind == Kind::Device || (later && *kind == Kind::Name),
+            _ => false,
+        }
+    }
+}
+
+/// `Scope`, or something with members, in the main table and outside any condition.
+struct Opener {
+    /// Place of the opcode.
+    at: usize,
+    inside: Range<usize>,
+    name: NameString,
+    /// What is inside belongs to this.
+    scope: PathId,
+    /// `Scope`: it looks for something that is there already.
+    looks: bool,
+    /// macOS does not get further than this, so what is inside does not matter.
+    orphan: bool,
+}
+
+/// macOS goes through a table twice. First it notes all names, also those of the fields, and then it puts the
+/// fields together. Both times it looks up what a `Scope` means, and the second time something nearer can have
+/// that name, because it comes later in the table. Then everything inside gets another place, but the fields
+/// are noted only in the first one. macOS does not find them and stops, wherever their region is. Seen on
+/// 2026-12-27 with macOS 15 in a virtual PC (AcpiDsLoad2BeginOp and AcpiDsGetFieldNames in its code).
+struct Area {
+    inside: Range<usize>,
+    /// What it belongs to the first time.
+    first: PathId,
+    /// What it belongs to the second time. `None` if macOS does not find it then.
+    second: Option<PathId>,
+}
+
+/// Goes through the areas from top to bottom.
+#[derive(Default)]
+struct Walk {
+    next: usize,
+    open: Vec<usize>,
+}
+
+impl Walk {
+    /// The innermost area around this place. The places have to come in their order.
+    fn area<'a>(&mut self, areas: &'a [Area], at: usize) -> Option<&'a Area> {
+        while areas.get(self.next).is_some_and(|area| area.inside.start <= at) {
+            self.open.push(self.next);
+            self.next += 1;
+        }
+        while let Some(area) = self.open.last().and_then(|last| areas.get(*last)) {
+            if at < area.inside.end {
+                return Some(area);
+            }
+            self.open.pop();
+        }
+        None
+    }
+
+    /// What this place belongs to the second time.
+    fn second(&mut self, areas: &[Area], at: usize) -> Option<PathId> {
+        self.area(areas, at).map_or(Some(ROOT), |area| area.second)
+    }
+}
+
+/// Something in the main table outside any condition.
+struct Thing {
+    /// The place of its name.
+    at: usize,
+    kind: Kind,
+    /// The field of a buffer. macOS makes it only the second time, when it gets there.
+    late: bool,
+    /// ACPICA stops at a `Scope` of this. Nobody has tried it with macOS.
+    closed: bool,
+}
+
+impl Thing {
+    /// Whether macOS finds it the second time, when it has got to `at`.
+    fn is_there(&self, at: usize) -> bool {
+        !self.late || self.at < at
+    }
+
+    /// Other things can belong to it.
+    fn has_members(&self) -> bool {
+        matches!(self.kind, Kind::Device | Kind::Processor { .. } | Kind::PowerResource | Kind::ThermalZone | Kind::Method { .. })
+    }
+}
+
+type Things = HashMap<PathId, Thing>;
+
+fn is_there(things: &Things, id: PathId, at: usize) -> bool {
+    id == ROOT || is_given(id) || things.get(&id).is_some_and(|one| one.is_there(at))
+}
+
+/// This declaration wants `target` to be there already. Without its region or its fields a field stops
+/// macOS, see [`Early`]. For a name with several parts macOS makes an empty place where the parent is
+/// missing. It goes on then, but the real parent can't come any more.
+#[derive(Clone, Debug)]
+pub(crate) struct Needs {
+    /// The place of the declaration in `nodes`.
+    pub node: usize,
+    /// The scope that it stands in.
+    pub scope: PathId,
+    pub target: PathId,
 }
 
 /// Everything about single bytes. Only the last round collects it.
@@ -213,6 +386,9 @@ pub(crate) struct Uses {
     pub volatile: Vec<(usize, Range<usize>)>,
     /// Code of methods that we could not read.
     pub dark: Vec<(usize, Range<usize>)>,
+    /// Names that are asked for or called outside methods, so already while the table is read: table, place
+    /// of the first segment, and what it means.
+    pub outside: Vec<(usize, usize, PathId)>,
     /// Tables that store to, or look at, something that no table declares.
     pub unresolved: HashSet<usize>,
 }
@@ -288,6 +464,18 @@ pub(crate) struct Namespace<'t> {
     pub dark: Vec<(usize, Range<usize>)>,
     dark_names: HashSet<Seg>,
     pub orphan_scopes: Vec<Orphan>,
+    /// Lists of fields that stop macOS. First those that need only a region.
+    pub early_fields: Vec<Orphan>,
+    /// The main table has fields for which something is missing, but that could be in an area that we could not read.
+    pub unclear_fields: bool,
+    /// All of them, from top to bottom.
+    pub field_lists: Vec<FieldList>,
+    openers: Vec<Opener>,
+    /// The second names of the main table, outside any condition: place, path, scope, and what they stand for.
+    second_names: Vec<(usize, PathId, PathId, NameString)>,
+    /// What has to be there before something else: the region of a field, the object of a second name, the
+    /// parent in a longer name.
+    pub needs: Vec<Needs>,
     /// Areas that our repair has switched off. What is there never happens.
     pub dead: Vec<(usize, Range<usize>)>,
     pub blocks: Vec<Block>,
@@ -323,6 +511,12 @@ pub(crate) fn read<'t>(tables: &'t [Table], stop: &'t Stop<'t>) -> Result<Namesp
         dark: Vec::new(),
         dark_names: HashSet::new(),
         orphan_scopes: Vec::new(),
+        early_fields: Vec::new(),
+        unclear_fields: false,
+        field_lists: Vec::new(),
+        openers: Vec::new(),
+        second_names: Vec::new(),
+        needs: Vec::new(),
         dead: Vec::new(),
         blocks: Vec::new(),
         actions: Vec::new(),
@@ -344,6 +538,7 @@ pub(crate) fn read<'t>(tables: &'t [Table], stop: &'t Stop<'t>) -> Result<Namesp
     }
     ns.round(true)?;
     ns.collect_dark_names();
+    ns.find_early_fields()?;
     Ok(ns)
 }
 
@@ -353,6 +548,10 @@ impl<'t> Namespace<'t> {
         self.by_path.clear();
         self.dark.clear();
         self.orphan_scopes.clear();
+        self.field_lists.clear();
+        self.openers.clear();
+        self.second_names.clear();
+        self.needs.clear();
         self.dead.clear();
         self.blocks.clear();
         self.actions.clear();
@@ -369,6 +568,234 @@ impl<'t> Namespace<'t> {
         let dark = self.dark.iter().filter_map(|(table, area)| self.tables.get(*table)?.bytes.get(area.clone()));
         let names = dark.flat_map(|bytes| bytes.windows(4)).filter(|seg| is_segment(seg));
         self.dark_names = names.filter_map(|seg| seg.try_into().ok()).collect();
+    }
+
+    /// macOS first notes all names of a table, without those under a condition, and only then puts the fields
+    /// together, from top to bottom. So a region may also come later. The two fields of an index field may
+    /// not. All conditions of all tables wait until the last table is read. Shown with macOS 15 in a virtual
+    /// PC on 2026-12-27.
+    fn find_early_fields(&mut self) -> Result<(), Bad> {
+        // The first one with each path.
+        let mut certain = Things::new();
+        for node in self.nodes.iter().filter(|node| node.table == 0 && !node.conditional && node.kind != Kind::Scope) {
+            certain.entry(node.path).or_insert_with(|| self.thing(node));
+        }
+        let (areas, made) = self.areas(&certain)?;
+        let shifted = self.shifted(&areas);
+        // A second name for something that is not there makes an empty place, and that is enough for a bank.
+        let mut empty: HashMap<PathId, usize> = HashMap::new();
+        // Behind this place the second name of a region is as good as the region. Also seen in the virtual PC.
+        let mut regions: HashMap<PathId, usize> = HashMap::new();
+        let mut walk = Walk::default();
+        for (at, own, scope, name) in std::mem::take(&mut self.second_names) {
+            let is_region = |id: PathId| regions.contains_key(&id) || matches!(certain.get(&id), Some(Thing { kind: Kind::Region { .. }, .. }));
+            let there = self.names.find(scope, &name, |id| is_there(&certain, id, at));
+            // These are complete only when macOS gets to them, and a second name of half a thing stops ACPICA.
+            // Nobody has tried it with macOS.
+            self.unclear_fields |= there.and_then(|id| certain.get(&id)).is_some_and(|one| one.at > at && matches!(one.kind, Kind::Field { .. } | Kind::Mutex | Kind::Event));
+            match there {
+                Some(id) if is_region(id) && walk.second(&areas, at) == Some(scope) => drop(regions.entry(own).or_insert(at)),
+                Some(_) => {}
+                None => {
+                    if let Some(base) = self.names.base(scope, &name) {
+                        let path = self.names.path(base, &name)?;
+                        // The empty place is in the way of the field of a buffer that comes later.
+                        self.unclear_fields |= certain.contains_key(&path);
+                        empty.entry(path).or_insert(at);
+                    }
+                }
+            }
+        }
+        let dark = self.dark.iter().filter(|(table, _)| *table == 0).filter_map(|(_, area)| self.bytes(0).get(area.clone()));
+        let dark: HashSet<Seg> = dark.flat_map(|bytes| bytes.windows(4)).filter_map(|four| four.try_into().ok()).collect();
+        let is_whole = !self.dark.iter().any(|(table, _)| *table == 0);
+        let mut lists = std::mem::take(&mut self.field_lists);
+        let mut walk = Walk::default();
+        for list in &mut lists {
+            let is_there = |id: PathId| is_there(&certain, id, list.at);
+            let second = walk.second(&areas, list.at);
+            let moves = second != Some(list.scope);
+            let own = self.fields_in(list);
+            let mut strange = moves && (!own.is_empty() || list.names.iter().any(|name| !name.absolute));
+            let (mut missing, mut useless, mut unclear) = (None, None, false);
+            for (number, name) in list.names.iter().enumerate() {
+                let is_empty = |id: PathId| list.op == BANK_FIELD && number == 1 && empty.get(&id).is_some_and(|at| *at < list.at);
+                let there = self.names.find(list.scope, name, |id| is_there(id) || is_empty(id));
+                // The field of a buffer that comes later is nearer. By the code of ACPICA it does not count, but
+                // nobody has tried that with macOS, so it stops nobody.
+                let hidden = there != self.names.find(list.scope, name, |id| is_there(id) || is_empty(id) || certain.contains_key(&id));
+                if there.is_none() && name.segments.last().is_some_and(|last| dark.contains(last)) {
+                    unclear = true;
+                }
+                let target = match there {
+                    Some(id) => id,
+                    // Under a condition, in another table, or nowhere.
+                    None => match self.names.find(list.scope, name, |id| self.objects(id) > 0) {
+                        Some(id) => id,
+                        None => match self.names.base(list.scope, name) {
+                            Some(base) => self.names.path(base, name)?,
+                            // More steps up than there are.
+                            None => {
+                                unclear = true;
+                                ROOT
+                            }
+                        },
+                    },
+                };
+                let places = Cell::new(0);
+                self.names.find(list.scope, name, |id| {
+                    places.set(places.get() + usize::from(self.objects(id) > 0));
+                    false
+                });
+                list.stuck |= places.get() > 1;
+                let too_late = there.and_then(|id| certain.get(&id)).is_some_and(|Thing { at, kind, .. }| {
+                    let later = *at > list.at;
+                    let is_region = there.and_then(|id| regions.get(&id)).is_some_and(|at| *at < list.at);
+                    strange |= list.does_not_fit(number, if is_region { &Kind::Region { space: 0 } } else { kind }, later);
+                    // The second time macOS made another number, and this one has stayed empty.
+                    strange |= list.op == INDEX_FIELD && there.is_some_and(|id| shifted.contains(&id));
+                    if list.never_works(kind, later) && !hidden && self.objects(target) == 1 {
+                        useless.get_or_insert(target);
+                    }
+                    list.op == INDEX_FIELD && later && !own.is_empty() && matches!(kind, Kind::Field { .. })
+                });
+                let not_tried = hidden && there.is_none() && (list.op != INDEX_FIELD || own.is_empty());
+                strange |= not_tried;
+                if (there.is_none() && !not_tried) || too_late {
+                    missing.get_or_insert(target);
+                }
+                list.needs.push(target);
+            }
+            let is_in = |scope: PathId, field: PathId| {
+                self.names.child(scope, self.last_name(field)).is_some_and(|id| is_there(id) || certain.contains_key(&id) || made.contains(&id))
+            };
+            // Without a field of its own macOS does not mind. If something else has the same name, it perhaps
+            // takes that.
+            let own: Vec<PathId> = own.into_iter().filter(|field| self.objects(*field) == 1).collect();
+            let lost = own.iter().find_map(|field| second.filter(|second| moves && !is_in(*second, *field)).zip(Some(self.last_name(*field))));
+            let is_new = |field: &PathId| !list.needs.iter().any(|need| is_in(*need, *field));
+            useless = useless.filter(|_| !moves && missing.is_none() && own.iter().any(is_new));
+            // If something is missing as well, the fields can move into our own table, and there they get their
+            // right place.
+            let lost = lost.filter(|_| missing.is_none());
+            if let Some((second, name)) = lost {
+                useless = Some(self.names.add(second, name)?);
+            }
+            // Nobody may be stopped because of something that we did not see.
+            useless = useless.filter(|_| is_whole && !unclear);
+            list.stuck |= useless.is_some();
+            self.unclear_fields |= unclear || (strange && missing.is_none() && useless.is_none());
+            if let Some(path) = useless.or(missing).filter(|_| !unclear) {
+                let mut one = list.too_early(path);
+                if let Some(fields) = &mut one.fields {
+                    fields.lost = lost.is_some();
+                }
+                self.early_fields.push(one);
+            }
+        }
+        self.field_lists = lists;
+        self.early_fields.sort_by_key(|one| one.fields.as_ref().is_some_and(|fields| fields.on_fields));
+        Ok(())
+    }
+
+    /// What the scopes and devices of the main table are the second time, and the devices that macOS makes only
+    /// then, because they are in such an area.
+    fn areas(&mut self, certain: &Things) -> Result<(Vec<Area>, HashSet<PathId>), Bad> {
+        let (mut areas, mut made, mut walk) = (Vec::new(), HashSet::new(), Walk::default());
+        for one in std::mem::take(&mut self.openers) {
+            let there = |id: &PathId| certain.get(id).filter(|thing| thing.is_there(one.at));
+            let mut second = match walk.second(&areas, one.at) {
+                _ if one.orphan => Some(one.scope),
+                None => None,
+                Some(scope) if one.looks && !one.name.segments.is_empty() => {
+                    let found = self.names.find(scope, &one.name, |id| is_there(certain, id, one.at) || made.contains(&id));
+                    // macOS stops there, but nobody has seen it yet.
+                    self.unclear_fields |= found.is_none() || [Some(one.scope), found].iter().flatten().filter_map(there).any(|thing| thing.closed);
+                    found
+                }
+                Some(scope) => match self.names.base(scope, &one.name) {
+                    Some(base) => Some(self.names.path(base, &one.name)?),
+                    None => None,
+                },
+            };
+            if !one.looks && second != Some(one.scope) {
+                // Something that can't have members has this name already. What is inside then belongs to
+                // something further out. We don't follow that.
+                if second.as_ref().and_then(there).is_some_and(|thing| !thing.has_members()) {
+                    self.unclear_fields = true;
+                    second = None;
+                }
+                made.extend(second);
+            }
+            areas.push(Area { inside: one.inside, first: one.scope, second });
+        }
+        Ok((areas, made))
+    }
+
+    fn thing(&self, node: &Node) -> Thing {
+        let closed = match node.kind {
+            Kind::Method { .. } | Kind::Region { .. } | Kind::Field { .. } | Kind::Alias | Kind::Mutex | Kind::Event => true,
+            Kind::Name => matches!(node.value, Value::Package(_)),
+            _ => false,
+        };
+        let late = matches!(node.kind, Kind::Field { .. }) && !self.is_loose_field(node);
+        Thing { at: node.name_at, kind: node.kind.clone(), late, closed }
+    }
+
+    /// The numbers in areas that belong to something else the second time: macOS then makes them again there, and
+    /// these ones stay empty. With a region ACPICA stops at once. Nobody has tried that with macOS.
+    fn shifted(&mut self, areas: &[Area]) -> HashSet<PathId> {
+        let (mut found, mut walk) = (HashSet::new(), Walk::default());
+        // A name that says where it belongs is the same both times.
+        let whole: HashSet<usize> = self.needs.iter().map(|one| one.node).collect();
+        for (number, node) in self.nodes.iter().enumerate().filter(|(_, node)| node.table == 0 && !node.conditional) {
+            let is_region = matches!(node.kind, Kind::Region { .. });
+            if (!is_region && node.kind != Kind::Name) || whole.contains(&number) {
+                continue;
+            }
+            let moves = |area: &Area| area.second.is_some_and(|second| second != area.first);
+            if walk.area(areas, node.name_at).is_some_and(moves) {
+                self.unclear_fields |= is_region;
+                found.insert(node.path);
+            }
+        }
+        found
+    }
+
+    /// macOS does not find what this scope means, because it is there only under a condition, but it finds
+    /// something further out with the same name and goes on. Then nobody may be stopped because of it.
+    pub fn loads_anyway(&self, scope: &Orphan) -> bool {
+        let Some(outer) = scope.outer.filter(|_| scope.table == 0) else { return false };
+        let certain = |id: PathId| id == ROOT || is_given(id) || self.here(id).is_some_and(|here| here.certain);
+        let inside = |at: usize| (scope.at..scope.end).contains(&at);
+        let main = || self.nodes.iter().filter(|node| node.table == 0 && !node.conditional);
+        let objects = main().filter(|node| node.kind != Kind::Scope && inside(node.name_at));
+        let moving: HashSet<PathId> = objects.map(|node| node.path).collect();
+        // All of it gets into the outer one, together with what other such scopes hold. Nothing there may have the
+        // same name, unless it is a field that comes to it: for that ACPICA only writes a message.
+        let others = self.orphan_scopes.iter().filter(|other| other.outer == scope.outer && other.path != scope.path).map(|other| other.path);
+        let there: HashSet<PathId> = others.chain([outer]).collect();
+        let members = main().filter(|node| node.kind != Kind::Scope && self.parent(node.path).is_some_and(|at| there.contains(&at)));
+        let taken: HashSet<Seg> = members.map(|node| self.last_name(node.path)).collect();
+        let is_free = |id: &PathId| !taken.contains(&self.last_name(*id));
+        let is_field = |id: &PathId| self.at(*id).all(|node| matches!(node.kind, Kind::Field { .. }));
+        let fits = moving.iter().filter(|id| self.parent(**id) == Some(scope.path)).all(|id| is_free(id) || is_field(id));
+        // Whoever looks for it in the place that was meant finds nothing.
+        let alone = !main().any(|node| node.kind == Kind::Scope && !inside(node.name_at) && moving.contains(&node.path));
+        let fields = self.field_lists.iter().all(|list| {
+            let finds = |(name, need): (&NameString, &PathId)| {
+                moving.contains(need) || (name.up == 0 && self.names.find(outer, name, certain).is_some())
+            };
+            if inside(list.at) { list.names.iter().zip(&list.needs).all(finds) } else { !list.needs.iter().any(|need| moving.contains(need)) }
+        });
+        let opens = self.first_object(outer).and_then(|first| self.nodes.get(first)).is_none_or(|node| !self.thing(node).closed);
+        fits && alone && fields && opens
+    }
+
+    /// The fields that this list declares. The nodes are in the order of the tables.
+    fn fields_in(&self, list: &FieldList) -> Vec<PathId> {
+        let after = |at: usize| self.nodes.partition_point(|node| node.table == 0 && node.name_at < at);
+        self.nodes.get(after(list.at)..after(list.end)).unwrap_or_default().iter().map(|node| node.path).collect()
     }
 
     pub fn bytes(&self, table: usize) -> &'t [u8] {
@@ -389,6 +816,17 @@ impl<'t> Namespace<'t> {
     /// How many objects have this path. Scopes do not count.
     pub fn objects(&self, path: PathId) -> usize {
         self.here(path).map_or(0, |here| here.objects as usize)
+    }
+
+    /// It stands in a list of fields of the main table, outside any condition.
+    pub fn is_loose_field(&self, node: &Node) -> bool {
+        let before = self.field_lists.partition_point(|list| list.at < node.name_at);
+        node.table == 0 && before.checked_sub(1).and_then(|at| self.field_lists.get(at)).is_some_and(|list| node.name_at < list.end)
+    }
+
+    /// The place in `nodes` of the first object with this path.
+    pub fn first_object(&self, path: PathId) -> Option<usize> {
+        self.here(path)?.first_object.map(|node| node as usize)
     }
 
     /// There is a memory region with this path.
@@ -431,6 +869,11 @@ impl<'t> Namespace<'t> {
 
     pub fn child(&self, parent: PathId, name: &Seg) -> Option<PathId> {
         self.names.child(parent, *name)
+    }
+
+    /// Nothing in the tables was left out because we could not read it.
+    pub fn is_whole(&self) -> bool {
+        self.dark.is_empty()
     }
 
     /// Is there an object with this path? `Unknown` if an area that we could not read
@@ -660,6 +1103,12 @@ impl Terms<'_> {
         }
     }
 
+    fn outside(&self, name: &NameString, found: PathId, uses: &mut Uses) {
+        if uses.on && !self.method {
+            uses.outside.push((self.table, name.at, found));
+        }
+    }
+
     /// Reads one value or expression and gives the place after it.
     fn term(&self, at: usize, end: usize, scope: PathId, depth: u8, uses: &mut Uses) -> Result<usize, Bad> {
         if depth >= MAX_DEPTH {
@@ -730,8 +1179,11 @@ impl Terms<'_> {
             _ if starts_name(op) => {
                 let (name, next) = self.name(at, end, uses)?;
                 self.mention(&name, uses);
-                if uses.on && self.names.find(scope, &name, |id| self.arguments.knows(id)).is_none() {
-                    uses.unresolved.insert(self.table);
+                if uses.on {
+                    match self.names.find(scope, &name, |id| self.arguments.knows(id)) {
+                        Some(found) => self.outside(&name, found, uses),
+                        None => drop(uses.unresolved.insert(self.table)),
+                    }
                 }
                 Ok(next)
             }
@@ -744,6 +1196,7 @@ impl Terms<'_> {
         let (name, next) = self.name(at, end, uses)?;
         let known = |id| self.arguments.knows(id);
         let found = self.names.find(scope, &name, known).ok_or(Bad)?;
+        self.outside(&name, found, uses);
         let count = self.arguments.of(found).ok_or(Bad)?;
         if uses.on && name.is(b"_OSI") {
             let text = match constant(self.data, next, end) {
@@ -851,7 +1304,7 @@ impl Reader<'_, '_> {
     /// The path that a declaration makes, whether or not something is there already.
     fn declared_path(&mut self, name: &NameString, place: Place) -> Result<PathId, Bad> {
         let base = self.ns.names.base(place.scope, name).ok_or(Bad)?;
-        name.segments.iter().try_fold(base, |at, seg| self.ns.names.add(at, *seg))
+        self.ns.names.path(base, name)
     }
 
     fn declare(
@@ -867,6 +1320,9 @@ impl Reader<'_, '_> {
         }
         let path = self.declared_path(name, place)?;
         self.add_node(kind, path, name.last_at(), body, value, place)?;
+        if name.absolute || name.up > 0 || name.segments.len() > 1 {
+            self.needs(self.ns.names.parent(path), place);
+        }
         Ok(path)
     }
 
@@ -912,6 +1368,13 @@ impl Reader<'_, '_> {
         Ok(())
     }
 
+    /// Notes what the last node needs.
+    fn needs(&mut self, target: Option<PathId>, place: Place) {
+        if let Some((target, node)) = target.filter(|_| !place.method).zip(self.ns.nodes.len().checked_sub(1)) {
+            self.ns.needs.push(Needs { node, scope: place.scope, target });
+        }
+    }
+
     fn statement(&mut self, at: usize, end: usize, place: Place) -> Result<usize, Bad> {
         let op = byte(self.data, at, end)?;
         match op {
@@ -927,6 +1390,10 @@ impl Reader<'_, '_> {
                 let path = self.declare(Kind::Alias, &name, next..next, Value::None, place)?;
                 if let Some(count) = count {
                     self.ns.arguments.set(path, count);
+                }
+                self.needs(found, place);
+                if self.table == 0 && !place.conditional && !place.method {
+                    self.ns.second_names.push((at, path, place.scope, target));
                 }
                 Ok(next)
             }
@@ -1001,7 +1468,7 @@ impl Reader<'_, '_> {
                 self.declare(Kind::Region { space }, &name, values..next, Value::None, place)?;
                 Ok(next)
             }
-            0x81 | 0x86 | 0x87 => self.block(first, end, place, |reader, body, place| reader.fields(op, body, place)),
+            FIELD | INDEX_FIELD | BANK_FIELD => self.block(first, end, place, |reader, body, place| reader.fields(op, at, body, place)),
             // Device, Processor, PowerResource, ThermalZone
             0x82..=0x85 => self.block(first, end, place, |reader, body, place| {
                 let (name, next) = reader.name(body.start, body.end)?;
@@ -1013,6 +1480,7 @@ impl Reader<'_, '_> {
                 };
                 let members = step(next, extra, body.end)?..body.end;
                 let scope = reader.declare(kind, &name, members.clone(), Value::None, place)?;
+                reader.opener(Opener { at, inside: members.clone(), name, scope, looks: false, orphan: false }, place);
                 reader.list(members.start, members.end, Place { scope, ..place });
                 Ok(())
             }),
@@ -1022,8 +1490,14 @@ impl Reader<'_, '_> {
 
     fn note_block(&mut self, op: u8, at: usize, inside: Range<usize>, limit: usize, place: Place) {
         if !place.method {
-            let block = Block { table: self.table, op, at, start: inside.start, end: inside.end, limit };
+            let block = Block { table: self.table, op, at, start: inside.start, end: inside.end, limit, scope: place.scope };
             self.ns.blocks.push(block);
+        }
+    }
+
+    fn opener(&mut self, one: Opener, place: Place) {
+        if self.table == 0 && !place.conditional && !place.method {
+            self.ns.openers.push(one);
         }
     }
 
@@ -1052,31 +1526,42 @@ impl Reader<'_, '_> {
         let base = ns.names.base(place.scope, &name).ok_or(Bad)?;
         let found = if name.segments.is_empty() { Some(base) } else { ns.names.find(place.scope, &name, any) };
         let orphan = !found.is_some_and(|id| certain(id) || predefined(id));
+        let outer = ns.names.find(place.scope, &name, |id| certain(id) || predefined(id));
         let target = match found {
             Some(id) => id,
             None => self.declared_path(&name, place)?,
         };
         if orphan && !place.conditional && !place.method {
-            let orphan = Orphan { table: self.table, path: target, at, end: body.end, absolute: name.absolute };
+            let orphan = Orphan { table: self.table, path: target, at, end: body.end, absolute: name.absolute, fields: None, outer };
             self.ns.orphan_scopes.push(orphan);
         }
         if target != ROOT {
             self.add_node(Kind::Scope, target, name.last_at(), next..body.end, Value::None, place)?;
         }
+        self.opener(Opener { at, inside: next..body.end, name, scope: target, looks: true, orphan }, place);
         self.list(next, body.end, Place { scope: target, ..place });
         Ok(())
     }
 
     /// The members of a Field, IndexField or BankField.
-    fn fields(&mut self, op: u8, body: Range<usize>, place: Place) -> Result<(), Bad> {
-        let (region, mut at) = self.name(body.start, body.end)?;
-        let is_region = |id| self.ns.is_region(id);
-        // An index field has no region of its own.
-        let region = if op == 0x86 { Some(ROOT) } else { self.ns.names.find(place.scope, &region, is_region) };
-        if op != 0x81 {
-            at = self.name(at, body.end)?.1;
+    fn fields(&mut self, op: u8, block: usize, body: Range<usize>, place: Place) -> Result<(), Bad> {
+        let (first, mut at) = self.name(body.start, body.end)?;
+        // The data of an index field, or the bank.
+        let mut second = None;
+        if op != FIELD {
+            let (name, next) = self.name(at, body.end)?;
+            (second, at) = (Some(name), next);
         }
-        if op == 0x87 {
+        if self.table == 0 && !place.conditional && !place.method {
+            let names = std::iter::once(&first).chain(&second).cloned().collect();
+            self.ns.field_lists.push(FieldList { op, at: block, end: body.end, scope: place.scope, names, needs: Vec::new(), stuck: false });
+        }
+        let find = |name: &NameString| self.ns.names.find(place.scope, name, |id| self.ns.arguments.knows(id));
+        // An index field has no region of its own.
+        let region = if op == INDEX_FIELD { Some(ROOT) } else { self.ns.names.find(place.scope, &first, |id| self.ns.is_region(id)) };
+        // Also if it comes only later.
+        let needed = [region.filter(|_| op != INDEX_FIELD).or_else(|| find(&first)), second.as_ref().and_then(find)];
+        if op == BANK_FIELD {
             at = self.term(at, body.end, place)?;
         }
         at = step(at, 1, body.end)?;
@@ -1100,6 +1585,7 @@ impl Reader<'_, '_> {
                     let (bits, next) = package_number(self.data, at + 4, body.end)?;
                     let bits = u32::try_from(bits).unwrap_or(u32::MAX);
                     self.declare(Kind::Field { bits, region }, &name, next..next, Value::None, place)?;
+                    needed.into_iter().for_each(|target| self.needs(target, place));
                     next
                 }
             };

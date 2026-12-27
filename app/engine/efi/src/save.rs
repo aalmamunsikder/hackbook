@@ -5,17 +5,23 @@
 //!
 //! Every file is first written beside the old one. Then all get their names, the settings last.
 //! What is not needed any more goes at the very end. After a mistake everything is put back.
+//!
+//! The window and several agents are programs of their own. Only one of them at a time changes the files of one place, from
+//! the last look at them until the check at the end.
 
 use crate::place::{self, OpenError};
-use crate::{Editor, Spot};
+use crate::{Editor, Spot, Writing};
 use hackbook_build::{DriveKind, Host, Kind};
-use hackbook_plist::Document;
+use hackbook_config::{LOG_TO_FILE, LOG_TO_SCREEN};
+use hackbook_plist::{Change, Document, NewValue, Step, Value};
 use hackbook_types::Sha256Hash;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 const FORMAT: u32 = 1;
 pub(crate) const FILE_MOST: u64 = 512 << 20;
@@ -23,17 +29,103 @@ const NOTE_MOST: u64 = 16 << 20;
 /// For names and folders.
 const RESERVE: u64 = 1 << 20;
 const BLOCK: u64 = 32 << 10;
-const NEW: &str = ".hackbook-new-";
+/// The start of a name that a file has only until it is complete.
+pub(crate) const NEW: &str = ".hackbook-new-";
 const OBJECTS: &str = "files";
+
+/// Whether OpenCore writes itself into the list of the PC. A stick must never do that, and a drive may need it beside
+/// Windows, so these stay with the place and not with the files.
+const OF_THE_PLACE: [&str; 2] = ["Misc/Boot/LauncherOption", "UEFI/Quirks/RequestBootVarRouting"];
+
+/// What is only right on one of them, as Hackbook writes it: first on a stick, then on a drive. The menu of a stick waits for
+/// ever, because macOS restarts while it installs, and every start from it leaves a log for an emergency. The file on the
+/// stick that copies without Hackbook knows the same numbers (`without_stick.sh`). Any other value is a choice of the
+/// person, and stays.
+const STICK_AND_DRIVE: [(&str, i64, i64); 2] = [("Misc/Boot/Timeout", 0, 20), ("Misc/Debug/Target", LOG_TO_FILE, LOG_TO_SCREEN)];
+
+/// Where files go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goal {
+    Stick,
+    Drive,
+}
+
+fn read(bytes: &[u8]) -> Option<Document> {
+    Document::read(bytes.to_vec()).ok()
+}
+
+/// The settings `from` with the values in [`OF_THE_PLACE`] that `there` has, and with those in [`STICK_AND_DRIVE`] that are
+/// right at the goal. Settings that nobody can read stay as they are.
+fn for_place(from: &[u8], there: Option<&[u8]>, goal: Goal) -> Vec<u8> {
+    let Some(mut doc) = read(from) else { return from.to_vec() };
+    let value = |doc: &Document, path: &[Step]| doc.get(path).ok().flatten().map(|entry| entry.value());
+    let there = there.and_then(read);
+    for place in OF_THE_PLACE {
+        let path = crate::way(place);
+        let own = there.as_ref().and_then(|there| value(there, &path));
+        let new = match own.filter(|own| value(&doc, &path).is_some_and(|other| other != *own)) {
+            Some(Value::Text(text)) => NewValue::Text(text),
+            Some(Value::Bool(on)) => NewValue::Bool(on),
+            _ => continue,
+        };
+        // Another type is a mistake in one of the two, and nothing to carry over.
+        let _ = doc.apply(&[Change::Set { path, value: new }]);
+    }
+    for (place, stick, drive) in STICK_AND_DRIVE {
+        let path = crate::way(place);
+        let (old, new) = if goal == Goal::Drive { (stick, drive) } else { (drive, stick) };
+        if value(&doc, &path) == Some(Value::Integer(old.into())) {
+            // If it can't be changed, the files still work with the old number.
+            let _ = doc.apply(&[Change::Set { path, value: NewValue::Integer(new) }]);
+        }
+    }
+    doc.bytes().to_vec()
+}
+
+/// Whether two files with settings say the same, but for what belongs to the place. macOS writes the whole file anew with
+/// other spaces and another order of the names if it changes one number.
+fn same_settings(one: &[u8], other: &[u8]) -> bool {
+    // As if both were for a stick.
+    let (one, other) = (for_place(one, Some(other), Goal::Stick), for_place(other, None, Goal::Stick));
+    one == other || match (read(&one), read(&other)) {
+        // With a name twice, nobody knows which of the two counts.
+        (Some(one), Some(other)) if one.twice().is_empty() && other.twice().is_empty() => says_the_same(one.root(), other.root()),
+        _ => false,
+    }
+}
+
+fn says_the_same(one: hackbook_plist::Entry<'_>, other: hackbook_plist::Entry<'_>) -> bool {
+    if one.len() != other.len() {
+        return false;
+    }
+    match (one.value(), other.value()) {
+        (Value::Dict, Value::Dict) => one.keys().zip(one.items()).all(|(key, item)| {
+            other.keys().zip(other.items()).find(|(known, _)| *known == key).is_some_and(|(_, there)| says_the_same(item, there))
+        }),
+        // Here the order counts.
+        (Value::Array, Value::Array) => one.items().zip(other.items()).all(|(item, there)| says_the_same(item, there)),
+        (Value::Unreadable(kind), Value::Unreadable(there)) => kind == there && one.raw() == other.raw(),
+        (value, there) => value == there,
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SaveError {
     #[error("somebody else has changed the files")]
     Changed,
+    /// Another window of Hackbook, or an agent.
+    #[error("another Hackbook is changing the files")]
+    Busy,
     #[error("the files are gone")]
     Gone,
     #[error("there is not enough room")]
     NoSpace { needed: u64 },
+    /// The drive of this computer, where the copies are.
+    #[error("there is not enough room for the copy")]
+    NoSpaceForCopy,
+    /// The folder that the person has chosen for all files.
+    #[error("there is not enough room in the chosen folder")]
+    NoSpaceThere,
     #[error("the copy could not be made: {0}")]
     Copy(io::ErrorKind),
     /// Everything is as it was before.
@@ -51,8 +143,11 @@ impl SaveError {
     pub fn words(self) -> (&'static str, String) {
         match self {
             SaveError::Changed => ("Somebody else changed the files", "The settings on the drive are not the ones that you opened. Close the editor and open the files again. Nothing was saved.".into()),
+            SaveError::Busy => ("Hackbook is changing these files already", "Another window of Hackbook or an AI agent has not finished yet. Wait a moment, look at the files again and then try it once more. Nothing was changed.".into()),
             SaveError::Gone => ("The files are gone", "Maybe the stick was unplugged. Plug it in and try again. Nothing was saved.".into()),
             SaveError::NoSpace { needed } => ("Not enough room", format!("The drive needs {} MB more. Nothing was changed.", needed.div_ceil(1_000_000).max(1))),
+            SaveError::NoSpaceForCopy => ("This computer's drive is full", "Hackbook keeps a copy of the files on this computer before it changes them, and there is no room for it. Free some space on this computer and try again. Nothing was changed.".into()),
+            SaveError::NoSpaceThere => ("Not enough room", "The drive with the folder that you chose is full. Free some space there or choose another folder. If there is an unfinished folder EFI in it, delete that first.".into()),
             SaveError::Copy(_) => ("No copy could be made", "Hackbook changes nothing without a copy of the files as they are now, and it could not make one. Nothing was changed.".into()),
             SaveError::PutBack(io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem) => ("You can't write there", "The drive or the folder is locked. Everything is as it was before.".into()),
             SaveError::PutBack(_) => ("Saving did not work", "The drive gave an error. Everything is as it was before.".into()),
@@ -106,6 +201,13 @@ fn hash(bytes: &[u8]) -> Sha256Hash {
     Sha256Hash(Sha256::digest(bytes).into())
 }
 
+/// What the Finder leaves in a folder: how its window looks, and what a stick has no place for. The file on the stick that
+/// copies without Hackbook leaves them out too (`without_stick.sh`).
+fn is_of_macos(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name == ".DS_Store" || name.starts_with("._")
+}
+
 /// Only names that stay in the folder.
 fn is_inside(path: &str) -> bool {
     !path.is_empty() && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.contains(['\\', '\0']) && !(cfg!(windows) && part.contains(':')))
@@ -142,11 +244,29 @@ impl<'h> Copies<'h> {
         self.named(&[efi.as_os_str().as_encoded_bytes(), b"\0", volume.as_bytes()])
     }
 
+    /// Nobody else changes the files of these places until the result is dropped, also not another program of Hackbook.
+    fn hold(&self, spots: &[&Spot]) -> Result<Vec<Box<dyn Any + Send>>, SaveError> {
+        let places: BTreeSet<PathBuf> = spots.iter().map(|spot| self.notes(&spot.efi).with_extension("lock")).collect();
+        places.iter().map(|place| {
+            let there = || self.host.lock(place, false);
+            let lock = match there() {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => match self.host.lock(place, true) {
+                    // Somebody else has made it in between.
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => there(),
+                    new => new,
+                },
+                lock => lock,
+            };
+            lock.map_err(|error| if error.kind() == io::ErrorKind::WouldBlock { SaveError::Busy } else { no_copy(error) })
+        }).collect()
+    }
+
     fn folder_there(&self, folder: &Path) -> io::Result<()> {
         match self.host.kind(folder)? {
             Some(Kind::Folder) => Ok(()),
             Some(_) => Err(io::ErrorKind::AlreadyExists.into()),
-            None => self.host.create_folder(folder),
+            // Another program can make it at the same moment.
+            None => self.host.create_folder(folder).or_else(|error| if self.host.kind(folder)? == Some(Kind::Folder) { Ok(()) } else { Err(error) }),
         }
     }
 
@@ -171,7 +291,11 @@ impl<'h> Copies<'h> {
         }
         let new = self.folder.join(OBJECTS).join(format!("{NEW}{:016x}", self.host.random()));
         self.host.write_new(&new, bytes)?;
-        self.host.rename_new(&new, &place)?;
+        match self.host.rename_new(&new, &place) {
+            // Another program has kept the same file for another place in between.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => self.host.remove_file(&new)?,
+            done => done?,
+        }
         self.read_object(&entry).map(drop)
     }
 
@@ -225,12 +349,13 @@ impl<'h> Copies<'h> {
     /// The Mac model in a copy. It helps to tell the copies apart.
     fn model(&self, note: &Note) -> Option<String> {
         let doc = Document::read(self.read_object(note.config()?).ok()?).ok()?;
-        crate::text(doc.get(&crate::way("PlatformInfo/Generic/SystemProductName")).ok()??).filter(|model| !model.is_empty())
+        Some(crate::mac_model(&doc)).filter(|model| !model.is_empty())
     }
 
-    fn needs_room(&self, folder: &Path, bytes: u64) -> Result<(), SaveError> {
+    /// `left` will be free before the first file is written.
+    fn needs_room(&self, folder: &Path, bytes: u64, left: u64) -> Result<(), SaveError> {
         let needed = bytes.saturating_add(RESERVE);
-        match self.host.free_bytes(folder) {
+        match self.host.free_bytes(folder).map(|free| free.saturating_add(left)) {
             Some(free) if free < needed => Err(SaveError::NoSpace { needed: needed - free }),
             // Writing notices a full drive too.
             _ => Ok(()),
@@ -239,15 +364,31 @@ impl<'h> Copies<'h> {
 
     /// A copy of the files as they are, before anybody changes them. Nothing if there is one of exactly these already.
     pub fn first(&self, spot: &Spot, reason: &str) -> Result<(), SaveError> {
-        let now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
+        // Two programs can open the files for the first time together, and the other one makes the same copy.
+        let mut tries = 0;
+        let _held = loop {
+            if !self.all(&spot.efi).is_empty() {
+                return Ok(());
+            }
+            match self.hold(&[spot]) {
+                Err(SaveError::Busy) if tries < 50 => {
+                    tries += 1;
+                    self.host.pause(Duration::from_millis(100));
+                }
+                held => break held?,
+            }
+        };
         if !self.all(&spot.efi).is_empty() {
             return Ok(());
         }
+        let now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
         self.make(&now, Some(reason)).map(drop).map_err(no_copy)
     }
 
-    /// Makes the files at `to` the same as those at `from`. Those at `to` become a copy first.
-    pub fn over(&self, from: &Spot, to: &Spot, reason: &str) -> Result<(), SaveError> {
+    /// Makes the files at `to` the same as those at `from`, but for [`OF_THE_PLACE`] and [`STICK_AND_DRIVE`]. Those at `to`
+    /// become a copy first.
+    pub fn over(&self, from: &Spot, to: &Spot, goal: Goal, reason: &str) -> Result<(), SaveError> {
+        let _held = self.hold(&[from, to])?;
         let from = place::look(self.host, from.efi.clone(), from.oc.clone()).map_err(gone)?;
         let to = place::look_at_rest(self.host, to.efi.clone(), to.oc.clone()).map_err(gone)?;
         if from.strange || to.strange {
@@ -258,9 +399,14 @@ impl<'h> Copies<'h> {
         let mut puts = Vec::new();
         let mut kept = BTreeSet::new();
         for path in &from.files {
-            let bytes = self.host.read(&from.efi.join(path), FILE_MOST).map_err(|_| SaveError::Gone)?;
+            let mut bytes = self.host.read(&from.efi.join(path), FILE_MOST).map_err(|_| SaveError::Gone)?;
             let name = named(path);
-            if self.host.read(&to.efi.join(&name), FILE_MOST).ok().as_deref() != Some(&bytes[..]) {
+            let there = self.host.read(&to.efi.join(&name), FILE_MOST).ok();
+            // With a seal, OpenCore stops after any change.
+            if *path == from.config && !from.sealed() {
+                bytes = for_place(&bytes, there.as_deref(), goal);
+            }
+            if there.as_deref() != Some(&bytes[..]) {
                 puts.push((name.clone(), bytes));
             }
             kept.insert(name);
@@ -271,9 +417,14 @@ impl<'h> Copies<'h> {
         self.write(&to, puts, gone, Some(reason))
     }
 
-    /// Whether both have the same files. Beside another system, one of them can be without the start program.
+    /// Whether both have the same files, but for [`OF_THE_PLACE`] and [`STICK_AND_DRIVE`]. Beside another system, one of them
+    /// can be without the start program. macOS leaves files of its own in every folder that it shows, and these start nothing.
     pub fn same(&self, one: &Spot, other: &Spot) -> bool {
-        let look = |spot: &Spot| place::look(self.host, spot.efi.clone(), spot.oc.clone()).ok();
+        let look = |spot: &Spot| {
+            let mut now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).ok()?;
+            now.files.retain(|path| !is_of_macos(path));
+            Some(now)
+        };
         let (Some(one), Some(other)) = (look(one), look(other)) else { return false };
         let read = |spot: &Spot, path: &str| self.host.read(&spot.efi.join(path), FILE_MOST).ok();
         let own = |spot: &Spot| spot.files.iter().filter(|path| crate::starts_in(path, &spot.oc)).count();
@@ -282,14 +433,19 @@ impl<'h> Copies<'h> {
             if there.is_none() && !crate::starts_in(path, &one.oc) {
                 return true;
             }
-            there.is_some_and(|there| read(&one, path).is_some_and(|bytes| read(&other, there) == Some(bytes)))
+            there.and_then(|there| read(&one, path).zip(read(&other, there))).is_some_and(|(bytes, there)| {
+                // With a seal every byte counts, and OpenCore stops at other numbers.
+                bytes == there || *path == one.config && !one.sealed() && same_settings(&bytes, &there)
+            })
         })
     }
 
     /// Writes all files into a new folder `EFI` below `folder`.
     pub fn export(&self, spot: &Spot, folder: &Path) -> Result<(), SaveError> {
+        let _held = self.hold(&[spot])?;
         let now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
         let top = folder.join("EFI");
+        let _writing = Writing::begin();
         let write = || -> io::Result<()> {
             self.host.create_folder(&top)?;
             let mut made = BTreeSet::new();
@@ -303,7 +459,7 @@ impl<'h> Copies<'h> {
             }
             Ok(())
         };
-        write().map_err(no_copy)
+        write().map_err(|error| if is_full(&error) { SaveError::NoSpaceThere } else { SaveError::Copy(error.kind()) })
     }
 
     /// Writes what the editor has changed. Call [`Editor::saved`] afterwards.
@@ -314,6 +470,7 @@ impl<'h> Copies<'h> {
     /// The same. `reason` belongs to the copy from before: "Before OpenCore 1.0.8".
     pub fn save_as(&self, editor: &Editor, reason: Option<&str>) -> Result<(), SaveError> {
         let spot = &editor.spot;
+        let _held = self.hold(&[spot])?;
         let now = place::look(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
         let config = self.host.read(&spot.efi.join(&spot.config), hackbook_plist::MOST_BYTES as u64 + 1).map_err(|_| SaveError::Gone)?;
         // Seals and links can be new too.
@@ -331,6 +488,7 @@ impl<'h> Copies<'h> {
 
     /// Puts an earlier version back. The files as they are now become a copy too.
     pub fn restore(&self, spot: &Spot, id: &str) -> Result<(), SaveError> {
+        let _held = self.hold(&[spot])?;
         let note = self.all(&spot.efi).into_iter().find(|note| note.id == id && note.config().is_some()).ok_or(SaveError::Damaged)?;
         // Files without settings are what this is for. Everything else that is there still counts.
         let now = place::look_at_rest(self.host, spot.efi.clone(), spot.oc.clone()).map_err(gone)?;
@@ -350,36 +508,46 @@ impl<'h> Copies<'h> {
         self.write(&now, puts, gone, Some("Before you went back"))
     }
 
-    /// `puts` in this order, then `gone`.
+    /// `puts` in this order, then `gone`. The place is held.
     fn write(&self, now: &Spot, puts: Vec<(String, Vec<u8>)>, gone: Vec<String>, reason: Option<&str>) -> Result<(), SaveError> {
         let puts: Vec<_> = puts.into_iter().filter(|(path, _)| !place::is_foreign_start(self.host, &now.efi, path)).collect();
-        if puts.is_empty() && gone.is_empty() {
+        if puts.is_empty() && gone.is_empty() && now.left.is_empty() {
             return Ok(());
         }
         if !puts.iter().all(|(path, _)| is_inside(path)) {
             return Err(SaveError::Damaged);
         }
         let room = |sizes: &mut dyn Iterator<Item = usize>| sizes.fold(0_u64, |sum, size| sum.saturating_add((size as u64).div_ceil(BLOCK).saturating_mul(BLOCK)));
-        self.needs_room(&now.efi, room(&mut puts.iter().map(|(_, bytes)| bytes.len())))?;
+        // What a crash has left goes before anything is written.
+        let left = now.left.iter().filter_map(|path| self.host.read(&now.efi.join(path), FILE_MOST).ok()).fold(0_u64, |sum, bytes| sum.saturating_add(bytes.len() as u64));
+        self.needs_room(&now.efi, room(&mut puts.iter().map(|(_, bytes)| bytes.len())), left)?;
         // On a stick, large and small letters are the same file. It must not go after it was written.
         let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
         let gone: Vec<String> = gone.into_iter().filter(|path| now.files.contains(path) && !puts.iter().any(|(put, _)| same(put, path))).collect();
 
+        // Until everything is written, or put back after a mistake.
+        let _writing = Writing::begin();
         let copy = self.make(now, reason).map_err(no_copy)?;
         let mut made = BTreeSet::new();
-        let result = self.change(now, &puts, &gone, &mut made);
+        // Never the names of somebody else.
+        let names = format!("{NEW}{:016x}-", self.host.random());
+        let result = self.change(now, &names, &puts, &gone, &mut made);
         let Err(error) = result else { return Ok(()) };
         // Back to the copy: first everything that was there, then what is new goes.
         let old: BTreeMap<&str, &Entry> = copy.files.iter().map(|file| (file.path.as_str(), file)).collect();
-        match self.put_back(now, &puts, &gone, &old, &made) {
+        match self.put_back(now, &names, &puts, &gone, &old, &made) {
             Ok(()) => Err(SaveError::PutBack(error.kind())),
             Err(_) => Err(SaveError::Broken(error.kind())),
         }
     }
 
-    fn change(&self, spot: &Spot, puts: &[(String, Vec<u8>)], gone: &[String], made: &mut BTreeSet<String>) -> io::Result<()> {
+    fn change(&self, spot: &Spot, names: &str, puts: &[(String, Vec<u8>)], gone: &[String], made: &mut BTreeSet<String>) -> io::Result<()> {
+        // From a crash. The names are ours, and nobody else is at work here.
+        for path in &spot.left {
+            self.host.remove_file(&spot.efi.join(path))?;
+        }
         let mut folders = BTreeSet::new();
-        for (index, (path, bytes)) in puts.iter().enumerate() {
+        for (path, _) in puts {
             for (end, _) in path.match_indices('/') {
                 let folder = &path[..end];
                 if folders.insert(folder.to_owned()) && self.host.kind(&spot.efi.join(folder))?.is_none() {
@@ -387,20 +555,17 @@ impl<'h> Copies<'h> {
                     made.insert(folder.to_owned());
                 }
             }
-            let new = self.beside(spot, path, index);
-            // Left over from a crash. The name is ours.
-            if self.host.kind(&new)? == Some(Kind::File) {
-                self.host.remove_file(&new)?;
-            }
-            self.host.write_new(&new, bytes)?;
+        }
+        for (index, (path, bytes)) in puts.iter().enumerate() {
+            self.host.write_new(&beside(spot, names, path, index), bytes)?;
         }
         for (index, (path, _)) in puts.iter().enumerate() {
-            self.host.replace(&self.beside(spot, path, index), &spot.efi.join(path))?;
+            self.host.replace(&beside(spot, names, path, index), &spot.efi.join(path))?;
         }
         for path in gone {
             self.host.remove_file(&spot.efi.join(path))?;
         }
-        self.remove_empty(spot, gone.iter().map(String::as_str))?;
+        self.remove_empty(spot, gone.iter().chain(&spot.left).map(String::as_str))?;
         for folder in &folders {
             self.host.sync_folder(&spot.efi.join(folder))?;
         }
@@ -411,11 +576,6 @@ impl<'h> Copies<'h> {
             }
         }
         Ok(())
-    }
-
-    fn beside(&self, spot: &Spot, path: &str, index: usize) -> PathBuf {
-        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
-        spot.efi.join(folder).join(format!("{NEW}{index}"))
     }
 
     /// Folders of files that are gone, from the inside to the outside. One with something in it stays.
@@ -431,9 +591,9 @@ impl<'h> Copies<'h> {
         Ok(())
     }
 
-    fn put_back(&self, spot: &Spot, puts: &[(String, Vec<u8>)], gone: &[String], old: &BTreeMap<&str, &Entry>, made: &BTreeSet<String>) -> io::Result<()> {
+    fn put_back(&self, spot: &Spot, names: &str, puts: &[(String, Vec<u8>)], gone: &[String], old: &BTreeMap<&str, &Entry>, made: &BTreeSet<String>) -> io::Result<()> {
         for (index, (path, _)) in puts.iter().enumerate() {
-            let new = self.beside(spot, path, index);
+            let new = beside(spot, names, path, index);
             if self.host.kind(&new)?.is_some() {
                 self.host.remove_file(&new)?;
             }
@@ -458,7 +618,7 @@ impl<'h> Copies<'h> {
                     self.host.create_folder(&folder)?;
                 }
             }
-            let new = self.beside(spot, path, usize::MAX);
+            let new = beside(spot, names, path, usize::MAX);
             self.host.write_new(&new, &bytes)?;
             self.host.replace(&new, &place)?;
             if self.host.read(&place, bytes.len() as u64 + 1)? != bytes {
@@ -475,12 +635,19 @@ impl<'h> Copies<'h> {
     }
 }
 
+/// Where a file is until it is complete.
+fn beside(spot: &Spot, names: &str, path: &str, index: usize) -> PathBuf {
+    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    spot.efi.join(folder).join(format!("{names}{index}"))
+}
+
+/// The second one: this person may not use more of the drive.
+fn is_full(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
+}
+
 fn no_copy(error: io::Error) -> SaveError {
-    match error.kind() {
-        // The second one: this person may not use more of the drive.
-        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => SaveError::NoSpace { needed: RESERVE },
-        kind => SaveError::Copy(kind),
-    }
+    if is_full(&error) { SaveError::NoSpaceForCopy } else { SaveError::Copy(error.kind()) }
 }
 
 fn gone(error: OpenError) -> SaveError {

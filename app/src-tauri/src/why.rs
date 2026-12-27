@@ -2,7 +2,7 @@
 
 use crate::commands::Jobs;
 use hackbook_core::make::{Failure, FailureKind};
-use hackbook_desk::why::{self, Done, Found, LogText, Plan, Return, Visit, Why};
+use hackbook_desk::why::{self, Answer, Done, Found, LogText, Plan, Return, Visit, Why};
 use std::time::Duration;
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -64,6 +64,44 @@ pub fn why_it_stopped(visit: State<Visit>, id: &str) -> Result<Why, Failure> {
 #[tauri::command(async)]
 pub fn start_log(visit: State<Visit>) -> Result<LogText, Failure> {
     visit.log()
+}
+
+/// What the screen showed last: a name of `Seen` and the line that the person could read. Gives the next thing to try.
+/// `helped`: whether macOS came further with the last change, if the answer before has asked for it. `step`: what the person
+/// has done by hand before the screen showed this.
+#[tauri::command(async)]
+pub fn screen_showed(visit: State<Visit>, seen: &str, line: &str, helped: Option<bool>, step: Option<&str>) -> Result<Answer, Failure> {
+    step.map(|step| visit.helped(step, seen, line)).transpose()?;
+    visit.saw(seen, line, helped)
+}
+
+/// The same answer again, after the last change was taken back.
+#[tauri::command(async)]
+pub fn next_answer(visit: State<Visit>) -> Result<Answer, Failure> {
+    visit.answer()
+}
+
+/// `shown`: the step on the page. `missing`: the BIOS does not have the setting.
+#[tauri::command(async)]
+pub fn did_not_help(visit: State<Visit>, shown: &str, missing: bool) -> Result<Answer, Failure> {
+    visit.did_not_help(shown, missing)
+}
+
+/// The installer or macOS was on the screen, so nothing has to be changed.
+#[tauri::command(async)]
+pub fn installer_appeared(visit: State<Visit>) -> Result<(), Failure> {
+    visit.appeared()
+}
+
+/// The page for a PC that has never started from the drive.
+#[tauri::command(async)]
+pub fn passed_by(visit: State<Visit>) -> Result<Why, Failure> {
+    visit.passed_by()
+}
+
+#[tauri::command(async)]
+pub fn how_to_restart(visit: State<Visit>) -> Result<String, Failure> {
+    visit.how_to_restart()
 }
 
 /// What `change` would do: "repair", or the id of a try. It can need a download. `helped`: macOS came further with the

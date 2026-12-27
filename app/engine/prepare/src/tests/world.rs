@@ -536,7 +536,7 @@ impl TestPc {
         pc
     }
 
-    fn function(&mut self, (bus, device, function): (u8, u8, u8), id: &str, class: u32) {
+    pub fn function(&mut self, (bus, device, function): (u8, u8, u8), id: &str, class: u32) {
         let steps = if bus == 0 { vec![(device, function)] } else { vec![(bus, 0), (device, function)] };
         let own = key(bus, device, function);
         self.profile.pci.push(PciFunction {

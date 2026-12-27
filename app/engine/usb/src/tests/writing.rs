@@ -42,7 +42,9 @@ fn a_changed_byte_is_written_once_more() {
     for change in [flip as fn(&std::path::Path), gone] {
         let (rig, files) = (Rig::new(stick("sdb", vec![fat(&[])])), Files::new());
         let seen = damage(&rig, 1, change);
-        rig.make(&files).unwrap();
+        let made = rig.make(&files).unwrap();
+        // It is right now, but it was not at first.
+        assert!(made.unsteady && made.messages().iter().any(|key| key.as_str() == "usb.done.unsteady"));
         assert_eq!(seen.load(Ordering::SeqCst), 1);
         let mut found = contents(&rig.fake.world().folder("sdb"));
         found.remove("hackbook-usb.json");
@@ -185,7 +187,10 @@ struct FaultyFile {
 impl Write for FaultyFile {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let mut room = self.room.lock().unwrap();
-        *room = room.checked_sub(bytes.len()).ok_or(self.kind)?;
+        let left = room.checked_sub(bytes.len());
+        // After the first error nothing fits any more.
+        *room = left.unwrap_or(0);
+        left.ok_or(self.kind)?;
         self.out.write(bytes)
     }
 
@@ -252,6 +257,28 @@ fn a_stick_that_can_not_be_written() {
         assert_eq!((error.code(), error.state), ("US-WRITE", StickState::PartlyWritten), "{room}");
         assert!(!contents(&rig.fake.world().folder("sdb")).contains_key("EFI/BOOT/BOOTx64.efi"));
         assert!(rig.fake.may_sleep());
+    }
+}
+
+/// A cable with a bad contact: the write fails first, and the system notices only a moment later that the stick is gone.
+/// The kernel turns such a stick read-only, or says that there is no such device.
+#[test]
+fn a_connection_that_breaks_is_not_a_bad_stick() {
+    for kind in [io::ErrorKind::Other, io::ErrorKind::ReadOnlyFilesystem] {
+        let mut rig = Rig::open(Fake::new());
+        let room = Arc::new(std::sync::Mutex::new(2_000_000));
+        let faulty = Faulty { drives: rig.fake.drives(), room: room.clone(), kind };
+        rig.sticks = Sticks::with_clock(Box::new(faulty), 0, Allowed::Sticks, Box::new(rig.clock.clone())).unwrap();
+        rig.fake.plug(stick("sdb", vec![fat(&[])]));
+        let mut looks = 0;
+        rig.fake.world().hook = Some(Box::new(move |world, _, member| {
+            looks += u32::from(member == "GetManagedObjects" && *room.lock().unwrap() == 0);
+            if looks == 3 {
+                world.pull("sdb");
+            }
+        }));
+        let error = rig.make(&Files::new()).unwrap_err();
+        assert_eq!((error.code(), error.state), ("US-REMOVED", StickState::PartlyWritten), "{kind:?}");
     }
 }
 

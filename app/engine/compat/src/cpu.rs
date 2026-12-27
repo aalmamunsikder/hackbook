@@ -1,7 +1,7 @@
 //! The processor (spec 02, step 2).
 
 use hackbook_types::{
-    BlockerCode, CpuCodename, CpuGeneration, CpuInfo, CpuSegment, CpuVendor, Evidence, FormFactor, HardwareProfile,
+    BlockerCode, BootMode, CpuCodename, CpuGeneration, CpuInfo, CpuSegment, CpuVendor, Evidence, FormFactor, HardwareProfile,
     Need, SkuLine, Tri,
 };
 
@@ -18,8 +18,12 @@ pub(crate) fn check(profile: &HardwareProfile) -> Processor {
     let blocked = |code, known| Processor { cells: Cells::none(), known, blocker: Some(code) };
 
     // A clear no decides, whatever else is missing.
-    if is_64_bit(cpu).is_no() {
+    if is_64_bit(cpu).is_no() || nobody_started(cpu) {
         return blocked(BlockerCode::CpuNotSupported, true);
+    }
+    if runs_only_high_sierra(profile) {
+        let cells = Cells::new("02.C2", Evidence::Uncertain, &[(17..=17, NX)]);
+        return Processor { cells, known: true, blocker: None };
     }
     if cpu.features.sse4_2.is_no() {
         return blocked(BlockerCode::CpuTooOld, true);
@@ -46,6 +50,17 @@ pub(crate) fn check(profile: &HardwareProfile) -> Processor {
         }
     }
     Processor { cells, known: cpu.generation() != CpuGeneration::Unknown || family(cpu).is_some(), blocker: None }
+}
+
+/// The last Core 2 processors have SSE4.1, which is enough for High Sierra (Dortania, page about limits). Newer
+/// versions need SSE4.2. Most of their PCs can only start the old way, where nothing of ours starts, so a yes
+/// needs proof of the new one.
+fn runs_only_high_sierra(profile: &HardwareProfile) -> bool {
+    let cpu = &profile.cpu;
+    cpu.generation() == CpuGeneration::Penryn
+        && cpu.features.sse4_1.is_yes()
+        && cpu.features.sse4_2.is_no()
+        && profile.firmware.boot_mode.or_unknown() == BootMode::Uefi
 }
 
 /// Every processor with a code name in our list is a 64-bit one, and so is every one
@@ -75,6 +90,11 @@ fn family(cpu: &CpuInfo) -> Option<CpuGeneration> {
     }
 }
 
+/// The big Xeons from Sapphire Rapids on. We found no PC with one that started macOS, and there are no settings for them.
+pub(crate) fn nobody_started(cpu: &CpuInfo) -> bool {
+    cpu.generation() == CpuGeneration::SapphireRapidsOrNewer
+}
+
 /// An Intel processor that we can't place. No Mac model can be chosen for it, and the user can't
 /// tell us more. The AMD models do not depend on the generation.
 pub(crate) fn is_unplaced_intel(cpu: &CpuInfo) -> bool {
@@ -96,6 +116,8 @@ fn base(profile: &HardwareProfile, vendor: CpuVendor) -> Cells {
         CpuSegment::Unknown => codename.segment(),
         segment => segment,
     };
+    // Some laptops have a processor for desktops, and what people report is about desktops.
+    let desktop = segment == CpuSegment::Desktop && !profile.form_factor.or_unknown().is_portable();
     let all = |evidence, kind| Cells::new("02.C4", evidence, &[(ALL, kind)]);
     let as_comet_lake = |evidence, kind| all(evidence, kind).need(ALL, Need::CometLakeCpuIdentity);
     // `Other` cannot happen here, and the Intel rows end in a careful default.
@@ -113,6 +135,8 @@ fn base(profile: &HardwareProfile, vendor: CpuVendor) -> Cells {
             G::AmdFamily15h | G::AmdFamily16h => all(Evidence::Verified, NC),
             G::Zen | G::ZenPlus | G::Zen2 | G::Zen3 | G::Zen3Plus | G::Zen4 if mobile => all(Evidence::Uncertain, NC),
             G::Zen | G::ZenPlus | G::Zen2 | G::Zen3 | G::Zen3Plus | G::Zen4 => all(Evidence::Verified, NS),
+            // A few people run these versions on it and say how. For older ones we found nobody.
+            G::Zen5 if desktop => Cells::new("02.C4", Evidence::ReferenceOnly, &[(17..=23, NX), (24..=25, NC)]).at_most(17..=23, Evidence::Uncertain),
             _ => all(Evidence::Uncertain, NX),
         };
         return cells.need(ALL, Need::AmdKernelPatches);
@@ -142,8 +166,10 @@ fn base(profile: &HardwareProfile, vendor: CpuVendor) -> Cells {
         G::IceLake if codename != CpuCodename::IceLakeSp => careful(all(Evidence::Verified, NS)),
         G::RocketLake | G::AlderLake => careful(as_comet_lake(Evidence::Verified, TC)),
         G::TigerLake | G::RaptorLake => careful(as_comet_lake(Evidence::ReferenceOnly, TC)),
+        // The same as with Zen 5.
+        G::ArrowLake if desktop => careful(Cells::new("02.C4", Evidence::ReferenceOnly, &[(17..=23, TX), (24..=25, TC)]).need(ALL, Need::CometLakeCpuIdentity)),
         G::MeteorLake | G::LunarLake | G::ArrowLake => careful(as_comet_lake(Evidence::ReferenceOnly, TX)),
-        G::PantherLake | G::SapphireRapidsOrNewer => as_comet_lake(Evidence::Uncertain, TX),
+        G::PantherLake => as_comet_lake(Evidence::Uncertain, TX),
         // Cooper Lake, Ice Lake servers, Cannon Lake, Lakefield, Atom, and what we do not know.
         _ => all(Evidence::Uncertain, NX),
     }

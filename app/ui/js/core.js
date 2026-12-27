@@ -41,14 +41,25 @@ export const home = {
   setStartup: (what) => invoke("home_set_startup", { what }),
   /** [{id, icon, title, detail, found}] */
   tiles: () => invoke("home_tiles"),
-  /** {id, name, icon, title, text, night: [{at, title, detail, icon, alone}], slept, cards: [{icon, title, text, button, act}], steps, asks} */
+  /** {id, name, icon, title, text, night: [{at, title, detail, icon, alone}], slept, cards: [{icon, title, text, button, act}], steps, asks,
+   * said_no, drive}. `drive`: a yes has to put the change on the drive too, because only the stick has it.
+   * Mostly for sleep: `night_title`, `steps_title`, `status` and `notes: [{icon, title, text}]` are words of the page, `no_wake` = the
+   * person can say that the PC does not wake up, `settings` = the change is one of macOS, so `hibernation` takes the answer,
+   * `waits` = there is nothing to answer yet, `no_yes` = macOS has written down that it did not help. */
   repair: (id) => invoke("home_repair", { id }),
   change: (id, change) => invoke("home_change", { id, change }),
   changeDrive: (id) => invoke("home_change_drive", { id }),
   solved: (id, works) => invoke("home_solved", { id, works }),
-  /** {drive, list: [{id, title, at, started}], stick: {name, same} or null, on_stick}. The first one is in use and has no id. */
+  /** The person says that the PC does not wake up: a page like the one of `repair`. */
+  noWake: () => invoke("home_no_wake"),
+  /** `answer`: turnOff, undo, helped or didNotHelp. Two of them ask for the password. */
+  hibernation: (answer) => invoke("home_hibernation", { answer }),
+  /** {drive, list: [{id, title, at, started}], stick: {name, same, started} or null, on_stick}. The first one is in use and has
+   * no id. `started` is null if OpenCore does not tell where it was started from. */
   backups: () => invoke("home_backups"),
   updateStick: () => invoke("home_update_stick"),
+  /** The other way round. It fails if macOS was not started from the stick. The files have to be opened again after it. */
+  updateDrive: () => invoke("home_update_drive"),
   /** The name of the folder, or null if the person closes the dialog. */
   exportFiles: () => invoke("home_export"),
   /** A page of System Settings: updates, energy, sound, network or displays. */
@@ -70,21 +81,42 @@ export const tellDisplay = (pc, display) => invoke("tell_display", { pc, display
 export const questions = (pc, release, drive) => invoke("questions", { pc, release, drive });
 /** Ids of the alternatives in the last finished files for this PC and version, also from before a restart. */
 export const triesSoFar = (pc, release) => invoke("tries_so_far", { pc, release });
-/** The newest finished files for this PC: {release, name, made, drive, edited, on_drive, advice}, or null.
- * `on_drive`: the installer drive that was made last has exactly these. */
-export const lastFiles = (pc, onDrive = false) => invoke("last_files", { pc, onDrive });
+/** The newest finished files for this PC: {release, name, made, drive, edited, on_drive, old_ports, advice}, or null.
+ * `old_ports`: null, or why they have other USB ports than the person wants: "chosen" since then, or "doesNotFit" (their
+ * choice by hand does not fit this PC any more). `on_drive`: the installer drive that was made last has exactly these.
+ * `release`: only the last ones of this version. */
+export const lastFiles = (pc, onDrive = false, release = null) => invoke("last_files", { pc, onDrive, release });
 /** The install guide. For a real PC it reads the finished files first, and fails with a text if they are gone. */
 export const guide = (pc, release, drive, whole = null) => invoke("guide", { pc, release, drive, whole });
+/** The restart into the BIOS: src-tauri/src/firmware.rs. */
+export const bios = {
+  /** {possible, asks: what the system asks before it or null, way: `Way` in core/src/guide.rs, key: {title, detail} or null}.
+   * Without a number, this PC is checked first. */
+  way: (pc = null) => invoke("way_into_the_bios", { pc }),
+  /** Only after a yes on the sheet about it. `from`: "guide" or "answer", the page to come back to. Gives "restarts",
+   * "notAllowed" (the person has said no to the system) or "refused" (this PC can't). Nothing has changed then. */
+  restart: (from) => invoke("restart_into_the_bios", { from }),
+  /** The person was sent into the BIOS and is back: {from, restarted, soon}, or null. Only once. */
+  back: () => invoke("back_from_the_bios"),
+};
 
-/** The page about the USB ports: {title, body, saved, rows: [{title, detail, state}], found, expected, live: {title,
- * detail}, status, enough, ask}, or null if there is nothing to check. `again`: look anew, not at the saved result. */
+/** The page about the USB ports, or null if there is nothing to check: `Page` in core/src/ports.rs. `number` rises with every
+ * change, so a page with a lower one is out of date. `table` is the open table of a choice by hand: core/src/ports/table.rs.
+ * `again`: look anew, not at the saved result. */
 export const ports = (pc, again) => invoke("ports", { pc, again });
-/** The same as soon as something is plugged in or pulled out, or after a few seconds. Null if no check is open. */
-export const waitForPorts = () => invoke("wait_for_ports");
-/** Saves what was found. The next startup files use it. */
+/** The same as soon as it is another page than the one with the number `seen`, or after a few seconds. Null if no check is open. */
+export const waitForPorts = (seen) => invoke("wait_for_ports", { seen });
+/** One change in the table: `Change` in core/src/ports/table.rs, such as {do: "socket", place, on}. {do: "open"} opens it. Gives
+ * the page after it. A change that is not possible changes nothing. */
+export const choosePorts = (pc, change) => invoke("choose_ports", { pc, change });
+/** Saves what was found or chosen. True if the next startup files get another map than the last ones. */
 export const keepPorts = (pc) => invoke("keep_ports", { pc });
-/** The next startup files get the general set-up. True if there was a saved result, which is gone then. */
-export const skipPorts = (pc) => invoke("skip_ports", { pc });
+/** The next startup files get the automatic map. It closes the table. True if there was a saved result, which is gone then.
+ * `automatic`: also a choice by hand is forgotten. Only after a yes to the question of Use Automatic. */
+export const skipPorts = (pc, automatic = false) => invoke("skip_ports", { pc, automatic });
+/** {title, body} for the question before a build if the choice by hand does not fit any more, so that new files don't have
+ * it. Otherwise null. */
+export const choiceWithoutUse = (pc) => invoke("choice_without_use", { pc });
 
 /** What to say before macOS is downloaded: {here, title, body, size, licence, agree, agreed, online, whole}. `online` and
  * `whole` are the two ways to install. `whole` is null if there is only one: {title, body, here, size, about, best}. */
@@ -104,9 +136,9 @@ export const mayErase = (id, typed, saved) => invoke("may_erase", { id, typed, s
 export const lastStick = () => invoke("last_stick");
 /** False if a stick is at a point where it can't be stopped. */
 export const stop = () => invoke("stop");
-/** What the Settings sheet shows: {version, downloads: "859 MB" or null, files, serial}. */
+/** What the Settings sheet shows: {version, downloads: "859 MB" or null, busy, files, serial}. `busy`: a job uses the downloads now. */
 export const keptHere = (pc) => invoke("kept_here", { pc });
-/** How an AI agent gets to Hackbook: {claude_code, codex, command, json}, texts to copy. Null if the program for it is not here. */
+/** How an AI agent gets to Hackbook: {claude_code, codex, command, json, passing}, texts to copy. `passing`: macOS runs Hackbook from a place that is gone later. Null if the program for it is not here. */
 export const forAgents = () => invoke("for_agents");
 /** The number of a newer Hackbook, or null. `known` is the last answer. `ask`: ask GitHub, not only compare. */
 export const newerVersion = (known, ask) => invoke("newer_version", { known, ask });
@@ -173,6 +205,16 @@ export const after = {
   putSound: (pc, release, drive, number) => invoke("put_sound", { pc, release, drive, number }),
 };
 
+/** "Tell Others How It Went": src-tauri/src/card.rs. `from` is {at: "home"}, {at: "finish", pc, release, drive}, {at: "stop",
+ * reached, last, tried} or {at: "help"}. Gives the lines [{id, label, value, edit, choices: [[id, text]]}]: with `edit` the
+ * person can type so many characters. `typed` is {pc, last, howFar}, and only what the person has changed. */
+export const card = {
+  prepare: (from) => invoke("prepare_card", { from }),
+  text: (typed) => invoke("card_text", { typed }),
+  /** Opens the form in the browser, with the lines filled in. Nothing is sent. */
+  open: (typed) => invoke("open_card", { typed }),
+};
+
 /** After a start from the installer drive: src-tauri/src/why.rs. Everything that reads or changes a drive fails with {title, body}. */
 export const starts = {
   /** The last installer drive, if nobody has said yet how it went: {release, name, pc, drive, size, made}, or null. */
@@ -188,8 +230,21 @@ export const starts = {
   chooseDrive: () => invoke("choose_drive"),
   /** What the page "Why it stopped" shows: `Why` in desk/src/why/words.rs. */
   why: (id) => invoke("why_it_stopped", { id }),
-  /** {title, lines: [{number, text}]} */
+  /** {title, lines: [{number, text}], from_top}. `from_top`: the reason is in the first line. */
   log: () => invoke("start_log"),
+  /** What to try after the answer about the screen: `Answer` in desk/src/why/screen.rs. `helped`: null, or the person's word
+   * if an answer has come back with `ask`. `step`: the id of what the person has done by hand before that, or null. */
+  saw: (seen, line, helped, step = null) => invoke("screen_showed", { seen, line, helped, step }),
+  /** The same answer again, after the last change was taken back. */
+  answer: () => invoke("next_answer"),
+  /** The next thing to try. `shown`: the id of the card on the page. `missing`: the BIOS does not have the setting. */
+  didNotHelp: (shown, missing) => invoke("did_not_help", { shown, missing }),
+  /** The installer or macOS was on the screen, so the start was good and the last change stays. */
+  appeared: () => invoke("installer_appeared"),
+  /** Like `why`, for a PC that went past the drive. */
+  passedBy: () => invoke("passed_by"),
+  /** How to start from the drive once more, in words. */
+  howToRestart: () => invoke("how_to_restart"),
   /** What "repair" or a try would change: {title, body, changes: [{title, detail}]}. Can download. Nothing is changed yet. */
   plan: (change, helped) => invoke("plan_change", { change, helped }),
   stopPlan: () => invoke("stop_plan"),

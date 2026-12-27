@@ -660,7 +660,7 @@ impl<'h> BuildFolder<'h> {
                 Verdict::Errors(_) => {
                     report.rule("07.6.3.7", Evidence::Verified, vec![(ProblemKind::ConfigRejected, None)]);
                 }
-                Verdict::CouldNotRun => return Err(BuildError::NoValidator),
+                Verdict::CouldNotRun => return Err(BuildError::CheckerDidNotRun),
             }
         }
         if report.problems.is_empty() { Ok(report.results) } else { Err(BuildError::Check(report.problems)) }

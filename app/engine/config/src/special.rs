@@ -162,16 +162,18 @@ pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(
 }
 
 /// More words for `revpatch` of RestrictEvents.
-pub(crate) fn event_patches(input: &ConfigInput, pc: &Pc) -> Option<&'static str> {
-    if !input.plan.needs.contains(&Need::RootPatcher) {
-        return None;
+pub(crate) fn event_patches(input: &ConfigInput, pc: &Pc) -> Vec<&'static str> {
+    let mut words = Vec::new();
+    let runs = |gpu: &&Gpu| input.plan.gpu.role(&gpu.key) != Some(GpuRole::Disabled);
+    let gpu = pc.profile.integrated_gpu().filter(runs).map(|gpu| gpu.family.or_unknown());
+    if input.plan.needs.contains(&Need::RootPatcher) && matches!(gpu, Some(GpuFamily::Haswell | GpuFamily::Broadwell)) {
+        words.push("asset");
     }
-    let gpu = pc.profile.integrated_gpu().filter(|gpu| input.plan.gpu.role(&gpu.key) != Some(GpuRole::Disabled))?;
-    match gpu.family.or_unknown() {
-        GpuFamily::Haswell | GpuFamily::Broadwell => Some("asset"),
-        GpuFamily::SandyBridge | GpuFamily::IvyBridge => Some("f16c"),
-        _ => None,
+    // The processor crashes here, whatever shows the picture.
+    if input.plan.target.release >= MacRelease::Ventura && hackbook_types::is_taken_for_avx2(&pc.profile.cpu) {
+        words.push("f16c");
     }
+    words
 }
 
 pub(crate) fn protection(draft: &mut Draft, input: &ConfigInput) -> Result<(), ConfigError> {

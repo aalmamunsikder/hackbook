@@ -228,3 +228,19 @@ pub fn sdb_drive() -> String {
 pub fn path(text: &str) -> PathBuf {
     text.into()
 }
+
+/// An end without anything to tell, with these files on the stick.
+pub fn steady(what: MadeWhat, files: &Files) -> Made {
+    Made {
+        what,
+        build_id: files.build.info.id.clone(),
+        release: files.build.info.release,
+        whole: false,
+        released: true,
+        gone: false,
+        unsteady: false,
+        kept_old: None,
+        aside: None,
+        incomplete: false,
+    }
+}

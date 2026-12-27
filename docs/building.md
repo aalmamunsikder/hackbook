@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Linux, Windows or macOS 10.15 and newer (Intel). On Windows, only GitHub's test machines have run Hackbook so far ([what is known](../app/engine/detect/WINDOWS.md)).
+- Linux, Windows or macOS 10.15 and newer (Intel). On a real PC with Windows, checking and building were tried, but writing a stick was not ([what was tried](tested.md)).
 - [Rust](https://rustup.rs/), a current stable version. Built with 1.93.
 - On Linux: a C compiler, GTK 3 and WebKitGTK 4.1 with their developer files. UDisks2 and polkit to write drives; most desktops have them.
 - On Windows: the "Desktop development with C++" part of the Visual Studio Build Tools. WebView2 is already in Windows 11 and in current Windows 10.
@@ -17,15 +17,27 @@ There is no Node.js and no build step for the window. It is plain HTML, CSS and 
 
 ## Build
 
-All commands run in the folder `app`.
+```bash
+git clone https://github.com/aalmamunsikder/hackbook.git
+```
+
+```bash
+cd hackbook/app
+```
+
+All other commands run in this folder.
 
 ```bash
 cargo build --release -p hackbook -p hackbook-cli
 ```
 
-You get `target/release/hackbook` and `target/release/hackbook-cli`. Keep both in one folder, because the window looks for the other one there.
+You get `target/release/hackbook` and `target/release/hackbook-cli`. Keep both in one folder, because the window looks for the other one there. Start the window with:
 
-GitHub builds every change for both systems. The packages are under "Artifacts" of each [run](https://github.com/aalmamunsikder/hackbook/actions), for people who are signed in there.
+```bash
+./target/release/hackbook
+```
+
+GitHub builds every change for Windows, Linux and macOS. The packages are under "Artifacts" of each [run](https://github.com/aalmamunsikder/hackbook/actions), for people who are signed in there.
 
 ## Try it without risk
 
@@ -44,8 +56,10 @@ This is a made-up PC. Nothing is downloaded, built or written.
 | A whole drive on Windows | `cargo test -p hackbook-usb --test windows_drive` | Administrator rights, and `HACKBOOK_TEST_DISK` with a folder for a disk in a file |
 | The real window | `python3 tests/drive.py --jobs 4` | `Xvfb`, `WebKitWebDriver`, internet the first time |
 | One part of the window | `python3 tests/drive.py real-tower layout` | the same |
+| The list of reports from real PCs | `python3 tests/test_reports.py` | |
+| The daily check of the driver downloads | `python3 tests/test_drivers.py` | |
 
-Build the programs before the last three. The window tests take several minutes, use made-up PCs and drives, and save pictures of every page. They never touch a real drive.
+Build the programs before the agent session and the window tests. The window tests take several minutes, use made-up PCs and drives, and save pictures of every page. They never touch a real drive.
 
 On Ubuntu and Debian, `WebKitWebDriver` is in the package `webkitgtk-webdriver`, or `webkit2gtk-driver` in older versions.
 

@@ -152,6 +152,36 @@ fn t7_broadcom_bluetooth() {
     assert_eq!(own(Catalina), ["BrcmBluetoothInjector", "BrcmFirmwareData", "BrcmPatchRAM3"]);
 }
 
+/// The order is the one that the project of the driver asks for.
+#[test]
+fn realtek_bluetooth() {
+    let plan = |release| Pc::laptop(release).bluetooth("0BDA-C822").plan();
+    let own = |release| -> Vec<String> {
+        let wanted = |name: &String| ["Lilu", "RealtekB", "BlueTool", "Brcm", "IntelB"].iter().any(|start| name.starts_with(start));
+        names(&plan(release)).into_iter().filter(wanted).collect()
+    };
+    for release in [HighSierra, Catalina, BigSur] {
+        assert_eq!(own(release), ["Lilu", "RealtekBluetoothFirmware", "RealtekBluetoothInjector", "RealtekBTPatcher"], "{release:?}");
+    }
+    for release in [Monterey, Sequoia, Tahoe] {
+        assert_eq!(own(release), ["Lilu", "RealtekBluetoothFirmware", "BlueToolFixup", "RealtekBTPatcher"], "{release:?}");
+    }
+    let new = plan(Sequoia);
+    let nvram = |r: &ConfigRequest| matches!(&r.setting, ConfigSetting::Nvram { name, .. } if name.starts_with("bluetooth"));
+    assert_eq!(new.requests.iter().filter(|request| nvram(request)).count(), 2);
+    assert!(notices(&new).contains(&"bluetoothYoung"));
+    assert_eq!(find(&plan(BigSur), "RealtekBluetoothInjector").kernel, range("", "20.99.99"));
+
+    // Without the main driver the others have nothing to do.
+    let mut pc = Pc::laptop(Sequoia).bluetooth("0BDA-C822");
+    pc.choices.remove.insert(kext("RealtekBluetoothFirmware"));
+    let without = pc.plan();
+    assert!(!has(&without, "RealtekBTPatcher") && !notices(&without).contains(&"bluetoothYoung"));
+    // And a chip from somebody else gets none of it.
+    let intel = Pc::laptop(Sequoia).bluetooth("8087-0026").plan();
+    assert!(!names(&intel).iter().any(|name| name.starts_with("Realtek")) && !notices(&intel).contains(&"bluetoothYoung"));
+}
+
 #[test]
 fn t8_processor_without_avx2() {
     let mut pc = Pc::desktop(Ventura);
@@ -208,6 +238,121 @@ fn touchpads() {
     assert_eq!(input_kexts(both), p4);
     // High Sierra has no VoodooSMBus, so the plain mouse driver stays.
     assert_eq!(input_kexts(Pc::laptop(HighSierra).touchpad("ELAN001D", Bus::Ps2, Tri::Unknown)), P1);
+}
+
+/// A laptop with this processor, a small bus and a PS/2 touchpad of this name.
+fn thinkpad(codename: CpuCodename, hid: &str) -> Pc {
+    let mut pc = Pc::laptop(Sequoia).touchpad(hid, Bus::Ps2, Tri::Unknown);
+    pc.profile.cpu.codename = Fact::measured(codename, "test");
+    let mut bus = PciFunction::new(key("pci:0000:00:1f.4"), pci("8086-9D23"));
+    bus.class = Some(PciClass(0x0C_0500));
+    pc.profile.pci.push(bus);
+    pc
+}
+
+/// The names of ThinkPads start with LEN. The keyboard needs VoodooPS2 in every case.
+#[test]
+fn thinkpads_get_the_driver_for_their_touchpad() {
+    use CpuCodename::{CometLakeU, HaswellUlt, IvyBridge, KabyLakeR, Renoir};
+    const KEYBOARD: &str = "PS2/VoodooPS2Keyboard";
+    let rmi = |names: &[String]| {
+        assert!(names.contains(&KEYBOARD.to_owned()) && names.contains(&"VoodooPS2Controller".to_owned()), "{names:?}");
+        let parts = ["VoodooRMI", "RMI/VoodooInput", "VoodooSMBus-RMI", "RMI/RMISMBus"].map(|part| names.contains(&part.to_owned()));
+        assert!(parts == [true; 4] || parts == [false; 4], "{names:?}");
+        assert_eq!(names.iter().filter(|name| name.ends_with("VoodooInput")).count(), 1);
+        parts[0]
+    };
+    let drives = |codename, hid: &str| rmi(&input_kexts(thinkpad(codename, hid)));
+    // T480, X1 Carbon 6 and T14 Gen 1. Nobody has tried it with Hackbook, and the plan says so.
+    for (codename, hid) in [(KabyLakeR, "LEN0071"), (KabyLakeR, "len0091"), (CometLakeU, "LEN2068")] {
+        assert!(drives(codename, hid), "{hid}");
+        let plan = thinkpad(codename, hid).plan();
+        assert_eq!(find(&plan, "VoodooRMI").evidence, Evidence::ReferenceOnly);
+        assert!(!plan.offers.contains(&kext("VoodooRMI")));
+    }
+    // Everybody can go back to the plain driver.
+    let mut back = thinkpad(KabyLakeR, "LEN0071");
+    back.choices.remove.insert(kext("VoodooRMI"));
+    assert_eq!(input_kexts(back), P1);
+
+    // T440s, and an X280 whose red stick is by another maker: only if the person asks.
+    for (codename, hid) in [(HaswellUlt, "LEN0039"), (KabyLakeR, "LEN0097")] {
+        assert_eq!(input_kexts(thinkpad(codename, hid)), P1, "{hid}");
+        let mut asked = thinkpad(codename, hid);
+        assert!(asked.plan().offers.contains(&kext("VoodooRMI")));
+        asked.choices.add.insert(kext("VoodooRMI"));
+        assert!(asked.plan().offers.contains(&kext("VoodooRMI")));
+        assert!(rmi(&input_kexts(asked)), "{hid}");
+    }
+    // These don't answer, or have no bus for the driver, or are by another maker.
+    assert!(!drives(IvyBridge, "LEN0039") && !drives(IvyBridge, "SYN3054") && !drives(Renoir, "LEN2068"));
+    assert!(!drives(KabyLakeR, "LEN0001") && !drives(KabyLakeR, "ETD0001"));
+    let mut hidden = thinkpad(KabyLakeR, "LEN0071");
+    hidden.profile.pci[0].class = Some(PciClass(0x0C_0330));
+    assert!(!rmi(&input_kexts(hidden)));
+    // An opened report has a class for the graphics only, so nobody knows whether the bus is there.
+    let mut report = thinkpad(KabyLakeR, "LEN0071");
+    let mut card = PciFunction::new(key("pci:0000:00:02.0"), pci("8086-5917"));
+    card.class = Some(PciClass(0x03_0000));
+    report.profile.pci = vec![card, PciFunction::new(key("pci:0000:00:14.0"), pci("8086-9D2F"))];
+    assert!(rmi(&input_kexts(report)));
+}
+
+/// Linux moves such a touchpad to SMBus. The answer must be the same as in Windows, where the X280 keeps its driver.
+#[test]
+fn a_touchpad_that_linux_drives_over_smbus() {
+    let with = |hid: Option<&str>, name: &str| {
+        let mut pc = thinkpad(CpuCodename::KabyLakeR, "");
+        let pad = &mut pc.profile.input[0];
+        (pad.acpi_hid, pad.transport, pad.smbus_capable, pad.name) = (hid.map(str::to_owned), Bus::Smbus, Tri::Yes, name.into());
+        let plan = pc.plan();
+        (has(&plan, "VoodooRMI"), plan.offers.contains(&kext("VoodooRMI")))
+    };
+    // T480, and one that is not in the list of Linux, but works like that now.
+    for hid in ["LEN0071", "LEN0001"] {
+        assert_eq!(with(Some(hid), "Synaptics TM3276-022"), (true, false), "{hid}");
+    }
+    // X280, and one without a name: it could be an X280.
+    for hid in [Some("LEN0097"), None] {
+        assert_eq!(with(hid, "Synaptics TM3276-022"), (false, true), "{hid:?}");
+    }
+    assert_eq!(with(None, "Elan Touchpad"), (false, false));
+}
+
+/// The release of VoodooI2C knows the controllers up to the 10th generation. A newer build knows more.
+#[test]
+fn newer_laptops_get_the_newer_voodoo_i2c() {
+    let plan = |hid: &str, id: &str| {
+        let mut pc = Pc::laptop(Sequoia).touchpad(hid, Bus::I2c, Tri::No);
+        for (file, list) in [("VoodooI2C.kext", &["0x9d608086&0xfffcffff"][..]), ("VoodooI2C-Gen11.kext", &["0x9d608086&0xfffcffff", "0xa0e88086&0xfffcffff"])] {
+            let meta = pc.catalogue.bundles.iter_mut().find(|bundle| bundle.path.as_str() == file).unwrap();
+            meta.pci = list.iter().map(|entry| entry.parse().unwrap()).collect();
+        }
+        let mut controller = PciFunction::new(key("pci:0000:00:15.1"), pci(id));
+        controller.address = Some(PciAddress { segment: 0, bus: 0, device: 0x15, function: 1 });
+        controller.class = Some(PciClass(0x0C_8000));
+        pc.profile.pci.push(controller);
+        pc.plan()
+    };
+    let i2c = |plan: &KextPlan| names(plan).into_iter().filter(|name| name.contains("I2C")).collect::<Vec<_>>();
+    let old = ["VoodooI2C/VoodooGPIO", "VoodooI2C/VoodooI2CServices", "VoodooI2C", "VoodooI2CHID"];
+    let new = ["VoodooI2C-Gen11/VoodooGPIO", "VoodooI2C-Gen11/VoodooI2CServices", "VoodooI2C-Gen11", "VoodooI2CHID-Gen11"];
+    let known = plan("ELAN0001", "8086-9D61");
+    assert_eq!(i2c(&known), old);
+    assert_eq!(find(&known, "VoodooI2C").evidence, Evidence::Verified);
+    assert!(!notices(&known).contains(&"touchpadLimited"));
+    let newer = plan("ELAN0001", "8086-A0E9");
+    assert_eq!(i2c(&newer), new);
+    assert_eq!(find(&newer, "VoodooI2C-Gen11").evidence, Evidence::ReferenceOnly);
+    assert_eq!(arguments(&newer), ["-vi2c-force-polling"]);
+    // The driver for touchpads by Synaptics works with both.
+    let synaptics = names(&plan("SYNA2B33", "8086-A0E9"));
+    let place = |name: &str| synaptics.iter().position(|known| known == name).unwrap_or_else(|| panic!("{name}: {synaptics:?}"));
+    assert!(place("VoodooI2C-Gen11") < place("VoodooRMI/RMII2C") && !synaptics.contains(&"VoodooI2C".to_owned()));
+    // In neither list: the release stays, and the person hears that the touchpad may not work.
+    let unknown = plan("ELAN0001", "8086-7E78");
+    assert_eq!(i2c(&unknown), old);
+    assert!(notices(&unknown).contains(&"touchpadLimited"));
 }
 
 /// VoodooRMI brings a VoodooSMBus of its own, and both have the same identifier.

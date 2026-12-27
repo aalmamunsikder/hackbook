@@ -2,6 +2,7 @@
 //! which the agent interface uses too.
 
 use crate::commands::{open, Jobs, Pcs, Source};
+use crate::installed::Area;
 use crate::show::open_folder;
 use crate::stick::Bench;
 use hackbook_core::make::{Failure, FailureKind};
@@ -59,11 +60,20 @@ pub fn editor_open_made(desk: State<Desk>, pcs: State<Pcs>, pc: usize, release: 
     desk.open_made(real, release, drive)
 }
 
+/// The change of a repair can be gone with that. Then the page about it asks no question any more.
+fn files_changed(area: &State<Area>) {
+    if let Some(home) = &area.0 {
+        home.forget_gone();
+    }
+}
+
 /// Puts an earlier version in the place of files with damaged settings, and opens it.
 #[tauri::command(async)]
-pub fn editor_repair(desk: State<Desk>, jobs: State<Jobs>, id: &str) -> Result<Frame, Failure> {
+pub fn editor_repair(desk: State<Desk>, jobs: State<Jobs>, area: State<Area>, id: &str) -> Result<Frame, Failure> {
     not_now(&jobs)?;
-    desk.repair(id)
+    let frame = desk.repair(id)?;
+    files_changed(&area);
+    Ok(frame)
 }
 
 /// Nothing if the person has closed the dialog.
@@ -154,10 +164,11 @@ pub fn editor_review(desk: State<Desk>) -> Result<Review, Failure> {
 }
 
 #[tauri::command(async)]
-pub fn editor_save(desk: State<Desk>, jobs: State<Jobs>, bench: State<Arc<Bench>>, mark: &str) -> Result<Saved, Failure> {
+pub fn editor_save(desk: State<Desk>, jobs: State<Jobs>, bench: State<Arc<Bench>>, area: State<Area>, mark: &str) -> Result<Saved, Failure> {
     not_now(&jobs)?;
     let (saved, folder) = desk.save(mark)?;
     use_folder(&jobs, &bench, folder);
+    files_changed(&area);
     Ok(saved)
 }
 
@@ -167,10 +178,11 @@ pub fn editor_versions(desk: State<Desk>) -> Result<Vec<Version>, Failure> {
 }
 
 #[tauri::command(async)]
-pub fn editor_restore(desk: State<Desk>, jobs: State<Jobs>, bench: State<Arc<Bench>>, id: &str) -> Result<Saved, Failure> {
+pub fn editor_restore(desk: State<Desk>, jobs: State<Jobs>, bench: State<Arc<Bench>>, area: State<Area>, id: &str) -> Result<Saved, Failure> {
     not_now(&jobs)?;
     let (saved, folder) = desk.restore(id)?;
     use_folder(&jobs, &bench, folder);
+    files_changed(&area);
     Ok(saved)
 }
 

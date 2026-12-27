@@ -26,7 +26,7 @@ fn json(text: &str) -> Value {
 fn the_tables_load_and_agree() {
     assert_eq!(data().check(), Ok(()));
     assert!(std::ptr::eq(data(), data()), "read once only");
-    assert_eq!(data().as_of, "2026-12-25");
+    assert_eq!(data().as_of, "2026-12-28");
     assert!(HardwareData::default().check().is_err(), "an empty table is not a good table");
 }
 
@@ -128,7 +128,8 @@ fn counts_match_the_reference() {
         (U::BluetoothIntel, 14 - 1),
         (U::BluetoothBroadcom, 99),
         (U::BluetoothAtheros, 52),
-        (U::BluetoothOther, 220 - 165),
+        (U::BluetoothRealtek, 116 - 1),
+        (U::BluetoothOther, 336 - 281),
         (U::BluetoothCsr, 1),
         (U::WifiRtw88, 4),
         (U::WifiRtw89, 0),
@@ -493,6 +494,8 @@ fn internet_in_the_installer_is_its_own_fact() {
     assert_eq!(both("8086-2723", Ventura), (Yes, Yes));
     assert_eq!(both("8086-2723", Sonoma), (Unknown, Yes));
     assert_eq!(both("8086-2723", Sequoia), (No, Yes));
+    // A guide says so for Tahoe too, but only for a newer card.
+    assert_eq!((both("8086-2725", Tahoe), both("8086-24FD", Tahoe)), ((No, Yes), (No, Unknown)));
     // Broadcom Wi-Fi: gone since Sonoma.
     assert_eq!(both("14E4-43A0", Ventura), (Yes, Yes));
     assert_eq!(both("14E4-43A0", Sonoma), (No, No));
@@ -529,7 +532,8 @@ fn network_answers_are_never_better_than_their_evidence() {
             let NetworkSupport { works_in_installer, works_in_macos } = facts.support;
             assert!(!works_in_installer.is_yes() || works_in_macos.is_yes(), "{place}");
             if *release == MacRelease::Tahoe && !works_in_macos.is_no() {
-                assert_eq!(facts.evidence, Evidence::Uncertain, "{place}");
+                let most = if row.rule == "wifiIntel" { Evidence::ReferenceOnly } else { Evidence::Uncertain };
+                assert_eq!(facts.evidence, most, "{place}");
             }
             if works_in_installer.is_unknown() {
                 assert!(facts.evidence < Evidence::Verified, "{place}");

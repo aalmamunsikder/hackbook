@@ -30,7 +30,8 @@ pub(crate) const NETWORK: [PciGroup; 15] = [
     P::WifiRtw89,
 ];
 pub(crate) const USB_NETWORK: [UsbGroup; 3] = [U::WifiRtw88, U::WifiRtw89, U::WifiOther];
-const BLUETOOTH: [UsbGroup; 4] = [U::BluetoothIntel, U::BluetoothBroadcom, U::BluetoothAtheros, U::BluetoothOther];
+const BLUETOOTH: [UsbGroup; 5] =
+    [U::BluetoothIntel, U::BluetoothBroadcom, U::BluetoothAtheros, U::BluetoothRealtek, U::BluetoothOther];
 /// Intel graphics that work, that work with another driver, and that never work.
 const GRAPHICS: [PciGroup; 3] = [P::GpuWhateverXe, P::GpuIntelGt1, P::GpuIceLakeSupported];
 /// A storage controller works in one way. Bridges are no storage controllers.

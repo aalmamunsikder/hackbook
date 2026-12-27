@@ -3,7 +3,7 @@
 
 use hackbook_data::{HardwareData, PciGroup, UsbGroup};
 use hackbook_types::{
-    AudioDevice, AudioRole, BluetoothDevice, Evidence, HwId, PeripheralDevice, PeripheralKind, SupportMap, Tri,
+    AudioDevice, AudioRole, BluetoothDevice, Evidence, HardwareProfile, HwId, PeripheralDevice, PeripheralKind, SupportMap, Tri,
 };
 
 use crate::cells::{Cells, ALL, KC, KS, KX, NS};
@@ -17,6 +17,14 @@ fn look(cells: Option<Cells>) -> Look {
 
 const INTEL: u16 = 0x8086;
 const AMD: u16 = 0x1002;
+
+/// Cameras behind Intel's image processor (IPU). Apple has no driver for it, and we found none of other people. The
+/// ids are the ones that Linux has in include/media/ipu6-pci-table.h, and those of its follower.
+const CAMERAS: [u16; 9] = [0x9a19, 0x4e19, 0x465d, 0x462e, 0xa75d, 0x7d19, 0x645d, 0xb05d, 0xd719];
+
+pub(crate) fn has_intel_camera(profile: &HardwareProfile) -> bool {
+    profile.pci.iter().any(|part| part.id.vendor == INTEL && CAMERAS.contains(&part.id.device))
+}
 
 /// Whether AppleALC takes this version of the sound chip. `None` for a chip without layouts.
 pub(crate) fn driver_takes(device: &AudioDevice, data: &HardwareData) -> Option<Tri> {
@@ -56,6 +64,9 @@ pub(crate) fn bluetooth(device: &BluetoothDevice, data: &HardwareData) -> Look {
     let working = [UsbGroup::BluetoothIntel, UsbGroup::BluetoothBroadcom, UsbGroup::BluetoothOther];
     look(if working.iter().any(|group| data.usb_in(*group, id)) {
         Some(Cells::new("02.6.3", Evidence::ReferenceOnly, &[(ALL, KC)]))
+    } else if data.usb_in(UsbGroup::BluetoothRealtek, id) {
+        // The driver is from December 2026, and few chips were tried with it (04, BT-5).
+        Some(Cells::new("02.6.3", Evidence::ReferenceOnly, &[(ALL, KX)]))
     } else {
         // Its loader ends with Big Sur, because Monterey no longer has the driver of Apple that it feeds.
         data.usb_in(UsbGroup::BluetoothAtheros, id).then(|| Cells::new("02.6.3", Evidence::ReferenceOnly, &[(17..=20, KC)]))

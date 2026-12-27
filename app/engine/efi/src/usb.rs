@@ -5,7 +5,7 @@
 //! the Mac model that is named in it, so the map has to follow when the person changes the model.
 
 use crate::kext::Kext;
-use crate::{below, text, way, Editor, State};
+use crate::{below, mac_model, text, way, Editor, State};
 use hackbook_plist::{Change, Document, Entry, Kind, NewValue, Step, Value};
 use std::sync::Arc;
 
@@ -100,9 +100,8 @@ impl Editor {
 
     /// The person has chosen another Mac model, so the maps for the one before go along.
     pub(crate) fn maps_follow(&self, next: &mut State) {
-        let model = |state: &State| state.doc.get(&way("PlatformInfo/Generic/SystemProductName")).ok().flatten().and_then(text).filter(|model| !model.is_empty());
-        let (Some(old), Some(new)) = (model(&self.now), model(next)) else { return };
-        if old == new {
+        let (old, new) = (mac_model(&self.now.doc), mac_model(&next.doc));
+        if old == new || old.is_empty() || new.is_empty() {
             return;
         }
         let mine = |kext: &&Kext| document(kext).is_some_and(|doc| {

@@ -66,7 +66,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "smbios.noModel.firstGeneration",
         "This processor is older than we cover",
-        "macOS runs only on a PC that presents itself as a certain Mac. None fits a processor from before the first Core i3, i5 and i7.",
+        "macOS runs only on a PC that presents itself as a certain Mac. None fits a processor this old on its own graphics.",
         NEVER,
     ),
     t(

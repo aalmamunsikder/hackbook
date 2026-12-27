@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 
-use hackbook_build::{COPY_FILE, FOR_MACOS};
+use hackbook_build::{COPY_FILE, ENTRY_PICTURE_FILE, FOR_MACOS, GRAPHICS_FILE, LIST_FILE};
 use hackbook_types::{RelPath, Sha256Hash};
 use sha2::{Digest, Sha256};
 
@@ -16,7 +16,7 @@ use crate::contents::has_only_ours;
 use crate::drive::{free_bytes, Volume};
 use crate::error::{Problem, StickState, UsbError};
 use crate::load::{bytes, open_plain, pieces, space, Load, StickFile, GUIDE};
-use crate::make::{Made, MadeWhat};
+use crate::make::{Ending, Made, MadeWhat};
 use crate::marker::{efi_hash, tree_hash, Marker, MarkerState, Update};
 use crate::progress::{Run, Step, StickEvent, Stop};
 use crate::sticks::{Confirmed, Sticks, Task};
@@ -32,6 +32,14 @@ const BACKUP: &str = "EFI.backup-";
 /// Must stay free beside the new files.
 const FREE_RESERVE: u64 = 64 << 20;
 const BACKUP_TRIES: u32 = 100;
+
+/// What became of files that an update or a repair could not simply replace. See [`Made`].
+#[derive(Default)]
+struct Rest {
+    kept_old: Option<String>,
+    aside: Option<String>,
+    incomplete: bool,
+}
 
 impl Sticks {
     /// Replaces the startup files. `load` has to be for the same macOS as the stick, because
@@ -49,7 +57,8 @@ impl Sticks {
         let marker = marker.ok_or(Problem::CannotUpdate)?;
         let run = Run { stop, listener };
         let mut state = StickState::NothingChanged;
-        self.replace(&confirmed, &marker, load, &run, &mut state).map_err(|problem| UsbError { problem, state })
+        let made = self.replace(&confirmed, &marker, load, &run, &mut state);
+        self.note_end(&confirmed.identity.hardware, made).map_err(|problem| UsbError { problem, state })
     }
 
     /// After an interrupted update: keeps the new startup files if they are complete, and
@@ -63,11 +72,14 @@ impl Sticks {
             let watch = run.step(Step::CheckStick, None, |_| self.free_stick(&confirmed, 0))?;
             let _awake = self.drives.keep_awake();
             let mut stick = self.stick(&confirmed, &*watch, only_volume(&confirmed, &marker, self)?);
-            let (what, kept_old) = run.step(Step::CheckCopy, None, |_| repair(&mut stick, &marker, false))?;
-            let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, &confirmed, marker.area.is_some())))?;
-            Ok(Made { what, released, kept_old })
+            let mut rest = Rest::default();
+            let what = run.step(Step::CheckCopy, None, |_| repair(&mut stick, &marker, false, &mut rest))?;
+            let unsteady = stick.is_unsteady();
+            let ending = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, &confirmed, marker.area.is_some())))?;
+            let new = marker.update.as_ref().filter(|_| what == MadeWhat::RepairedNew);
+            Ok(made(what, new.map_or(&marker.build_id, |update| &update.build_id), &marker, ending, unsteady, rest))
         };
-        repair().map_err(|problem| UsbError { problem, state: StickState::HalfUpdated })
+        self.note_end(&confirmed.identity.hardware, repair()).map_err(|problem| UsbError { problem, state: StickState::HalfUpdated })
     }
 
     fn replace(
@@ -87,14 +99,16 @@ impl Sticks {
         let programs: Vec<&StickFile> = load.files.iter().filter(|file| FOR_MACOS.contains(&file.path.as_str())).collect();
 
         let begun = begin(&mut stick, marker, load, &files, guide, &programs, state);
+        // One for both tries: what the first has kept, the second does not find any more.
+        let mut rest = Rest::default();
         let result = begun.and_then(|updating| {
-            let done = exchange(&mut stick, &updating, &files, guide, &programs, run);
+            let done = exchange(&mut stick, &updating, &files, guide, &programs, run, &mut rest);
             if done.is_err() {
                 // Bring the old files back at once. If that works, nothing has changed.
-                match repair(&mut stick, &updating, true) {
-                    Ok((MadeWhat::RepairedOld, _)) => *state = StickState::NothingChanged,
+                match repair(&mut stick, &updating, true, &mut rest) {
+                    Ok(MadeWhat::RepairedOld) => *state = StickState::NothingChanged,
                     // Everything new was there already.
-                    Ok((_, kept)) => return Ok(kept),
+                    Ok(_) => return Ok(()),
                     Err(_) => {}
                 }
             }
@@ -103,9 +117,27 @@ impl Sticks {
         if result.is_err() {
             let _ = stick.unmount();
         }
-        let kept_old = result?;
-        let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, confirmed, marker.area.is_some())))?;
-        Ok(Made { what: MadeWhat::Updated, released, kept_old })
+        result?;
+        add_picture(&mut stick, load);
+        let unsteady = stick.is_unsteady();
+        let ending = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, confirmed, marker.area.is_some())))?;
+        Ok(made(MadeWhat::Updated, &load.info().id, marker, ending, unsteady, rest))
+    }
+}
+
+/// `marker`: what does not change with the startup files.
+fn made(what: MadeWhat, build_id: &str, marker: &Marker, ending: Ending, unsteady: bool, rest: Rest) -> Made {
+    Made {
+        what,
+        build_id: build_id.to_owned(),
+        release: marker.release,
+        whole: marker.area.is_some() && marker.signed,
+        released: ending != Ending::Held,
+        gone: ending == Ending::Gone,
+        unsteady,
+        kept_old: rest.kept_old,
+        aside: rest.aside,
+        incomplete: rest.incomplete,
     }
 }
 
@@ -161,7 +193,7 @@ fn begin(
     Ok(updating)
 }
 
-/// Writes and checks the new folder, and changes places. Gives the name of the backup.
+/// Writes and checks the new folder, and changes places.
 fn exchange(
     stick: &mut Stick<'_>,
     updating: &Marker,
@@ -169,7 +201,8 @@ fn exchange(
     guide: &StickFile,
     programs: &[&StickFile],
     run: &Run<'_>,
-) -> Result<Option<String>, Problem> {
+    rest: &mut Rest,
+) -> Result<(), Problem> {
     let new: Vec<(RelPath, &StickFile)> = files
         .iter()
         .map(|file| {
@@ -210,39 +243,39 @@ fn exchange(
         }
         stick.flush()?;
         let update = updating.update.as_ref().ok_or(Problem::CannotUpdate)?;
-        complete_new(stick, updating, update)
+        complete_new(stick, updating, update, rest)
     })
 }
 
 /// The new folder has its name. Looks at it on the stick once more, and only then says in
 /// the marker that everything is fine and lets go of the old one.
-fn complete_new(stick: &mut Stick<'_>, updating: &Marker, update: &Update) -> Result<Option<String>, Problem> {
+fn complete_new(stick: &mut Stick<'_>, updating: &Marker, update: &Update, rest: &mut Rest) -> Result<(), Problem> {
     stick.mount(true)?;
     if hash_of(stick, EFI)? != update.after {
         return Err(Problem::Verify);
     }
     stick.mount(false)?;
     // Before the marker: once it says "complete", nobody remembers the old folder.
-    let kept = if has(stick, OLD)? {
+    if has(stick, OLD)? {
         // Only if it is exactly what we wrote. A person may have changed something in it.
-        if update.before == updating.efi_hash && hash_of(stick, OLD)? == updating.efi_hash {
-            remove_folder(stick, OLD)?;
-            None
+        if update.before != updating.efi_hash {
+            rest.kept_old = Some(keep(stick, OLD)?);
+        } else if is(stick, OLD, update.before)? {
+            remove_old(stick)?;
         } else {
-            Some(keep(stick)?)
+            // It was ours when the update began, so nobody can say who changed it.
+            rest.aside = Some(keep(stick, OLD)?);
         }
-    } else {
-        None
-    };
+    }
     // Only here with the same startup files as before, if the exchange of the folders was cut short.
     if has(stick, NEW)? {
         remove_folder(stick, NEW)?;
     }
     if let Some(wanted) = update.guide {
-        settle_guide(stick, wanted)?;
+        rest.incomplete |= !settle_guide(stick, wanted)?;
     }
     if let Some(wanted) = &update.programs {
-        settle_programs(stick, wanted)?;
+        rest.incomplete |= !settle_programs(stick, wanted)?;
     }
     let complete = Marker {
         state: MarkerState::Complete,
@@ -252,43 +285,91 @@ fn complete_new(stick: &mut Stick<'_>, updating: &Marker, update: &Update) -> Re
         update: None,
         ..updating.clone()
     };
-    stick.write_marker(&complete)?;
+    stick.finish_with(&complete)
+}
+
+/// Removes the old folder, which was looked at. It gets the name of a new one first: if this is cut short, a repair
+/// removes the rest without a question. Under its old name, the rest would look like files that somebody has changed.
+fn remove_old(stick: &Stick<'_>) -> Result<(), Problem> {
+    if has(stick, NEW)? {
+        remove_folder(stick, NEW)?;
+    }
+    rename(stick, OLD, NEW)?;
     stick.flush()?;
-    Ok(kept)
+    remove_folder(stick, NEW)
 }
 
 /// The new guide takes the place of the old one. If it is lost, the old one goes all the same:
-/// no guide is better than one that names the wrong drive.
-fn settle_guide(stick: &Stick<'_>, wanted: Sha256Hash) -> Result<(), Problem> {
-    if file_hash(stick, GUIDE)? != Some(wanted) {
+/// no guide is better than one that names the wrong drive. `false` if there is none now.
+fn settle_guide(stick: &Stick<'_>, wanted: Sha256Hash) -> Result<bool, Problem> {
+    let mut good = file_hash(stick, GUIDE)? == Some(wanted);
+    if !good {
         remove_file(stick, GUIDE)?;
-        if file_hash(stick, GUIDE_NEW)? == Some(wanted) {
+        good = file_hash(stick, GUIDE_NEW)? == Some(wanted);
+        if good {
             rename(stick, GUIDE_NEW, GUIDE)?;
         }
     }
-    remove_file(stick, GUIDE_NEW)
+    remove_file(stick, GUIDE_NEW)?;
+    Ok(good)
 }
 
 /// The new programs and the new list take the places of the old ones. Without a new one, an old one goes away, because it
-/// is about other files. Only the program that copies works with any startup files, so it stays.
-fn settle_programs(stick: &Stick<'_>, wanted: &BTreeMap<String, Sha256Hash>) -> Result<(), Problem> {
+/// is about other files. Only the program that copies works with any startup files, so it stays. `false` if one is missing now.
+fn settle_programs(stick: &Stick<'_>, wanted: &BTreeMap<String, Sha256Hash>) -> Result<bool, Problem> {
+    let mut lost = Vec::new();
     for name in FOR_MACOS {
         let new = format!("{name}{PROGRAM_NEW}");
         match wanted.get(name) {
-            Some(hash) if file_hash(stick, name)? != Some(*hash) && file_hash(stick, &new)? == Some(*hash) => {
-                remove_file(stick, name)?;
-                rename(stick, &new, name)?;
+            Some(hash) if file_hash(stick, name)? != Some(*hash) => {
+                if file_hash(stick, &new)? == Some(*hash) {
+                    remove_file(stick, name)?;
+                    rename(stick, &new, name)?;
+                } else if name != COPY_FILE || !is_there(stick, name) {
+                    remove_file(stick, name)?;
+                    lost.push(name);
+                }
             }
             None if name != COPY_FILE => remove_file(stick, name)?,
             _ => {}
         }
         remove_file(stick, &new)?;
     }
-    Ok(())
+    // The list names the program for the graphics, so neither stays without the other.
+    let pair = [GRAPHICS_FILE, LIST_FILE];
+    if pair.iter().any(|name| lost.contains(name)) {
+        pair.iter().try_for_each(|name| remove_file(stick, name))?;
+    }
+    Ok(lost.is_empty())
+}
+
+/// Sticks of Hackbook 1.3 don't have the small file from which the start menu knows the picture of the installer. Without
+/// it everything works all the same, so this is worth one try, and nothing that fails here counts.
+fn add_picture(stick: &mut Stick<'_>, load: &Load<'_>) {
+    let Some(file) = load.files.iter().find(|file| file.path.as_str() == ENTRY_PICTURE_FILE) else { return };
+    let folder = file.path.first_part();
+    if is_there(stick, ENTRY_PICTURE_FILE) || !has(stick, folder).unwrap_or(false) {
+        return;
+    }
+    let put = |stick: &mut Stick<'_>| {
+        let bytes = fs::read(&file.from).map_err(|_| Problem::Files)?;
+        stick.mount(false)?;
+        let mounted = stick.mounted.as_ref().ok_or(Problem::Changed)?;
+        let mut out = stick.drives.create(mounted, &file.path).map_err(|_| Problem::Write)?;
+        out.write_all(&bytes).and_then(|()| out.flush_to_stick()).map_err(|_| Problem::Write)?;
+        drop(out);
+        stick.flush()?;
+        stick.mount(true)?;
+        Ok::<_, Problem>(file_hash(stick, ENTRY_PICTURE_FILE)? == Some(file.sha256))
+    };
+    if !put(stick).unwrap_or(false) && stick.mount(false).is_ok() {
+        // A part of it could be worse than none.
+        let _ = stick.remove_file(&file.path).and_then(|()| stick.flush());
+    }
 }
 
 /// `back`: the update was stopped a moment ago, so the old files are wanted if they are still there.
-fn repair(stick: &mut Stick<'_>, updating: &Marker, back: bool) -> Result<(MadeWhat, Option<String>), Problem> {
+fn repair(stick: &mut Stick<'_>, updating: &Marker, back: bool, rest: &mut Rest) -> Result<MadeWhat, Problem> {
     let update = updating.update.clone().ok_or(Problem::CannotUpdate)?;
     stick.mount(true)?;
     // With the same startup files as before, only the guide tells the new state from the old one.
@@ -296,21 +377,45 @@ fn repair(stick: &mut Stick<'_>, updating: &Marker, back: bool) -> Result<(MadeW
     let new = is(stick, EFI, update.after)?
         && (update.after != update.before || guide_is_new(GUIDE)? || (!back && guide_is_new(GUIDE_NEW)?));
     if new {
-        return Ok((MadeWhat::RepairedNew, complete_new(stick, updating, &update)?));
+        complete_new(stick, updating, &update, rest)?;
+        return Ok(MadeWhat::RepairedNew);
     }
-    let moved = !has(stick, EFI)? && is(stick, OLD, update.before)?;
-    if !moved && !is(stick, EFI, update.before)? {
+    let in_place = is(stick, EFI, update.before)?;
+    if !in_place && !is(stick, OLD, update.before)? {
         return Err(Problem::CannotUpdate);
     }
     stick.mount(false)?;
-    if moved {
+    if !in_place {
+        // The new folder is damaged, or something came into it. The old one is whole, so it takes its place back.
+        if has(stick, EFI)? {
+            if back {
+                // We have written it a moment ago, so nothing in it belongs to a person.
+                if has(stick, NEW)? {
+                    remove_folder(stick, NEW)?;
+                }
+                rename(stick, EFI, NEW)?;
+            } else {
+                rest.aside = Some(keep(stick, EFI)?);
+            }
+            stick.flush()?;
+        }
         rename(stick, OLD, EFI)?;
+        stick.flush()?;
+        stick.mount(true)?;
+        if !is(stick, EFI, update.before)? {
+            return Err(Problem::Verify);
+        }
+        stick.mount(false)?;
     }
     if has(stick, NEW)? {
         remove_folder(stick, NEW)?;
     }
-    if is(stick, OLD, update.before)? {
-        remove_folder(stick, OLD)?;
+    if has(stick, OLD)? {
+        if is(stick, OLD, update.before)? {
+            remove_old(stick)?;
+        } else {
+            rest.aside = Some(keep(stick, OLD)?);
+        }
     }
     if update.guide.is_some() {
         remove_file(stick, GUIDE_NEW)?;
@@ -318,14 +423,19 @@ fn repair(stick: &mut Stick<'_>, updating: &Marker, back: bool) -> Result<(MadeW
     if update.programs.is_some() {
         FOR_MACOS.into_iter().try_for_each(|name| remove_file(stick, &format!("{name}{PROGRAM_NEW}")))?;
     }
-    stick.write_marker(&Marker { state: MarkerState::Complete, update: None, ..updating.clone() })?;
-    stick.flush()?;
-    Ok((MadeWhat::RepairedOld, None))
+    stick.finish_with(&Marker { state: MarkerState::Complete, update: None, ..updating.clone() })?;
+    Ok(MadeWhat::RepairedOld)
 }
 
-/// The folder is there and holds exactly these files.
+/// The folder is there and holds exactly these files. One that can't be read does not, as long as the stick is there.
 fn is(stick: &Stick<'_>, folder: &str, hash: Sha256Hash) -> Result<bool, Problem> {
-    Ok(has(stick, folder)? && hash_of(stick, folder)? == hash)
+    if !has(stick, folder)? {
+        return Ok(false);
+    }
+    match hash_of(stick, folder) {
+        Err(Problem::Verify) => Ok(false),
+        found => Ok(found? == hash),
+    }
 }
 
 fn has(stick: &Stick<'_>, folder: &str) -> Result<bool, Problem> {
@@ -377,12 +487,12 @@ fn file_hash(stick: &Stick<'_>, name: &str) -> Result<Option<Sha256Hash>, Proble
     Ok(Some(Sha256Hash(hasher.finalize().into())))
 }
 
-/// Gives the old folder a name that is free.
-fn keep(stick: &Stick<'_>) -> Result<String, Problem> {
+/// Gives a folder a name that is free, so that nothing in it is lost.
+fn keep(stick: &Stick<'_>, folder: &str) -> Result<String, Problem> {
     for number in 1..=BACKUP_TRIES {
         let name = format!("{BACKUP}{number}");
         if fs::symlink_metadata(stick.root()?.join(&name)).is_err() {
-            rename(stick, OLD, &name)?;
+            rename(stick, folder, &name)?;
             return Ok(name);
         }
     }

@@ -100,6 +100,13 @@ pub fn intel_desktop() -> PcTables {
     live(vec![dsdt(processors(6), &[bridge(b"LPCB", 0x1F_0000, false)])])
 }
 
+/// The same with a method that lets USB wake the PC, as many mainboards have it.
+pub fn intel_desktop_that_wakes() -> PcTables {
+    let answer = sized(&[0x12], vec![2, 0x0A, 1, 0x0A, 4]);
+    let method = sized(&[0x14], [&b"GPRW"[..], &[2, 0xA4], &answer].concat());
+    live(vec![dsdt([method, processors(6)].concat(), &[bridge(b"LPCB", 0x1F_0000, false)])])
+}
+
 /// The same with a slot for a second NVMe drive. `own` says that the maker did something with it.
 pub fn intel_desktop_with_slot(own: bool) -> PcTables {
     let method = sized(&[0x14], [b"_DSM".to_vec(), vec![4, 0xA4, 0]].concat());

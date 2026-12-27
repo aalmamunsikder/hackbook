@@ -54,6 +54,27 @@ fn one_patch_for_intel_bluetooth() {
     assert!(at("BTLEAdvFixup") > at("IntelBluetoothFirmware") && at("BTLEAdvFixup") > at("BlueToolFixup"));
 }
 
+/// The same with a stick from Realtek in a PC with a chip from Intel. Lilu stops macOS if two of its plug-ins change one
+/// function this way (`routeFunctionInternal` in its kern_patcher.cpp). The one for Intel looks at no device, so it helps both.
+#[test]
+fn one_patch_for_two_bluetooth_chips() {
+    const PATCHES: [&str; 3] = ["IntelBTPatcher", "BTLEAdvFixup", "RealtekBTPatcher"];
+    let both = |release| {
+        let mut pc = real(Pc::laptop(release).net(3, NetKind::WiFi, "8086-02F0")).bluetooth("8087-0AAA").bluetooth("0BDA-C822");
+        pc.profile.bluetooth[1].key = DeviceKey::usb(1, &[4]);
+        pc
+    };
+    let patches = |plan: &KextPlan| PATCHES.into_iter().filter(|name| has(plan, name)).collect::<Vec<_>>();
+    for release in [Monterey, Ventura, Sonoma, Sequoia, Tahoe] {
+        let plan = both(release).plan();
+        assert_eq!(patches(&plan), ["IntelBTPatcher"], "{release:?}");
+        assert!(["IntelBluetoothFirmware", "RealtekBluetoothFirmware", "BlueToolFixup"].iter().all(|name| has(&plan, name)), "{release:?}");
+    }
+    assert_eq!(patches(&ask(both(Sequoia), "ForbiddenItlwm").plan()), ["BTLEAdvFixup"]);
+    // Up to Big Sur the other two are not there.
+    assert_eq!(patches(&both(BigSur).plan()), ["RealtekBTPatcher"]);
+}
+
 /// The graphics need OpenCore Legacy Patcher, which brings back Broadcom Wi-Fi and the sound of Tahoe as well.
 #[test]
 fn what_comes_back_with_the_graphics() {
@@ -74,15 +95,17 @@ fn what_comes_back_with_the_graphics() {
         assert_eq!(blocked(&plan), ["com.apple.iokit.IOSkywalkFamily"]);
         // Nobody patches macOS only for the Wi-Fi.
         let plain = pc(release, false).plan();
-        assert!(parts[..3].iter().all(|part| !has(&plain, part)) && notices(&plain).contains(&"wifiRemovedByApple"));
-        // The other driver must not run beside the older parts.
+        assert!(parts[..3].iter().all(|part| !has(&plain, part)) && notices(&plain).contains(&"wifiRemovedTry"));
+        // The other driver must not run beside the older parts, and nobody needs it there.
         let tried = ask(pc(release, true), "SimpleBCM").plan();
-        assert!(has(&tried, "SimpleBCM") && !has(&tried, "IOSkywalkFamily") && !has(&tried, "IO80211FamilyLegacy"));
+        assert!(offers(&pc(release, true)).is_empty() && !has(&tried, "SimpleBCM") && has(&tried, "IOSkywalkFamily") && has(&tried, "IO80211FamilyLegacy"));
     }
     let (patched, plain) = (pc(Tahoe, true).plan(), pc(Tahoe, false).plan());
     assert!(has(&patched, "AppleALC") && notices(&patched).contains(&"audioAfterPatches") && !notices(&patched).contains(&"audioTahoe"));
     assert!(!has(&plain, "AppleALC") && has(&plain, "SimpleHDA") && !has(&patched, "SimpleHDA"));
     assert!(!has(&patched, "IOSkywalkFamily"));
+    // The patcher does not bring this Wi-Fi back in Tahoe.
+    assert_eq!(offers(&pc(Tahoe, true)), ["SimpleBCM"]);
 }
 
 #[test]
@@ -93,7 +116,7 @@ fn wifi_that_only_an_experiment_drives() {
         assert_eq!(offers(&pc()), [name]);
         let plain = pc().plan();
         assert!(blocked(&plain).is_empty() && !has(&plain, name));
-        let expected = if name == "SimpleBCM" { "wifiRemovedByApple" } else { "netTry" };
+        let expected = if name == "SimpleBCM" { "wifiRemovedTry" } else { "netTry" };
         assert!(notices(&plain).contains(&expected), "{id}: {:?}", notices(&plain));
 
         let plan = ask(pc(), name).plan();
@@ -109,6 +132,50 @@ fn wifi_that_only_an_experiment_drives() {
     let order = ["Lilu", "AMFIPass", "IOSkywalkFamily", "IO80211FamilyLegacy", "AirPort_RTW89", "AirPort_RTW89/AirPortRTW89Front"];
     let places: Vec<_> = order.iter().map(|name| names.iter().position(|n| n == name).unwrap_or_else(|| panic!("{name}"))).collect();
     assert!(places.is_sorted(), "{names:?}");
+}
+
+/// The driver finds three cards by itself and five through the injector. Nobody gets it without asking, because it can
+/// stop macOS, and those with another card are not sent to it.
+#[test]
+fn broadcom_wifi_after_ventura() {
+    let own = |plan: &KextPlan| -> Vec<String> { names(plan).into_iter().filter(|name| name.contains("Brcm") || name.contains("BCM")).collect() };
+    for release in [Sonoma, Sequoia, Tahoe] {
+        for device in ["43A0", "43A3", "43BA", "43B1", "43B2", "4357", "4331", "4353"] {
+            let pc = || real(Pc::desktop(release).net(3, NetKind::WiFi, &format!("14E4-{device}")));
+            let plain = pc().plan();
+            assert!(own(&plain).is_empty() && arguments(&plain).iter().all(|a| !a.starts_with("sbcmdelay")), "{device} {release}");
+            assert_eq!(offers(&pc()), ["SimpleBCM"], "{device} {release}");
+            assert!(notices(&plain).contains(&"wifiRemovedTry") && !notices(&plain).contains(&"wifiRemovedByApple"), "{device} {release}");
+
+            let tried = ask(pc(), "SimpleBCM").plan();
+            let alone = matches!(device, "43A0" | "43A3" | "43BA");
+            let expected: &[&str] = if alone { &["SimpleBCM"] } else { &["AirportBrcmFixup", "AirportBrcmFixup/AirPortBrcmNIC_Injector", "SimpleBCM"] };
+            assert_eq!(own(&tried), expected, "{device} {release}");
+            let wifi = tried.ordered.iter().filter(|kext| kext.rule.to_string() == "04.WIFI-7");
+            let loaded = wifi.map(|kext| kext.kernel.overlaps(&release.kernel_range())).collect::<Vec<_>>();
+            assert!(loaded.len() == expected.len() && loaded.iter().all(|yes| *yes), "{device} {release}");
+            assert!(arguments(&tried).contains(&"sbcmdelay=10000") && blocked(&tried).is_empty());
+            assert!(notices(&tried).contains(&"netTrying") && notices(&tried).contains(&"experimentalChosen"));
+        }
+        // The driver in it does not know these at all.
+        for device in ["4311", "4328", "432B", "432D"] {
+            let pc = || real(Pc::desktop(release).net(3, NetKind::WiFi, &format!("14E4-{device}")));
+            assert!(offers(&pc()).is_empty() && own(&ask(pc(), "SimpleBCM").plan()).is_empty(), "{device} {release}");
+            assert!(!notices(&pc().plan()).contains(&"wifiRemovedTry"), "{device} {release}");
+        }
+    }
+    let ventura = || real(Pc::desktop(Ventura).net(3, NetKind::WiFi, "14E4-43B1"));
+    assert!(offers(&ventura()).is_empty() && own(&ask(ventura(), "SimpleBCM").plan()) == own(&ventura().plan()));
+}
+
+/// The cards above are those that the injector in our catalogue has.
+#[test]
+fn the_injector_has_the_cards_that_get_it() {
+    let catalogue: serde_json::Value = serde_json::from_str(include_str!("../../../fetch/catalogue/catalogue.json")).unwrap();
+    let all = catalogue["components"].as_array().unwrap().iter().filter_map(|c| c["payload"]["kexts"].as_array()).flatten();
+    let injector = all.clone().find(|k| k["identifier"] == "as.lvs1974.AirportBrcmNICInjector").unwrap();
+    let cards: Vec<_> = injector["pciMatches"].as_array().unwrap().iter().map(|id| id.as_str().unwrap()[2..6].to_uppercase()).collect();
+    assert_eq!(cards, ["4331", "4353", "4357", "43A0", "43A3", "43B1", "43B2", "43BA"]);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # Reading a PC on Windows
 
-**This has run on Windows only in GitHub's virtual machines, never on a real PC.** Every push runs all tests on
+**On real PCs with Windows this has run on very few.** What was tried there is in `docs/tested.md`. Every push runs all tests on
 Windows Server 2025 there. That machine has a processor, two drives and firmware tables, but no graphics card, no
 sound chip, no USB and no Bluetooth. "Documented" below means that we wrote it from what we know of Microsoft's
 documentation, not that we saw it work.
@@ -47,6 +47,7 @@ read or write them, only to ask about them.
 | Drives | the interface `GUID_DEVINTERFACE_DISK`, `DeviceIoControl` |
 | Which drives Windows uses | `FindFirstVolumeW`, `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`, `HKLM\SYSTEM\Setup`, `SystemPartition` |
 | Hardware tables (crate `host`) | `EnumSystemFirmwareTables("ACPI")`, `GetSystemFirmwareTable("ACPI")`, `HKLM\HARDWARE\ACPI` |
+| Deep sleep | the same tables, through `hackbook_acpi::deep_sleep`. The scan itself leaves it unknown |
 
 ## What stays private
 

@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use hackbook_types::{AcpiPath, PciAddress, PciId, SubsystemId, UsbHostKind, UsbSpeed};
 
-use crate::read::{clean, Controller, Firmware, Plugged, Port, PortKey, Scan};
+use crate::read::{clean, Behind, Controller, DeviceKind, Firmware, Plugged, Port, PortKey, Scan, DEEPEST};
 
 #[cfg(any(windows, hackbook_check_windows))]
 pub(crate) use system::read;
@@ -61,6 +61,8 @@ struct Child {
     name: Option<String>,
     /// Compatible ids of the device and of its parts.
     classes: Vec<String>,
+    /// If it is a hub: what is plugged into it.
+    behind: Vec<Child>,
 }
 
 fn scan(hosts: &[Host]) -> Scan {
@@ -169,6 +171,7 @@ fn ports(hub: &Hub, place: PciAddress, kind: UsbHostKind) -> (Vec<Port>, bool) {
             Some(connector) if connector.reachable && told => Firmware::Socket,
             // Built in or not used at all: Windows makes no difference. A device decides it.
             Some(connector) if !connector.reachable && connection.in_use => Firmware::BuiltIn,
+            Some(connector) if !connector.reachable => Firmware::Unused,
             _ => Firmware::Unknown,
         },
         peer: companion(port).map(key),
@@ -195,20 +198,49 @@ fn speed(kind: UsbHostKind, protocols: Option<raw::Protocols>) -> Option<UsbSpee
     })
 }
 
-/// A camera or a Bluetooth chip.
-fn often_built_in(class: [u8; 3]) -> bool {
-    class[0] == 0x0e || class == [0xe0, 1, 1]
-}
-
 fn plugged(hub: &Hub, port: u8, class: [u8; 3]) -> Plugged {
     // For a moment after plugging in, Windows has no device yet.
     let mut here = hub.devices.iter().filter(|device| device.port == Some(port.into()));
     let device = here.next().filter(|_| here.next().is_none());
-    let mut parts = device.into_iter().flat_map(|device| &device.classes).filter_map(|id| interface(id));
-    Plugged {
-        name: device.and_then(|device| clean(device.name.as_deref()?)),
-        often_built_in: often_built_in(class) || parts.any(often_built_in),
+    let mut kinds = device.map(kinds).unwrap_or_default();
+    kinds.push(DeviceKind::of(class));
+    let mut found = Vec::new();
+    if let Some(device) = device {
+        behind(device, &[], &mut found);
     }
+    Plugged {
+        name: device.and_then(name),
+        what: kinds.iter().min().copied().unwrap_or_default(),
+        often_built_in: kinds.iter().any(|kind| kind.often_built_in()),
+        behind: found,
+    }
+}
+
+fn name(device: &Child) -> Option<String> {
+    clean(device.name.as_deref()?)
+}
+
+fn kinds(device: &Child) -> Vec<DeviceKind> {
+    let hub = is_hub(&device.classes).then_some(DeviceKind::Hub);
+    hub.into_iter().chain(device.classes.iter().filter_map(|id| interface(id)).map(DeviceKind::of)).collect()
+}
+
+fn behind(hub: &Child, way: &[u8], found: &mut Vec<Behind>) {
+    if way.len() >= DEEPEST {
+        return;
+    }
+    for device in &hub.behind {
+        let Some(port) = device.port.and_then(|port| u8::try_from(port).ok()) else { continue };
+        let way = [way, &[port]].concat();
+        found.push(Behind { way: way.clone(), name: name(device), what: kinds(device).into_iter().min().unwrap_or_default() });
+        behind(device, &way, found);
+    }
+}
+
+/// The driver of Windows for USB 3 has names of its own for hubs, and the older one only the class.
+fn is_hub(classes: &[String]) -> bool {
+    let known = |id: &String| ["USB\\USB20_HUB", "USB\\USB30_HUB"].iter().any(|hub| id.eq_ignore_ascii_case(hub));
+    classes.iter().any(|id| known(id) || interface(id).is_some_and(|code| DeviceKind::of(code) == DeviceKind::Hub))
 }
 
 /// `USB\Class_e0&SubClass_01&Prot_01`: what a device or a part of it can do.
@@ -285,7 +317,7 @@ mod tests {
             port(6, true).with(2).type_c(),
         ]);
         let classes = vec![r"USB\Class_e0&SubClass_01&Prot_01".into(), r"USB\Class_e0".into()];
-        hub.devices.push(Child { port: Some(3), name: Some(" Radio\u{7}  ".into()), classes });
+        hub.devices.push(Child { port: Some(3), name: Some(" Radio\u{7}  ".into()), classes, behind: Vec::new() });
         host(hub)
     }
 
@@ -306,10 +338,10 @@ mod tests {
         assert!(found.complete && !found.removable);
         assert_eq!(found.ports.iter().filter_map(|port| port.number).collect::<Vec<_>>(), [1, 2, 3, 4, 5, 6]);
         let firmware: Vec<Firmware> = found.ports.iter().map(|port| port.firmware).collect();
-        assert_eq!(firmware[..4], [Firmware::Socket, Firmware::Socket, Firmware::BuiltIn, Firmware::Unknown]);
+        assert_eq!(firmware[..4], [Firmware::Socket, Firmware::Socket, Firmware::BuiltIn, Firmware::Unused]);
         assert_eq!(found.ports[0].peer, Some(found.ports[4].key));
         assert_eq!(found.ports[4].peer, Some(found.ports[0].key));
-        assert_eq!(found.ports[2].device, Some(Plugged { name: Some("Radio".into()), often_built_in: true }));
+        assert_eq!(found.ports[2].device, Some(Plugged { name: Some("Radio".into()), what: DeviceKind::Bluetooth, often_built_in: true, behind: Vec::new() }));
         assert_eq!(found.ports[4].speed, UsbSpeed::Super);
     }
 
@@ -330,6 +362,24 @@ mod tests {
         use UsbPlug::{Internal, TypeAUsb2, TypeAUsb3, TypeCWithSwitch};
         assert_eq!(plugs, [(1, TypeAUsb3), (2, TypeCWithSwitch), (3, Internal), (4, TypeAUsb2), (5, TypeAUsb3), (6, TypeCWithSwitch)]);
         assert!(check.still_fits(&map));
+    }
+
+    /// 16 slow ports and 10 fast ones. Four fast sockets and two slow ones, and nothing else can be reached.
+    #[test]
+    fn a_pc_that_names_its_sockets_needs_no_help() {
+        let ports = (1..=26).map(|number| match number {
+            1..=4 => port(number, false).with(number + 16),
+            5 | 6 => port(number, false),
+            17..=20 => port(number, true).with(number - 16),
+            _ => port(number, number > 16).inside(),
+        });
+        let check = PortCheck::start(scan(&[host(hub(ports.collect()))]));
+        assert!(check.too_many() && check.sure());
+        let outcome = check.outcome(false);
+        assert!(outcome.left_out.is_empty());
+        let map = outcome.map.unwrap();
+        let kept: Vec<u8> = map.controllers[0].ports.iter().map(|port| port.index).collect();
+        assert!(map.left_out == 0 && [1, 2, 3, 4, 5, 6, 17, 18, 19, 20].iter().all(|number| kept.contains(number)), "{kept:?}");
     }
 
     #[test]
@@ -388,7 +438,35 @@ mod tests {
         let found = only(&host(hub(vec![port(1, false), port(2, false).used()])));
         assert!(found.ports.iter().all(|port| port.firmware == Firmware::Unknown));
         // Without the device in the list, there is only no name.
-        assert_eq!(found.ports[1].device, Some(Plugged { name: None, often_built_in: false }));
+        assert_eq!(found.ports[1].device, Some(Plugged::default()));
+    }
+
+    /// A hub in the first socket, with a stick, a second hub and a keyboard behind that one.
+    #[test]
+    fn what_is_behind_a_hub() {
+        let child = |port, name: &str, class: &str, behind| Child { port: Some(port), name: Some(name.into()), classes: vec![class.into()], behind };
+        let keyboard = child(4, "Keys", r"USB\Class_03&SubClass_01&Prot_01", Vec::new());
+        let inner = child(2, "Inner Hub", r"USB\USB20_HUB", vec![keyboard]);
+        let stick = child(1, "Red Stick", r"USB\Class_08&SubClass_06&Prot_50", Vec::new());
+        let mut with_hub = usual();
+        with_hub.hubs[0].ports[0] = port(1, false).with(5).used();
+        with_hub.hubs[0].devices.push(child(1, "Outer Hub", r"USB\Class_09&SubClass_00&Prot_01", vec![inner.clone()]));
+        let mut check = PortCheck::start(scan(&[with_hub.clone()]));
+        let device = only(&with_hub).ports[0].device.clone().unwrap();
+        assert_eq!((device.what, device.name.as_deref(), device.often_built_in), (DeviceKind::Hub, Some("Outer Hub"), false));
+        let found: Vec<_> = device.behind.iter().map(|one| (one.way.clone(), one.name.as_deref().unwrap(), one.what)).collect();
+        assert_eq!(found, [(vec![2], "Inner Hub", DeviceKind::Hub), (vec![2, 4], "Keys", DeviceKind::Keyboard)]);
+        // The hub was there already, and the stick in it is news for its socket.
+        with_hub.hubs[0].devices[1].behind.push(stick);
+        assert_eq!(check.update(scan(&[with_hub.clone()])), [0]);
+        assert!(check.update(scan(&[with_hub.clone()])).is_empty());
+        // Hubs in hubs without an end give an end.
+        let mut endless = inner;
+        for _ in 0..50 {
+            endless = child(1, "Hub", r"USB\USB30_HUB", vec![endless]);
+        }
+        with_hub.hubs[0].devices[1] = endless;
+        assert_eq!(only(&with_hub).ports[0].device.as_ref().unwrap().behind.len(), DEEPEST);
     }
 
     #[test]

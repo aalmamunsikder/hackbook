@@ -48,10 +48,11 @@ pub(crate) struct KextEntry {
     pub kernel: KernelRange,
 }
 
-/// What `config.plist` says about files. Only entries that are switched on.
+/// What `config.plist` says about files. Only entries that are switched on, unless the name says something else.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ConfigFacts {
     pub tables: Vec<RelPath>,
+    pub tables_off: Vec<RelPath>,
     pub kexts: Vec<KextEntry>,
     pub drivers: Vec<RelPath>,
     pub tools: Vec<RelPath>,
@@ -72,6 +73,7 @@ impl ConfigFacts {
         let own = |path: &[&str]| text(&root, path).map(str::to_owned);
         Some(ConfigFacts {
             tables: enabled_paths(&root, &["ACPI", "Add"])?,
+            tables_off: paths(entries(&root, &["ACPI", "Add"], false)?)?,
             kexts: enabled(&root, &["Kernel", "Add"])?.into_iter().map(kext_entry).collect::<Option<_>>()?,
             drivers: enabled_paths(&root, &["UEFI", "Drivers"])?,
             tools: enabled_paths(&root, &["Misc", "Tools"])?,
@@ -86,6 +88,11 @@ impl ConfigFacts {
 }
 
 fn enabled<'a>(root: &'a Dictionary, path: &[&str]) -> Option<Vec<&'a Dictionary>> {
+    entries(root, path, true)
+}
+
+/// The entries of a list that are switched on, or those that are not.
+fn entries<'a>(root: &'a Dictionary, path: &[&str], wanted: bool) -> Option<Vec<&'a Dictionary>> {
     let entries = get(root, path)?.as_array()?;
     let entries: Vec<_> = entries
         .iter()
@@ -94,11 +101,15 @@ fn enabled<'a>(root: &'a Dictionary, path: &[&str]) -> Option<Vec<&'a Dictionary
             Some((entry, entry.get("Enabled")?.as_boolean()?))
         })
         .collect::<Option<_>>()?;
-    Some(entries.into_iter().filter(|(_, on)| *on).map(|(entry, _)| entry).collect())
+    Some(entries.into_iter().filter(|(_, on)| *on == wanted).map(|(entry, _)| entry).collect())
 }
 
 fn enabled_paths(root: &Dictionary, path: &[&str]) -> Option<Vec<RelPath>> {
-    enabled(root, path)?.into_iter().map(|entry| text(entry, &["Path"])?.parse().ok()).collect()
+    paths(enabled(root, path)?)
+}
+
+fn paths(entries: Vec<&Dictionary>) -> Option<Vec<RelPath>> {
+    entries.into_iter().map(|entry| text(entry, &["Path"])?.parse().ok()).collect()
 }
 
 fn kext_entry(entry: &Dictionary) -> Option<KextEntry> {

@@ -22,6 +22,10 @@ use crate::KextError;
 pub const MAX_PORTS: usize = 15;
 /// The `CFBundleIdentifier` of our map.
 pub const USB_MAP_ID: &str = "org.hackbook.usbmap";
+/// This key in the `Info.plist` of our map says that the person has chosen the ports by hand. It says nothing about them.
+pub const USB_BY_HAND: &str = "HackbookPortsByHand";
+/// The file on a drive that has the key.
+pub const USB_MAP_INFO: &str = "EFI/OC/Kexts/HackbookUSB.kext/Contents/Info.plist";
 pub(crate) const USB_MAP_VERSION: &str = "1.1.0";
 pub(crate) const USB_TOOL_BOX: &str = "com.dhinakg.USBToolBox.kext";
 
@@ -38,6 +42,25 @@ pub struct UsbMap {
     /// A controller has a name that maps of Apple use too, see [`is_name_of_apple`].
     #[serde(default)]
     pub apple_names: bool,
+    /// The person has chosen the ports, so one that they need can be off.
+    #[serde(default)]
+    pub by_hand: bool,
+}
+
+impl UsbMap {
+    /// Startup files with the other map would do the same. The order of the controllers says nothing: cards can change places.
+    pub fn makes_the_same(&self, other: &UsbMap) -> bool {
+        let plain = |controller: &UsbMapController| {
+            let mut controller = controller.clone();
+            controller.ports.iter_mut().for_each(|port| port.used_in_check = false);
+            controller
+        };
+        let theirs: Vec<_> = other.controllers.iter().map(plain).collect();
+        (self.left_out, self.apple_names, self.by_hand) == (other.left_out, other.apple_names, other.by_hand)
+            && (self.controllers.len(), self.open.len()) == (other.controllers.len(), other.open.len())
+            && self.controllers.iter().all(|controller| theirs.contains(&plain(controller)))
+            && self.open.iter().all(|matcher| other.open.contains(matcher))
+    }
 }
 
 /// `XHC1` and `EHC1` are the names of controllers in real Macs, and macOS has maps for them.
@@ -226,7 +249,7 @@ pub fn usb_map_plist(map: &UsbMap, model: &MacModelId, release: MacRelease) -> R
         return Err(bad("the map is empty"));
     }
     let libraries: Vec<_> = map.apple_names.then(|| (USB_TOOL_BOX.to_owned(), text("1.0.0"))).into_iter().collect();
-    let info = dict([
+    let mut info = vec![
         ("CFBundleDevelopmentRegion", text("English")),
         ("CFBundleIdentifier", text(USB_MAP_ID)),
         ("CFBundleInfoDictionaryVersion", text("6.0")),
@@ -237,6 +260,39 @@ pub fn usb_map_plist(map: &UsbMap, model: &MacModelId, release: MacRelease) -> R
         ("IOKitPersonalities", Plist::Dict(personalities)),
         ("OSBundleLibraries", Plist::Dict(libraries)),
         ("OSBundleRequired", text("Root")),
-    ]);
+    ];
+    if map.by_hand {
+        info.push((USB_BY_HAND, Plist::Bool(true)));
+    }
+    let info = Plist::Dict(info.into_iter().map(|(key, value)| (key.to_owned(), value)).collect());
     Ok(info.to_xml().into_bytes())
+}
+
+/// Whether this `Info.plist` is a map with ports that a person has chosen.
+pub fn is_usb_map_by_hand(info: &[u8]) -> bool {
+    Plist::read(info).is_ok_and(|info| info.get(USB_BY_HAND) == Some(&Plist::Bool(true)))
+}
+
+/// Whether this `Info.plist` has exactly these ports with these plugs. `None` if it is no map that we can read.
+pub fn is_usb_map_of(info: &[u8], map: &UsbMap) -> Option<bool> {
+    let port = |one: &Plist| match (one.get("port")?, one.get("UsbConnector")?) {
+        (Plist::Data(index), Plist::Integer(plug)) => Some((*index.first()?, *plug)),
+        _ => None,
+    };
+    let mut there = Vec::new();
+    for (_, one) in Plist::read(info).ok()?.get("IOKitPersonalities")?.dict()? {
+        // An entry for a controller that is left to macOS has no ports.
+        let Some(ports) = one.get("IOProviderMergeProperties") else { continue };
+        let mut ports = ports.get("ports")?.dict()?.iter().map(|(_, one)| port(one)).collect::<Option<Vec<_>>>()?;
+        ports.sort_unstable();
+        there.push(ports);
+    }
+    let mut wanted: Vec<Vec<(u8, i128)>> = map.controllers.iter().map(|one| {
+        let mut ports: Vec<_> = one.split_ports().0.iter().map(|port| (port.index, port.plug.number())).collect();
+        ports.sort_unstable();
+        ports
+    }).collect();
+    there.sort_unstable();
+    wanted.sort_unstable();
+    Some(there == wanted)
 }

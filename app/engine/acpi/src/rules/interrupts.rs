@@ -3,7 +3,7 @@
 
 use hackbook_types::{CpuGeneration, Evidence, Tri};
 
-use super::usb_hub::renamed;
+use super::usb_hub::{renamed, renamed_in};
 use super::{place, resources, Change, Part, Rename};
 use crate::aml::reader::{Node, PathId, Value};
 use crate::aml::writer::{buffer, device, eisa, give, in_macos, int, join, macos_only, method, name, otherwise, path, scope, status, when};
@@ -93,11 +93,14 @@ fn own_timer(pc: &Pc, timer: PathId) -> Option<(Vec<u8>, Vec<Rename>)> {
     let others = path(&pc.child_path(timer, b"XCRS"));
     let answer = join([when(in_macos(), give(wanted(memory.unwrap_or(USUAL)))), otherwise(give(others))]);
     let mut body = method(*b"_CRS", 0, answer);
+    // The status often stands right before the resources, so its pattern can reach into their new name.
+    let mut tables = pc.ns.tables.to_vec();
+    apply(&resources.patch, &mut tables);
     let mut renames = vec![resources];
     match pc.has_member(timer, b"_STA") {
         Tri::No => {}
         Tri::Yes => {
-            renames.push(renamed(pc, timer, b"_STA", b"XSTA", "Status of the timer to XSTA")?);
+            renames.push(renamed_in(&tables, pc, timer, b"_STA", b"XSTA", "Status of the timer to XSTA")?);
             body.extend(status(int(15), path(&pc.child_path(timer, b"XSTA"))));
         }
         Tri::Unknown => return None,

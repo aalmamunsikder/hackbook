@@ -4,7 +4,7 @@ use hackbook_core::after::Id;
 use crate::editor::made_up_choice;
 use hackbook_core::make::{Failure, FailureKind};
 use hackbook_desk::editor::{Desk, Frame};
-use hackbook_desk::installed::{self, Backups, Change, Home, Overview, Problem, Ready, Repair, Set, Startup, Tile, Updates};
+use hackbook_desk::installed::{self, Answer, Backups, Change, Home, Overview, Problem, Ready, Repair, Set, Startup, Tile, Updates};
 use std::sync::Arc;
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -95,6 +95,18 @@ pub fn home_repair(area: State<Area>, id: Problem) -> Result<Repair, Failure> {
     Ok(home(&area)?.repair(id))
 }
 
+/// The person has said that the PC does not wake up after a sleep.
+#[tauri::command(async)]
+pub fn home_no_wake(area: State<Area>) -> Result<Repair, Failure> {
+    Ok(home(&area)?.no_wake())
+}
+
+/// Changes how macOS sleeps, or takes that back. macOS asks for the password, and that takes as long as the person needs.
+#[tauri::command(async)]
+pub fn home_hibernation(area: State<Area>, answer: Answer) -> Result<(), Failure> {
+    home(&area)?.hibernation(answer)
+}
+
 /// The files that are open would not know about a change beside them, so they are closed.
 #[tauri::command(async)]
 pub fn home_change(area: State<Area>, desk: State<Desk>, id: Problem, change: Change) -> Result<(), Failure> {
@@ -127,6 +139,14 @@ pub fn home_backups(area: State<Area>, desk: State<Desk>) -> Result<Backups, Fai
 #[tauri::command(async)]
 pub fn home_update_stick(area: State<Area>, desk: State<Desk>) -> Result<(), Failure> {
     home(&area)?.update_stick(&desk)
+}
+
+/// The editor reads the files of the drive anew after that.
+#[tauri::command(async)]
+pub fn home_update_drive(area: State<Area>, desk: State<Desk>) -> Result<(), Failure> {
+    home(&area)?.update_drive()?;
+    desk.close();
+    Ok(())
 }
 
 /// The name of the chosen folder. Nothing if the person has closed the dialog.

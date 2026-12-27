@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use hackbook_data::{HardwareData, PciGroup, UsbGroup};
+use hackbook_data::{HardwareData, PciGroup, TouchpadGroup, UsbGroup};
 use hackbook_types::{
     AcpiLocation, AcpiPath, AudioDevice, AudioEndpoint, AudioRole, BluetoothDevice, Board, BootMode, Bus, ChildKind,
     CollectionInfo, Connector, CpuCodename, CpuFeatures, CpuInfo, CpuSegment, CpuTopology, CpuVendor, DeviceKey, Drive, Fact,
@@ -521,7 +521,7 @@ impl Import<'_> {
             _ => Fact::imported(CpuVendor::Other, "report"),
         };
         let reported = self.text(object, "Codename").and_then(|name| CpuCodename::from_legacy_name(&name));
-        let identity = cpu::identify_from_name(vendor.or_unknown(), &brand, reported);
+        let mut identity = cpu::identify_from_name(vendor.or_unknown(), &brand, reported);
         let mut number = |key: &str| {
             let text = self.text(object, key)?;
             let value = text.parse::<u16>().ok().filter(|n| facts::CORE_COUNTS.contains(n));
@@ -541,6 +541,11 @@ impl Import<'_> {
         };
         let list = self.text(object, "SIMD Features").unwrap_or_default();
         let features = features(&list, is_x64, cpu::family_features(identity.codename.or_unknown(), &brand));
+        // The report has other names for the last Core 2 processors. Only these have SSE4.1 without SSE4.2.
+        let last_core_2 = vendor.or_unknown() == CpuVendor::Intel && features.sse4_1.is_yes() && features.sse4_2.is_no();
+        if !identity.codename.is_known() && last_core_2 {
+            identity.codename = Fact::inferred(CpuCodename::Penryn, "cpu.sku");
+        }
         CpuInfo {
             vendor,
             display_name: cpu::display_name(&brand),
@@ -899,6 +904,9 @@ impl Import<'_> {
                 _ if general("PNP0F") => InputKind::Mouse,
                 _ => InputKind::Unknown,
             };
+            let group = code.as_ref().and_then(|code| self.data.touchpads.get(code));
+            let on_ps2 = transport == Bus::Ps2 && matches!(group, Some(TouchpadGroup::ElanSmbus | TouchpadGroup::SynapticsRmi));
+            let smbus_capable = if on_ps2 { Tri::Yes } else { Tri::Unknown };
             let id = device.id.or(usb_code.map(HwId::Usb));
             let acpi_hid = code.filter(is_hid);
             // Kind, id and connection are all that anybody needs from here.
@@ -916,7 +924,7 @@ impl Import<'_> {
                 transport,
                 acpi_path: None,
                 internal: if transport == Bus::I2c { Tri::Yes } else { Tri::Unknown },
-                smbus_capable: Tri::Unknown,
+                smbus_capable,
             });
         }
         found

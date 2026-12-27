@@ -1,6 +1,8 @@
 //! The whole installer, from a made-up list on a small server. The installer has 15 bytes.
 
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 use std::time::SystemTime;
 
 use super::*;
@@ -81,7 +83,7 @@ impl Pc {
         Pc { cache: Cache::open(folder.path()).unwrap(), folder, clock: TestClock::default() }
     }
 
-    fn with<T>(&self, http: &Internet, work: impl FnOnce(&FullFetcher<'_>) -> T) -> T {
+    fn with<T>(&self, http: &dyn Http, work: impl FnOnce(&FullFetcher<'_>) -> T) -> T {
         work(&FullFetcher { cache: &self.cache, http, clock: &self.clock, space: &UnknownSpace })
     }
 
@@ -93,6 +95,27 @@ impl Pc {
     fn files(&self) -> Vec<String> {
         files_in(self.folder.path()).into_iter().filter(|name| !name.contains("/.")).collect()
     }
+}
+
+/// The internet of a person whose router restarts: after `then` requests nothing is reached for `away` of them.
+struct Router<'a> {
+    apple: &'a Internet,
+    then: usize,
+    away: usize,
+    sent: AtomicUsize,
+}
+
+impl Http for Router<'_> {
+    fn send(&self, request: &Request<'_>) -> Result<Reply, SendError> {
+        let number = self.sent.fetch_add(1, Ordering::SeqCst);
+        if (self.then..self.then.saturating_add(self.away)).contains(&number) { Err(SendError::Offline) } else { self.apple.send(request) }
+    }
+}
+
+/// The first download breaks after 12 of 15 bytes, so one part of 10 is here.
+fn breaks_once() -> Internet {
+    let broken = AtomicUsize::new(0);
+    apple(move |seen| (seen.url.ends_with("InstallAssistant.pkg") && broken.fetch_add(1, Ordering::SeqCst) == 0).then(|| Answer::new(200, &package()[..12]).claims(15)))
 }
 
 fn at(url: &'static str, answer: Answer) -> impl Fn(&Seen) -> Option<Answer> {
@@ -139,6 +162,80 @@ fn a_break_is_continued() {
     let http = apple(|_| None);
     assert_eq!(fs::read(pc.fetch(&http, MacRelease::Sequoia).unwrap().package).unwrap(), package());
     assert_eq!(http.request(3).header("range"), Some("bytes=10-"));
+}
+
+/// Nobody sits next to 16 GB. The internet goes away for a while, and the download goes on where it was.
+#[test]
+fn it_waits_until_the_internet_is_back() {
+    let (pc, apple) = (Pc::new(), breaks_once());
+    // The list, the words, the parts and the start of the installer. Then nothing for seven tries.
+    let http = Router { apple: &apple, then: 4, away: 7, sent: AtomicUsize::new(0) };
+    let events = Events::default();
+    let accepted = LicenceNoticeAccepted::by_the_user();
+    let found = pc.with(&http, |f| f.fetch(MacRelease::Sequoia, accepted, &events, &Cancel::new())).unwrap();
+    assert_eq!(fs::read(found.package).unwrap(), package());
+    assert_eq!(apple.request(apple.count() - 1).header("range"), Some("bytes=10-"));
+    assert_eq!(*pc.clock.0.lock().unwrap(), [1, 3, 9, 27, 81, 120, 120, 120]);
+
+    let events = events.0.into_inner().unwrap();
+    let states: Vec<_> = events.iter().map(|event| event.state).collect();
+    assert_eq!(states.iter().filter(|state| **state == StageState::Waiting).count(), 8);
+    // Right after that it says that it goes on, and nothing has gone back.
+    let back = states.iter().rposition(|state| *state == StageState::Waiting).unwrap() + 1;
+    assert_eq!((events[back].state, events[back].done, events[back].total), (StageState::Running, events[back - 1].done, Some(15)));
+    assert!(events.windows(2).all(|two| two[0].done <= two[1].done) && states.last() == Some(&StageState::Done));
+}
+
+#[test]
+fn it_does_not_wait_for_ever() {
+    let fetch = |pc: &Pc, http: &dyn Http| pc.with(http, |f| f.fetch(MacRelease::Sequoia, LicenceNoticeAccepted::by_the_user(), &NoProgress, &Cancel::new())).map_err(|failure| failure.error);
+    // Without internet from the start, the person hears it at once.
+    let pc = Pc::new();
+    assert_eq!(fetch(&pc, &Internet::off()), Err(FetchError::Offline));
+    assert_eq!(*pc.clock.0.lock().unwrap(), [1, 3, 9]);
+    // It never comes back.
+    let (pc, apple) = (Pc::new(), breaks_once());
+    assert_eq!(fetch(&pc, &Router { apple: &apple, then: 4, away: usize::MAX, sent: AtomicUsize::new(0) }), Err(FetchError::Offline));
+    let waited: u64 = pc.clock.0.lock().unwrap().iter().sum();
+    assert!((6 * 3600..8 * 3600).contains(&waited), "{waited}");
+    // Apple answers each time, but the same part never comes. That is no missing internet.
+    let pc = Pc::new();
+    let http = apple_that_breaks();
+    assert_eq!(fetch(&pc, &http), Err(FetchError::Interrupted));
+    let waited: u64 = pc.clock.0.lock().unwrap().iter().sum();
+    assert!((600..1800).contains(&waited), "{waited}");
+}
+
+fn apple_that_breaks() -> Internet {
+    apple(at("InstallAssistant.pkg", Answer::new(200, &package()[..12]).claims(15)))
+}
+
+/// With the clock of the PC: nobody waits two minutes for Cancel.
+#[test]
+fn cancel_works_while_it_waits() {
+    struct Impatient(Cancel, AtomicUsize, std::sync::Mutex<Option<Instant>>);
+    impl Progress for Impatient {
+        fn event(&self, event: FetchEvent) {
+            // The third pause has nine seconds.
+            if event.state == StageState::Waiting && self.1.fetch_add(1, Ordering::SeqCst) == 2 {
+                *self.2.lock().unwrap() = Some(Instant::now());
+                let cancel = self.0.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    cancel.cancel();
+                });
+            }
+        }
+    }
+    let (pc, apple) = (Pc::new(), breaks_once());
+    let http = Router { apple: &apple, then: 4, away: usize::MAX, sent: AtomicUsize::new(0) };
+    let watch = Impatient(Cancel::new(), AtomicUsize::new(0), std::sync::Mutex::default());
+    let fetcher = FullFetcher { cache: &pc.cache, http: &http, clock: &SystemClock::default(), space: &UnknownSpace };
+    let failure = fetcher.fetch(MacRelease::Sequoia, LicenceNoticeAccepted::by_the_user(), &watch, &watch.0).unwrap_err();
+    assert_eq!(failure.error, FetchError::Cancelled);
+    assert!(watch.2.lock().unwrap().unwrap().elapsed() < std::time::Duration::from_secs(3));
+    // What was here stays for the next time.
+    assert_eq!(pc.with(&apple, |f| f.offer(MacRelease::Sequoia, LicenceNoticeAccepted::by_the_user(), &Cancel::new())).unwrap().left, 5);
 }
 
 #[test]

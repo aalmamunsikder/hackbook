@@ -5,14 +5,18 @@
 //! numbers of the Mac into it. They are taken out while reading, so nothing here can show them.
 //!
 //! The file ends where macOS takes over: after that only a crash report tells more, and
-//! OpenCore writes it when the PC starts from the same drive once more.
+//! OpenCore writes it when the PC starts from the same drive once more. What the person saw on the
+//! screen fills the gap, see [`seen`].
 
 mod cause;
 mod hide;
+pub mod seen;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_seen;
 
-pub use cause::{diagnose, known_texts, Cause, Diagnosis, Sure};
+pub use cause::{diagnose, diagnose_with, known_texts, Cause, Diagnosis, Reports, Sure, THREADRIPPER};
 
 use serde::{Deserialize, Serialize};
 
@@ -84,9 +88,14 @@ impl Stage {
             Stage::Menu => "The start menu appeared, and nothing was started from it.",
             Stage::Chosen => "A system was chosen in the start menu, but Apple's starter did not run.",
             Stage::AppleStarter => "Apple's starter ran, but it did not load the core of macOS.",
-            Stage::Kernel => "The core of macOS was loaded with the drivers. The file shows nothing after that.",
-            Stage::HandedOver => "OpenCore did its work, and macOS took over. What happened after that is not in this file.",
+            Stage::Kernel => "The core of macOS was loaded with the drivers. The file shows nothing after that, and it can have gone well.",
+            Stage::HandedOver => "OpenCore did its work, and macOS took over. What happened after that is not in this file, and it can have gone well.",
         }
+    }
+
+    /// The log of a good start ends at the same place, so only the person knows how it went.
+    pub fn can_be_good(self) -> bool {
+        self >= Stage::Kernel
     }
 }
 
@@ -99,6 +108,8 @@ pub struct Log {
     pub opencore: Option<String>,
     /// The name of the system in the start menu.
     pub chosen: Option<String>,
+    /// What kind of system OpenCore says it is, see [`Log::another_system`].
+    pub chosen_type: Option<u32>,
     /// OpenCore ran out of room, so the end is missing.
     pub cut: bool,
 }
@@ -145,10 +156,20 @@ impl Log {
         let after = |start: &str| lines.iter().rev().find_map(|line| line.text.strip_prefix(start));
         // "OC: OpenCore DBG-108-2025-12-01 is loading in Optional mode (0/0)..."
         let opencore = after("OC: OpenCore ").and_then(|rest| version(rest.split(' ').next()?));
-        // "OCB: Should boot from 2. Install macOS Sequoia (T:32|F:0|G:0|E:1|DEF:0)"
-        let chosen = after("OCB: Should boot from ").and_then(|rest| Some(rest.split_once(". ")?.1.rsplit_once(" (T:")?.0.to_owned()));
+        // "OCB: Should boot from 2. Install macOS Sequoia (T:2|F:0|G:0|E:1|DEF:0)"
+        let (chosen, kind) = after("OCB: Should boot from ").and_then(|rest| rest.split_once(". ")?.1.rsplit_once(" (T:")).unzip();
+        let chosen_type = kind.and_then(|kind| kind.split('|').next()?.parse().ok());
+        let chosen = chosen.map(str::to_owned);
         let stage = stage(&lines);
-        Some(Log { stage, opencore, chosen, cut: length + 1024 >= BUFFER, lines })
+        Some(Log { stage, opencore, chosen, chosen_type, cut: length + 1024 >= BUFFER, lines })
+    }
+
+    /// The person has chosen Windows, Linux or a tool, so this start says nothing about macOS. OpenCore can't always
+    /// tell what something is. Then it counts as macOS, and so does everything that has run Apple's starter.
+    pub fn another_system(&self) -> bool {
+        // OC_BOOT_WINDOWS, OC_BOOT_EXTERNAL_OS, OC_BOOT_EXTERNAL_TOOL and OC_BOOT_SYSTEM
+        const OTHERS: u32 = 1 << 5 | 1 << 6 | 1 << 7 | 1 << 8;
+        self.stage == Stage::Chosen && self.chosen_type.is_some_and(|kind| kind & OTHERS != 0)
     }
 }
 
@@ -239,4 +260,13 @@ pub fn pick<'a>(lines: &'a [Line], words: &str, most: usize) -> Vec<&'a Line> {
     let found: Vec<&Line> = lines.iter().filter(|line| words.is_empty() || line.text.to_lowercase().contains(&words)).collect();
     let from = if words.is_empty() { found.len().saturating_sub(most) } else { 0 };
     found.into_iter().skip(from).take(most).collect()
+}
+
+/// The same for a crash report. Without words it begins at the reason: the end is only the list of all drivers.
+pub fn pick_crash<'a>(lines: &'a [Line], words: &str, most: usize) -> Vec<&'a Line> {
+    if !words.trim().is_empty() {
+        return pick(lines, words, most);
+    }
+    let from = lines.iter().position(|line| line.text.contains("panic(")).unwrap_or(0);
+    lines.iter().skip(from).take(most).collect()
 }

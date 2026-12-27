@@ -6,7 +6,7 @@ use hackbook_core::guide::{Guide, Line};
 use hackbook_core::pc::{from_detection, Pc};
 use hackbook_core::Release;
 use hackbook_detect::Detection;
-use hackbook_types::{DeviceKey, Fact, Gpu, GpuKind, HwId, NetKind, NetworkDevice, PciId, Tri};
+use hackbook_types::{CpuCodename, DeviceKey, Fact, FormFactor, Gpu, GpuKind, HwId, NetKind, NetworkDevice, PciId, SecureBoot, Tri};
 
 fn pc(change: impl FnOnce(&mut Detection)) -> Pc {
     let mut found = serde_json::from_str(include_str!("desktop.json")).unwrap();
@@ -48,6 +48,48 @@ fn network(kind: NetKind, id: (u16, u16)) -> NetworkDevice {
     NetworkDevice { name: "Example adapter".into(), ..NetworkDevice::new(DeviceKey::imported(92), kind, id) }
 }
 
+fn secure_boot(now: SecureBoot) -> Pc {
+    pc(|d| d.profile.firmware.secure_boot = Fact::measured(now, "test"))
+}
+
+/// The files are from before the visit in the BIOS, and the guide says how it is now.
+#[test]
+fn secure_boot_is_told_as_it_is_now() {
+    let with = |now, must: &[&str]| guide_with(&secure_boot(now), Release::Sequoia, 0, &advice(must, &[]));
+    let seen = |guide: &Guide| guide.way.as_ref().unwrap().secure_boot;
+    let list = |guide: &Guide| guide.must.iter().map(|l| l.title.clone()).collect::<Vec<_>>();
+    let on = with(SecureBoot::Enabled, &["VT-d", "Secure Boot"]);
+    assert_eq!((seen(&on), list(&on)), (Some(true), vec!["VT-d".to_owned(), "Secure Boot".into()]));
+    assert!(on.must[1].detail.starts_with("It is on now") && on.must[1].detail.contains("Look under Boot or Security."), "{}", on.must[1].detail);
+    let off = with(SecureBoot::Disabled, &["VT-d", "Secure Boot"]);
+    assert_eq!((seen(&off), list(&off)), (Some(false), vec!["VT-d".to_owned()]));
+    // Somebody has turned it on after the build.
+    assert_eq!(list(&with(SecureBoot::Enabled, &["VT-d"])), ["Secure Boot", "VT-d"]);
+    let unknown = with(SecureBoot::Unknown, &["Secure Boot"]);
+    assert!(seen(&unknown).is_none() && unknown.must[0].detail.starts_with("We could not see it."));
+    assert_eq!(seen(&with(SecureBoot::NotSupported, &["Secure Boot"])), None);
+}
+
+/// The words of files from an older Hackbook are not those of the page.
+#[test]
+fn the_last_line_of_the_settings_is_the_one_of_today() {
+    let guide = guide(&pc(|_| ()), Release::Sequoia, 0);
+    assert!(guide.save.detail.contains("Changed something by mistake? Choose to exit without saving."), "{}", guide.save.detail);
+}
+
+/// Other OS turns Secure Boot off on the boards of ASUS (asus.com/support/faq/1049829).
+#[test]
+fn an_asus_board_is_never_sent_back_to_windows_uefi() {
+    let of = |maker: &str| guide(&pc(|d| {
+        d.profile.board.board_manufacturer = Some(maker.into());
+        d.profile.firmware.secure_boot = Fact::measured(SecureBoot::Enabled, "test");
+    }), Release::Sequoia, 0);
+    let os_type = |guide: &Guide| guide.trouble.iter().find(|l| l.title == "OS Type").unwrap().value.clone().unwrap();
+    let asus = of("ASUSTeK COMPUTER INC.");
+    assert_eq!((os_type(&asus).as_str(), os_type(&of("Gigabyte Technology Co., Ltd.")).as_str()), ("Set to Other OS", "Set to Windows UEFI"));
+    assert!(asus.must[0].detail.contains("OS Type there, choose Other OS") && asus.way.unwrap().switch[1].detail.contains("choose Other OS"));
+}
+
 /// With all of macOS on the stick, the guide never sends the person to the button that asks for the internet.
 #[test]
 fn the_guide_without_internet() {
@@ -67,7 +109,7 @@ fn the_guide_without_internet() {
 
 #[test]
 fn it_has_the_settings_of_the_files_and_the_names_of_the_drives() {
-    let pc = pc(|_| ());
+    let pc = secure_boot(SecureBoot::Enabled);
     let (win, own) = (windows(&pc), 1 - windows(&pc));
     let guide = guide(&pc, Release::Sequoia, own);
     assert_eq!((guide.must[0].title.as_str(), guide.good[0].title.as_str()), ("Secure Boot", "CSM or Legacy mode"));
@@ -77,7 +119,10 @@ fn it_has_the_settings_of_the_files_and_the_names_of_the_drives() {
     assert!(guide.keep[0].title.starts_with(name(win)) && guide.keep[0].detail.contains("Windows"));
     let erase: Vec<_> = guide.install.iter().filter(|l| l.title.starts_with("Erase")).collect();
     assert_eq!((erase.len(), &erase[0].title), (1, &format!("Erase {}", guide.target)));
-    assert!(erase[0].detail.contains("stop") && !erase[0].detail.contains("looks almost"));
+    // First the right drive, and only then the button that erases it.
+    let find = guide.install.iter().position(|l| l.title == format!("Find {}", guide.target)).unwrap();
+    assert!(guide.install[find].detail.contains("If you can't see it, stop") && guide.install[find + 1].title == erase[0].title);
+    assert!(!guide.install[find].detail.contains("look almost the same") && !guide.install[find].detail.contains("Choose Erase"));
     let text = all(&guide);
     // The entry has this name on the stick.
     assert!(text.contains("Choose Install macOS Sequoia") && !text.contains('\u{2014}') && !text.contains('{') && !text.contains("no text for this"), "{text}");
@@ -97,9 +142,9 @@ fn a_drive_that_may_not_show_is_told_where_it_is_missed() {
         gpu.family = Fact::measured(hackbook_data::HardwareData::bundled().unwrap().gpus.lookup(gpu.id).unwrap().family, "test");
         d.profile.gpus = vec![gpu];
     });
-    let erase = |release| guide(&old, release, 0).install.into_iter().find(|l| l.title.starts_with("Erase")).unwrap().detail;
-    assert!(erase(Release::Sequoia).contains("macOS may have no driver for the port"), "{}", erase(Release::Sequoia));
-    assert!(!erase(Release::Catalina).contains("no driver"), "{}", erase(Release::Catalina));
+    let find = |release| guide(&old, release, 0).install.into_iter().find(|l| l.title.starts_with("Find ")).unwrap().detail;
+    assert!(find(Release::Sequoia).contains("macOS may have no driver for the port"), "{}", find(Release::Sequoia));
+    assert!(!find(Release::Catalina).contains("no driver"), "{}", find(Release::Catalina));
 }
 
 #[test]
@@ -109,6 +154,79 @@ fn the_start_key_follows_the_maker_and_is_never_invented() {
     assert!(all(&with("Hewlett-Packard")).contains("tap F9"));
     let text = all(&with("Nobody"));
     assert!(text.contains("tap the key for the start-up list") && text.contains("Tap Delete or F2") && !text.contains("tap F11"), "{text}");
+    // A laptop has other keys, and its board often has the name of another maker.
+    let laptop = |board: &str| {
+        all(&guide(&pc(|d| {
+            d.profile.form_factor = Fact::measured(FormFactor::Laptop, "test");
+            (d.profile.board.board_manufacturer, d.profile.board.system_manufacturer) = (Some(board.into()), Some("Acer".into()));
+        }), Release::Sequoia, 0))
+    };
+    for text in [laptop("Acer"), laptop("Example Boards")] {
+        assert!(text.contains("Tap F2 as soon as the screen goes dark. This is the usual key for Acer laptops.") && text.contains("tap F12") && text.contains("F12 Boot Menu"), "{text}");
+    }
+}
+
+/// An older macOS on the drive is lost too, and most people don't think of it.
+#[test]
+fn the_erase_step_says_that_everything_goes() {
+    for whole in [false, true] {
+        let pc = pc(|_| ());
+        let steps = pc.guide(Release::Sequoia, pc.detection.profile.drives[0].key.as_str(), &advice(&[], &[]), whole).unwrap().install;
+        let erase = steps.into_iter().find(|l| l.title.starts_with("Erase")).unwrap().detail;
+        assert!(erase.contains("Everything on this drive is erased, also an older macOS.") && erase.contains("stop and copy it first"), "{erase}");
+    }
+}
+
+#[test]
+fn more_bios_settings_fit_the_parts_of_the_pc() {
+    let titles = |change: &dyn Fn(&mut Detection), check: &[&str]| -> Vec<String> {
+        guide_with(&pc(change), Release::Sequoia, 0, &advice(&[], check)).trouble.into_iter().map(|l| l.title).collect()
+    };
+    let usual = ["Fast Boot", "XHCI Hand-off", "OS Type", "Serial Port"];
+    // The card shows the picture there.
+    assert_eq!(titles(&|_| (), &[]), usual);
+    let built_in = |d: &mut Detection| {
+        let mut gpu = Gpu::new(DeviceKey::imported(90), PciId::new(0x8086, 0x3e92));
+        gpu.kind = Fact::measured(GpuKind::Integrated, "test");
+        d.profile.gpus = vec![gpu];
+    };
+    assert_eq!(titles(&built_in, &[]), [&usual[..], &["DVMT Pre-Allocated"]].concat());
+    // The files for this PC need more, and two numbers for one setting would be no help.
+    assert_eq!(titles(&built_in, &["DVMT Pre-Allocated"]), usual);
+    let thunderbolt = |id: PciId, name: &str| {
+        let name = name.to_owned();
+        move |d: &mut Detection| {
+            let mut part = d.profile.pci[0].clone();
+            (part.id, part.name) = (id, name.clone());
+            d.profile.pci.push(part);
+        }
+    };
+    for part in [thunderbolt(PciId::new(0x8086, 0x15ea), ""), thunderbolt(PciId::new(0x8086, 0xfff1), "Example Thunderbolt 5 Bridge")] {
+        assert_eq!(titles(&part, &[]), [&usual[..], &["Thunderbolt"]].concat());
+    }
+}
+
+/// An offer that ends with an error in the build would be a promise that nobody keeps.
+#[test]
+fn every_processor_that_is_offered_gets_files() {
+    use CpuCodename as C;
+    // The settings of these depend on the board. Without its name the report says so, and nobody can start a build.
+    const ASKS_FOR_THE_BOARD: [CpuCodename; 6] = [C::IceLakeSp, C::StormPeak, C::Genoa, C::Bergamo, C::ShimadaPeak, C::Turin];
+    let mut without = Vec::new();
+    for codename in CpuCodename::ALL.iter().copied().filter(|codename| codename.is_known()) {
+        let found = serde_json::from_str::<Detection>(include_str!("desktop.json")).map(|mut d| {
+            d.profile.cpu.codename = Fact::measured(codename, "test");
+            d.profile.cpu.vendor = Fact::measured(codename.vendor(), "test");
+            d.profile.cpu.segment = Fact::default();
+            d.profile.cpu.signature = None;
+            d.profile.board.chipset = Fact::default();
+            d
+        });
+        let pc = from_detection(found.unwrap()).unwrap();
+        let told = |why: &str| ASKS_FOR_THE_BOARD.contains(&codename) && why == "prepare.chipsetNotKnown";
+        without.extend(pc.not_yet.iter().filter(|(_, why)| !told(why.key.as_str())).map(|(release, why)| format!("{codename:?} {release}: {}", why.key)));
+    }
+    assert!(without.is_empty(), "{without:#?}");
 }
 
 #[test]

@@ -32,7 +32,7 @@ pub struct SettingsChecker {
 impl SettingsChecker {
     /// `temporary` is a private folder on a drive where programs may run, for example
     /// `Folders::temporary`. A missing or changed program is not an error here: then the build
-    /// stops with `BuildError::NoValidator`.
+    /// stops with `BuildError::NoValidator`. One that gives no answer stops it with `CheckerDidNotRun`.
     pub fn new(opencore: &UnpackedPart, temporary: &Path) -> Self {
         SettingsChecker { program: checked_program(opencore), temporary: temporary.to_owned() }
     }
@@ -82,7 +82,7 @@ impl ConfigValidator for SettingsChecker {
         #[cfg(any(target_os = "linux", target_os = "macos", windows, hackbook_check_windows))]
         {
             let Some((program, version)) = &self.program else { return Verdict::CouldNotRun };
-            match run::run(program, config, &self.temporary, run::LONGEST) {
+            match run::run(program, config, &self.temporary, run::LONGEST_IN_A_BUILD) {
                 Some((code, text)) => run::verdict(code, &text, version),
                 None => Verdict::CouldNotRun,
             }
@@ -124,7 +124,10 @@ pub(crate) mod run {
     use super::PROGRAM;
     use crate::program::{read_all, Running};
 
+    /// While somebody waits for an answer in the editor.
     pub const LONGEST: Duration = Duration::from_secs(15);
+    /// At the end of a build. A virus scanner can hold a program that is new to it.
+    pub const LONGEST_IN_A_BUILD: Duration = Duration::from_secs(60);
     const CONFIG_MAX: u64 = 16 << 20;
     const TEXT_MAX: u64 = 1 << 20;
     const PREFIX: &str = "check-";

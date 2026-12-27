@@ -17,6 +17,8 @@ pub(crate) struct GpuView<'a> {
     pub gpu: &'a Gpu,
     pub kind: GpuKind,
     pub family: GpuFamily,
+    /// Its name in our table. Empty if it is not there.
+    chip: String,
     /// False: no table and no rule knows it. Then `cells` says nothing.
     pub known: bool,
     pub cells: SupportMap,
@@ -75,7 +77,8 @@ pub(crate) fn view<'a>(
             GpuVendor::Nvidia => nvidia(gpu.id, family, data),
             GpuVendor::Other => None,
         };
-        GpuView { gpu, kind, family, known: cells.is_some(), cells: cells.unwrap_or_default().0, has_monitor: with_monitor.contains(&gpu.key), order }
+        let chip = facts.map(|facts| facts.codename.clone()).unwrap_or_default();
+        GpuView { gpu, kind, family, chip, known: cells.is_some(), cells: cells.unwrap_or_default().0, has_monitor: with_monitor.contains(&gpu.key), order }
     };
     gpus.into_iter().enumerate().map(look).collect()
 }
@@ -171,22 +174,31 @@ pub(crate) fn is_other_chip(id: PciId) -> bool {
     (id.vendor, id.device) == (0x1002, 0x6fdf)
 }
 
-/// The texts that say more about a card than "no driver", because a card with nearly the same name works.
-pub const WHY_NEVER: [&str; 3] = [OTHER_CHIP, NAVI_24, RADEON_TOO_NEW];
+/// The texts that say more about graphics than "no driver": a card with nearly the same name works, or volunteers work
+/// on a driver.
+pub const WHY_NEVER: [&str; 5] = [OTHER_CHIP, NAVI_24, RADEON_TOO_NEW, RADEON_NEWEST, VOLUNTEERS];
 const OTHER_CHIP: &str = "compat.device.radeonOtherChip";
 const NAVI_24: &str = "compat.device.radeonNavi24";
 const RADEON_TOO_NEW: &str = "compat.device.radeonTooNew";
+const RADEON_NEWEST: &str = "compat.device.radeonNewest";
+const VOLUNTEERS: &str = "compat.device.graphicsVolunteers";
 
-/// Which of these texts fits a card that works in no release.
+/// Which of these texts fits graphics that work in no release.
 pub(crate) fn why_never(view: &GpuView) -> Option<&'static str> {
     use GpuFamily as F;
-    if !view.known || !view.cells.is_empty() || view.kind == GpuKind::Integrated {
+    if !view.known || !view.cells.is_empty() {
         return None;
+    }
+    if view.kind == GpuKind::Integrated {
+        // WTLIntelGfx and nullarc. The names are those of our table.
+        let names = ["Meteor Lake", "Arrow Lake-S", "Arrow Lake-H", "Arrow Lake-U", "Phoenix", "Hawk Point"];
+        return names.contains(&view.chip.as_str()).then_some(VOLUNTEERS);
     }
     match view.family {
         _ if is_other_chip(view.gpu.id) => Some(OTHER_CHIP),
         F::Navi24 => Some(NAVI_24),
-        F::Navi3x | F::Navi4x => Some(RADEON_TOO_NEW),
+        F::Navi3x => Some(RADEON_TOO_NEW),
+        F::Navi4x => Some(RADEON_NEWEST),
         _ => None,
     }
 }

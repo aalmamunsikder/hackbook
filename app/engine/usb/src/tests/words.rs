@@ -39,7 +39,7 @@ const STATES: [StickState; 5] =
 #[test]
 fn everything_has_its_words() {
     let mut used: BTreeSet<String> =
-        ["usb.list.choose", "usb.list.none", "usb.list.chooseExternal", "usb.list.noneExternal", "usb.stick.needsReplug", "usb.error.interrupted"].map(String::from).into();
+        ["usb.list.choose", "usb.list.none", "usb.list.chooseExternal", "usb.list.noneExternal", "usb.stick.needsReplug", "usb.stick.unsteady", "usb.error.interrupted"].map(String::from).into();
     let mut codes = BTreeSet::new();
     let blocked = BLOCKS.map(|block| Problem::NotAllowed(Verdict::Blocked(block)));
     for problem in PROBLEMS.into_iter().chain(blocked).chain([Problem::NotAllowed(Verdict::NeedsReplug)]) {
@@ -57,9 +57,11 @@ fn everything_has_its_words() {
     }
     assert!(codes.iter().all(|code| code.starts_with("US-") || code == "RC-TOOBIG"));
     used.extend(Step::ALL.map(|step| step.message().to_string()));
+    let files = Files::new();
     for what in [MadeWhat::NewStick, MadeWhat::Updated, MadeWhat::RepairedNew, MadeWhat::RepairedOld] {
-        for released in [true, false] {
-            let made = Made { what, released, kept_old: Some("EFI.backup-1".into()) };
+        for (released, gone) in [(true, false), (false, false), (true, true)] {
+            let folder = || Some("EFI.backup-1".to_owned());
+            let made = Made { released, gone, unsteady: true, kept_old: folder(), aside: folder(), incomplete: true, ..steady(what, &files) };
             used.extend(made.messages().iter().map(ToString::to_string));
         }
     }

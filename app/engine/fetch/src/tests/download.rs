@@ -152,6 +152,33 @@ fn a_range_that_does_not_fit_starts_again() {
     }
 }
 
+/// Every connection brings `piece` bytes and breaks. Gives the end and the number of requests.
+fn on_a_bad_line(size: usize, piece: usize, etag: bool) -> (Result<Fetched, FetchError>, usize) {
+    let bytes = data(size);
+    let pc = Pc::new(&bytes);
+    let http = Internet::new(move |_, seen| {
+        let have = seen.header("range").map_or(0, |range| range["bytes=".len()..range.len() - 1].parse().unwrap());
+        let end = size.min(have + piece);
+        let answer = Answer::new(if have > 0 { 206 } else { 200 }, &bytes[have..end]).claims(size - have);
+        let answer = if etag { answer.with("ETag", "\"a\"") } else { answer };
+        if have > 0 { answer.with("Content-Range", format!("bytes {have}-{}/{size}", size - 1)) } else { answer }
+    });
+    (pc.fetch(&http, &["a"]), http.count())
+}
+
+/// Rule D6 counts the tries without progress, as with the download of macOS.
+#[test]
+fn a_line_that_breaks_often_still_brings_the_file() {
+    let (end, requests) = on_a_bad_line(1_500_000, 200_000, true);
+    assert!(end.is_ok(), "{end:?}");
+    assert_eq!(requests, 8);
+    // No real progress, and without an ETag every try starts again.
+    for (piece, etag) in [(0, true), (1, true), (200_000, false)] {
+        let (end, requests) = on_a_bad_line(1_500_000, piece, etag);
+        assert_eq!((end.unwrap_err(), requests), (FetchError::Interrupted, 4), "{piece}");
+    }
+}
+
 // Without a strong ETag nobody knows whether the rest belongs to the start.
 #[test]
 fn a_weak_etag_is_not_used() {

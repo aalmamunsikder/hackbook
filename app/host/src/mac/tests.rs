@@ -1,7 +1,12 @@
 use super::read::*;
-use super::sleep::last_rest;
+use super::hibernate::read as read_hibernation;
+use super::sleep::nights;
 use super::*;
 use std::collections::BTreeMap;
+
+fn last_rest(log: &str) -> Option<Rest> {
+    nights(log).0
+}
 
 const PROFILES: [&str; 2] = [include_str!("samples/profile-15.json"), include_str!("samples/profile-26.json")];
 
@@ -15,7 +20,7 @@ fn the_real_lists_of_macos_15_and_26() {
     for text in PROFILES {
         let profile = json(text);
         assert_eq!(graphics(&profile), [Graphics { name: "Apple Paravirtualized Graphics Device".into(), driver: true }]);
-        assert_eq!(sound(&profile), Some(Sound { own: false, output: Some("Null Audio Device".into()) }));
+        assert_eq!(sound(&profile), Some(Sound { own: false, output: Some("Null Audio Device".into()), socket: Socket::Other }));
         assert_eq!(bluetooth(&profile), None);
     }
     for (ports, root, disks) in [
@@ -38,9 +43,10 @@ fn pictures_with_and_without_a_driver() {
         {"_name": "kHW_AMDRadeonRX6600Item", "sppci_model": "Radeon RX 6600", "spdisplays_mtlgpufamilysupport": "spdisplays_metal3"},
         {"_name": "NVIDIA GeForce GTX 770", "sppci_model": "NVIDIA GeForce GTX 770", "spdisplays_vram": "7 MB"},
         {"_name": "Intel HD Graphics 630", "sppci_model": "Intel HD Graphics 630", "spdisplays_metal": "spdisplays_supported"},
-        {"_name": "Old", "spdisplays_metal": "spdisplays_notsupported"}]}"#));
+        {"_name": "Old", "spdisplays_metal": "spdisplays_notsupported"},
+        {"_name": "spdisplays_display", "sppci_model": "spdisplays_display", "spdisplays_vram": "7 MB"}]}"#));
     assert_eq!(cards.iter().map(|card| (card.name.as_str(), card.driver)).collect::<Vec<_>>(),
-        [("Radeon RX 6600", true), ("NVIDIA GeForce GTX 770", false), ("Intel HD Graphics 630", true), ("Old", false)]);
+        [("Radeon RX 6600", true), ("NVIDIA GeForce GTX 770", false), ("Intel HD Graphics 630", true), ("Old", false), ("Unknown graphics card", false)]);
     assert!(graphics(&serde_json::Value::Null).is_empty());
 }
 
@@ -50,13 +56,16 @@ fn sound_of_the_pc_itself() {
         {"_name": "Built-in Output", "coreaudio_default_audio_output_device": "spaudio_yes", "coreaudio_device_output": 2,
          "coreaudio_device_transport": "coreaudio_device_type_builtin", "coreaudio_output_source": "Headphones"},
         {"_name": "Built-in Input", "coreaudio_device_input": 2, "coreaudio_device_transport": "coreaudio_device_type_builtin"}]}]}"#));
-    assert_eq!(heard, Some(Sound { own: true, output: Some("Headphones".into()) }));
+    assert_eq!(heard, Some(Sound { own: true, output: Some("Headphones".into()), socket: Socket::Own }));
     // Only a microphone is no sound.
     let screen = sound(&json(r#"{"SPAudioDataType": [{"_items": [
         {"_name": "LG HDR 4K", "coreaudio_default_audio_output_device": "spaudio_yes", "coreaudio_device_output": 2,
          "coreaudio_device_transport": "coreaudio_device_type_displayport", "coreaudio_output_source": "spaudio_default_source"},
         {"_name": "Built-in Input", "coreaudio_device_input": 2, "coreaudio_device_transport": "coreaudio_device_type_builtin"}]}]}"#));
-    assert_eq!(screen, Some(Sound { own: false, output: Some("LG HDR 4K".into()) }));
+    assert_eq!(screen, Some(Sound { own: false, output: Some("LG HDR 4K".into()), socket: Socket::Screen }));
+    let headphones = sound(&json(r#"{"SPAudioDataType": [{"_items": [
+        {"_name": "Jane’s AirPods Pro", "coreaudio_default_audio_output_device": "spaudio_yes", "coreaudio_device_output": 2, "coreaudio_device_transport": "coreaudio_device_type_bluetooth"}]}]}"#));
+    assert_eq!(headphones, Some(Sound { own: false, output: Some("Jane’s AirPods Pro".into()), socket: Socket::Bluetooth }));
     assert_eq!(sound(&json(r#"{"SPAudioDataType": []}"#)), Some(Sound::default()));
     assert_eq!(sound(&serde_json::Value::Null), None);
 }
@@ -132,6 +141,97 @@ fn the_night_and_not_the_minute_at_noon() {
     // A log without any sleep, such as the one of a virtual machine.
     assert_eq!(last_rest("Time stamp  Domain\n2026-12-24 13:15:27 +0000 Start  \tpowerd process is started\n"), None);
     assert_eq!(last_rest(""), None);
+}
+
+/// After a sleep that did not end, macOS writes down only its next start.
+#[test]
+fn a_night_that_ended_with_a_new_start() {
+    let start = "2026-12-23 07:30:05 +0100 Start               \tpowerd process is started                                                   \t\n";
+    let sleep = |at: &str| format!("2026-12-22 {at} +0100 Sleep               \tEntering Sleep state due to 'Clamshell Sleep':TCPKeepAlive=active Using Batt (Charge:80%)\n");
+    let dark = "2026-12-22 23:55:00 +0100 DarkWake            \tDarkWake from Normal Sleep [CDN] : due to RTC/Maintenance Using Batt (Charge:79%) 45 secs\n";
+    let wake = |at: &str| format!("2026-12-23 {at} +0100 Wake                \tWake from Normal Sleep [CDNVA] : due to PWRB/UserActivity Assertion Using AC (Charge:0%)\n");
+    let log = [NIGHT, start, &sleep("23:10:12"), dark, &sleep("23:55:45"), start].concat();
+    let (rest, missed) = nights(&log);
+    let missed = missed.unwrap();
+    assert_eq!((missed.day.as_str(), missed.slept.as_str(), missed.started.as_str(), missed.long), ("2026-12-22", "23:10", "07:30", 8 * 60 + 19));
+    // The night before it ended as it should, and is still told.
+    let rest = rest.unwrap();
+    assert_eq!((rest.day.as_str(), rest.moments.len()), ("2026-12-20", 4));
+    assert!(rest.since < missed.since && missed.since == 1_798_063_812 - 86_400);
+    // A start after a waking is an ordinary restart, and a sleep that still goes on is no fault.
+    assert_eq!(nights(&[&sleep("23:10:12"), &wake("07:00:00"), start].concat()).1, None);
+    assert_eq!(nights(&[start, &sleep("23:10:12")].concat()), (None, None));
+    // The sleep after a restart begins a night of its own.
+    let two = [&sleep("22:00:00"), &wake("07:20:00"), start, &sleep("23:10:12").replace("12-22 23:10", "12-23 07:35"), &wake("08:45:00")].concat();
+    assert_eq!(last_rest(&two).unwrap().moments.len(), 2);
+}
+
+const CUSTOM: &str = "\
+Battery Power:
+ lidwake              1
+ autopoweroff         1
+ autopoweroffdelay    28800
+ standbydelayhigh     86400
+ standby              1
+ ttyskeepawake        1
+ hibernatemode        3
+ hibernatefile        /var/vm/sleepimage
+AC Power:
+ lidwake              1
+ standby              0
+ hibernatemode        3
+";
+
+#[test]
+fn hibernation_is_read_for_each_power_source() {
+    let now = read_hibernation(CUSTOM).unwrap();
+    assert_eq!(serde_json::to_string(&now).unwrap(), r#"{"battery":{"hibernatemode":3,"standby":1,"autopoweroff":1},"charger":{"hibernatemode":3,"standby":0}}"#);
+    assert_eq!(serde_json::from_str::<Hibernation>(&serde_json::to_string(&now).unwrap()).unwrap(), now);
+    let on = turned_on(&now);
+    assert_eq!((on[&Power::Battery].len(), on[&Power::Charger].len()), (3, 1));
+    assert!(turned_on(&off(&now)).is_empty());
+    // An old value that `pmset` does not take any more could not be put back, so nothing is offered.
+    assert_eq!(read_hibernation(&CUSTOM.replacen("hibernatemode        3", "hibernatemode        7", 1)), None);
+    assert_eq!((read_hibernation(""), read_hibernation("Currently in use:\n standby 1\n")), (None, None));
+}
+
+#[test]
+fn hibernation_is_set_with_a_checked_command() {
+    let script = |settings: &str| format!("osascript -e do shell script \"/usr/bin/pmset {settings}\" with prompt \"Hackbook wants to change how this PC sleeps.\" with administrator privileges");
+    let was = turned_on(&read_hibernation(CUSTOM).unwrap());
+    let change = script("-b hibernatemode 0 standby 0 autopoweroff 0 -c hibernatemode 0");
+    let after = CUSTOM.replace("autopoweroff         1", "autopoweroff         0").replace("standby              1", "standby              0").replace("hibernatemode        3", "hibernatemode        0");
+    let answers = |list: &[(String, &str)]| Made(list.iter().map(|(name, answer)| (name.clone(), answer.as_bytes().to_vec())).collect());
+    fn now(text: &str) -> (String, &str) {
+        ("pmset -g custom".into(), text)
+    }
+    assert_eq!(set_hibernation(&answers(&[(change.clone(), ""), now(&after)]), &off(&was)), Ok(()));
+    // Undo gives every power source its own values again, and touches nothing else.
+    assert_eq!(set_hibernation(&answers(&[(script("-b hibernatemode 3 standby 1 autopoweroff 1 -c hibernatemode 3"), ""), now(CUSTOM)]), &was), Ok(()));
+    // No password, and a macOS that did not do it.
+    assert_eq!(set_hibernation(&answers(&[now(&after)]), &off(&was)), Err(Denied::NoPassword));
+    assert_eq!(set_hibernation(&answers(&[(change, ""), now(CUSTOM)]), &off(&was)), Err(Denied::Failed));
+    assert_eq!(set_hibernation(&answers(&[now(&after)]), &Hibernation::new()), Err(Denied::Failed));
+    // A file with other numbers never reaches the command.
+    let wrong: Hibernation = serde_json::from_str(r#"{"battery":{"standby":9}}"#).unwrap();
+    assert_eq!(set_hibernation(&answers(&[(script("-b standby 9"), ""), now(" x")]), &wrong), Err(Denied::Failed));
+}
+
+/// macOS writes down what will wake it later, right after it went to sleep. That is no wake.
+#[test]
+fn a_request_to_wake_up_later_is_no_wake() {
+    let log = "\
+2026-12-22 00:19:00 -0300 Sleep               \tEntering Sleep state due to 'Idle Sleep': Using AC (Charge:100%) 290 secs
+2026-12-22 00:19:02 -0300 Wake Requests       \t[process=PowerUIAgent request=Maintenance deltaSecs=298 wakeAt=2026-12-22 00:24:00]
+2026-12-22 00:23:50 -0300 DarkWake            \tDarkWake from Normal Sleep [CDN] : due to RTC/Maintenance Using AC (Charge:100%) 45 secs
+2026-12-22 00:24:35 -0300 Sleep               \tEntering Sleep state due to 'Maintenance Sleep': Using AC (Charge:100%) 28800 secs
+2026-12-22 00:24:36 -0300 Wake Requests       \t[process=powerd request=UserWake deltaSecs=252 wakeAt=2026-12-22 00:28:49]
+2026-12-22 08:19:00 -0300 Wake                \tWake from Normal Sleep [CDNVA] : due to PBTN/User Using AC (Charge:100%)
+";
+    let rest = last_rest(log).unwrap();
+    let moments: Vec<_> = rest.moments.iter().map(|m| (m.at.as_str(), m.woke, m.alone)).collect();
+    assert_eq!(moments, [("00:19", None, false), ("08:19", Some(Cause::PowerButton), false)]);
+    assert_eq!((rest.asleep, rest.long), (480, 480));
 }
 
 #[test]
@@ -216,12 +316,12 @@ fn where_the_startup_files_can_be() {
     assert_eq!(names(&made), [("disk1s1".into(), true, false, false), ("disk0s1".into(), false, false, false), ("disk3s1".into(), false, false, true)]);
     made.0.insert(format!("nvram {OPENCORE}:boot-path"), b"x\tHD(1,GPT,AAAAAAAA-0000-0000-0000-000000000000,0x28,0x64000)/x".to_vec());
     assert_eq!(names(&made)[0], ("disk0s1".into(), false, true, false));
-    assert_eq!(disks::open(&made, "disk1s1"), Some(folder.join("efi")));
+    assert_eq!(disks::open(&made, "disk1s1"), Ok(folder.join("efi")));
     // The person said no, and a name that is none never becomes a command.
-    assert_eq!(disks::open(&made, "disk0s1"), None);
+    assert_eq!(disks::open(&made, "disk0s1"), Err(Denied::NoPassword));
     made.0.insert("osascript".into(), Vec::new());
     for name in ["disk1s1; ls", "disk1", "disk1s", "sdb1", "disk1s1s2", ""] {
-        assert_eq!(disks::open(&made, name), None);
+        assert_eq!(disks::open(&made, name), Err(Denied::Failed));
     }
     assert_eq!(disks::folder(&drives(&folder, false), "disk1s1"), None);
     std::fs::remove_dir_all(folder).unwrap();
@@ -240,9 +340,38 @@ fn the_sound_chip_the_tables_and_the_start() {
     // The graphics card is asked first, and has no sockets.
     assert_eq!(read::sound_chip(chips(&[0x8086_280B, 0x10EC_0897]).as_bytes()), Some((0x10EC, 0x0897)));
     assert_eq!(read::sound_chip(chips(&[0x1002_AA01]).as_bytes()), None);
+    // Another driver, with a list of its own.
+    let other = |ids: &[&str]| format!("<plist version=\"1.0\"><array><dict/><dict><key>IOAudioHDACodecs</key><array>{}</array></dict></array></plist>", ids.iter().map(|id| format!("<dict><key>Address</key><integer>0</integer><key>VendorID</key><string>{id}</string></dict>")).collect::<String>());
+    assert!(read::sound_finds_itself(other(&["0x8086280b", "0x10ec0295"]).as_bytes()));
+    for none in [other(&["0x8086280b"]), other(&["?", "", "0x"]), other(&[]), chips(&[0x10EC_0897]), String::new()] {
+        assert!(!read::sound_finds_itself(none.as_bytes()));
+    }
     let all = r#"<plist version="1.0"><array><dict><key>ACPI Tables</key><dict><key>SSDT-10</key><data>Mw==</data><key>SSDT</key><data>MQ==</data><key>DSDT</key><data>MA==</data><key>SSDT-2</key><data>Mg==</data></dict></dict></array></plist>"#;
     assert_eq!(read::tables(all.as_bytes()), [b"0", b"1", b"2", b"3"]);
     assert!(read::tables(b"").is_empty());
     assert_eq!(boot_time("{ sec = 1766570000, usec = 551233 } Thu Dec 24 09:53:20 2026"), Some(1_766_570_000));
     assert_eq!(boot_time("?"), None);
+    assert_eq!(["+0600\n", "+0530", "-0330", "-0500", "+0000"].map(offset), [21_600, 19_800, -12_600, -18_000, 0].map(Some));
+    assert_eq!(["", "0600", "+06:00", "+6", "Thu"].map(offset), [None; 5]);
+}
+
+/// The numbers are the ones of Apple: the window was closed, or the password was wrong. The rest came after the password.
+#[test]
+fn who_did_not_want_it() {
+    for words in ["0:98: execution error: User canceled. (-128)", "execution error: The administrator user name or password was incorrect. (-60007)"] {
+        assert_eq!(denied(words), Denied::NoPassword, "{words}");
+    }
+    for words in ["", "0:128: execution error: Volume on disk0s1 failed to mount (1)"] {
+        assert_eq!(denied(words), Denied::Failed, "{words}");
+    }
+}
+
+/// Without the words nobody could tell a closed window from a drive that is damaged.
+#[cfg(unix)]
+#[test]
+fn a_program_that_fails_can_say_why() {
+    let sh = |line: &str, mistakes| run_to_end("/bin/sh", &["-c", line], 20, mistakes).map(|(done, words)| (done, String::from_utf8(words).unwrap()));
+    assert_eq!(sh("echo no >&2; exit 1", true), Some((false, "no\n".into())));
+    assert_eq!(sh("echo no >&2; echo yes", false), Some((true, "yes\n".into())));
+    assert_eq!((run("/bin/sh", &["-c", "echo yes; exit 1"], 20), run("/nonexistent", &[], 20)), (None, None));
 }

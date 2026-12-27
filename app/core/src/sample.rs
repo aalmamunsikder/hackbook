@@ -37,7 +37,7 @@ pub fn ready() -> Report {
             part(Cable, "Network cable", "Realtek Gigabit", "Works", Tone::Good,
                 ("Use the cable to install", "The installer downloads macOS from Apple, and the cable is the most reliable way to do that.")),
             part(Wifi, "Wi-Fi", "Intel AX200", "After installing", Tone::Care,
-                ("You need a network cable to install", "With macOS Sequoia, Wi-Fi does not work while macOS installs. Afterwards you connect with a small free app called HeliPort. AirDrop does not work with this card.")),
+                ("You need a network cable to install", "With macOS Sequoia, Wi-Fi does not work while macOS installs. Afterwards you connect with a small free app called HeliPort. The usual driver has no AirDrop. A test driver can do it with this card.")),
         ],
         drives: vec![
             self::Drive { id: "crucial".into(), name: "Crucial MX500".into(), size: "500 GB".into(), has_windows: false, empty: true, running: false, in_use: false, unsure: false, note: None },
@@ -63,7 +63,7 @@ pub fn blocked() -> Report {
     r.graphics = Graphics { model: "Radeon RX 7600".into(), oldest: None };
     r.parts[0].model = "Intel Core i5-10400F".into();
     r.parts[1] = part(PartKind::Gpu, "Graphics", "AMD Radeon RX 7600", "No macOS driver", Tone::Bad,
-        ("A different card would fix this", "macOS has no driver for this card. An AMD Radeon RX 6600 works, but check the exact name: the RX 6500 XT does not. Tahoe is the last macOS for PCs, so think before you buy."));
+        ("A different card would fix this", "macOS has no driver for this card. An AMD Radeon RX 6600 works, but check the exact name: the RX 6500 XT does not. Hackbook supports no macOS after Tahoe, so think before you buy."));
     r.parts[3].note.body = "Sound works in Sequoia and older versions. Tahoe needs a USB sound adapter.".into();
     r.parts[5].note.title = "Wi-Fi has limits".into();
     r

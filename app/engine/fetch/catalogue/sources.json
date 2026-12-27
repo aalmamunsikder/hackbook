@@ -574,7 +574,7 @@
         "notice": "Made by Apple. Never pass it on. Only from the original repository."
       },
       "notes": [
-        "For Sandy Bridge and older processors, which can't run HfsPlus.efi.",
+        "For processors without RDRAND, which can't run HfsPlus.efi: Intel up to Ivy Bridge, and AMD FX and A-series.",
         "The same commit as HfsPlus.efi. Since August 2025 the project has a changed file under this name, and keeps this one as HfsPlusNoSimd.efi."
       ]
     },
@@ -1079,6 +1079,42 @@
       ]
     },
     {
+      "id": "voodooi2c-gen11",
+      "displayName": "VoodooI2C",
+      "version": "2.9.1",
+      "from": {
+        "kind": "dortania",
+        "product": "VoodooI2C",
+        "commit": "2134ba8a7792f277a30ceb781535cb245298ddc8",
+        "asset": "release.zip"
+      },
+      "take": {
+        "kind": "zip",
+        "files": [
+          {
+            "source": "VoodooI2C.kext",
+            "output": "VoodooI2C-Gen11.kext",
+            "identifier": "com.alexandred.VoodooI2C"
+          },
+          {
+            "source": "VoodooI2CHID.kext",
+            "output": "VoodooI2CHID-Gen11.kext",
+            "identifier": "com.alexandred.VoodooI2CHID"
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "GPL-3.0-only",
+        "textUrl": "https://github.com/VoodooI2C/VoodooI2C/blob/2134ba8a7792f277a30ceb781535cb245298ddc8/LICENSE.txt",
+        "mayMirror": false,
+        "notice": null
+      },
+      "notes": [
+        "A build of Dortania. The newest release, 2.9.1 of November 2024, does not know the I2C controllers of Intel's 11th to 14th generation. The project added them in 2026 (pull requests 586 and 603), without a release.",
+        "Only for PCs with one of these controllers. It gets names of its own, because the release has the same ones. The version inside is still 2.9.1."
+      ]
+    },
+    {
       "id": "voodoormi",
       "displayName": "VoodooRMI",
       "version": "1.4.3",
@@ -1573,6 +1609,13 @@
       "take": {"kind": "zip", "files": [{"source": "Ath3kBT.kext", "output": "Ath3kBT.kext", "identifier": "com.zxystd.Ath3kBT"}, {"source": "Ath3kBTInjector.kext", "output": "Ath3kBTInjector.kext", "identifier": "com.zxystd.Ath3kBTInjector"}]},
       "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/zxystd/AthBluetoothFirmware/blob/v1.1.0/LICENSE", "mayMirror": false, "notice": null},
       "notes": []
+    },
+    {
+      "id": "realtekbluetoothfirmware", "displayName": "RealtekBluetoothFirmware", "version": "1.0.2",
+      "from": {"kind": "release", "repo": "Nguyen12345tt/RealtekBluetoothFirmware", "tag": "1.0.2", "asset": "RealtekBluetoothFirmware-1.0.2-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "RealtekBluetoothFirmware.kext", "output": "RealtekBluetoothFirmware.kext", "identifier": "com.realtek.RealtekBluetoothFirmware"}, {"source": "RealtekBluetoothInjector.kext", "output": "RealtekBluetoothInjector.kext", "identifier": "com.realtek.RealtekBluetoothInjector"}, {"source": "RealtekBTPatcher.kext", "output": "RealtekBTPatcher.kext", "identifier": "com.realtek.RealtekBTPatcher"}]},
+      "licence": {"spdx": "GPL-3.0-only", "textUrl": "https://github.com/Nguyen12345tt/RealtekBluetoothFirmware/blob/1.0.2/LICENSE", "mayMirror": false, "notice": "The kext holds firmware files made by Realtek, which have terms of their own."},
+      "notes": ["A young project. Nobody has tried it with Hackbook."]
     },
     {
       "id": "bigsurface", "displayName": "BigSurface", "version": "6.5",

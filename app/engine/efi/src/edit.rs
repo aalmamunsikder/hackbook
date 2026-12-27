@@ -1,12 +1,11 @@
 //! Every change that a person can make. Each one is a step that can be taken back.
 
 use crate::kext::{self, Kext};
-use crate::{below, pattern, starts_in, steps, text, way, words, At, Editor, KnownDriver, State, APPLE_NVRAM, OPENCORE_FILE, PICTURE_MENU, RESOURCES};
+use crate::{below, pattern, starts_in, steps, text, way, words, At, Editor, KnownDriver, State, APPLE_HFS, APPLE_HFS_OLD, APPLE_NVRAM, OPENCORE_FILE, PICTURE_MENU, RESOURCES, SHORT_CRASH};
 use hackbook_build::LABELS_FROM_FILES;
 use hackbook_config::plist::Value as Base;
 use hackbook_config::{LOG_TO_FILE, LOG_TO_SCREEN, MENU_LOOK, MENU_THEME};
 use hackbook_plist::{Change, ChangeError, Document, Kind, NewValue, Step, Value};
-use hackbook_types::{AcpiPatch, GeneratedTable};
 use hackbook_smbios::identity::{MacIdentity, RANDOM_LEN};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -175,6 +174,16 @@ pub struct NewFile {
     pub bytes: Vec<u8>,
 }
 
+/// Plug-ins that stand in the way of a better driver, with the last system core where they do no harm. Our own
+/// builds leave them out: `"use": "never"` in `kexts.json`. Here they are listed, but switched off.
+/// VoodooInput is not among them, because a touchpad needs one, and a second one stays off anyway.
+pub(crate) const LEFT_OUT: [(&str, Option<&str>); 4] = [
+    ("AirportBrcmFixup.kext/Contents/PlugIns/AirPortBrcm4360_Injector.kext", Some("19.99.99")),
+    ("IO80211ElCap.kext/Contents/PlugIns/AirPortBrcm4331.kext", None),
+    ("IO80211ElCap.kext/Contents/PlugIns/AppleAirPortBrcm43224.kext", None),
+    ("AirPort_RTW89.kext/Contents/PlugIns/OwlyAirLinkBridge.kext", None),
+];
+
 /// The standard settings of OpenCore 1.0.8, with one entry in every list.
 pub(crate) fn template() -> &'static Base {
     static TEMPLATE: OnceLock<Base> = OnceLock::new();
@@ -211,6 +220,18 @@ pub(crate) fn new_value(base: &Base) -> NewValue {
         Base::Integer(number) => NewValue::Integer(*number),
         Base::Bool(yes) => NewValue::Bool(*yes),
     }
+}
+
+/// The standard value for a place where the files have none. OpenCore does not use an entry without its
+/// switch, so an entry that gets one stays off.
+pub(crate) fn usual(path: &[Step]) -> Option<NewValue> {
+    let mut value = base(path).map(new_value)?;
+    match (path, &mut value) {
+        ([.., Step::Index(_), Step::Key(key)], NewValue::Bool(on)) if key == "Enabled" => *on = false,
+        ([.., Step::Index(_)], NewValue::Dict(entry)) => entry.iter_mut().filter(|(key, _)| key == "Enabled").for_each(|(_, on)| *on = NewValue::Bool(false)),
+        _ => {}
+    }
+    Some(value)
 }
 
 /// What a value of the wrong kind says, in the kind that belongs there. `None` if that is not clear.
@@ -392,15 +413,12 @@ impl Editor {
                 if next.doc.get(&path).map_err(|_| EditError::ReadOnly)?.is_some() {
                     return Err(EditError::ThereAlready);
                 }
-                let value = base(&path).map(new_value).ok_or(EditError::NotThere)?;
+                let value = usual(&path).ok_or(EditError::NotThere)?;
                 put(&mut next.doc, &path, value)?;
             }
             Edit::AddEntry { path } => {
                 let path = steps(path);
-                let mut value = base(&below(&path, 0)).map(new_value).ok_or(EditError::Other)?;
-                if let NewValue::Dict(entries) = &mut value {
-                    entries.iter_mut().filter(|(key, _)| key == "Enabled").for_each(|(_, value)| *value = NewValue::Bool(false));
-                }
+                let value = usual(&below(&path, 0)).ok_or(EditError::Other)?;
                 push(&mut next.doc, &path, value)?;
             }
             Edit::Option { word, value } => {
@@ -501,7 +519,7 @@ impl Editor {
         Ok(())
     }
 
-    fn with_files(&self, list: List, files: Vec<NewFile>, kernel: Option<(&str, &str)>) -> Result<State, EditError> {
+    pub(crate) fn with_files(&self, list: List, files: Vec<NewFile>, kernel: Option<(&str, &str)>) -> Result<State, EditError> {
         if !self.can_change() {
             return Err(EditError::ReadOnly);
         }
@@ -546,53 +564,11 @@ impl Editor {
             }
             next.kexts.extend(new.iter().cloned());
             next.kexts.sort_by(|a, b| a.path.cmp(&b.path));
-            add_kext_entries(&mut next, &top, &new, kernel)?;
+            add_kext_entries(&mut next, &top, &new, kernel, true)?;
         } else if !entries(&next.doc, list).iter().any(|known| known.eq_ignore_ascii_case(&top)) {
-            push_file(&mut next.doc, list, &top)?;
+            push_file(&mut next.doc, list, &top, true)?;
         }
         Ok(next)
-    }
-
-    /// A table that Hackbook made for this PC, with the renames that belong to it. Without them it would do harm.
-    pub fn add_table(&mut self, table: &GeneratedTable, patches: &[AcpiPatch]) -> Result<(), EditError> {
-        let mut next = self.with_files(List::Tables, vec![NewFile { path: table.file_name.to_string(), bytes: table.bytes.0.clone() }], None)?;
-        let list = way("ACPI/Patch");
-        let Some(NewValue::Dict(usual)) = base(&below(&list, 0)).map(new_value) else { return Err(EditError::Other) };
-        // The same rename twice would find nothing the second time, and OpenCore would complain at every start.
-        let there: Vec<_> = self.items("ACPI/Patch").into_iter().map(|(path, _)| [below(&path, "Find"), below(&path, "Replace")].map(|path| match self.get(&path).map(|entry| entry.value()) {
-            Some(Value::Data(bytes)) => bytes.to_vec(),
-            _ => Vec::new(),
-        })).collect();
-        for patch in patches {
-            if there.iter().any(|[find, replace]| *find == patch.find.0 && *replace == patch.replace.0) {
-                continue;
-            }
-            let number = |number: u32| NewValue::Integer(number.into());
-            let bytes = |bytes: &[u8]| NewValue::Data(bytes.to_vec());
-            let mut entry = usual.clone();
-            for (key, value) in &mut entry {
-                *value = match key.as_str() {
-                    "Base" => NewValue::Text(patch.base.as_ref().map(ToString::to_string).unwrap_or_default()),
-                    "BaseSkip" => number(patch.base_skip),
-                    "Comment" => NewValue::Text(patch.comment.clone()),
-                    "Count" => number(patch.count),
-                    "Enabled" => NewValue::Bool(true),
-                    "Find" => bytes(&patch.find.0),
-                    "Limit" => number(patch.limit),
-                    "Mask" => bytes(&patch.mask.0),
-                    "OemTableId" => bytes(&patch.table.oem_table_id),
-                    "Replace" => bytes(&patch.replace.0),
-                    "ReplaceMask" => bytes(&patch.replace_mask.0),
-                    "Skip" => number(patch.skip),
-                    "TableLength" => number(patch.table.length),
-                    "TableSignature" => bytes(&patch.table.signature),
-                    _ => continue,
-                };
-            }
-            push(&mut next.doc, &list, NewValue::Dict(entry))?;
-        }
-        self.step(next);
-        Ok(())
     }
 
     /// A driver of our list, with its files. The menu with pictures also brings what is in the
@@ -602,6 +578,9 @@ impl Editor {
         let mut next = self.with_files(driver.list, files, Some((&driver.min, &driver.max)))?;
         if driver.file == PICTURE_MENU {
             self.use_pictures(&mut next, pictures)?;
+        }
+        if driver.file == APPLE_HFS_OLD {
+            self.use_old_hfs(&mut next)?;
         }
         self.step(next);
         Ok(())
@@ -640,6 +619,8 @@ impl Editor {
         for key in ["AppleDebug", "ApplePanic"] {
             put(&mut next.doc, &below(&debug, key), NewValue::Bool(on))?;
         }
+        // Without the list of drivers, OpenCore throws the crash report of macOS 10.15 and newer away.
+        put(&mut next.doc, &way(SHORT_CRASH), NewValue::Bool(!on))?;
         if on {
             // Writing is slow, and the PC would restart in the middle.
             put(&mut next.doc, &below(&debug, "DisableWatchDog"), NewValue::Bool(true))?;
@@ -689,12 +670,12 @@ impl Editor {
 
     fn show_pictures(&self, next: &mut State) -> Result<(), EditError> {
         put(&mut next.doc, &below(&way("Misc/Boot"), "PickerMode"), NewValue::Text("External".into()))?;
-        self.switch_menu(next, true)
+        self.switch_driver(next, PICTURE_MENU, true)
     }
 
-    /// Switches every entry of OpenCanopy on or off.
-    pub(crate) fn switch_menu(&self, next: &mut State, on: bool) -> Result<(), EditError> {
-        for (index, file) in entries(&next.doc, List::Drivers).iter().enumerate().filter(|(_, file)| file.eq_ignore_ascii_case(PICTURE_MENU)) {
+    /// Switches every entry of a driver of OpenCore on or off.
+    pub(crate) fn switch_driver(&self, next: &mut State, driver: &str, on: bool) -> Result<(), EditError> {
+        for (index, file) in entries(&next.doc, List::Drivers).iter().enumerate().filter(|(_, file)| file.eq_ignore_ascii_case(driver)) {
             let entry = below(&way(List::Drivers.place()), index);
             let is_text = next.doc.get(&entry).ok().flatten().is_some_and(|entry| entry.kind() == Kind::Text);
             let (path, value) = if is_text {
@@ -707,13 +688,29 @@ impl Editor {
         Ok(())
     }
 
-    /// Puts files that are in the folder already into the list.
+    /// Apple's driver that runs on every processor takes the place of the other one. Both together would do the same twice.
+    pub(crate) fn use_old_hfs(&self, next: &mut State) -> Result<(), EditError> {
+        if !entries(&next.doc, List::Drivers).iter().any(|file| file.eq_ignore_ascii_case(APPLE_HFS_OLD)) {
+            push_file(&mut next.doc, List::Drivers, APPLE_HFS_OLD, true)?;
+        }
+        self.switch_driver(next, APPLE_HFS_OLD, true)?;
+        self.switch_driver(next, APPLE_HFS, false)
+    }
+
+    /// Puts a file that is in the folder already into the list, switched off: nobody knows why it was not in it.
     pub(crate) fn list_file(&self, next: &mut State, list: List, file: &str) -> Result<(), EditError> {
         if list != List::Kexts {
-            return push_file(&mut next.doc, list, file);
+            return push_file(&mut next.doc, list, file, false);
         }
         let new: Vec<Kext> = next.kexts.iter().filter(|kext| kext.path == file || starts_in(&kext.path, file)).cloned().collect();
-        add_kext_entries(next, file, &new, None)
+        add_kext_entries(next, file, &new, self.kernel_of(file), false)
+    }
+
+    /// The first and last system core of a driver of our list. Nothing if its versions there don't agree.
+    fn kernel_of(&self, file: &str) -> Option<(&str, &str)> {
+        let mut all = self.known.drivers.iter().filter(|known| known.list == List::Kexts && known.file.eq_ignore_ascii_case(file)).map(|known| (known.min.as_str(), known.max.as_str()));
+        let first = all.next()?;
+        all.all(|other| other == first).then_some(first)
     }
 }
 
@@ -737,7 +734,7 @@ pub(crate) fn entries(doc: &Document, list: List) -> Vec<String> {
     }).collect()
 }
 
-fn push(doc: &mut Document, list: &[Step], value: NewValue) -> Result<(), EditError> {
+pub(crate) fn push(doc: &mut Document, list: &[Step], value: NewValue) -> Result<(), EditError> {
     match doc.get(list).map_err(|_| EditError::ReadOnly)?.map(|entry| (entry.kind(), entry.len())) {
         Some((Kind::Array, at)) => Ok(doc.apply(&[Change::Push { path: list.to_vec(), at, value }])?),
         Some(_) => Err(EditError::Other),
@@ -756,14 +753,14 @@ fn entry_with(list: List, values: &[(&str, NewValue)]) -> Result<NewValue, EditE
     Ok(NewValue::Dict(entry))
 }
 
-fn push_file(doc: &mut Document, list: List, file: &str) -> Result<(), EditError> {
+fn push_file(doc: &mut Document, list: List, file: &str, on: bool) -> Result<(), EditError> {
     let plain = file.strip_suffix(list.ending()).unwrap_or(file);
     let first = doc.get(&below(&way(list.place()), 0)).ok().flatten().map(|entry| entry.kind());
     let text = |text: &str| NewValue::Text(text.to_owned());
     if first == Some(Kind::Text) {
-        return push(doc, &way(list.place()), text(file));
+        return push(doc, &way(list.place()), if on { text(file) } else { text(&format!("#{file}")) });
     }
-    let mut values = vec![("Path", text(file)), ("Enabled", NewValue::Bool(true)), ("Comment", text(""))];
+    let mut values = vec![("Path", text(file)), ("Enabled", NewValue::Bool(on)), ("Comment", text(""))];
     if list == List::Tools {
         values.push(("Name", text(plain)));
         values.push(("Auxiliary", NewValue::Bool(true)));
@@ -779,8 +776,9 @@ fn remove_plugins(doc: &mut Document, kext: &str, gone: impl Fn(&str) -> bool) -
     Ok(doc.apply(&changes)?)
 }
 
-/// Lists the driver and its plug-ins, if they are not in the list yet, and corrects those that are.
-fn add_kext_entries(next: &mut State, top: &str, new: &[Kext], kernel: Option<(&str, &str)>) -> Result<(), EditError> {
+/// Lists the driver and its plug-ins, if they are not in the list yet, and corrects those that are. `on`: the
+/// new ones are switched on, except for those that would do harm.
+fn add_kext_entries(next: &mut State, top: &str, new: &[Kext], kernel: Option<(&str, &str)>, on: bool) -> Result<(), EditError> {
     remove_plugins(&mut next.doc, top, |file| !new.iter().any(|kext| kext.path.eq_ignore_ascii_case(file)))?;
     let mut new: Vec<&Kext> = new.iter().collect();
     // The driver itself, then its plug-ins.
@@ -805,6 +803,8 @@ fn add_kext_entries(next: &mut State, top: &str, new: &[Kext], kernel: Option<(&
             on == Some(Value::Bool(true)) && same
         });
         let (min, max) = kernel.unwrap_or_default();
+        let left_out = LEFT_OUT.iter().find(|(path, _)| path.eq_ignore_ascii_case(&kext.path));
+        let max = left_out.and_then(|(_, last)| *last).unwrap_or(max);
         let entry = entry_with(List::Kexts, &[
             ("BundlePath", text(&kext.path)),
             ("ExecutablePath", text(&program)),
@@ -813,43 +813,43 @@ fn add_kext_entries(next: &mut State, top: &str, new: &[Kext], kernel: Option<(&
             ("MaxKernel", text(max)),
             ("Comment", text("")),
             // A new plug-in of a driver that was there already waits for a yes.
-            ("Enabled", NewValue::Bool(!twice && (!had || kext.path == top))),
+            ("Enabled", NewValue::Bool(on && !twice && left_out.is_none() && (!had || kext.path == top))),
         ])?;
         push(&mut next.doc, &way("Kernel/Add"), entry)?;
     }
-    let order = right_order(next);
+    let order = right_order(next, true);
     reorder(&mut next.doc, &order)
 }
 
 /// The numbers of the entries in an order where each driver comes after those that it needs. The
-/// others stay as they are, also those that are switched off.
-pub(crate) fn right_order(state: &State) -> Vec<usize> {
+/// others stay as they are, also those that are switched off. `sound`: also where only the sound depends on it.
+pub(crate) fn right_order(state: &State, sound: bool) -> Vec<usize> {
     let files = entries(&state.doc, List::Kexts);
     let on = |index: usize| matches!(state.doc.get(&below(&kext::entry_path(index), "Enabled")).ok().flatten().map(|entry| entry.value()), Some(Value::Bool(true)));
     let kexts: Vec<Option<&Kext>> = files.iter().enumerate().map(|(index, file)| state.kexts.iter().find(|kext| on(index) && kext.path.eq_ignore_ascii_case(file))).collect();
     fn named(kext: Option<&Kext>, name: &str) -> bool {
         kext.is_some_and(|kext| kext.name().eq_ignore_ascii_case(name))
     }
-    fn visit(at: usize, kexts: &[Option<&Kext>], seen: &mut [bool], order: &mut Vec<usize>) {
+    fn visit(at: usize, kexts: &[Option<&Kext>], sound: bool, seen: &mut [bool], order: &mut Vec<usize>) {
         if std::mem::replace(&mut seen[at], true) {
             return;
         }
         for library in kexts[at].into_iter().flat_map(|kext| &kext.libraries) {
             // One of them is enough, if it is there twice.
             if let Some(other) = kexts.iter().position(|kext| kext.is_some_and(|kext| kext.identifier == *library)) {
-                visit(other, kexts, seen, order);
+                visit(other, kexts, sound, seen, order);
             }
         }
         // It needs nothing from NootedRed, but the sound of the screen cable only works behind it.
-        if named(kexts[at], "AppleALC") {
+        if sound && named(kexts[at], "AppleALC") {
             if let Some(other) = kexts.iter().position(|kext| named(*kext, "NootedRed")) {
-                visit(other, kexts, seen, order);
+                visit(other, kexts, sound, seen, order);
             }
         }
         order.push(at);
     }
     let (mut seen, mut order) = (vec![false; kexts.len()], Vec::new());
-    (0..kexts.len()).for_each(|at| visit(at, &kexts, &mut seen, &mut order));
+    (0..kexts.len()).for_each(|at| visit(at, &kexts, sound, &mut seen, &mut order));
     order
 }
 

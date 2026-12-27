@@ -143,7 +143,8 @@ fn class_of(codename: CpuCodename) -> Option<ChipsetClass> {
         | G::KabyLake | G::AmberLake => C::IntelOld,
         G::CoffeeLake | G::WhiskeyLake | G::CannonLake => C::Intel300,
         G::CometLake => C::Intel400,
-        G::IceLake if !hedt => C::IceLake,
+        // The big core of Lakefield is that of Ice Lake. No source says more.
+        G::IceLake | G::Lakefield if !hedt => C::IceLake,
         G::TigerLake | G::RocketLake => C::Intel500,
         G::AlderLake => C::Intel600,
         // OpCore Simplify gives the newest boards the same values.

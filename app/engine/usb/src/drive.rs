@@ -330,6 +330,12 @@ pub trait Drives: Send + Sync {
     /// The computer does not go to sleep until this is dropped. `None` if it can't be asked.
     fn keep_awake(&self) -> Option<Box<dyn Any + Send>>;
 
+    /// How often the drive did not answer in time since it was plugged in, as the system has counted it. Only for comparing two
+    /// moments. `None` if nobody counts. `disk` is the name of the whole disk in the service.
+    fn errors(&self, _disk: &str) -> Option<u64> {
+        None
+    }
+
     /// The job is over, in whatever way. Gives back everything that was taken for it.
     fn done(&self) {}
 

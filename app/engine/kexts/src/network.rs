@@ -105,6 +105,7 @@ pub(crate) fn notices(facts: &Facts, picks: &Picks) -> Vec<Message> {
             // Not in any table. "Not supported" would be a guess.
             (None, _) => Message::info("kexts.netUnknown"),
             (_, Tri::Unknown) => Message::info("kexts.netUnproven"),
+            (_, Tri::No) if lost_in_sonoma(facts, device) && picks.offered_for(&device.key) => Message::warning("kexts.wifiRemovedTry"),
             (_, Tri::No) if lost_in_sonoma(facts, device) => Message::warning("kexts.wifiRemovedByApple"),
             (_, Tri::No) if device.kind == NetKind::Ethernet && !cable_works => Message::warning("kexts.netNoDriver"),
             (_, Tri::No) => Message::info("kexts.netNoDriver"),

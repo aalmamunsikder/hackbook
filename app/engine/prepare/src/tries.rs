@@ -5,7 +5,7 @@
 use hackbook_config::variants::Variant;
 use hackbook_types::{Message, Severity};
 
-use crate::texts::fill;
+use crate::texts::{fill, Filled, Text};
 
 /// The English words of a [`Variant`]. Each part is a whole phrase and stands alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,12 +44,98 @@ const PURPOSES: &[(&str, &str)] = &[
     ("config.symptom.noFingerprint", "Against a fingerprint reader that does nothing."),
     ("config.symptom.noSensors", "Against missing readings."),
     ("config.symptom.wakesAlone", "Against waking up at once."),
+    ("config.symptom.silentCable", "Against missing sound or wrong colors on a screen."),
+    ("config.symptom.pinkPicture", "Against wrong colors on a screen."),
+    ("config.symptom.stripes", "Against glitches in the picture."),
+    ("config.symptom.touchpadDead", "Against a touchpad or red stick that does not work."),
+    ("config.symptom.touchpadRough", "Against a touchpad that is not smooth."),
 ];
+
+/// Texts that only [`try_words`] needs. The others are in [`crate::texts::TEXTS`].
+pub(crate) const WORDS: &[Text] = &[
+    Text {
+        key: "config.symptom.silentCable",
+        title: "A screen has no sound, or its picture is pink",
+        body: "The screen is connected to the graphics in your Intel processor.",
+        next: "",
+    },
+    Text {
+        key: "config.symptom.pinkPicture",
+        title: "The picture is pink",
+        body: "The screen is connected to the graphics in your Intel processor.",
+        next: "",
+    },
+    Text {
+        key: "config.symptom.stripes",
+        title: "The picture has glitches or stripes",
+        body: "The picture comes from the graphics in your Intel processor.",
+        next: "",
+    },
+    Text {
+        key: "config.change.hdmiSockets",
+        title: "Screen sockets as HDMI",
+        body: "Tells macOS that the sockets for screens are HDMI and not DisplayPort.",
+        next: "If a screen stays black after that, undo this change.",
+    },
+    Text {
+        key: "config.change.graphicsTiles",
+        title: "Another form of picture memory",
+        body: "Changes how macOS stores the picture for your Intel graphics.",
+        next: "",
+    },
+    Text {
+        key: "config.change.noProcessorInfo",
+        title: "macOS reads the processor by itself",
+        body: "Hackbook no longer tells macOS the speed of your processor. Some PCs of this kind may start only that way.",
+        next: "",
+    },
+    Text {
+        key: "config.change.noIsolationTable",
+        title: "Hide the VT-d table",
+        body: "Hides a table of the BIOS from macOS. It is about VT-d, which macOS does not need on this PC.",
+        next: "",
+    },
+    Text {
+        key: "config.symptom.touchpadDead",
+        title: "The touchpad or the red stick does not work",
+        body: "You can use a USB mouse until it does.",
+        next: "",
+    },
+    Text {
+        key: "config.symptom.touchpadRough",
+        title: "The touchpad is not smooth",
+        body: "The pointer jumps a little, or the battery is empty sooner than in Windows.",
+        next: "",
+    },
+    Text {
+        key: "config.change.plainTouchpad",
+        title: "Use the simpler touchpad driver",
+        body: "The touchpad then works like a mouse. Some gestures may be missing. The keyboard stays as it is.",
+        next: "",
+    },
+    Text {
+        key: "config.change.touchpadInterrupts",
+        title: "Let the touchpad report by itself",
+        body: "macOS no longer asks it again and again. This saves some battery.",
+        next: "If the touchpad or the touch screen stops working, undo this change.",
+    },
+    Text {
+        key: "config.change.driverSynaptics",
+        title: "Another driver for the touchpad",
+        body: "Adds a driver for touchpads made by Synaptics, so that more gestures work.",
+        next: "If the touchpad stops working, use a USB mouse and go back to the files from before.",
+    },
+];
+
+fn words(message: &Message) -> Option<Filled> {
+    let own = WORDS.iter().find(|text| text.key == message.key.as_str());
+    own.map(|text| Filled { title: text.title.into(), body: text.body.into(), next: text.next.into() }).or_else(|| fill(message))
+}
 
 /// `None` only if a text is missing here, which a test excludes.
 pub fn try_words(variant: &Variant) -> Option<TryWords> {
-    let change = fill(&variant.id.change())?;
-    let symptom = fill(&Message::new(Severity::Info, variant.symptom.clone()))?;
+    let change = words(&variant.id.change())?;
+    let symptom = words(&Message::new(Severity::Info, variant.symptom.clone()))?;
     let (_, purpose) = PURPOSES.iter().find(|(key, _)| *key == variant.symptom.as_str())?;
     Some(TryWords {
         title: change.title,
@@ -70,7 +156,7 @@ mod tests {
     /// A new symptom needs a purpose too, and the parts must not mix.
     #[test]
     fn a_change_in_the_files_does_not_read_as_a_fault() {
-        let symptoms = crate::texts::TEXTS.iter().filter(|text| text.key.starts_with("config.symptom."));
+        let symptoms = crate::texts::TEXTS.iter().chain(WORDS).filter(|text| text.key.starts_with("config.symptom."));
         assert_eq!(symptoms.clone().count(), PURPOSES.len());
         for text in symptoms {
             let variant = Variant {

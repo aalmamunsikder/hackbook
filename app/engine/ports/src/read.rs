@@ -61,14 +61,60 @@ pub enum Firmware {
 }
 
 /// The name is only for the screen.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plugged {
     pub name: Option<String>,
+    pub what: DeviceKind,
     /// A Bluetooth chip or a camera. They are usually built in.
     pub often_built_in: bool,
+    /// Everything behind a hub, also behind a second hub in the first one.
+    pub behind: Vec<Behind>,
+}
+
+/// Something that is plugged into a hub.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Behind {
+    /// The numbers of the ports from hub to hub, so that something new is recognised without its name.
+    pub way: Vec<u8>,
+    pub name: Option<String>,
+    pub what: DeviceKind,
+}
+
+/// What a device is for. One that does several things counts as the first of these that fits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DeviceKind {
+    Hub,
+    Bluetooth,
+    Camera,
+    Drive,
+    Keyboard,
+    Mouse,
+    #[default]
+    Other,
+}
+
+impl DeviceKind {
+    /// From the class, the subclass and the protocol of the device or of a part of it.
+    pub(crate) fn of(code: [u8; 3]) -> DeviceKind {
+        match code {
+            [0x09, ..] => DeviceKind::Hub,
+            [0xe0, 1, 1] => DeviceKind::Bluetooth,
+            [0x0e, ..] => DeviceKind::Camera,
+            [0x08, ..] => DeviceKind::Drive,
+            [0x03, 1, 1] => DeviceKind::Keyboard,
+            [0x03, 1, 2] => DeviceKind::Mouse,
+            _ => DeviceKind::Other,
+        }
+    }
+
+    pub(crate) fn often_built_in(self) -> bool {
+        matches!(self, DeviceKind::Bluetooth | DeviceKind::Camera)
+    }
 }
 
 const LONGEST_NAME: usize = 60;
+/// USB allows five hubs, one behind the other.
+pub(crate) const DEEPEST: usize = 5;
 
 fn text(path: &Path) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
@@ -233,13 +279,43 @@ pub(crate) fn clean(name: &str) -> Option<String> {
     Some(clean.trim().to_owned()).filter(|name| !name.is_empty())
 }
 
+/// The parts of a device are folders such as `1-6:1.0`, and what is behind a hub such as `1-6.2`.
 fn plugged(dir: &Path) -> Plugged {
-    let name = text(&dir.join("product")).and_then(|name| clean(&name));
-    // `1-6:1.0` is a function of the device: 0e is video, e0 01 01 is Bluetooth.
-    let often_built_in = names(dir).iter().filter(|name| name.contains(':')).any(|name| {
-        let code = |file: &str| hex(&dir.join(name).join(file));
-        code("bInterfaceClass") == Some(0x0e)
-            || (code("bInterfaceClass"), code("bInterfaceSubClass"), code("bInterfaceProtocol")) == (Some(0xe0), Some(1), Some(1))
-    });
-    Plugged { name, often_built_in }
+    let kinds = kinds(dir);
+    let what = kinds.iter().min().copied().unwrap_or_default();
+    let mut found = Vec::new();
+    if what == DeviceKind::Hub {
+        // `device` is only a link, and the names below the hub begin with its real name.
+        let real = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_owned());
+        behind(&real, &[], &mut found);
+    }
+    Plugged { name: product(dir), what, often_built_in: kinds.iter().any(|kind| kind.often_built_in()), behind: found }
+}
+
+fn product(dir: &Path) -> Option<String> {
+    text(&dir.join("product")).and_then(|name| clean(&name))
+}
+
+fn kinds(dir: &Path) -> Vec<DeviceKind> {
+    let part = |name: &String| {
+        let code = |file: &str| hex(&dir.join(name).join(file)).and_then(|code| u8::try_from(code).ok());
+        Some(DeviceKind::of([code("bInterfaceClass")?, code("bInterfaceSubClass").unwrap_or(0), code("bInterfaceProtocol").unwrap_or(0)]))
+    };
+    names(dir).iter().filter(|name| name.contains(':')).filter_map(part).collect()
+}
+
+fn behind(hub: &Path, way: &[u8], found: &mut Vec<Behind>) {
+    if way.len() >= DEEPEST {
+        return;
+    }
+    let own = hub.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    for name in names(hub) {
+        let Some(port) = name.strip_prefix(own).and_then(|rest| rest.strip_prefix('.')).and_then(|port| port.parse().ok()) else { continue };
+        let (dir, way) = (hub.join(&name), [way, &[port]].concat());
+        let what = kinds(&dir).into_iter().min().unwrap_or_default();
+        found.push(Behind { way: way.clone(), name: product(&dir), what });
+        if what == DeviceKind::Hub {
+            behind(&dir, &way, found);
+        }
+    }
 }

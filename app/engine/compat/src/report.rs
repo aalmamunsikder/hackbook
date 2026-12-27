@@ -298,6 +298,7 @@ fn blockers(pc: &Analysis) -> Vec<Blocker> {
     }
     if let Some(code) = pc.cpu.blocker {
         let (fixable, key) = match code {
+            BlockerCode::CpuNotSupported if cpu::nobody_started(&pc.profile.cpu) => (false, "compat.cpuNobody"),
             BlockerCode::CpuNotSupported => (false, "compat.cpuNotSupported"),
             BlockerCode::CpuTooOld => (false, "compat.cpuTooOld"),
             _ => (true, "compat.cpuNotKnown"),
@@ -422,6 +423,7 @@ fn device_message(category: DeviceCategory, name: &str, known: bool, support: &S
         Message::warning("compat.device.notKnown")
     } else if support.is_empty() {
         match category {
+            DeviceCategory::Processor => Message::warning("compat.device.processorNo"),
             DeviceCategory::Graphics => Message::warning("compat.device.graphicsNo"),
             DeviceCategory::Drive => Message::warning("compat.device.driveNo"),
             DeviceCategory::Ethernet => Message::warning("compat.device.cableNo"),
@@ -438,12 +440,16 @@ fn device_message(category: DeviceCategory, name: &str, known: bool, support: &S
             DeviceCategory::Drive => "compat.device.driveYes",
             _ => "compat.device.yes",
         })
+    } else if category == DeviceCategory::Processor && easy.keys().next() == Some(&MacRelease::Sequoia) {
+        // Only the newest processors begin that late.
+        Message::info("compat.device.processorFew").with("releases", spans(&easy))
     } else if !easy.is_empty() {
         Message::info("compat.device.some").with("releases", spans(&easy))
     } else {
         let key = match category {
             DeviceCategory::Graphics => "compat.device.graphicsHard",
             DeviceCategory::CardReader => "compat.device.cardReaderBeta",
+            DeviceCategory::Bluetooth => "compat.device.bluetoothYoung",
             // Here an open question is all there is: no driver is unfinished, nothing is changed.
             DeviceCategory::Ethernet | DeviceCategory::WiFi => "compat.device.networkOpen",
             DeviceCategory::Processor => "compat.device.processorHard",
@@ -509,6 +515,9 @@ fn devices(pc: &Analysis) -> Vec<DeviceVerdict> {
         let mut entry = verdict(&device.key, category, view.known, &view.cells, &name);
         if view.family == NetFamily::IntelWifi {
             entry.message = intel_wifi(view, &name).unwrap_or(entry.message);
+        }
+        if let Some(key) = view.own_words {
+            entry.message = Message::warning(key).with("device", &name);
         }
         if !view.unstable.is_empty() {
             entry.message = Message::warning("compat.device.cableUnstable").with("device", &name).with("releases", spans(&view.cells));
@@ -939,6 +948,9 @@ fn warnings(pc: &Analysis) -> Vec<Message> {
     }
     let shape = profile.form_factor.or_unknown();
     let on_card = |panel: &gpu::Panel| pc.gpus.iter().any(|view| *view.key() == panel.key && view.kind == GpuKind::Discrete);
+    if parts::has_intel_camera(profile) {
+        found.push(Message::info("compat.cameraNo"));
+    }
     if profile.board.is_surface() {
         found.push(Message::warning("compat.surface"));
     } else if shape == FormFactor::Laptop && pc.panel.as_ref().is_some_and(on_card) {

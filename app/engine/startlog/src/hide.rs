@@ -19,6 +19,9 @@ const BEFORE: [&str; 14] = [
     "SB uuid ", "ApECID ", ":MLB = ", ":ROM = ", ":SSN = ", ":HW_",
 ];
 
+/// Whatever follows these words, up to the end of the line. Numbers of the maker can have spaces in them.
+const BEFORE_ALL: [&str; 4] = ["MLB from NVRAM took precedence: ", "SSN from NVRAM took precedence: ", "SMBIOS product serial ", "SMBIOS board serial "];
+
 pub(crate) struct Hide {
     private: Vec<String>,
     /// Drives and other parts, so that the same one can still be recognised.
@@ -60,6 +63,11 @@ impl Hide {
                 let from = at + before.len();
                 let to = text[from..].find(' ').map_or(text.len(), |space| from + space);
                 text.replace_range(from..to, HIDDEN);
+            }
+        }
+        for before in BEFORE_ALL {
+            if let Some(at) = text.find(before) {
+                text.replace_range(at + before.len().., HIDDEN);
             }
         }
         // "Setting NVRAM GUID:platform-uuid = <...>"

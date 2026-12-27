@@ -4,20 +4,26 @@
 use std::fmt;
 use std::str::FromStr;
 
+use hackbook_kexts::{synaptics_over_smbus, OverSmbus};
 use hackbook_types::{
-    Bytes, CpuVendor, Evidence, Gpu, GpuFamily, GpuRole, GpuVendor, KextId, MacRelease, Message, MessageKey, ParseError, RuleId,
+    Bytes, CpuGeneration, CpuVendor, Evidence, Gpu, GpuFamily, GpuRole, GpuVendor, KextId, MacRelease, Message, MessageKey,
+    ParseError, RuleId,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::draft::{argument_name, u32_bytes, why, Draft};
+use crate::kernel::THREADS;
 use crate::pc::Pc;
 use crate::plist::Value;
-use crate::schema::Driver;
-use crate::tables::Shape;
-use crate::{devices, ConfigError, ConfigInput};
+use crate::schema::{AcpiDelete, Driver};
+use crate::tables::{Shape, Tables};
+use crate::{devices, graphics, has_bundle, ConfigError, ConfigInput};
 
 /// The driver for macOS 26 drives that V-08 loads instead of Apple's own.
 pub const APFS_DRIVER: &str = "apfs_aligned.efi";
+
+/// VoodooI2C asks the touchpad again and again (rule 04.REQ-4).
+const TOUCHPAD_ASKED: &str = "-vi2c-force-polling";
 
 /// Drivers that nobody gets without asking: extras and experiments. The kext plan says which fit this PC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -39,10 +45,11 @@ pub enum Extra {
     RoomLight,
     OldCardReader,
     Fingerprint,
+    SynapticsTouchpad,
 }
 
 /// The driver, what the person sees without it, and what the change says.
-const EXTRAS: [(Extra, &str, &str, &str); 16] = [
+const EXTRAS: [(Extra, &str, &str, &str); 17] = [
     (Extra::SimpleHda, "SimpleHDA", "config.symptom.noSound", "config.change.driverSimpleHda"),
     (Extra::ForbiddenItlwm, "ForbiddenItlwm", "config.symptom.noWifi", "config.change.driverForbiddenItlwm"),
     (Extra::SimpleBcm, "SimpleBCM", "config.symptom.noWifi", "config.change.driverSimpleBcm"),
@@ -59,6 +66,7 @@ const EXTRAS: [(Extra, &str, &str, &str); 16] = [
     (Extra::RoomLight, "SMCLightSensor", "config.symptom.noSensors", "config.change.driverRoomLight"),
     (Extra::OldCardReader, "Sinetek-rtsx", "config.symptom.noCardReader", "config.change.driverOldCardReader"),
     (Extra::Fingerprint, "NativeTouchID", "config.symptom.noFingerprint", "config.change.driverFingerprint"),
+    (Extra::SynapticsTouchpad, "VoodooRMI", "config.symptom.touchpadGestures", "config.change.driverSynaptics"),
 ];
 
 impl Extra {
@@ -106,12 +114,25 @@ pub enum VariantId {
     StayAsleep,
     /// V-13: macOS finds the USB sockets itself. The tables do it, too.
     FreshUsb,
+    /// V-14: every DisplayPort entry of Intel's built-in graphics becomes HDMI, as WhateverGreen does by default.
+    HdmiSockets,
+    /// V-15: another form of the picture memory, for Skylake graphics that pose as Kaby Lake.
+    GraphicsTiles,
+    /// V-16: `ProvideCurrentCpuInfo` off, only for Arrow Lake.
+    NoProcessorInfo,
+    /// V-17: hides the table of the BIOS about VT-d, only for Arrow Lake.
+    NoIsolationTable,
+    /// V-18: the driver of 1.4.0 for a touchpad that gets VoodooRMI by itself. The kext plan leaves it out, so nothing
+    /// changes here.
+    PlainTouchpad,
+    /// V-19: a touchpad beside a second touch device uses its interrupt after all.
+    TouchpadInterrupts,
     /// V-11: a driver that is only offered. The kext plan adds it, so nothing changes here.
     Driver(Extra),
 }
 
 /// All without a number. Only used to read a name.
-const PLAIN: [VariantId; 12] = [
+const PLAIN: [VariantId; 18] = [
     VariantId::OtherMemorySettings,
     VariantId::FlipVirtualMap,
     VariantId::PciAddresses,
@@ -124,6 +145,12 @@ const PLAIN: [VariantId; 12] = [
     VariantId::FewerMemoryChanges,
     VariantId::StayAsleep,
     VariantId::FreshUsb,
+    VariantId::HdmiSockets,
+    VariantId::GraphicsTiles,
+    VariantId::NoProcessorInfo,
+    VariantId::NoIsolationTable,
+    VariantId::PlainTouchpad,
+    VariantId::TouchpadInterrupts,
 ];
 
 /// The name outside the engine, such as `noStartText` or `soundLayout:7`. Apps save it, so it
@@ -145,6 +172,12 @@ impl fmt::Display for VariantId {
             VariantId::FewerMemoryChanges => "fewerMemoryChanges",
             VariantId::StayAsleep => "stayAsleep",
             VariantId::FreshUsb => "freshUsb",
+            VariantId::HdmiSockets => "hdmiSockets",
+            VariantId::GraphicsTiles => "graphicsTiles",
+            VariantId::NoProcessorInfo => "noProcessorInfo",
+            VariantId::NoIsolationTable => "noIsolationTable",
+            VariantId::PlainTouchpad => "plainTouchpad",
+            VariantId::TouchpadInterrupts => "touchpadInterrupts",
         })
     }
 }
@@ -179,6 +212,12 @@ impl VariantId {
             VariantId::FewerMemoryChanges => Message::info("config.change.fewerMemoryChanges"),
             VariantId::StayAsleep => Message::info("config.change.stayAsleep"),
             VariantId::FreshUsb => Message::info("config.change.freshUsb"),
+            VariantId::HdmiSockets => Message::info("config.change.hdmiSockets"),
+            VariantId::GraphicsTiles => Message::info("config.change.graphicsTiles"),
+            VariantId::NoProcessorInfo => Message::info("config.change.noProcessorInfo"),
+            VariantId::NoIsolationTable => Message::info("config.change.noIsolationTable"),
+            VariantId::PlainTouchpad => Message::info("config.change.plainTouchpad"),
+            VariantId::TouchpadInterrupts => Message::info("config.change.touchpadInterrupts"),
         }
     }
 }
@@ -198,7 +237,7 @@ fn is_used(input: &ConfigInput, gpu: &Gpu) -> bool {
 }
 
 /// Every alternative for this PC, in the order to try them. Those in use are left out.
-pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc) -> Vec<Variant> {
+pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Vec<Variant> {
     use Evidence::{ReferenceOnly, Uncertain, Verified};
     use VariantId as V;
     let display = input.profile.gpu(&input.plan.gpu.display);
@@ -217,10 +256,29 @@ pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc) -> Vec<Vari
     }
     add(V::OtherMemorySettings, "05.V-01", "config.symptom.stopsAtOnce", Verified);
     add(V::FlipVirtualMap, "05.V-02", "config.symptom.stopsAtOnce", Verified);
+    if pc.generation == CpuGeneration::ArrowLake {
+        let quirks = &draft.config.Kernel.Quirks;
+        if quirks.ProvideCurrentCpuInfo {
+            add(V::NoProcessorInfo, "05.V-16", "config.symptom.stopsAtOnce", ReferenceOnly);
+        }
+        // Apple's driver for these network chips needs the table.
+        if !quirks.ForceAquantiaEthernet {
+            add(V::NoIsolationTable, "05.V-17", "config.symptom.stopsAtOnce", ReferenceOnly);
+        }
+    }
     add(V::PciAddresses, "05.V-03", "config.symptom.stopsAtPci", Verified);
     if draft.igpu.as_ref().is_some_and(|igpu| igpu.next.is_some()) {
         let sure = matches!(family, GpuFamily::CoffeeLake | GpuFamily::CometLake) && pc.shape == Shape::Desktop;
         add(V::NextPlatformId, "05.V-04", "config.symptom.blackIntel", if sure { Verified } else { ReferenceOnly });
+    }
+    if draft.igpu.is_some() && family == GpuFamily::Skylake && input.plan.target.release >= MacRelease::Ventura {
+        add(V::GraphicsTiles, "05.V-15", "config.symptom.stripes", ReferenceOnly);
+    }
+    if graphics::display_port_places(draft, input, pc, tables).iter().any(|(_, measured)| !measured) {
+        // Apple's driver for this sound is not in Tahoe any more, so there it can only be about the picture.
+        let tahoe = input.plan.target.release >= MacRelease::Tahoe;
+        let symptom = if tahoe { "config.symptom.pinkPicture" } else { "config.symptom.silentCable" };
+        add(V::HdmiSockets, "05.V-14", symptom, ReferenceOnly);
     }
     if matches!(family, GpuFamily::Navi21 | GpuFamily::Navi23) && draft.args.iter().any(|arg| arg == "-v") {
         add(V::NoStartText, "05.V-05", "config.symptom.blackRadeon", ReferenceOnly);
@@ -230,6 +288,13 @@ pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc) -> Vec<Vari
     }
     for extra in Extra::all().filter(|extra| input.kexts.offers.contains(&extra.kext())) {
         add(V::Driver(extra), "05.V-11", extra.row().2, ReferenceOnly);
+    }
+    // The bus driver is only there for such a touchpad. If the person asked for it, there is that choice to undo.
+    if has_bundle(input.kexts, "VoodooSMBus-RMI") && !input.kexts.offers.contains(&Extra::SynapticsTouchpad.kext()) {
+        add(V::PlainTouchpad, "05.V-18", "config.symptom.touchpadDead", Verified);
+    }
+    if input.acpi.hints.gpio_trackpad_shared && draft.args.iter().any(|arg| arg == TOUCHPAD_ASKED) {
+        add(V::TouchpadInterrupts, "05.V-19", "config.symptom.touchpadRough", ReferenceOnly);
     }
     if pc.is_laptop() && family == GpuFamily::KabyLake {
         add(V::SecondScreenA, "05.V-07", "config.symptom.freezesWithScreen", ReferenceOnly);
@@ -252,8 +317,14 @@ pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc) -> Vec<Vari
 
 /// Applies the variants that the user keeps, and the new one. A variant that does not fit
 /// this PC is an error: it must have come from another PC or macOS.
-pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(), ConfigError> {
-    let fitting = available(draft, &ConfigInput { variants: &[], ..*input }, pc);
+pub(crate) fn apply(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Result<(), ConfigError> {
+    let mut fitting = available(draft, &ConfigInput { variants: &[], ..*input }, pc, tables);
+    // Its work is done already: the driver is not in the plan any more. So the touchpad itself decides.
+    let gets_driver = |device| synaptics_over_smbus(input.profile, device).is_some_and(|fits| fits != OverSmbus::Perhaps);
+    if !fitting.iter().any(|variant| variant.id == VariantId::PlainTouchpad) && input.profile.input.iter().any(gets_driver) {
+        let (rule, symptom) = (RuleId::from_static("05.V-18"), MessageKey::from_static("config.symptom.touchpadDead"));
+        fitting.push(Variant { id: VariantId::PlainTouchpad, rule, symptom, evidence: Evidence::Verified });
+    }
     let mut done = Vec::new();
     for id in input.variants {
         let variant = fitting.iter().find(|variant| variant.id == *id);
@@ -329,8 +400,41 @@ fn change(draft: &mut Draft, input: &ConfigInput, pc: &Pc, variant: &Variant) ->
                 return Err(ConfigError::VariantDoesNotFit { id: variant.id });
             }
         }
+        VariantId::PlainTouchpad => {
+            if input.kexts.has(&Extra::SynapticsTouchpad.kext()) && has_bundle(input.kexts, "VoodooSMBus-RMI") {
+                return Err(ConfigError::VariantDoesNotFit { id: variant.id });
+            }
+        }
+        VariantId::TouchpadInterrupts => {
+            draft.args.retain(|argument| argument != TOUCHPAD_ASKED);
+            draft.notes.retain(|note| note.value.as_deref() != Some(TOUCHPAD_ASKED));
+        }
         // Fitting means that the plan of the tables has it.
         VariantId::StayAsleep | VariantId::FreshUsb => {}
+        // Done after all variants, by `graphics::hdmi_sockets`.
+        VariantId::HdmiSockets => {}
+        VariantId::GraphicsTiles => {
+            if let Some(path) = draft.igpu.as_ref().map(|igpu| igpu.path.clone()) {
+                draft.property(&path, "AAPL,GfxYTile", Value::Data(u32_bytes(1)), reason())?;
+            }
+        }
+        VariantId::NoProcessorInfo => {
+            draft.config.Kernel.Quirks.ProvideCurrentCpuInfo = false;
+            replace_note(draft, &["Kernel", "Quirks", "ProvideCurrentCpuInfo"], reason());
+            // They correct a number that OpenCore writes only with this setting.
+            draft.config.Kernel.Patch.retain(|patch| patch.Comment != THREADS);
+            draft.notes.retain(|note| note.rule.as_str() != "05.KQ-16");
+            draft.notices.retain(|notice| notice.key.as_str() != "config.threadNumbersUnknown");
+        }
+        VariantId::NoIsolationTable => {
+            draft.config.ACPI.Delete.push(AcpiDelete {
+                All: true,
+                Comment: "Hide the table about VT-d".to_owned(),
+                TableSignature: b"DMAR".as_slice().into(),
+                ..AcpiDelete::default()
+            });
+            draft.note("ACPI/Delete", reason());
+        }
         VariantId::SecondScreenA => second_screen(draft, "01050A00000800008701000002040A000008000087010000", reason())?,
         VariantId::SecondScreenB => second_screen(draft, "01050A00000800008701000003060A000004000087010000", reason())?,
         VariantId::DriveDriver => {
@@ -383,7 +487,8 @@ mod tests {
             let by_hand = row["rules"][0]["when"] == "byHand";
             let extra = !by_hand && ["optional", "experimental"].contains(&row["tier"].as_str().unwrap());
             // PCs that need these get them by themselves now. Choices of Hackbook 1.3 may still name them.
-            let before = ["SimpleHDA", "GenericUSBXHCI"].contains(&id);
+            // VoodooRMI is a normal driver, but some touchpads get it only if the person asks.
+            let before = ["SimpleHDA", "GenericUSBXHCI", "VoodooRMI"].contains(&id);
             assert_eq!(Extra::all().any(|extra| extra.kext().as_str() == id), extra || before, "{id}");
         }
     }

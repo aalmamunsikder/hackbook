@@ -11,7 +11,8 @@ FROM=https://github.com/aalmamunsikder/hackbook/releases/latest/download
 APP=Hackbook.app
 ID=dev.hackbook.desktop
 
-say() { printf '%s\n' "$*"; }
+# Each word in quotes is a line of its own.
+say() { printf '%s\n' "$@"; }
 work=""
 clean() { [ -z "$work" ] || rm -rf "$work"; }
 stop() {

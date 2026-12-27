@@ -5,14 +5,15 @@
 //! it stays the same when the cable moves.
 
 use hackbook_types::{
-    Bytes, Carrier, CpuGeneration, DeviceKey, Evidence, Gpu, GpuFamily, GpuKind, GpuRole, GpuVendor, MacRelease,
-    Message, PciId,
+    Bytes, Carrier, ChipsetClass, CpuGeneration, DeviceKey, Evidence, Gpu, GpuFamily, GpuKind, GpuRole, GpuVendor,
+    MacRelease, Message, PciId, VideoPort,
 };
 
 use crate::draft::{device_path, u32_bytes, why, Draft, IgpuChoice, Why};
 use crate::pc::Pc;
 use crate::plist::Value;
-use crate::tables::{ExtraMemory, IgpuCase, IgpuRole, Tables};
+use crate::tables::{Connector, ConnectorKind, ExtraMemory, IgpuCase, IgpuRole, Tables};
+use crate::variants::VariantId;
 use crate::{has_bundle, ConfigError, ConfigInput};
 
 /// Where Intel puts its built-in graphics on every processor (Dortania).
@@ -240,6 +241,74 @@ fn built_in_graphics(
         }
     }
     mixed_generations(draft, pc)
+}
+
+/// The places in the list of connectors that are still DisplayPort, and whether their socket was measured as HDMI.
+///
+/// macOS sends sound only through a connector of the kind HDMI. WhateverGreen makes every DisplayPort one HDMI by
+/// itself, whatever the socket is, but only while no `framebuffer-` value changes the list (`hdmiAutopatch` in its
+/// `kern_igfx.cpp`). Our memory setting is such a value. Without one there is nothing to do, and this is empty.
+pub(crate) fn display_port_places(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Vec<(usize, bool)> {
+    let Some(igpu) = draft.igpu.as_ref().filter(|_| has_bundle(input.kexts, "WhateverGreen")) else { return Vec::new() };
+    let Some(set) = draft.config.DeviceProperties.Add.get(&igpu.path) else { return Vec::new() };
+    let Some(Value::Data(platform)) = set.get(&igpu.key) else { return Vec::new() };
+    if set.get("framebuffer-patch-enable") != Some(&Value::Data(u32_bytes(1))) {
+        return Vec::new();
+    }
+    let mut list = tables.connectors(platform).to_vec();
+    // Another rule may have replaced entries, 12 bytes each: number, bus, two more, four for the kind, the flags.
+    // One value can hold several entries, also behind the end of Apple's list.
+    for at in 0..6 {
+        let Some(Value::Data(all)) = set.get(&format!("framebuffer-con{at}-alldata")) else { continue };
+        for (place, bytes) in (at..).zip(all.chunks_exact(12)) {
+            let kind = match bytes {
+                [_, _, _, _, 0, 4, 0, 0, ..] => ConnectorKind::Dp,
+                [_, _, _, _, 0, 8, 0, 0, ..] => ConnectorKind::Hdmi,
+                _ => ConnectorKind::Unused,
+            };
+            let entry = Connector(bytes.get(1).copied().unwrap_or_default(), kind);
+            match list.get_mut(place) {
+                Some(old) => *old = entry,
+                None => list.push(entry),
+            }
+        }
+    }
+    let gpu = input.profile.integrated_gpu().filter(|gpu| gpu.vendor() == GpuVendor::Intel);
+    let hdmi: Vec<u8> = gpu.iter().flat_map(|gpu| &gpu.hdmi_ports).filter_map(|port| bus_of(*port, pc)).collect();
+    let open = list.into_iter().enumerate().filter(|(_, connector)| connector.1 == ConnectorKind::Dp);
+    open.map(|(place, connector)| (place, hdmi.contains(&connector.0))).collect()
+}
+
+/// The number that Apple's list has for a port, if it is the one of the chipset too (`intel_gmbus.c` of Linux). From
+/// the 300 series on, the two differ, so there nobody can say which entry belongs to a socket.
+fn bus_of(port: VideoPort, pc: &Pc) -> Option<u8> {
+    use {ChipsetClass as C, VideoPort as P};
+    match (pc.class, port) {
+        (C::IntelOld, P::B) => Some(5),
+        (C::IntelOld, P::C) => Some(4),
+        (C::IntelOld, P::D) => Some(6),
+        (C::IceLake, P::B) => Some(2),
+        (C::IceLake, P::Tc1) => Some(9),
+        (C::IceLake, P::Tc2) => Some(10),
+        (C::IceLake, P::Tc3) => Some(11),
+        (C::IceLake, P::Tc4) => Some(12),
+        _ => None,
+    }
+}
+
+/// Brings back what WhateverGreen does without our changes: for the sockets that were measured, or for all if the
+/// person asks for it. Comes after the other variants, because some of them bring another list.
+pub(crate) fn hdmi_sockets(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) -> Result<(), ConfigError> {
+    let all = input.variants.contains(&VariantId::HdmiSockets);
+    let places = display_port_places(draft, input, pc, tables);
+    let Some(path) = draft.igpu.as_ref().map(|igpu| igpu.path.clone()) else { return Ok(()) };
+    for (place, measured) in places.into_iter().filter(|(_, measured)| *measured || all) {
+        let (rule, reason) = if measured { ("05.IG-32", "config.hdmiSocket") } else { ("05.V-14", "config.triedAlternative") };
+        let why = || why(rule, reason, Evidence::ReferenceOnly);
+        draft.property(&path, &format!("framebuffer-con{place}-enable"), Value::Data(u32_bytes(1)), why())?;
+        draft.property(&path, &format!("framebuffer-con{place}-type"), Value::Data([0, 8, 0, 0].into()), why())?;
+    }
+    Ok(())
 }
 
 /// Processors of 2011 on boards of 2012, and the other way round: macOS must see the

@@ -102,6 +102,11 @@ impl Fake {
         self.link(&format!("sys/bus/pci/devices/{address}"), &full)
     }
 
+    /// The data wire of a connector, as newer kernels name it.
+    fn wire(&self, card: &str, name: &str, wire: &str) -> &Self {
+        self.files(&format!("sys/devices/{card}/{name}/ddc"), &[("name", wire)])
+    }
+
     fn connector(&self, card: &str, name: &str, connected: bool, edid: &[u8]) -> &Self {
         let dir = format!("sys/devices/{card}/{name}");
         self.files(&dir, &[
@@ -491,6 +496,83 @@ fn an_ice_lake_laptop_with_its_drives_in_raid_mode() {
     assert_eq!(asked(&found), []);
 }
 
+/// Linux lists only what the firmware offers. Which one of two is chosen says nothing about the PC.
+#[test]
+fn deep_sleep_is_missing_only_if_linux_says_so() {
+    let sleep = |name: &str, modes: Option<&str>, acpi: bool| {
+        let fake = intel_desktop(name);
+        if let Some(modes) = modes {
+            fake.write("sys/power/mem_sleep", modes);
+        }
+        if acpi {
+            fake.write("sys/firmware/acpi/pm_profile", "2\n");
+        }
+        fake.scan().profile.firmware.deep_sleep.or_unknown()
+    };
+    assert_eq!(sleep("sleep-light", Some("[s2idle]\n"), true), DeepSleep::NotFound);
+    assert_eq!(sleep("sleep-both", Some("[s2idle] deep\n"), true), DeepSleep::Found);
+    assert_eq!(sleep("sleep-deep", Some("s2idle [deep]\n"), true), DeepSleep::Found);
+    assert_eq!(sleep("sleep-old", Some("[s2idle] shallow\n"), true), DeepSleep::Unknown);
+    assert_eq!(sleep("sleep-no-acpi", Some("[s2idle]\n"), false), DeepSleep::Unknown);
+    assert_eq!(sleep("sleep-silent", None, true), DeepSleep::Unknown);
+}
+
+/// Linux talks to the touchpad over SMBus, where it has no name. The port of the old mouse still knows it.
+#[test]
+fn a_touchpad_on_smbus_keeps_its_name() {
+    let scan = |name: &str, ports: &[(&str, &str)]| {
+        let fake = intel_desktop(name);
+        let adapter = format!("sys/devices/{Z}/0000:00:1f.4/i2c-7");
+        let pad = format!("{adapter}/7-002c/rmi4-00/input/input9");
+        fake.files(&adapter, &[("name", "SMBus I801 adapter at efa0")]);
+        fake.files(&pad, &[("name", "Synaptics TM3276-022"), ("id/bustype", "001d"), ("id/vendor", "06cb"), ("id/product", "0000"),
+            ("properties", "1"), ("capabilities/key", "420 10000 0 0 0 0"), ("capabilities/rel", "0"), ("capabilities/abs", "3")]);
+        fake.link("sys/class/input/input9", &pad);
+        for (port, names) in ports {
+            fake.files(&format!("sys/bus/serio/devices/{port}"), &[("firmware_id", names)]);
+        }
+        let input = fake.scan().profile.input;
+        let pad = input.iter().find(|device| device.kind == InputKind::Touchpad).unwrap();
+        assert_eq!((pad.transport, pad.smbus_capable), (Bus::Smbus, Tri::Yes));
+        pad.acpi_hid.clone()
+    };
+    // The keyboard of a ThinkPad has a name of the same kind.
+    let keyboard = ("serio0", "PNP: LEN0050 PNP0303");
+    assert_eq!(scan("smbus-x280", &[keyboard, ("serio1", "PNP: LEN0097 PNP0f13")]).as_deref(), Some("LEN0097"));
+    assert_eq!(scan("smbus-plain", &[keyboard, ("serio1", "PNP: PNP0f13")]), None);
+    assert_eq!(scan("smbus-none", &[]), None);
+}
+
+/// Only a socket that is HDMI and nothing else counts. Used or not makes no difference.
+#[test]
+fn the_ports_of_hdmi_sockets() {
+    use VideoPort as P;
+    let inside = format!("{Z}/0000:00:02.0/drm/card0");
+    let card = format!("{Z}/0000:00:01.0/0000:01:00.0/0000:02:00.0/drm/card1");
+    let scan = |name: &str, wires: &[(&str, &str)]| {
+        let fake = intel_desktop(name);
+        fake.wire(&card, "card1-HDMI-A-1", "i915 gmbus dpc");
+        for (connector, wire) in wires {
+            fake.connector(&inside, connector, false, &[]).wire(&inside, connector, wire);
+        }
+        let gpus = fake.scan().profile.gpus;
+        assert!(gpus.iter().all(|gpu| gpu.vendor() == GpuVendor::Intel || gpu.hdmi_ports.is_empty()));
+        gpus.into_iter().find(|gpu| gpu.vendor() == GpuVendor::Intel).unwrap().hdmi_ports
+    };
+    assert_eq!(scan("ports-none", &[]), []);
+    let hdmi = [("card0-HDMI-A-3", "i915 gmbus dpb"), ("card0-HDMI-A-4", "i915 gmbus tc1")];
+    assert_eq!(scan("ports-hdmi", &hdmi), [P::B, P::Tc1]);
+    assert_eq!(scan("ports-odd", &[("card0-HDMI-A-3", "i915 gmbus misc"), ("card0-HDMI-A-4", "something else")]), []);
+    // A socket for both has two connectors on one port.
+    let [first, second] = hdmi;
+    assert_eq!(scan("ports-both", &[first, second, ("card0-DP-1", "AUX B/DDI B/PHY B")]), [P::Tc1]);
+    assert_eq!(scan("ports-usbc", &[first, second, ("card0-DP-1", "AUX C/DDI C/PHY TC1")]), [P::B]);
+    // An older kernel does not say which port this one has.
+    assert_eq!(scan("ports-old", &[first, second, ("card0-DP-1", "")]), []);
+    // The built-in screen is not a socket.
+    assert_eq!(scan("ports-panel", &[first, ("card0-eDP-1", "AUX A/DDI A/PHY A")]), [P::B]);
+}
+
 /// Some boards say that a screen is on the unused connector for a built-in one.
 #[test]
 fn a_screen_that_is_not_there_does_not_make_a_desktop_an_all_in_one() {
@@ -613,6 +695,25 @@ fn windows_is_only_claimed_with_good_reason() {
     fake.disk("sda", &format!("{Z}/0000:00:17.0/ata1/block"), 0, 500, "EXAMPLE", &[(LINUX, "ext4", 400)]);
     fs::remove_dir_all(fake.root.join("run")).unwrap();
     assert_eq!(fake.scan().profile.drives[0].holds_windows, Tri::Unknown);
+}
+
+#[test]
+fn bluetooth_from_realtek_is_no_wifi_stick() {
+    let fake = Fake::new("realtek");
+    let host = format!("sys/devices/{Z}/0000:00:14.0");
+    fake.dmi(3, ("", ""), ("Example", "Board")).root_bridge(Z, "0").pci(&format!("{Z}/0000:00:14.0"), "8086:a36d", "0c0330");
+    // A chip that says what it is only by its number, a stick with Wi-Fi alone, and one with both.
+    let (own, radio) = (["ff", "ff", "ff"], ["e0", "01", "01"]);
+    for (port, id, class) in [(1, "c822", own), (2, "818b", own), (3, "c820", radio)] {
+        let dir = format!("{host}/usb1/1-{port}");
+        fake.files(&dir, &[("idVendor", "0bda"), ("idProduct", id), ("product", "Example"), ("bDeviceClass", "00")]);
+        fake.files(&format!("{dir}/1-{port}:1.0"), &[("bInterfaceClass", class[0]), ("bInterfaceSubClass", class[1]), ("bInterfaceProtocol", class[2])]);
+        fake.link(&format!("sys/bus/usb/devices/1-{port}"), &dir);
+    }
+    // The numbers are in the real tables, not in the small one for tests.
+    let p = detect_linux_with(&fake.root, hackbook_data::HardwareData::bundled().unwrap()).unwrap().profile;
+    assert_eq!(p.bluetooth.iter().map(|radio| radio.key.as_str()).collect::<Vec<_>>(), ["usb:1-1", "usb:1-3"]);
+    assert_eq!(p.network.iter().map(|card| card.key.as_str()).collect::<Vec<_>>(), ["usb:1-2", "usb:1-3"]);
 }
 
 #[test]

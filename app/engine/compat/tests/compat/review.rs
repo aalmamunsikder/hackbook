@@ -238,7 +238,7 @@ fn network_answers_come_from_the_shared_table() {
                 let verdict = device(&report, &pci(4, 0));
                 for release in MacRelease::ALL {
                     assert_eq!(verdict.network[&release], data().network_support(*id, release));
-                    let intel = row.rule == "wifiIntel" && verdict.support.contains_key(&release);
+                    let intel = row.rule.starts_with("wifiIntel") && verdict.support.contains_key(&release);
                     let problems = &report.release(release).unwrap().problems;
                     let about = problems.iter().filter(|p| p.key.as_str().starts_with("compat.release.intelWifi"));
                     assert_eq!(about.count(), usize::from(intel), "{id:?}");

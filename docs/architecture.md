@@ -22,7 +22,7 @@
 | `app/host` | What a build needs from this computer: hardware tables, administrator rights, the checking program |
 | `app/engine` | Seventeen crates that read, decide, download, build and write. [Read more](../app/engine/README.md) |
 | `app/tests` | Tests of the real window and of an agent session |
-| `app/tools` | Keeps the list of downloads. Not part of the app |
+| `app/tools` | Keeps the list of downloads, looks every day if they are still there, and makes the list of reports from real PCs. Not part of the app |
 
 ## From a PC to a stick
 

@@ -1,21 +1,28 @@
 <div align="center">
 
+<p>
+<b>Download&nbsp;for <a href="https://gethackbook.github.io/download/#windows">Windows</a></b> ·
+<b><a href="https://gethackbook.github.io/download/#linux">Linux</a></b>
+</p>
+
+<p>
+<a href="#will-it-work-on-my-pc">Will&nbsp;my&nbsp;PC&nbsp;work?</a> ·
+<a href="docs/getting-started.md">Get&nbsp;started</a> ·
+<a href="https://gethackbook.github.io/">Website</a>
+</p>
+
+<p><sub>On a phone? Open this page on the PC that you want to check.<br>Does it run macOS already? Take <a href="https://gethackbook.github.io/download/#macos">Hackbook&nbsp;for&nbsp;macOS</a>.</sub></p>
+
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
   <img alt="macOS on the PC you already own. Hackbook checks your parts, builds the startup files and makes the installer drive." src="docs/images/hero-light.webp" width="100%">
 </picture>
+</p>
 
 <h1>Hackbook</h1>
 
-<p><b>Check your PC, build its OpenCore files and make the macOS installer drive.<br>In one app, in plain words.</b></p>
-
-<p>
-<a href="docs/getting-started.md">Get started</a> ·
-<a href="docs/your-hackintosh.md">When macOS runs</a> ·
-<a href="docs/if-macos-does-not-start.md">If macOS does not start</a> ·
-<a href="docs/ai-agents.md">AI agents</a> ·
-<a href="docs/README.md">All documents</a>
-</p>
+<p><b>Check your PC, build the files that macOS needs to start on it, and make the installer drive.<br>In one app, in plain words.</b></p>
 
 <p>
 <a href="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml"><img alt="Build" src="https://github.com/aalmamunsikder/hackbook/actions/workflows/build.yml/badge.svg"></a>
@@ -27,151 +34,146 @@
 
 </div>
 
-A PC needs OpenCore and a set of files made for its exact parts before macOS can start on it. Making them by hand means days of guides. Hackbook reads your hardware, tells you honestly what will and won't work, and does the rest with you, step by step.
+**Proof so far:** the macOS installer has started with Hackbook on one real PC, an Intel laptop. In a virtual PC, Hackbook's stick installed all of macOS Sequoia without internet in 50 minutes, and macOS then started without the stick. Nobody has confirmed a finished installation on a real PC yet. [What was tried and what was not](docs/tested.md)
 
+> [!IMPORTANT]
+> **Make a backup before you install anything**, on a drive that you then unplug. Every PC is different, and the wrong drive in the installer can cost you your files.
+
+OpenCore is the free program that starts macOS on a PC. It needs a folder of files, called EFI, that is made for the exact parts of that PC. Making it by hand means days of guides. Hackbook reads your hardware, tells you honestly what will and won't work, and does the rest with you, step by step.
+
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/steps-dark.webp">
   <img alt="The steps: check this PC, choose macOS, build the files, make the USB stick, install" src="docs/images/steps-light.webp" width="100%">
 </picture>
+</p>
 
-> [!IMPORTANT]
-> **Make a backup before you install anything.** Every PC is different, and Hackbook has been on few real ones so far. macOS has started with it on one, an Intel laptop. [What was tried and what was not](docs/tested.md)
+New here? [Get started](docs/getting-started.md) goes through every step. If Windows, Linux or macOS warns you about the download, [this is why](docs/getting-started.md#if-your-system-warns-you). There are more pages in [All documents](docs/README.md).
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.webp">
   <img alt="The window of Hackbook after it has checked a PC: five parts work, and Wi-Fi works after installing" src="docs/images/app-light.webp" width="100%">
 </picture>
-
-<a href="https://github.com/aalmamunsikder/hackbook/releases/tag/v1.4.0"><img alt="What's new in Hackbook 1.4.0: a start menu of our own, with big version numbers in the real colours of each macOS. The USB map makes itself and remembers the sockets you use. And PCs that stopped with the code PR-ACPI: Hackbook can now repair more of them" src="docs/images/whats-new.webp" width="100%"></a>
-
-**Did you make a stick "Without internet" with 1.3.0 or older?** Make it again with the newest version. On the old one, macOS says that the installer is damaged.
-
-New since [version 1.3](https://github.com/aalmamunsikder/hackbook/releases/tag/v1.3.0):
-
-<p align="center">
-<img alt="It checks your hackintosh by itself: seven parts, from the picture to the start without the stick, and one of them needs a look" src="docs/images/new-in-1.3/inside-macos.webp" width="32.5%">
-<img alt="Safe to update? OpenCore 1.0.8 and macOS Sequoia 15.8.5 fit this PC. With macOS Tahoe it is better to wait" src="docs/images/new-in-1.3/updates.webp" width="32.5%">
-<img alt="See what wakes your PC at night: something on USB, three times. The repair lets only the power button wake it" src="docs/images/new-in-1.3/sleep.webp" width="32.5%">
-<img alt="Something broke? Go back. There is a copy of the startup files from before every change" src="docs/images/new-in-1.3/backups.webp" width="32.5%">
-<img alt="macOS is installed. What now? The new last step on Windows and Linux goes through seven parts and helps with each" src="docs/images/new-in-1.3/after-installing.webp" width="32.5%">
-<img alt="macOS and Windows on one drive: the start menu comes first, then you choose" src="docs/images/new-in-1.3/next-to-windows.webp" width="32.5%">
 </p>
 
-These are real pages of the app, with a made-up PC. Nobody has tried these new parts on a real hackintosh yet. [What was tried and what was not](docs/tested.md)
+## Will it work on my PC?
+
+The app gives the real answer for your exact parts, and the check changes nothing. This is a rough guide.
+
+| Part | What to expect |
+|---|---|
+| Processor | **Good:** Intel Core of the 1st to 14th generation. In desktops also AMD Ryzen, AMD FX and Core Ultra 200<br>**Experiment:** AMD Ryzen in laptops, and small Intel processors such as the N100. Ventura and newer on Intel Core before the 4th generation and on AMD FX. High Sierra on the last Core 2 processors, if the PC starts with UEFI<br>**Not in Hackbook:** anything older, and new Intel Xeon processors (from Sapphire Rapids on) |
+| Intel graphics | **Good:** up to the 10th generation. The older ones only in older versions of macOS, or with extra steps<br>**Experiment:** laptops of the 11th generation, and the 12th to 14th generation<br>**Not in Hackbook:** the graphics inside desktop processors of the 11th generation, inside Core Ultra and inside most Pentium and Celeron processors. Intel Arc cards |
+| AMD graphics | **Good:** most Radeon RX 400 to RX 6900. Many cards from the HD 7000 to the R9 series, in older versions of macOS or with extra steps<br>**Experiment:** Radeon graphics inside a Ryzen processor up to the 5000 series and its 7030 relatives<br>**Not in Hackbook:** Radeon RX 6300, 6400, 6500 XT, 6700 and 6750, RX 7000 and newer, and the graphics inside newer Ryzen processors |
+| NVIDIA | **Good:** older cards up to GTX 10, in old versions of macOS or with extra steps<br>**Experiment:** most GTX 16 and RTX cards, in macOS Sequoia and Tahoe<br>**Not in Hackbook:** the same cards in older versions, and some models that the driver does not list, for example a few GTX 1650 and RTX 3060 for laptops |
+| Laptop | **Good:** the screen runs on Intel graphics up to the 10th generation<br>**Experiment:** AMD Ryzen, Intel of the 11th to 14th generation, Microsoft Surface, and laptops whose screen runs on the graphics card<br>**Not in Hackbook:** laptops with only the graphics of a Core Ultra or a newer Ryzen |
+| Wi-Fi | **Good:** most Intel cards. Many Broadcom cards up to Ventura<br>**Experiment:** newer Realtek cards and some Atheros cards. Some Broadcom cards from Sonoma on, with a driver that Hackbook offers after installing<br>**Not in Hackbook:** MediaTek and Qualcomm cards, and Wi-Fi sticks for USB. Other Broadcom cards from Sonoma on, unless your graphics need the tool OpenCore Legacy Patcher, which can bring them back in Sonoma and Sequoia |
+| Bluetooth | **Good:** most Intel and Broadcom chips. Some Atheros chips up to Big Sur<br>**Experiment:** Realtek chips, with a driver that is new<br>**Not in Hackbook:** newer MediaTek and Qualcomm chips |
+
+- **Good** means that others run macOS on such parts. It does not mean that somebody tried it with Hackbook.
+- **An experiment** can work, but nobody promises it. Hackbook says so before you choose it. macOS Tahoe is one on every PC.
+- **From the 11th generation of Intel on**, a desktop is only good with a graphics card that is good too. Few people have written down how macOS runs on Ryzen 9000 and Core Ultra 200. Take Sequoia there, and expect to try some settings.
+- **Not in Hackbook** does not always mean never. Volunteers have early drivers for the Radeon RX 9000, for some of the newest built-in graphics, for some MediaTek cards and for many Realtek Wi-Fi sticks. Hackbook does not add them yet.
 
 ## What it does
 
-<table>
-<tr>
-<td width="50%" valign="top">
+### Shows what fits your PC
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-choose-dark.webp">
-  <img alt="Three versions of macOS: Sequoia is recommended, Sonoma works, Tahoe is experimental" src="docs/images/feature-choose-light.webp" width="100%">
+  <img align="right" alt="Three versions of macOS: Sequoia is recommended, Sonoma works, Tahoe is experimental" src="docs/images/feature-choose-light.webp" width="440">
 </picture>
 
-### Shows what fits your PC
-From High Sierra to Tahoe. Each version says what works on your parts, what needs more steps, and what never will.
+From High Sierra to Tahoe. Each version says what works on your parts, what needs more steps, and what will not work.
 
-</td>
-<td width="50%" valign="top">
+<br clear="right">
+
+### Builds the files for your parts
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-build-dark.webp">
-  <img alt="A PC and what its parts get: WhateverGreen for the graphics, AppleALC for the sound, RealtekRTL8111 for the network, and a map of its USB ports" src="docs/images/feature-build-light.webp" width="100%">
+  <img align="right" alt="A PC and what its parts get: WhateverGreen for the graphics, AppleALC for the sound, RealtekRTL8111 for the network, and a map of its USB ports" src="docs/images/feature-build-light.webp" width="440">
 </picture>
 
-### Builds files for your parts
-Drivers, settings, hardware tables and a fitting Mac model. Everything is downloaded while it builds and checked by OpenCore's own program.
+Drivers and settings for your PC, a map of its USB ports, and the Mac model that fits best. Everything is downloaded while it builds and checked by OpenCore's own program.
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+<br clear="right">
+
+### Makes the installer drive
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-usb-dark.webp">
-  <img alt="A USB stick with macOS Sequoia, straight from Apple. Every file is read back" src="docs/images/feature-usb-light.webp" width="100%">
+  <img align="right" alt="A USB stick with macOS Sequoia, straight from Apple. Every file is read back" src="docs/images/feature-usb-light.webp" width="440">
 </picture>
 
-### Makes the installer drive
-It gets the installer from Apple and writes the USB stick. If you like, all of macOS goes on it, and the installation needs no internet. External hard drives and SSDs work too, once you allow them in Settings.
+It gets the installer from Apple and writes the USB stick. All of macOS can go on it too, for a PC without internet, and that worked in a virtual PC, but nobody has finished it on a real one yet. External hard drives and SSDs work once you allow them in Settings.
 
-</td>
-<td width="50%" valign="top">
+<br clear="right">
+
+### Finds out why macOS did not start
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-why-dark.webp">
-  <img alt="One line stands out in a long start log: a driver can't be found. Hackbook offers the repair" src="docs/images/feature-why-light.webp" width="100%">
+  <img align="right" alt="One line stands out in a long start log: a driver can't be found. Hackbook offers the repair" src="docs/images/feature-why-light.webp" width="440">
 </picture>
 
-### Finds out why macOS did not start
-OpenCore writes a log at every start. Hackbook reads it, says in plain words what went wrong and offers the repair.
+OpenCore writes down what happens at every start. Hackbook reads that and says in plain words how far it came. If the reason is clear, it offers the repair.
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+<br clear="right">
 
+### What did the screen show last?
+
+What OpenCore writes down ends when macOS takes over. If the start stops after that, choose the picture that looks like your screen, and type the last line if you can read it. Hackbook then suggests one change after the other, and remembers what did not help.
+
+<p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-editor-dark.webp">
-  <img alt="Drivers in the editor, each with a switch and a sentence that says what it does" src="docs/images/feature-editor-light.webp" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/help-dark.webp">
+  <img alt="The page What did the screen show last? with eight small pictures: text that ends at EXITBS, text that stopped, a circle with a line, Still waiting for root device, a bar that stands still, a black screen, a restart, and text with the word panic. Below them is a field for the last line" src="docs/images/help-light.webp" width="100%">
 </picture>
+</p>
 
-### Edits every setting
-No build is right for every PC. The editor explains the settings, finds mistakes, updates drivers and always keeps the version from before.
+### And the small things that stop people
 
-</td>
-<td width="50%" valign="top">
+- **The BIOS**, the settings of the PC itself. The guide lists what to change. If your PC allows it, one button restarts it right into the BIOS, and afterwards Hackbook looks whether Secure Boot is off. Does the PC have Windows? Have your [recovery key](https://aka.ms/myrecoverykey) ready first, because Windows may ask for it after a change.
+- **Sound over HDMI.** On PCs with Intel graphics, Hackbook sets the sockets up for sound where it can measure them. For the others there is a change to try, up to macOS Sequoia.
+- **Touchpads.** Many ThinkPads, and laptops with Intel processors of the 11th to 14th generation, get the driver that fits their touchpad. If a ThinkPad does not work well with it, there is a way back to a simpler one.
+- **Sleep.** If a laptop has no deep sleep that macOS can use, the check says so before you install.
+- **Telling others.** A button fills in a short report about your PC, without serial numbers. You read it first, and only you send it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-agent-dark.webp">
-  <img alt="hackbook-cli reading a start log in a terminal" src="docs/images/feature-agent-light.webp" width="100%">
-</picture>
+Nobody has tried these five or the question about the screen on a real PC yet.
 
-### Works in a terminal too
-`hackbook-cli` uses the same engine: check, build, read logs, change and restore.
+There is more for people who like to look deeper: an editor that explains every setting and finds mistakes, and [`hackbook-cli`](docs/ai-agents.md) for a terminal. [What is new in the latest version](https://github.com/aalmamunsikder/hackbook/releases/latest)
 
-</td>
-</tr>
-</table>
+## Your Hackintosh
 
-## And when macOS runs
+A hackintosh is a PC that runs macOS. Hackbook runs there too. Double-click **Open Hackbook** on your USB stick. It checks what works, says which updates fit your PC, helps with sound and sleep, and keeps copies of the startup files, so you can go back.
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hackintosh-dark.webp">
   <img alt="Hackbook inside macOS: four of seven parts work, and sleep needs a look, because the PC woke up by itself three times last night" src="docs/images/hackintosh-light.webp" width="100%">
 </picture>
+</p>
 
-Hackbook runs inside macOS too. Double-click **Open Hackbook** on your USB stick. It checks what works, says which updates fit your PC, repairs sleep and sound, and keeps copies of the startup files, so you can always go back. [How it works](docs/your-hackintosh.md)
-
-Hackbook also makes the map of your USB ports, by itself if the BIOS of your PC names the sockets, and otherwise while you try them. There is a guide with the BIOS settings for your PC, and a small program on the stick that lets macOS start without it later.
+Nobody has tried this part on a real hackintosh yet. The picture shows a made-up PC. [How it works](docs/your-hackintosh.md)
 
 ## Let an AI agent help
 
-Hackbook has a built-in MCP server. Claude, ChatGPT or another agent can read the start log, find the fault and repair the files, and it is told to ask you before it saves anything.
+You can connect Hackbook to Claude, ChatGPT or another AI agent (through MCP). The agent can then read what happened at the start, find the fault and repair the files, and it is told to ask you before it saves anything.
 
-**Claude**
-
+<p>
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-claude-dark-still.webp">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-claude-light-still.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-claude-dark.webp">
-  <img alt="Demo: the macOS installer is missing in the start menu. Claude reads the start log with Hackbook, finds two faults, asks, and repairs the files. Then the installer is there" src="docs/images/demo-claude-light.webp" width="100%">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-agent-dark-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-agent-light-still.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-agent-dark.webp">
+  <img alt="Demo: the macOS installer is missing in the start menu. Claude reads the start log with Hackbook, finds two faults, asks, and repairs the files. Then the installer is there" src="docs/images/demo-agent-light.webp" width="100%">
 </picture>
+</p>
 
-**ChatGPT**
+<sub>An illustration with an example conversation, not a recording. The log, the two faults and the repair are what Hackbook really answers on a made-up PC in <a href="app/tests/agent.py">our tests</a>. <a href="docs/ai-agents.md#an-example-with-chatgpt">The same with ChatGPT</a></sub>
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/demo-chatgpt-dark-still.webp">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-chatgpt-light-still.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-chatgpt-dark.webp">
-  <img alt="Demo: ChatGPT checks a PC with Hackbook, shows which parts work in macOS, asks, and builds the startup files" src="docs/images/demo-chatgpt-light.webp" width="100%">
-</picture>
-
-<sub>Illustrations with example conversations, not recordings. The check of the PC, the log, the two faults and the repair are what Hackbook really answers on a made-up PC in <a href="app/tests/agent.py">our tests</a>.</sub>
-
-Connect it once:
+Connect it once, for Claude or for ChatGPT:
 
 ```bash
 claude mcp add --scope user hackbook -- hackbook-cli mcp
@@ -183,58 +185,22 @@ codex mcp add hackbook -- hackbook-cli mcp
 
 Through Hackbook, an agent can't erase a drive and never sees your serial numbers. [How it works, and how to set up other agents](docs/ai-agents.md)
 
-## Will it work on my PC?
-
-The app gives the real answer for your exact parts. As a rough guide:
-
-| Part | Good | Experiment | Not possible |
-|---|---|---|---|
-| Processor | Intel Core up to 10th generation, AMD Ryzen desktop | Newer Intel, first Core i3, i5 and i7, small Intel processors, AMD Ryzen laptops | Very old processors without SSE4 |
-| Graphics | Intel graphics up to 10th generation, most AMD Radeon RX 400 to RX 6900 | Intel graphics of the 11th to 14th generation, Radeon graphics inside a Ryzen processor up to the 5000 series and its 7030 relatives, some older Radeon cards that Apple dropped | Radeon RX 6400, 6500 XT, 6700 and 6750, RX 7000 or newer, Intel Arc, Radeon graphics inside newer Ryzen processors |
-| NVIDIA | Older cards up to GTX 10, on old versions of macOS or with extra steps | GTX 16 and all RTX cards, on macOS Sequoia and Tahoe | The same newer cards on older versions |
-| Laptop | Intel graphics that show the picture | AMD Ryzen laptops, Microsoft Surface, and laptops whose screen hangs on the graphics card | Laptops with only the graphics of a newer AMD processor |
-| Wi-Fi | Most Intel cards | Newer Realtek cards, Atheros, and Broadcom on the newest macOS | MediaTek and Qualcomm cards, Wi-Fi sticks for USB |
-
-An experiment can work, but nobody promises it. Hackbook says so before you choose it. Newer Intel processors can work together with a supported graphics card. Hackbook tells you for each part of your PC.
-
-## Try it
-
-**[Get Hackbook for Windows, Linux or macOS](https://github.com/aalmamunsikder/hackbook/releases/latest)**
-
-To change it, build it yourself. For that you need [Rust](https://rustup.rs/). On Windows also the C++ Build Tools of Visual Studio, on Linux the developer files of GTK 3 and WebKitGTK 4.1. For Ubuntu or Debian:
-
-```bash
-sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-```
-
-```bash
-git clone https://github.com/aalmamunsikder/hackbook.git
-```
-
-```bash
-cd hackbook/app && cargo build --release -p hackbook -p hackbook-cli
-```
-
-```bash
-./target/release/hackbook
-```
-
-To look around without touching anything, start it with `HACKBOOK_DEMO=ready`. More in [Build and test](docs/building.md).
-
 ## Safe by design
 
 - **Nothing is erased without your yes.** You see the drive's name, size and what is on it first. The drive that your system runs from is never offered.
-- **Every change can be undone.** The files from before are kept.
+- **Every change to the startup files can be undone.** The files from before are kept.
 - **Your PC's data stays with you.** There is no account and no tracking. Hackbook goes online for downloads, from GitHub and from Apple, and once a day it asks GitHub whether there is a new version. You can turn that off in Settings.
 - **It doesn't promise.** What nobody has tested is called untested.
 
 ## Take part
 
-What helps most is a report from a real PC, whether macOS started or not. [How to report and how to contribute](CONTRIBUTING.md)
+What helps most is a report from a real PC, whether macOS started or not. The button **Tell Others How It Went...** in Hackbook fills in most of it. [How to report and how to contribute](CONTRIBUTING.md)
+
+To change Hackbook, [build it yourself](docs/building.md).
 
 ## Thanks
 
-Hackbook stands on the work of others: [OpenCore](https://github.com/acidanthera/OpenCorePkg) and many drivers by [acidanthera](https://github.com/acidanthera), the guides by [Dortania](https://dortania.github.io/), [OpCore Simplify](https://github.com/lzhoang2801/OpCore-Simplify) by lzhoang2801, which gave the idea, [USBToolBox](https://github.com/USBToolBox/tool), [OCAT](https://github.com/ic005k/OCAuxiliaryTools) and the authors of every driver it downloads. The engine is our own. [All sources and licences](THIRD_PARTY.md)
+Hackbook stands on the work of others: [OpenCore](https://github.com/acidanthera/OpenCorePkg) and many drivers by [acidanthera](https://github.com/acidanthera), the guides by [Dortania](https://dortania.github.io/), [OpCore Simplify](https://github.com/lzhoang2801/OpCore-Simplify) by lzhoang2801, which gave the idea, [USBToolBox](https://github.com/USBToolBox/tool), [OCAT](https://github.com/ic005k/OCAuxiliaryTools) and the authors of every driver it downloads. The part of Hackbook that decides and builds is our own. [All sources and licences](THIRD_PARTY.md)
 
 ## Licence
 

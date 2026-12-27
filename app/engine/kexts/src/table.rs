@@ -78,7 +78,8 @@ pub(crate) enum Group {
     IntelEthernet,
     Realtek25,
     UsbMap,
-    IntelBtPatch,
+    /// They change the same function of macOS, and Lilu allows only one.
+    BluetoothPatch,
     CardReader,
     /// The older Wi-Fi parts of macOS, and a driver that must not run beside them.
     WifiParts,
@@ -134,6 +135,8 @@ pub(crate) enum When {
     /// Fast and slow cores together, and many of them.
     HybridIntel,
     CpuNameNeeded,
+    /// macOS 13.3 and newer would crash on it without a word for RestrictEvents.
+    TakenForAvx2,
     /// The Mac model shows false warnings about memory and cards.
     MacProWarnings,
     TouchIdModel,
@@ -154,6 +157,8 @@ pub(crate) enum When {
     I2cHidTouchpad,
     SynapticsOverI2c,
     SynapticsOverSmbus,
+    /// The same, but not sure enough to do it without asking.
+    SynapticsPerhaps,
     ElanOverSmbus,
     AlpsTouchpad,
     AsusLaptop,
@@ -182,6 +187,10 @@ pub(crate) enum When {
     NetworkPci(PciGroup),
     /// The same, but only in a PC that needs OpenCore Legacy Patcher for its graphics.
     AfterPatches(PciGroup),
+    /// A Broadcom card that SimpleBCM can drive, unless OpenCore Legacy Patcher brings the older Wi-Fi parts back.
+    SimpleBcm,
+    /// The person asked for SimpleBCM, and it finds this card only together with AirportBrcmFixup.
+    BesideSimpleBcm,
     /// The network table of `hackbook-data` names this driver for the device. It is the
     /// same table that `compat` uses, so both give the same answer (00, B06).
     Network(KextId),
@@ -197,8 +206,21 @@ pub(crate) struct BuildRow {
     pub component: Option<ComponentId>,
     #[serde(default)]
     pub kernel: KernelRange,
+    #[serde(default, rename = "for")]
+    pub pcs: Pcs,
     /// The kext first, then its plug-ins in their load order.
     pub bundles: Vec<BundleRow>,
+}
+
+/// Two builds of one kext for the same macOS: the PC decides which one it gets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Pcs {
+    #[default]
+    All,
+    /// Only the newer VoodooI2C knows the I2C controller, by the lists of both in the catalogue.
+    NewI2c,
+    OtherI2c,
 }
 
 #[derive(Debug, Deserialize)]

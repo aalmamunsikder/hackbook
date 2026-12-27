@@ -2,7 +2,7 @@
 
 The app takes every version, address and hash from one file, the catalogue. It never asks GitHub "what is new?".
 
-**State today:** the catalogue has 129 downloads, with every kext of `kexts/data/kexts.json`. The app has the list, never the files: they are downloaded while the EFI is built. The list is not signed, no person has reviewed it, and only a few of them have started a real PC.
+**State today:** the catalogue has 100 downloads, with every kext of `kexts/data/kexts.json`. The app has the list, never the files: they are downloaded while the EFI is built. The list is not signed, no person has reviewed it, and only a few of them have started a real PC.
 
 | File in `catalogue/` | What it is | Written by |
 |---|---|---|
@@ -149,6 +149,8 @@ Every week: `cargo test -p hackbook-fetch --test apple -- --ignored what_apple`.
 | `realtekrtl8111` 2.4.2 | Not the newest. Its author tells people with AMD processors to stay on it, and says that AppleVTD is the only difference to 2.5.0. Hackbook leaves AppleVTD off, so every PC gets 2.4.2. Needs macOS 10.14 |
 | `realtekrtl8111-high-sierra` 2.2.2 | The author's last release before 2.3.0, which needs macOS 10.14. Its changelog asks for 10.12 or newer. It names only 10EC-8168 and 1186-8168, not the other two devices of 2.4.2 |
 | `intelbluetoothfirmware`, commit a414375 | A build of Dortania. In the newest release, 2.4.0, IntelBTPatcher stays off on macOS 15 and 26 |
+| `voodooi2c-gen11`, commit 2134ba8 | A build of Dortania. The newest release, 2.9.1, does not know the I2C controllers of Intel's 11th to 14th generation. Only PCs with one of them get it, by comparing the `pciMatches` of both. Its files are called `VoodooI2C-Gen11.kext` and `VoodooI2CHID-Gen11.kext`, because `voodooi2c` has the same names. When there is a newer release, `voodooi2c` takes it and this entry goes away |
+| `realtekbluetoothfirmware` 1.0.2 | It does not take the chip 0BDA-A728 yet. With the next release, take FIX-39 out of `data/corrections.json` and run `data/convert.py` |
 | `voodoormi` | Its archive brings VoodooSMBus 3.0, which RMISMBus needs. It is called `VoodooSMBus-RMI.kext` here, because `voodoosmbus` 2.2 has the same name |
 | `applemcereporterdisabler` | The first source is an attachment without a fixed address. OpenCore Legacy Patcher by Dortania has the same file, byte by byte |
 | `appleigb` | Its author publishes this version only as a DEBUG build |

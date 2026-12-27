@@ -1,10 +1,11 @@
 //! Writing files to the volume that we made, and reading them back (07, 7.6).
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hackbook_types::{RelPath, Sha256Hash};
 use sha2::{Digest, Sha256};
@@ -24,6 +25,9 @@ const DEPTH_MAX: u8 = 121;
 /// The desktop may look at a stick for a moment. Together two seconds.
 const BUSY_TRIES: u32 = 10;
 const BUSY_PAUSE: Duration = Duration::from_millis(200);
+/// When a connection breaks, the first error comes a moment before the system has noticed that the drive is gone.
+const LOST_LIMIT: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 2000 });
+const LOST_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 10 } else { 100 });
 
 /// Unmounts a volume that we have mounted ourselves. Waits a little, but never forces it.
 pub(crate) fn unmount_ours(drives: &dyn Drives, volume: &str) -> Result<(), DriveError> {
@@ -48,6 +52,44 @@ pub(crate) struct Stick<'a> {
     pub volume: String,
     pub uuid: String,
     pub mounted: Option<Mounted>,
+    /// Something had to be written once more, or the stick came and went before the job.
+    pub unsteady: Cell<bool>,
+    /// See [`Drives::errors`], when the job began to use the stick.
+    pub errors: Option<u64>,
+    /// The connection is lost. Nothing else is found out any more.
+    pub lost: Cell<Option<Problem>>,
+    /// [`Self::reason`] has waited for a loss that did not come. Once is enough.
+    pub waited: Cell<bool>,
+}
+
+/// The stick is gone, or nobody can tell any more. One that is back under a new arrival has lost its connection too.
+pub(crate) fn lost(drives: &dyn Drives, watch: &dyn Watch, hardware: &Hardware, service: &str) -> Option<Problem> {
+    if let Err(lost) = watch.still_there() {
+        return Some(lost);
+    }
+    let reading = match drives.read().map_err(Problem::from) {
+        Ok(reading) => reading,
+        Err(lost @ (Problem::Removed | Problem::NoService)) => return Some(lost),
+        Err(_) => return None,
+    };
+    // After a restart the service reports every drive as a new one.
+    if reading.service != service || find_drive(&reading.drives, hardware).is_ok() {
+        return None;
+    }
+    let is_same = |now: &Hardware| (&now.block, now.seen_at, now.medium_at) == (&hardware.block, hardware.seen_at, hardware.medium_at);
+    (!reading.drives.iter().any(|drive| is_same(&drive.identity.hardware))).then_some(Problem::Removed)
+}
+
+/// Asks `look` until it says that the stick is lost, but not for long.
+pub(crate) fn wait_for_loss(look: impl Fn() -> Option<Problem>) -> Option<Problem> {
+    let start = Instant::now();
+    loop {
+        let lost = look();
+        if lost.is_some() || start.elapsed() > LOST_LIMIT {
+            return lost;
+        }
+        std::thread::sleep(LOST_PAUSE);
+    }
 }
 
 impl Stick<'_> {
@@ -65,19 +107,30 @@ impl Stick<'_> {
 
     /// Before every file (rule V2).
     pub fn check(&self) -> Result<(), Problem> {
-        self.find()?;
+        self.find().map_err(|problem| self.reason(problem))?;
         match &self.mounted {
             Some(mounted) if is_there(mounted) => Ok(()),
-            _ => Err(Problem::Changed),
+            // The folder can be gone before the system tells of the stick.
+            _ => Err(self.reason(Problem::Changed)),
         }
     }
 
-    /// Why did something on the stick fail? If it is gone, nothing else matters.
+    /// Why did something on the stick fail? If it is gone, nothing else matters. The system may need a moment to notice,
+    /// and until then a good stick with a bad cable would look like a bad stick.
     pub fn reason(&self, problem: Problem) -> Problem {
-        match self.find() {
-            Err(lost @ (Problem::Removed | Problem::NoService)) => lost,
-            _ => problem,
+        if let Some(lost) = self.lost.get() {
+            return lost;
         }
+        let look = || lost(self.drives, self.watch, &self.hardware, &self.service);
+        let can_be_loss = matches!(problem, Problem::Write | Problem::Verify | Problem::Changed);
+        let lost = if can_be_loss && !self.waited.replace(true) { wait_for_loss(look) } else { look() };
+        self.lost.set(lost);
+        lost.unwrap_or(problem)
+    }
+
+    /// Whether the person has to know that the connection was not steady, although everything is right now.
+    pub fn is_unsteady(&self) -> bool {
+        self.unsteady.get() || self.errors.zip(self.drives.errors(&self.hardware.block)).is_some_and(|(before, now)| now > before)
     }
 
     pub fn mount(&mut self, read_only: bool) -> Result<(), Problem> {
@@ -85,7 +138,7 @@ impl Stick<'_> {
         let mut tries = 0_u32;
         loop {
             // The desktop may have been faster. Then it is mounted in another way than ours.
-            if !self.find()?.mounts.is_empty() {
+            if !self.find().map_err(|problem| self.reason(problem))?.mounts.is_empty() {
                 self.unmount()?;
             }
             match self.drives.mount(&self.volume, read_only) {
@@ -109,7 +162,13 @@ impl Stick<'_> {
     }
 
     fn failed(&self) -> impl Fn(io::Error) -> Problem + '_ {
-        |_| self.reason(Problem::Write)
+        |error| {
+            // A full stick is still there. One that locks itself may have lost its connection.
+            if error.kind() == io::ErrorKind::StorageFull {
+                self.waited.set(true);
+            }
+            self.reason(Problem::Write)
+        }
     }
 
     /// Copies a file to a new one on the stick. If the source is not what it was, that is
@@ -168,6 +227,15 @@ impl Stick<'_> {
         out.write_all(&marker.text()).and_then(|()| out.flush_to_stick()).map_err(self.failed())?;
         drop(out);
         fs::rename(new, old).map_err(self.failed())
+    }
+
+    /// The last change: says what the stick is now, and reads that back from the stick itself. It is mounted for reading
+    /// afterwards.
+    pub fn finish_with(&mut self, marker: &Marker) -> Result<(), Problem> {
+        self.write_marker(marker)?;
+        self.flush()?;
+        self.mount(true)?;
+        self.has_marker(marker)
     }
 
     /// Exactly this marker is on the stick.
@@ -229,6 +297,7 @@ impl Stick<'_> {
         if wrong.is_empty() {
             return Ok(());
         }
+        self.unsteady.set(true);
         self.mount(false)?;
         for (path, file) in wrong.iter().filter_map(|at| files.get(*at)) {
             self.remove_file(path)?;

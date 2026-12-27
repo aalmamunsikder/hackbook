@@ -212,6 +212,7 @@ fn start(config: &OcConfig, context: &CheckContext, found: &mut Findings) {
     found.expect(debug.Target & 0x80 == 0, "05.CK-21", "Misc/Debug/Target");
     found.expect(install || debug.Target & 0x40 == 0, "05.CK-21", "Misc/Debug/Target");
     found.expect(install || !debug.ApplePanic, "05.CK-21", "Misc/Debug/ApplePanic");
+    found.expect(!(debug.ApplePanic && config.Kernel.Quirks.PanicNoKextDump), "05.CK-25", "Kernel/Quirks/PanicNoKextDump");
 
     let apple = |name: &str| config.NVRAM.Add.get(APPLE_NVRAM).and_then(|names| names.get(name));
     let forced = |name: &str| {

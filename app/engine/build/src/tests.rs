@@ -269,6 +269,41 @@ fn every_check_finds_its_mistake() {
     }
 }
 
+/// A repair that nobody has asked for waits in the files, and only the table that the plan names may do that.
+#[test]
+fn a_table_can_wait_switched_off() {
+    const WAITS: &str = "EFI/OC/ACPI/SSDT-PRW.aml";
+    let world = || {
+        let mut world = World::new();
+        world.plan.files.push(made(WAITS, FileKind::Acpi, &table()));
+        world.renew_config();
+        world
+    };
+    let whole = world();
+    let result = whole.build().unwrap();
+    assert!(result.build.folder.join(WAITS).is_file());
+    let text = fs::read_to_string(result.build.folder.join("EFI/OC/config.plist")).unwrap();
+    assert!(text.contains("<false/><key>Path</key><string>SSDT-PRW.aml"));
+
+    let switched = |from: &str, to: &str, name: &str| {
+        let mut world = world();
+        let entry = |on: &str| format!("<{on}/><key>Path</key><string>{name}");
+        world.change_config(&entry(from), &entry(to));
+        problems(world.build())
+    };
+    // On by mistake, and one of the others off.
+    assert_eq!(switched("false", "true", "SSDT-PRW.aml"), [(ProblemKind::PlanDiffers, WAITS.to_owned())]);
+    assert_eq!(switched("true", "false", "SSDT-EC.aml"), [(ProblemKind::ExtraFile, "EFI/OC/ACPI/SSDT-EC.aml".to_owned())]);
+    // It is not in the config at all, or it is damaged.
+    let mut lost = world();
+    lost.change_config("SSDT-PRW.aml", "SSDT-X.aml");
+    assert_eq!(problems(lost.build()), [(ProblemKind::ExtraFile, WAITS.to_owned())]);
+    let mut damaged = World::new();
+    damaged.plan.files.push(made(WAITS, FileKind::Acpi, &[1; 40]));
+    damaged.renew_config();
+    assert_eq!(problems(damaged.build()), [(ProblemKind::BadTable, WAITS.to_owned())]);
+}
+
 #[test]
 fn a_path_can_be_too_long_for_opencore() {
     let longest = "EFI/OC/Resources/".to_owned() + &"x".repeat(191 - "Resources/".len());
@@ -319,7 +354,8 @@ fn there_is_no_build_without_the_check_program() {
     assert_eq!(error(world.build()), BuildError::NoValidator);
     world.validator.version = Some("1.0.8");
     world.validator.verdict = Verdict::CouldNotRun;
-    assert_eq!(error(world.build()), BuildError::NoValidator);
+    let stopped = error(world.build());
+    assert_eq!((stopped.code(), &stopped), ("BD-CHECKER", &BuildError::CheckerDidNotRun), "nothing is missing");
     assert!(world.folder.names().is_empty());
 }
 

@@ -2,7 +2,7 @@
 import * as core from "../core.js";
 import { button, esc, folds, heading, icon, lines, listing, note, words } from "../parts.js";
 import { askStart, needDrive, readNotes } from "../sheets.js";
-import { checkPorts } from "./ports.js";
+import { askTable, checkPorts } from "./ports.js";
 import { toStick } from "./stick.js";
 import { editMade } from "./editor.js";
 import { findOut } from "./return.js";
@@ -45,7 +45,7 @@ function tries({ tries: all }) {
   // Several can say the same, such as the settings for the sound. Then the first one says it for all.
   const change = (t, i, list) => `<div class="try"><div id="try-${esc(t.id)}"><b>${esc(t.title)}</b>${t.body === list[i - 1]?.body ? "" : `<p>${esc(t.body)}</p>`}</div>${press("Try This...", "try", t)}</div>`;
   const symptom = (list, i) => `<details name="tries" ${i || used.length ? "" : "open"}><summary>${esc(list[0].symptom)}</summary><p>${esc(list[0].symptom_text)}</p>${list.map(change).join("")}</details>`;
-  const sockets = `<details name="tries"><summary>A USB socket does not work</summary><p>macOS needs to know the USB ports of this PC. Plug a USB stick into each socket once, and Hackbook makes new files that fit.</p>${button("Check USB Ports...", "", "data-ports")}</details>`;
+  const sockets = `<details name="tries"><summary>A USB socket does not work</summary><p>macOS needs to know the USB ports of this PC. Plug a USB stick into each socket once, or choose the ports yourself, and Hackbook makes new files that fit.</p>${button("Check or Choose USB Ports...", "", "data-ports")}</details>`;
   const inUse = (t) => `<div class="row" role="listitem"><div id="try-${esc(t.id)}"><b>${esc(t.title)}</b><small>${esc(t.purpose)}</small></div>${press("Remove...", "remove", t)}</div>`;
   return `<div class="cols"><div>${seen.length ? `<h3>What do you see?</h3><div class="group fold tight">${seen.map(symptom).join("")}${sockets}</div>`
     : `${note("about", "Nothing more to try", "Hackbook has no other settings for this PC. If you know what to change, use Edit... below.")}<div class="group fold">${sockets}</div>`}</div>
@@ -59,6 +59,7 @@ const edited = ({ builds, release, drive }) => !!builds[`${release} ${drive}`]?.
 async function makeAgain(app, title, text, tries, then) {
   const { state } = app;
   if (!state.drive) return needDrive(app);
+  if (!await askTable(app)) return;
   if (!await app.sheet({
     title,
     body: `${text}\n\nYou get a new folder. The old one stays.${edited(state) ? " What you have changed yourself in the editor is not in the new files." : ""}`,
@@ -113,12 +114,18 @@ const HEAD = {
   bios: ["Settings to change in the BIOS", "The BIOS is a PC's own settings screen. You need it when you start from the USB stick, not now."],
   tries: ["If macOS does not start, or a part does not work", "Let Hackbook read the log on the installer drive, or choose what you see and try one change at a time."],
 };
+/** The files have other USB ports than the person wants: `old_ports` of `lastFiles`. */
+const OLD = {
+  chosen: "The USB ports have changed since these files were made. Continue asks whether you want new ones.",
+  doesNotFit: "Your USB ports have changed, so your own choice in these files does not fit any more. Continue asks what to do.",
+};
 /** Also for somebody who comes back with a finished stick. */
-const headOf = (id, { written, builds, release, drive }) => (id !== "next" ? HEAD[id]
+const headOf = (id, { state: { written, builds, release, drive }, isOld }) => (id !== "next" ? HEAD[id]
+  : isOld() ? ["What to do next", OLD[builds[`${release} ${drive}`].old]]
   : written ? ["What to do next", "Your files are finished, and they are on your USB stick."]
   : builds[`${release} ${drive}`]?.here ? HEAD.next
   : ["What to do next", "Your files are finished. If you have made the USB stick already, open the Guide. If not, continue."]);
-const STATUS = { next: "Nothing on this PC was changed.", bios: "Take a photo of each setting before you change it.", tries: "Each try makes a new folder with startup files." };
+const STATUS = { next: "Nothing on this PC was changed.", bios: "Take a photo of each setting first. Off may be called Disabled, and On Enabled.", tries: "Each try makes a new folder with startup files." };
 
 export const files = {
   id: "files",
@@ -138,16 +145,20 @@ export const files = {
   view(app) {
     const now = about(app);
     const tabs = TABS.map(([id, label]) => `<button data-about="${id}" ${id === now ? 'aria-current="page"' : ""}>${label}</button>`);
-    return `${heading(...headOf(now, app.state))}<div class="bar"><nav class="seg" aria-label="About your startup files">${tabs.join("")}</nav>${now === "tries" ? button("Find Out Why...", "", "data-find") : ""}</div>${VIEW[now](app.state.advice, app.state)}`;
+    return `${heading(...headOf(now, app))}<div class="bar"><nav class="seg" aria-label="About your startup files">${tabs.join("")}</nav>${now === "tries" ? button("Find Out Why...", "", "data-find") : ""}</div>${VIEW[now](app.state.advice, app.state)}`;
   },
   mount(el, app) {
+    // An agent can make new files at any time, and then the words above are not true any more.
+    const lookAgain = () => { if (app.isOld()) app.newAdvice(); };
+    lookAgain();
+    addEventListener("focus", lookAgain);
     el.querySelector(".seg").addEventListener("click", (e) => {
       const to = e.target.closest("button")?.dataset.about;
       if (!to || to === about(app)) return;
       app.state.about = to;
       app.redraw();
       el.closest("#page")?.scrollTo(0, 0);
-      app.say(headOf(to, app.state).join(". "));
+      app.say(headOf(to, app).join(". "));
     });
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-try], [data-remove], [data-more], [data-ports], [data-find]");
@@ -157,6 +168,7 @@ export const files = {
       const { more, try: wanted, remove: gone } = b.dataset;
       (more !== undefined ? readNotes(app, "Good to know about your files", app.state.advice.notes) : wanted ? makeFiles(app, wanted) : remove(app, gone)).catch(app.fail);
     });
+    return () => removeEventListener("focus", lookAgain);
   },
 };
 

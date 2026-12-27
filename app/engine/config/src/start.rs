@@ -33,6 +33,9 @@ pub(crate) fn misc(draft: &mut Draft, input: &ConfigInput) {
     let logs = install && input.settings.logs == StartLogs::On;
     misc.Debug.AppleDebug = logs;
     misc.Debug.ApplePanic = logs;
+    // Without the list of drivers, OpenCore does not know the crash of macOS 10.15 and newer as one, and saves nothing.
+    draft.config.Kernel.Quirks.PanicNoKextDump = !logs;
+    let misc = &mut draft.config.Misc;
     // Log files only on the stick: some firmware damages a file system while writing.
     misc.Debug.Target = if logs { LOG_TO_FILE } else { LOG_TO_SCREEN };
     // From macOS 14.4 on, updates need "Disabled". Before macOS 11, "Default" can block the start.
@@ -50,6 +53,7 @@ pub(crate) fn misc(draft: &mut Draft, input: &ConfigInput) {
     for key in ["AppleDebug", "ApplePanic", "Target"] {
         draft.note(&format!("Misc/Debug/{key}"), why("05.3.10", "config.startLogs", Evidence::Verified));
     }
+    draft.note("Kernel/Quirks/PanicNoKextDump", why("05.KQ-11", "config.startLogs", Evidence::Verified));
     let reason = why("05.3.10.1", "config.appleSecureBoot", Evidence::Verified);
     draft.note("Misc/Security/SecureBootModel", reason);
 }
@@ -63,8 +67,9 @@ pub(crate) fn uefi(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tab
     driver("OpenRuntime.efi", "", why("05.3.11.1", "config.driverRuntime", Evidence::Verified));
     let hfs = match input.settings.hfs_driver {
         HfsDriver::OpenHfsPlus => "OpenHfsPlus.efi",
-        // Older processors have no random number command, which the usual driver needs.
-        HfsDriver::Apple if pc.is_intel_up_to(CpuGeneration::SandyBridge) => "HfsPlusLegacy.efi",
+        // The usual driver runs the random number command without a look at the processor. One that has none stops there,
+        // before the start menu. The driver for old processors does the same work and runs on all of them.
+        HfsDriver::Apple if !pc.generation.has_random_numbers() => "HfsPlusLegacy.efi",
         HfsDriver::Apple => "HfsPlus.efi",
     };
     driver(hfs, "", why("05.3.11.1", "config.driverInstaller", Evidence::Verified));
@@ -153,7 +158,7 @@ pub(crate) fn nvram(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(
     }
 
     let restrict_events = has_bundle(input.kexts, "RestrictEvents");
-    let patches: Vec<_> = [updates_need_help(input).then_some("sbvmm"), crate::special::event_patches(input, pc)].into_iter().flatten().collect();
+    let patches: Vec<_> = updates_need_help(input).then_some("sbvmm").into_iter().chain(crate::special::event_patches(input, pc)).collect();
     if restrict_events && !patches.is_empty() {
         // Our value replaces the default, so "auto" has to be in it (00, C02).
         let updates = why("05.3.12.4", "config.allowUpdates", Evidence::Verified);

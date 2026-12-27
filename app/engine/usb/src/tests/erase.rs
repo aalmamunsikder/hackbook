@@ -21,7 +21,7 @@ fn a_new_stick_from_start_to_end() {
     let files = Files::new();
     let events = RefCell::new(Vec::new());
     let made = rig.make_with(&files, &Stop::default(), &|event| events.borrow_mut().push(event.clone())).unwrap();
-    assert_eq!(made, Made { what: MadeWhat::NewStick, released: true, kept_old: None });
+    assert_eq!(made, steady(MadeWhat::NewStick, &files));
 
     let calls = rig.fake.world().calls.clone();
     let members: Vec<&str> = calls.iter().map(|call| call.member.as_str()).collect();
@@ -110,15 +110,16 @@ fn a_stick_can_be_pulled_out_at_any_moment() {
     let calls = all_calls(&files);
     let erase = calls.iter().position(|member| member == "Format").unwrap();
     let release = calls.iter().position(|member| member == "PowerOff").unwrap();
-    for at in 0..release {
+    for at in 0..=release {
         let (rig, result) = job(&files, move |world, index, _| {
             if index == at {
                 world.pull("sdb");
             }
         });
-        // The last unmount comes after everything was checked.
+        // The last unmount comes after everything was checked. The stick is not there any more, so nobody ejects it.
         if at > calls.iter().rposition(|member| member == "GetManagedObjects").unwrap() {
-            assert!(!result.unwrap().released, "{at}");
+            let made = result.unwrap();
+            assert!(made.gone && made.released, "{at}");
             continue;
         }
         let error = result.unwrap_err();
@@ -388,8 +389,77 @@ fn a_stick_that_can_not_be_released_is_still_ready() {
         rig.fake.world().errors.insert(member, "org.freedesktop.UDisks2.Error.Failed");
     }
     let made = rig.make(&Files::new()).unwrap();
-    assert!(!made.released);
+    assert!(!made.released && !made.gone);
     assert_eq!(made.messages()[1].as_str(), "usb.done.ejectFirst");
+}
+
+/// Everything was read back, and then the stick was gone. Nobody can eject it now.
+#[test]
+fn a_stick_that_leaves_at_the_end_is_not_ejected() {
+    for moment in ["Unmount", "PowerOff"] {
+        let (rig, result) = job(&Files::new(), move |world, _, member| {
+            let last = world.calls.iter().filter(|call| call.member == "Unmount").count() >= 5;
+            if last && member == moment {
+                world.pull("sdb");
+            }
+        });
+        let made = result.unwrap_or_else(|error| panic!("{moment}: {error:?}"));
+        let messages: Vec<_> = made.messages().iter().map(ToString::to_string).collect();
+        assert_eq!((made.gone, messages), (true, vec!["usb.done.newStick".into(), "usb.done.gone".into()]), "{moment}");
+        drop(rig);
+    }
+}
+
+/// A connection that breaks now and then: the ending says so, although this time everything went well.
+#[test]
+fn a_connection_that_was_lost_is_told_at_the_end() {
+    let rig = Rig::new(with_files());
+    let again = |rig: &Rig| rig.fake.plug(with_files());
+    let pull = |event: &StickEvent| {
+        if event.step == Step::CopyMacos && event.done > 0 {
+            rig.fake.world().pull("sdb");
+        }
+    };
+    let error = rig.make_with(&Files::new(), &Stop::default(), &pull).unwrap_err();
+    assert_eq!(error.code(), "US-REMOVED");
+    again(&rig);
+    // Once can be a hand, so the list says nothing yet.
+    assert_eq!(rig.sticks.list().unwrap().sticks.iter().find_map(|stick| stick.message.clone().filter(|_| stick.verdict == Verdict::Eligible)), None);
+    rig.clock.pass(Duration::from_secs(10 * 60));
+    let made = rig.make(&Files::new()).unwrap();
+    assert!(made.unsteady && made.messages().iter().any(|key| key.as_str() == "usb.done.unsteady"));
+    // The next job begins without a bad name.
+    again(&rig);
+    assert!(!rig.make(&Files::new()).unwrap().unsteady);
+    // Twice is no hand any more.
+    for _ in 0..2 {
+        again(&rig);
+        rig.make_with(&Files::new(), &Stop::default(), &pull).unwrap_err();
+        rig.clock.pass(Duration::from_secs(10 * 60));
+    }
+    again(&rig);
+    let id = rig.id();
+    assert_eq!(rig.sticks.look(&id).unwrap().message.unwrap().key.as_str(), "usb.stick.unsteady");
+}
+
+/// The kernel counts what was not answered in time. A question that the stick refuses says nothing about its contact.
+#[test]
+fn only_a_stick_that_does_not_answer_is_called_unsteady() {
+    for (file, removable, told) in [("iotmo_cnt", "1", true), ("iotmo_cnt", "0", true), ("ioerr_cnt", "1", false), ("ioerr_cnt", "0", false)] {
+        let mut mounts = 0;
+        let (_, result) = job(&Files::new(), move |world, _, member| {
+            let disk = world.root.join("sys/block/sdb");
+            if member == "Format" {
+                write(&disk.join("device").join(file), "0x1\n");
+            }
+            mounts += u32::from(member == "Mount");
+            if mounts == 2 {
+                write(&disk.join("removable"), removable);
+                write(&disk.join("device").join(file), "0x2\n");
+            }
+        });
+        assert_eq!(result.unwrap().unsteady, told, "{file} {removable}");
+    }
 }
 
 /// 07, 7.8. The window can ask at any time, and gets an honest answer.

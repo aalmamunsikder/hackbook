@@ -91,6 +91,21 @@ fn without_the_password_nothing_is_erased() {
     rig.make(&files).unwrap();
 }
 
+/// The question for the password can be open for as long as the person likes, and files can come meanwhile.
+#[test]
+fn files_that_come_while_the_password_is_asked_are_not_erased() {
+    let (rig, files, installer) = new();
+    rig.fake.world().hook = Some(Box::new(|world, _, member| {
+        if member == "OpenDevice" {
+            write(&world.folder("sdb").join("New.jpg"), "new");
+        }
+    }));
+    let error = make(&rig, &files, &installer, &Stop::default(), &|_| {}).unwrap_err();
+    assert_eq!((error.code(), error.state), ("US-NEWFILES", StickState::NothingChanged));
+    let folder = rig.fake.world().folder("sdb");
+    assert!(folder.join("New.jpg").exists() && folder.join("Holiday.jpg").exists());
+}
+
 /// The system remembers the answer only for some minutes.
 #[test]
 fn a_password_that_is_refused_later_leaves_a_stick_that_does_not_start() {
@@ -120,12 +135,13 @@ fn a_wrong_byte_is_found_and_written_again() {
     let (rig, files, installer) = new();
     let area = rig.fake.world().area("sdb");
     let once = Mutex::new(false);
-    make(&rig, &files, &installer, &Stop::default(), &|event| {
+    let made = make(&rig, &files, &installer, &Stop::default(), &|event| {
         if event.step == Step::CheckCopy && !std::mem::replace(&mut *once.lock().unwrap(), true) {
             flip(&area);
         }
-    })
-    .unwrap();
+    });
+    let made = made.unwrap();
+    assert!(made.unsteady && made.whole);
     is_whole(&area, &installer);
 }
 

@@ -34,7 +34,7 @@ pub(crate) fn assemble(facts: &Facts, picks: &Picks) -> Result<(Vec<PlannedKext>
     let mut nodes = Vec::new();
     for pick in picks.values() {
         let kernel = pick.kernel.intersect(&supported(facts, pick.row));
-        for build in pick.row.builds.iter().filter(|build| build.kernel.overlaps(&facts.target)) {
+        for build in pick.row.builds.iter().filter(|build| facts.takes(build)) {
             for (place, bundle) in build.bundles.iter().enumerate() {
                 if !uses(bundle.policy, facts, picks) {
                     continue;
@@ -93,7 +93,7 @@ pub(crate) fn uses(policy: Policy, facts: &Facts, picks: &PickMap) -> bool {
         Policy::WithSynapticsI2c => facts.has_touch(Touch::SynapticsI2c) && has("VoodooI2C"),
         Policy::BeforeTahoe => facts.release < MacRelease::Tahoe,
         Policy::WithPatchedBroadcom => !facts.hits(&When::AfterPatches(PciGroup::WifiBroadcom)).is_empty() && facts.release < MacRelease::Tahoe,
-        Policy::WithSynapticsSmbus => facts.has_touch(Touch::SynapticsSmbus),
+        Policy::WithSynapticsSmbus => facts.is_rmi_over_smbus(),
     }
 }
 

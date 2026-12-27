@@ -1,6 +1,6 @@
 //! Reads the answers of the programs. Pure: text in, values out.
 
-use super::{Drive, Graphics, Sound, Usb};
+use super::{Drive, Graphics, Socket, Sound, Usb};
 use plist::Value as Plist;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -37,10 +37,15 @@ fn word<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
     row.get(key).and_then(Value::as_str)
 }
 
+const UNKNOWN: &str = "Unknown graphics card";
+
 /// Metal is there only while a driver of macOS runs the card.
 pub fn graphics(profile: &Value) -> Vec<Graphics> {
     rows(profile, "SPDisplaysDataType").iter().filter_map(|row| {
         let name = word(row, "sppci_model").or_else(|| word(row, "_name")).and_then(clean)?;
+        // Without a driver, macOS often has no name for the card and gives a word of its own.
+        let own_word = name == "Display" || ["spdisplays_", "sppci_", "kHW_"].iter().any(|start| name.starts_with(start));
+        let name = if own_word { UNKNOWN.into() } else { name };
         // Older versions say `spdisplays_metal`, newer ones name the family.
         let driver = ["spdisplays_mtlgpufamilysupport", "spdisplays_metalfamily", "spdisplays_metal"].iter()
             .filter_map(|key| word(row, key)).any(|says| !says.contains("notsupported") && !says.contains("not_supported"));
@@ -60,7 +65,13 @@ pub fn sound(profile: &Value) -> Option<Sound> {
         let source = word(device, "coreaudio_output_source").filter(|source| !source.contains("source") && !source.contains("Data Source"));
         source.or_else(|| word(device, "_name")).and_then(clean)
     });
-    Some(Sound { own, output })
+    let socket = match now.and_then(|device| word(device, "coreaudio_device_transport")) {
+        Some("coreaudio_device_type_builtin") => Socket::Own,
+        Some(way) if way.contains("displayport") || way.contains("hdmi") => Socket::Screen,
+        Some(way) if way.contains("bluetooth") => Socket::Bluetooth,
+        _ => Socket::Other,
+    };
+    Some(Sound { own, output, socket })
 }
 
 /// The name of the Wi-Fi among all sockets for a network: `en1`.
@@ -163,13 +174,34 @@ pub fn boot_time(line: &str) -> Option<u64> {
     line.split_once("sec = ")?.1.split(',').next()?.trim().parse().ok()
 }
 
+/// `+0600` is 21600 seconds.
+pub fn offset(line: &str) -> Option<i64> {
+    let line = line.trim();
+    let digits = line.strip_prefix(['+', '-']).filter(|digits| digits.len() == 4 && digits.bytes().all(|b| b.is_ascii_digit()))?;
+    let number: i64 = digits.parse().ok()?;
+    let seconds = (number / 100 * 60 + number % 100) * 60;
+    Some(if line.starts_with('-') { -seconds } else { seconds })
+}
+
+/// The sound chip of a graphics card or a screen has no sockets.
+const SCREENS: [u16; 3] = [0x8086, 0x1002, 0x10DE];
+
+fn first_with_sockets(chips: impl Iterator<Item = u32>) -> Option<(u16, u16)> {
+    chips.map(|id| ((id >> 16) as u16, (id & 0xFFFF) as u16)).find(|(vendor, _)| !SCREENS.contains(vendor))
+}
+
 /// The first sound chip that macOS sees: vendor and device.
 pub fn sound_chip(chips: &[u8]) -> Option<(u16, u16)> {
     let list = Plist::from_reader_xml(chips).ok()?.into_array()?;
-    // The one of a graphics card or a screen has no sockets.
-    const SCREENS: [u16; 3] = [0x8086, 0x1002, 0x10DE];
-    list.iter().filter_map(|chip| u32::try_from(chip.as_dictionary()?.get("IOHDACodecVendorID")?.as_unsigned_integer()?).ok())
-        .map(|id| ((id >> 16) as u16, (id & 0xFFFF) as u16)).find(|(vendor, _)| !SCREENS.contains(vendor))
+    first_with_sockets(list.iter().filter_map(|chip| u32::try_from(chip.as_dictionary()?.get("IOHDACodecVendorID")?.as_unsigned_integer()?).ok()))
+}
+
+/// The driver IOAudioHDA lists the chips that it has, each with its number as a word: `0x10ec0295`
+pub fn sound_finds_itself(controllers: &[u8]) -> bool {
+    let list = Plist::from_reader_xml(controllers).ok().and_then(Plist::into_array).unwrap_or_default();
+    let chips = list.iter().filter_map(|one| one.as_dictionary()?.get("IOAudioHDACodecs")?.as_array()).flatten();
+    let number = |chip: &Plist| u32::from_str_radix(chip.as_dictionary()?.get("VendorID")?.as_string()?.trim().to_ascii_lowercase().strip_prefix("0x")?, 16).ok();
+    first_with_sockets(chips.filter_map(number)).is_some()
 }
 
 /// The tables of the firmware as this macOS got them, by name.

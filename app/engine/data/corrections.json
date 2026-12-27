@@ -142,6 +142,9 @@
   {"id": "FIX-36", "table": "device_groups", "part": "usb", "action": "remove", "from": "bluetoothIntel", "items": ["8087-07DA"],
    "reason": "The Info.plist of IntelBluetoothFirmware does not take this id, so the driver would do nothing for it.",
    "spec": "04 section 3.8", "evidence": "verified"},
+  {"id": "FIX-39", "table": "device_groups", "part": "usb", "action": "remove", "from": "bluetoothRealtek", "items": ["0BDA-A728"],
+   "reason": "RealtekBluetoothFirmware 1.0.2 has no entry for this id, and its general entry for the vendor 0BDA did not take it either: a user reports so in pull request 3 of the project. The entry was added on 2026-12-26, after 1.0.2. Take this correction out together with a newer release in the catalogue.",
+   "spec": "04 section 3.8", "evidence": "verified"},
 
   {"id": "FIX-37", "table": "gpu_identities", "action": "set", "new": true,
    "items": {"1002-6981": "1002-67FF", "1002-6985": "1002-67FF", "1002-6987": "1002-67FF"},

@@ -4,20 +4,22 @@ import { esc, icon, button, kindOf, loadArt, single } from "./parts.js";
 import { createSheets, openSettings, openHelp, askShape, askStart, needDrive, tellCores, tellDisplay } from "./sheets.js";
 import { welcome, check, goOn } from "./pages/start.js";
 import { terms, choose, key } from "./pages/choices.js";
-import { ports } from "./pages/ports.js";
+import { askOld, askTable, ports } from "./pages/ports.js";
+import { settled } from "./pages/table.js";
 import { build, macos, write, stopping, stopStick } from "./pages/work.js";
 import { askRenew, files, printFiles } from "./pages/files.js";
 import { usb, toStick } from "./pages/stick.js";
 import { settings, install, after, load, printGuide } from "./pages/guide.js";
 import { editor, mayClose, updated } from "./pages/editor.js";
 import { finish, fix, graphics, openWorks, patch as graphicsSteps, works } from "./pages/after.js";
-import { again, comeBack, plug, why } from "./pages/return.js";
+import { again, comeBack, findOut, plug, reason, why } from "./pages/return.js";
+import { answer, none, shown as question } from "./pages/screen.js";
 import { backups, repair, repairs, startup, updates } from "./pages/area.js";
 import { AREA, lookAgain, overview } from "./pages/home.js";
 
-const PAGES = { overview, updates, startup, repairs, repair, backups, welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, works, graphics, patch: graphicsSteps, fix, finish, editor, return: comeBack, plug, why, again, updated };
+const PAGES = { overview, updates, startup, repairs, repair, backups, welcome, check, terms, choose, ports, build, files, macos, usb, write, key, settings, install, after, works, graphics, patch: graphicsSteps, fix, finish, editor, return: comeBack, plug, why, shown: question, none, answer, reason, again, updated };
 /** After a start from the installer drive. They need no checked PC, and Back follows the history. */
-const BACK = ["return", "plug", "why", "again", "updated"];
+const BACK = ["return", "plug", "why", "shown", "none", "answer", "reason", "again", "updated"];
 const GUIDE = ["settings", "install", "after"];
 const STEPS = [["Check", "search"], ["Choose macOS", "layers"], ["Build", "hammer"], ["USB Stick", "usb"], ["Install", "install"], ["After Installing", "done"]];
 /** The first page. In macOS there is nothing to set up, so it is the one about the PC. */
@@ -35,7 +37,7 @@ const mac = /mac/i.test(navigator.platform);
 // built for another choice.
 // `wanted`: the changes that the next files of one choice must have, while its questions are asked again: {choice, tries}.
 // The USB ports: `ports` is their page, or null if there is nothing to check on this PC. Finished files with `old` in
-// `builds` don't have the last result yet.
+// `builds` have other ports than the person wants, for the reason in it, and `wanted` there = the person uses them anyway.
 // macOS from Apple: `apple` is the notice before it, `licence` = the person pressed its button, `gotFor` = the version
 // that is here and checked, `macos` = that is the chosen one, and `gotMacos` is what the job said. `whole`: all of macOS
 // goes on the stick, so that the installation needs no internet, and `gotWhole` = that is what is here.
@@ -43,9 +45,11 @@ const mac = /mac/i.test(navigator.platform);
 // `refused` why Hackbook can't make sticks here. `made`: in the demo what each stick holds, {id: {is, name}}, or
 // {id: null} for one that was not finished. For a real PC the finished stick of each version and drive: {choices: {result}}.
 // `editor` is the open editor for startup files: see pages/editor.js. It stays when the PC is checked again.
-// `runs`: the person has said that macOS runs.
+// `runs`: the person has said that macOS runs. It counts for the version and the drive of that moment, and `ran` keeps which.
 // `works` and `fix` belong to pages/after.js.
-// `from`, `why`, `place`, `fixed` and `byHand` belong to pages/return.js. They stay when the PC is checked again.
+// `from`, `why`, `place`, `fixed`, `reason` and `byHand` belong to pages/return.js, `shown` and `answer` to pages/screen.js. They stay when the PC is checked again.
+// `bios` belongs to pages/guide.js and stays when the PC is checked again: `of` = the PC that `open` is about, `open` = how it
+// gets into its BIOS, `refused` = it did not let Hackbook restart it, and `restarted` = it was in the BIOS since then.
 // The running job: `task` is its place in the list, `canStop`, `stopping`, and `closing` = the window closes after it.
 const fresh = () => ({
   checked: false, opened: false, part: 0, noted: false, agreed: false, direct: false, release: null, drive: null,
@@ -58,7 +62,10 @@ const fresh = () => ({
 // `sample` is the made-up PC of the demo, or null for this PC. `pc` is null until the first check.
 // `system` says what works on this system: {check, build, note, limit}.
 // `area`: what the pages of "Your Hackintosh" show: {updates, startup, tiles, repair, backups}.
-const state = { mac: false, home: null, area: {}, system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, updated: null, byHand: false, ...fresh() };
+const state = { mac: false, home: null, area: {}, system: { check: true, build: true, note: null, limit: null }, sample: null, pc: null, editor: null, from: null, why: null, place: null, fixed: null, reason: null, shown: null, answer: null, updated: null, byHand: false, bios: { of: null, open: null, refused: false, restarted: false }, ...fresh(),
+  get runs() { return !!this.ran && this.ran === choices(); },
+  set runs(yes) { this.ran = yes ? choices() : null; },
+};
 
 /** Checks this PC, or loads the sample of the demo. */
 const look = () => (state.sample ? core.sample(state.sample) : core.check().then(complete));
@@ -83,6 +90,7 @@ function aboutThatPc(it) {
 function take(pc, opened = false) {
   if (opened) aboutThatPc(pc);
   Object.assign(state, fresh(), { pc, opened, checked: opened, part: pc?.focus ?? 0 });
+  if (opened) state.bios.restarted = false;     // what this PC says now has nothing to do with the other one
 }
 const choices = ({ release, drive } = state) => `${release} ${drive}`;
 /** Every question about the chosen drive was answered. */
@@ -123,15 +131,16 @@ function fits({ id, reading }) {
   if (AREA.some(([one]) => one === id)) return state.mac;
   if (id === "welcome") return true;
   if (id === "editor") return !!state.editor;
-  if (BACK.includes(id)) return { return: !!state.from, plug: true, why: !!state.why, again: !!state.fixed, updated: !!state.updated && !!state.editor }[id];
+  if (BACK.includes(id)) return { return: !!state.from, plug: true, why: !!state.why, shown: !!state.why?.question, none: !!state.why?.question, answer: !!state.why && !!state.answer, reason: !!state.why && !!state.reason, again: !!state.fixed, updated: !!state.updated && !!state.editor }[id];
   if (id === "check") return state.checked;
   if (id === "terms") return usable();
   if (id === "choose") return usable() && state.agreed;
   if (id === "ports") return usable() && state.agreed && !!state.ports && sure();
   if (id === "build") return state.built && state.builds[choices()].here;
   if (id === "files") return state.built && !state.pc.demo;
-  if (id === "macos") return state.built && state.macos;
-  if (id === "usb") return state.built && (state.pc.demo || state.macos);
+  // With files that have other USB ports than the person wants, only a question leads there.
+  if (id === "macos") return state.built && state.macos && !app.isOld();
+  if (id === "usb") return state.built && (state.pc.demo || state.macos) && !app.isOld();
   if (id === "write") return state.written && (state.pc.demo || !!state.result);
   if (id === "key") return state.written && key.isAsked(app);
   if (["works", "graphics", "patch", "fix", "finish"].includes(id)) {
@@ -143,7 +152,9 @@ function fits({ id, reading }) {
 }
 /** macOS can run on this PC already: the stick is finished, or the files are from an earlier time. */
 const canWork = () => state.built && !!state.drive && (state.written || (!state.pc.demo && !state.builds[choices()].here));
-const before = () => past.findLast(fits);
+/** Back can lead there. The pages between two visits of one page may not fit any more, and then it would lead to itself. */
+const leadsBack = (entry) => fits(entry) && (entry.id !== here.id || entry.reading !== here.reading);
+const before = () => past.findLast(leadsBack);
 const next = () => (ahead.length && fits(ahead.at(-1)) ? ahead.at(-1) : null);
 
 function draw(still) {
@@ -192,7 +203,7 @@ function visit(id, reading = false) {
   show({ id, reading });
 }
 function backward() {
-  while (past.length && !fits(past.at(-1))) past.pop();
+  while (past.length && !leadsBack(past.at(-1))) past.pop();
   ahead.push(here);
   show(past.pop() ?? HOME, true);
 }
@@ -228,6 +239,7 @@ const app = {
   },
   /** The page before this one in the history. */
   backward,
+  cameFrom: (id) => before()?.id === id,
   /** The next page takes the place of this one, so Back passes it over. */
   replace(id) {
     ahead = [];
@@ -260,17 +272,37 @@ const app = {
     app.sync();
     return "ready";
   },
+  /** The person was sent into the BIOS and is back. The guide opens where they left it, with what this PC says now. If
+   * it was for one setting after macOS had stopped, the question is how it went: "Did macOS start?" is open already, and
+   * without it the drive says which setting that was. */
+  async backFromBios({ from }) {
+    if (from === "answer") return state.from ? null : findOut(app);
+    if (await app.resume() !== "ready") return;
+    try {
+      await hold(load(app));
+    } catch {
+      return app.filesGone();
+    }
+    app.go("settings");
+  },
   refresh,
   has: (id) => id in PAGES,
   onPage: (id) => here.id === id,
-  /** The finished files were changed, so what is said about them is new too. The stick has the same change. */
+  /** The finished files were changed, or an agent has made new ones, so what is said about them is new too. */
   async newAdvice() {
-    const { pc } = state, made = state.builds[choices()];
+    const { pc } = state, made = state.builds[choices()], before = made?.old ?? null;
     if (pc.demo || !made) return;
-    const last = await core.lastFiles(pc.id).catch(console.error);
+    const last = await core.lastFiles(pc.id, false, state.release).catch(console.error);
     if (last?.release !== state.release || last.drive !== state.drive) return;
-    Object.assign(made, { advice: last.advice, edited: last.edited });
+    const old = last.old_ports;
+    Object.assign(made, { advice: last.advice, edited: last.edited, old, wanted: !!made.wanted && old === before });
     app.sync();
+    if (here.id === "files" && old !== before) app.redraw();
+  },
+  /** The finished files have other USB ports than the person wants, and they have not said that they want them anyway. */
+  isOld() {
+    const made = state.builds[choices()];
+    return !!made?.old && !made.wanted;
   },
   /** Makes the page like its view and keeps what is the same, so that a press or a typed text is not lost. */
   update() {
@@ -293,6 +325,14 @@ const app = {
     if (inside) ((!top && spots()[at]) || pageEl).focus({ preventScroll: true });
     mount();
   },
+  /** The table of the USB ports has changes that are not saved. They stay when the person leaves the page, so this counts
+   * on every page, until the person says that they build without them. */
+  unsavedPorts: false,
+  keepUnsaved(on) {
+    if (app.unsavedPorts === on) return;
+    app.unsavedPorts = on;
+    app.guard(false);                   // the table counts there by itself
+  },
   /** Something would be lost if the window closed now. */
   guard: (on) => guardClose(on).catch(console.error),
   leaveEditor() {
@@ -305,6 +345,7 @@ const app = {
   /** The person has saved startup files in the editor. `used`: these are the ones that the other pages use, for this
    * version. A stick from before has the old files. */
   filesEdited(used) {
+    state.area.updates = null;          // what is new is not the same any more, also after going back
     if (!used) return;
     for (const [key, made] of Object.entries(state.builds)) if (key.startsWith(`${used.release} `)) made.edited = used.edited;
     if (state.last?.release === used.release) state.last.edited = used.edited;
@@ -349,6 +390,8 @@ const app = {
       // The core knows only the last files of each version, and a stick with the ones before is out of date.
       if (!demo) for (const old of Object.keys(state.builds)) if (old.startsWith(`${state.release} `)) delete state.builds[old];
       delete state.made[now];
+      // These are the ones that were replaced. The check page asks for the new ones.
+      if (state.last?.release === state.release) state.last = null;
       Object.assign(state, { making: false, wanted: null, about: "next", builds: { ...state.builds, [now]: { advice: result, here: true } } });
     } else if (id === "write") {
       // They are about the drive from before. pages/return.js asks the core for the new one.
@@ -368,7 +411,7 @@ const app = {
   },
   /** The USB ports were checked again, so no finished files have the result. */
   newPorts() {
-    for (const made of Object.values(state.builds)) made.old = true;
+    for (const made of Object.values(state.builds)) Object.assign(made, { old: "chosen", wanted: false });
   },
   /** After the stick. The question about the Windows key is only for a PC that may have Windows. */
   toGuide: single(async () => {
@@ -402,7 +445,7 @@ const app = {
       app.sync();                       // Back must not lead to files that are given up
       return app.go("choose");
     }
-    const start = yes && drive && await askStart(app);
+    const start = yes && drive && await askTable(app) && await askStart(app);
     if (start) state.tries = tries;
     app.sync();
     if (start) app.go("build");
@@ -485,10 +528,12 @@ const app = {
   },
 };
 function chooseLast() {
-  const { release, drive, advice, edited } = state.last;
+  const { release, drive, advice, edited, old_ports: old } = state.last;
   Object.assign(state, { release, drive, agreed: true, making: false, wanted: null, tries: [], about: "next" });
   state.confirmed = choices();
-  state.builds[choices()] ??= { advice, here: false, edited };
+  // An agent can have made them after the ones that are known here.
+  const made = state.builds[choices()] ??= { here: false };
+  Object.assign(made, { advice, edited, old, wanted: !!made.wanted && made.old === old });
   app.sync();
 }
 const sheets = createSheets(app);
@@ -504,9 +549,10 @@ function once(act) {
 }
 
 // ---------------------------------------------------------------- sidebar, toolbar, bottom bar
-/** A button is the same one only while it says the same. A press on "Stop" must not become one on "Back". */
+/** A button is the same one only while it says the same. A press on "Stop" must not become one on "Back". `data-same` names
+ * a part for good, whatever it says. A row with it stays the same one when another row comes in above it. */
 const says = (n) => n.textContent.trim() || n.getAttribute("aria-label");
-const alike = (a, b) => a.nodeName === b.nodeName && (a.nodeName !== "BUTTON" || says(a) === says(b));
+const alike = (a, b) => a.nodeName === b.nodeName && a.dataset?.same === b.dataset?.same && (a.nodeName !== "BUTTON" || !!a.dataset.same || says(a) === says(b));
 
 /** Makes the content of `old` like that of `next`, and keeps what is there already. */
 function renew(old, next) {
@@ -624,9 +670,10 @@ function press(name) {
   // The build page starts at once. Only the questions before it lead there.
   if (id === "build" && !fits({ id })) return;
   if (step === "4" && BACK.includes(here.id) && !state.written) return;
-  run(() => {
+  run(async () => {
     if (page === check && step === "1") return goOn(app);
     // How to install is asked only until macOS is here for the answer.
+    if (step === "3" && id === "usb" && !await askOld(app)) return null;
     if (step === "3" && id === "usb") return state.macos && state.gotWhole === state.whole ? app.go("usb") : toStick(app);
     return step === "4" ? app.toGuide() : visit(id);
   });
@@ -717,6 +764,7 @@ let dropQuestion = null, asking = false, unguard = null, guarding = Promise.reso
 /** While a stick is written, closing from the taskbar or with Alt+F4 asks first too. */
 function guardClose(on) {
   guarding = guarding.catch(() => {}).then(async () => {
+    on ||= app.unsavedPorts;
     if (on && !unguard) unguard = await appWindow.onCloseRequested((e) => { e.preventDefault(); closeWindow(); });
     else if (!on && unguard) {
       await unguard();
@@ -752,6 +800,21 @@ async function closeWindow() {
     asking = true;
     const yes = await mayClose(app).finally(() => { asking = false; });
     if (!yes) return;
+  }
+  // A name can still be on the way. Without an answer it counts as not saved.
+  await Promise.race([settled(), new Promise((go) => setTimeout(go, 1000))]);
+  if (app.unsavedPorts) {
+    if (asking) return;
+    asking = true;
+    sheets.dismiss();                  // another question makes room for this one
+    const yes = await app.sheet({
+      title: "Close without saving your USB ports?",
+      body: "Your switches and names are not saved yet, and they are lost if you close now. To keep them, choose Continue on the page USB Ports.",
+      buttons: [{ label: "Don't Save", kind: "danger", value: true }, { label: "Cancel", kind: "primary", value: false }],
+      cancel: false,
+    }).finally(() => { asking = false; });
+    if (!yes) return;
+    app.unsavedPorts = false;
   }
   await guardClose(false).catch(console.error);
   await appWindow.close();
@@ -856,7 +919,7 @@ document.addEventListener("mouseup", (e) => {
 });
 
 // ---------------------------------------------------------------- start
-let trouble = null, watching = false;
+let trouble = null, watching = false, inBios = null;
 core.onFrame(float).catch(console.error);
 core.onCloseHeld(() => run(closeWindow)).catch(console.error);
 try {
@@ -866,6 +929,8 @@ try {
   state.from = from;
   state.mac = !state.sample && await core.home.running();
   if (state.mac) HOME = { id: "overview", reading: false };
+  if (!state.sample) inBios = await core.bios.back().catch(() => null);
+  state.bios.restarted = !!inBios?.restarted;
   if (from) past = [HOME];
   show(from ? { id: "return", reading: false } : HOME);
 } catch (error) {
@@ -883,6 +948,8 @@ async function afterStart() {
   if (!state.sample) lookForNews().catch(console.error);
   const told = state.sample ? null : await core.lastStick();
   if (told) await app.sheet({ ...told, buttons: [{ label: "OK", kind: "primary", value: null }] });
+  // After an hour or more they may have done something else in between. Then the first page asks.
+  if (inBios?.soon && !state.mac && !state.pc) await app.backFromBios(inBios);
 }
 
 /** Everything that this page knew is gone. A stick is made all the same, so the person sees here how it goes on. */

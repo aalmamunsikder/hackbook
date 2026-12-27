@@ -51,6 +51,11 @@ jobs:
         with: { workspaces: app }
       - name: Test
         run: cargo test --locked --workspace --no-fail-fast
+      # The tools for the list of reports from real PCs and for the daily look at the downloads. They need no network and are
+      # the same on every system.
+      - name: Test the tools for reports and downloads
+        if: always() && runner.os == 'Linux'
+        run: python3 tests/test_reports.py && python3 tests/test_drivers.py
       # A disk in a file plays the USB drive.
       - name: Erase and write a whole drive
         if: always() && runner.os == 'Windows'

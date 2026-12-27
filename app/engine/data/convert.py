@@ -33,8 +33,8 @@ EXTRACT = HERE / "sources" / "pci_ids_extract.json"
 REFERENCE = HERE.parents[2] / "OpCore-Simplify"
 APPLE_MODELS = HERE / "sources" / "apple_models_extract.json"
 APPLE_ALC = HERE / "sources" / "apple_alc_extract.json"
-COMMIT = "1e685980025c49a5203a54f19f70a2772be23782"
-AS_OF = "2026-12-25"
+COMMIT = "24b49b5f0f31ad69e57bab65fe302879bff27a3e"
+AS_OF = "2026-12-28"
 
 OCS = {"project": "OpCore Simplify", "url": "https://github.com/lzhoang2801/OpCore-Simplify", "version": COMMIT,
        "licence": "BSD-3-Clause, Copyright (c) 2024 lzhoang2601", "licenceFile": "LICENSE-OpCore-Simplify.txt"}
@@ -54,7 +54,7 @@ COUNTS = {
     "IntelCPUGenerations": (77, 77), "AMDCPUGenerations": (43, 43),
     "IntelGPUDeviceIDs": (58, 58), "NvidiaSupportedDeviceIDs": (245, 245), "AMDCodenames": (9, 9),
     "AtherosBluetoothIDs": (52, 52), "BroadcomBluetoothIDs": (99, 99), "IntelBluetoothIDs": (14, 14),
-    "BluetoothIDs": (221, 220), "InputIDs": (99, 99),
+    "RealtekBluetoothIDs": (116, 116), "BluetoothIDs": (337, 336), "InputIDs": (99, 99),
     "AtherosWiFiIDs": (13, 13), "BroadcomWiFiIDs": (21, 21), "IntelWiFiIDs": (87, 87),
     "rtw88WiFiIDs": (9, 9), "rtw89WiFiIDs": (12, 12), "WirelessCardIDs": (142, 142), "WirelessUSBIDs": (496, 485),
     "AppleIGBIDs": (38, 38), "AquantiaAqtionIDs": (17, 16), "AtherosE2200IDs": (7, 7), "BroadcomBCM57XXIDs": (34, 34),
@@ -589,7 +589,7 @@ def device_groups(pci, gpu, extract):
         "intelIch10Bridge": extract["ich10Bridges"], "intelX58HostBridge": extract["x58HostBridges"],
     }
     bluetooth = {"bluetoothIntel": "IntelBluetoothIDs", "bluetoothBroadcom": "BroadcomBluetoothIDs",
-                 "bluetoothAtheros": "AtherosBluetoothIDs"}
+                 "bluetoothAtheros": "AtherosBluetoothIDs", "bluetoothRealtek": "RealtekBluetoothIDs"}
     usb_groups = {name: pci[symbol] for name, symbol in bluetooth.items()}
     listed = {i for ids in usb_groups.values() for i in ids}
     usb_groups |= {
@@ -628,6 +628,8 @@ def device_groups(pci, gpu, extract):
                   "XHCI-unsupported. The reference does not have them.",
                   "bluetoothIntel leaves out 8087-07DA, which is in the reference: the Info.plist of "
                   "IntelBluetoothFirmware does not take it.",
+                  "bluetoothRealtek leaves out 0BDA-A728, which is in the reference: RealtekBluetoothFirmware 1.0.2 does "
+                  "not take it, and the next release will.",
                   "nvmeMakers has the PCI vendors whose storage controllers are all NVMe drives in pci.ids. Behind each is "
                   "what they list besides, so an id of theirs that is new to us counts as a drive."])
 

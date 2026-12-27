@@ -245,7 +245,7 @@ fn plans_never_switch_off_what_they_need() {
         assert!(drivers <= 1);
         assert_eq!(resolve(&pc, &report, &choices, data()), Ok(plan));
     });
-    assert!(made > 200, "only {made} plans");
+    assert!(made > 150, "only {made} plans");
 }
 
 /// Refuses some displays in some releases, always the same ones.

@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use hackbook_data::UsbGroup;
 use hackbook_types::{
     AudioPlan, BlockStrategy, Bus, Bytes, ChoiceSource, ConfigRequest, ConfigSetting, DarwinVersion, DeviceKey, Evidence, GpuVendor, GraphicsDriver, InputKind, KernelQuirk, KernelRange,
     KextId, KextTier, MacRelease, Message, MessageKey, Need, PropertyValue, RuleId,
@@ -156,7 +157,7 @@ pub(crate) fn choose<'a>(facts: &Facts<'a>, planning: bool) -> Result<Picks<'a>,
 
 /// Whether the catalogue has every bundle that this kext would bring. We write some ourselves.
 fn in_catalogue(facts: &Facts, pick: &Pick, map: &PickMap) -> bool {
-    let mut builds = pick.row.builds.iter().filter(|build| build.kernel.overlaps(&facts.target));
+    let mut builds = pick.row.builds.iter().filter(|build| facts.takes(build));
     builds.all(|build| {
         let Some(component) = &build.component else { return true };
         let mut used = build.bundles.iter().filter(|bundle| uses(bundle.policy, facts, map));
@@ -166,7 +167,11 @@ fn in_catalogue(facts: &Facts, pick: &Pick, map: &PickMap) -> bool {
 
 /// The extras and experiments that have something to do in this PC and can be had.
 fn offers(facts: &Facts, planning: bool) -> Vec<(KextId, Vec<DeviceKey>)> {
-    let extra = |row: &&KextRow| matches!(row.tier, KextTier::Optional | KextTier::Experimental);
+    let extra = |row: &&KextRow| match row.tier {
+        KextTier::Optional | KextTier::Experimental => true,
+        // Some touchpads get this driver by themselves, others only if the person asks.
+        _ => row.id == id("VoodooRMI") && facts.has_touch(Touch::SynapticsPerhaps),
+    };
     let there = |row: &KextRow, pick: &Pick| {
         let needed = row.requires.iter().filter_map(|kext| facts.table.row(kext));
         let mut all = needed.map(|row| Pick { row, ..pick.clone() }).chain([pick.clone()]);
@@ -234,7 +239,7 @@ fn rules<'a>(facts: &Facts<'a>, row: &'a KextRow, by_user: bool) -> Option<Pick<
 /// catalogue the answer is "maybe", and the rule decides alone.
 fn knows_device(facts: &Facts, row: &KextRow, hit: &Hit) -> bool {
     let Some(pci) = hit.id.and_then(|id| id.pci()).filter(|_| row.checks_device) else { return true };
-    let builds = row.builds.iter().filter(|build| build.kernel.overlaps(&facts.target));
+    let builds = row.builds.iter().filter(|build| facts.takes(build));
     let answers: Vec<_> = builds
         .filter_map(|build| {
             let meta = facts.input.catalogue.get(build.component.as_ref()?, &build.bundles.first()?.path);
@@ -435,13 +440,18 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
         // Many mainboards report such a keyboard without one, so this is only a hint.
         notices.push(Message::info("kexts.roundKeyboard"));
     }
-    if facts.has_touch(Touch::AlpsI2c) && !picks.contains_key(&id("AlpsHID")) {
+    if facts.is_i2c_unknown() || facts.has_touch(Touch::AlpsI2c) && !picks.contains_key(&id("AlpsHID")) {
         notices.push(Message::info("kexts.touchpadLimited"));
     }
-    let atheros = |id| facts.input.data.usb_in(hackbook_data::UsbGroup::BluetoothAtheros, id);
-    let no_driver = !picks.contains_key(&id("Ath3kBT"));
-    for device in profile.bluetooth.iter().filter(|d| no_driver && facts.is_on(&d.key) && d.id.and_then(|id| id.usb()).is_some_and(atheros)) {
-        notices.push(Message::info("kexts.bluetoothNoDriver").with("device", &device.name));
+    let chips = |group| {
+        let listed = move |usb| facts.input.data.usb_in(group, usb);
+        profile.bluetooth.iter().filter(move |d| facts.is_on(&d.key) && d.id.and_then(|id| id.usb()).is_some_and(listed))
+    };
+    if !picks.contains_key(&id("Ath3kBT")) {
+        notices.extend(chips(UsbGroup::BluetoothAtheros).map(|chip| Message::info("kexts.bluetoothNoDriver").with("device", &chip.name)));
+    }
+    if picks.contains_key(&id("RealtekBluetoothFirmware")) {
+        notices.extend(chips(UsbGroup::BluetoothRealtek).map(|chip| Message::info("kexts.bluetoothYoung").with("device", &chip.name)));
     }
     match facts.input.usb_map {
         None => notices.push(Message::info("kexts.usbNotMapped")),
@@ -449,6 +459,9 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
             let left_out = map.left_out + map.controllers.iter().map(|controller| controller.split_ports().1.len()).sum::<usize>();
             if left_out > 0 {
                 notices.push(Message::warning("kexts.usbPortsLeftOut").with("count", left_out));
+            }
+            if map.by_hand {
+                notices.push(Message::info("kexts.usbByHand"));
             }
         }
     }
@@ -508,6 +521,11 @@ fn requests(facts: &Facts, picks: &Picks) -> Vec<ConfigRequest> {
     // Asking the touchpad again and again always works. It only costs some battery.
     if has("VoodooI2C") && !facts.input.acpi.gpio_trackpad_ready.is_yes() {
         ask("VoodooI2C", "04.REQ-4", Verified, ConfigSetting::BootArgument("-vi2c-force-polling".into()));
+    }
+    if has("SimpleBCM") {
+        // Its driver starts ten seconds later. It may help against the panics of its issue 23, where a PC ran for three
+        // minutes with it and nobody waited longer. It costs only this time.
+        ask("SimpleBCM", "04.WIFI-7", Evidence::Uncertain, ConfigSetting::BootArgument("sbcmdelay=10000".into()));
     }
     if let Some(pick) = picks.get(&id("AirportBrcmFixup")) {
         for device in &pick.devices {

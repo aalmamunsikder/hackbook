@@ -96,7 +96,8 @@ fn network() -> Vec<NetworkRow> {
         ("1D6A-07B1", &[(17, N, N, "")]),
         ("10EC-8136", &[(17, Y, Y, "RealtekRTL8100")]),
         ("10EC-8137", &[(17, N, N, "")]),
-        ("8086-02F0", &[(17, N, Y, "itlwm"), (20, Y, Y, "AirportItlwm"), (24, N, Y, "itlwm"), (25, N, U, "itlwm")]),
+        ("8086-02F0", &[(17, N, Y, "itlwm"), (20, Y, Y, "AirportItlwm"), (24, N, Y, "itlwm")]),
+        ("8086-24FD", &[(17, N, Y, "itlwm"), (20, Y, Y, "AirportItlwm"), (24, N, Y, "itlwm"), (25, N, U, "itlwm")]),
         ("14E4-43A0", &[(17, Y, Y, ""), (23, N, N, "")]),
         ("14E4-43B1", &[(17, U, Y, "AirportBrcmFixup"), (23, N, N, "")]),
         ("14E4-4331", &[(17, Y, Y, ""), (20, U, Y, "AirportBrcmFixup"), (23, N, N, "")]),
@@ -140,6 +141,7 @@ pub fn data() -> HardwareData {
             (UsbGroup::BluetoothIntel, usbs(&["8087-0026"])),
             (UsbGroup::BluetoothBroadcom, usbs(&["0A5C-21E8"])),
             (UsbGroup::BluetoothAtheros, usbs(&["0CF3-3004"])),
+            (UsbGroup::BluetoothRealtek, usbs(&["0BDA-C822"])),
             (UsbGroup::BluetoothCsr, usbs(&["0A12-0001"])),
         ]
         .into(),

@@ -29,6 +29,14 @@ pub fn has_old_clocks(cpu: &CpuInfo, asus_laptop: bool) -> bool {
         }
 }
 
+/// From macOS 13.3 on, the drawing part of macOS takes a processor with F16C for one with AVX2 and crashes on
+/// these. RestrictEvents hides F16C with the word `f16c` (its README and pull request 12, about Ivy Bridge). The
+/// AMD families are our conclusion: they have the same two features. The first of them has no F16C, which changes nothing.
+pub fn is_taken_for_avx2(cpu: &CpuInfo) -> bool {
+    use crate::CpuGeneration as G;
+    !cpu.features.avx2.is_yes() && matches!(cpu.generation(), G::IvyBridge | G::AmdFamily15h | G::AmdFamily16h)
+}
+
 fn is_sold_as_core(cpu: &CpuInfo) -> bool {
     match cpu.sku.as_ref().map(|sku| sku.line) {
         // A name that we could not take apart. The words decide.
@@ -108,6 +116,21 @@ mod tests {
         // A line that we could not read says nothing. Then the words count.
         (cpu.sku, cpu.brand_raw) = (sku(SkuLine::Other), "Intel(R) Core(TM) i5-10400".into());
         assert!(!needs_processor_name(&cpu));
+    }
+
+    #[test]
+    fn processors_that_macos_takes_for_newer_ones() {
+        use CpuCodename as C;
+        for (codename, expected) in [
+            (C::IvyBridge, true), (C::IvyBridgeE, true), (C::AmdFamily15h, true), (C::AmdFamily16h, true),
+            (C::SandyBridge, false), (C::Lynnfield, false), (C::Haswell, false), (C::SummitRidge, false),
+        ] {
+            let mut cpu = cpu(codename, "Example");
+            assert_eq!(is_taken_for_avx2(&cpu), expected, "{codename:?}");
+            // The last AMD processors of these families have both.
+            cpu.features.avx2 = crate::Tri::Yes;
+            assert!(!is_taken_for_avx2(&cpu), "{codename:?}");
+        }
     }
 
     /// A report may leave out the vendor. The code name tells it.

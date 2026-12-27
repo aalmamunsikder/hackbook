@@ -15,8 +15,8 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
-use super::{raw, Answers, Child, Host, Hub};
-use crate::read::Scan;
+use super::{is_hub, raw, Answers, Child, Host, Hub};
+use crate::read::{Scan, DEEPEST};
 
 /// The fixed part, then up to 30 pipes.
 const LONGEST_CONNECTION: usize = offset_of!(USB_NODE_CONNECTION_INFORMATION_EX, PipeList) + 30 * size_of::<USB_PIPE_INFO>();
@@ -100,7 +100,7 @@ fn host(node: u32, hubs: Vec<Hub>) -> Host {
 }
 
 fn hub(node: u32, path: &[u16]) -> Hub {
-    let devices = children(node).into_iter().map(child).collect();
+    let devices = children(node).into_iter().map(|node| child(node, DEEPEST)).collect();
     let Some(handle) = Handle::open(path) else {
         return Hub { devices, ..Hub::default() };
     };
@@ -127,16 +127,22 @@ fn answers(hub: &Handle, port: u8, path: &[u16]) -> Answers {
     }
 }
 
-/// Of the ids, only those that say what a device can do. The others stay unread.
-fn child(node: u32) -> Child {
+/// Of the ids, only those that say what a device can do. The others stay unread. Below a hub are other devices, and
+/// below anything else its own parts. `deep`: how many hubs behind each other it still looks into.
+fn child(node: u32, deep: usize) -> Child {
     let mut classes = list(node, &DEVPKEY_Device_CompatibleIds);
-    for part in children(node).into_iter().filter(|part| is_on(*part, "USB")) {
-        classes.extend(list(part, &DEVPKEY_Device_CompatibleIds));
+    let below = children(node).into_iter().filter(|part| is_on(*part, "USB"));
+    let mut behind = Vec::new();
+    if is_hub(&classes) {
+        behind = below.filter(|_| deep > 0).map(|node| child(node, deep - 1)).collect();
+    } else {
+        classes.extend(below.flat_map(|part| list(part, &DEVPKEY_Device_CompatibleIds)));
     }
     Child {
         port: number(node, &DEVPKEY_Device_Address),
         name: one(node, &DEVPKEY_Device_BusReportedDeviceDesc),
         classes,
+        behind,
     }
 }
 

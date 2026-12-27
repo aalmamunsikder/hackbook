@@ -1,10 +1,11 @@
 //! Making a new stick: check, erase, write, read back (07, 7.5 and 7.6).
 
+use std::cell::Cell;
 use std::io;
 use std::time::{Duration, Instant};
 
 use hackbook_offline::Installer;
-use hackbook_types::{MessageKey, RelPath};
+use hackbook_types::{MacRelease, MessageKey, RelPath};
 use serde::{Deserialize, Serialize};
 
 use crate::contents::look;
@@ -15,7 +16,7 @@ use crate::marker::{Marker, MarkerState};
 use crate::progress::{Counter, Run, Step, StickEvent, Stop};
 use crate::rules::{partition_size, Room, AREA_KIND, LABEL, PART_KIND, PART_START};
 use crate::sticks::{random_uuid, Confirmed, Sticks, Task};
-use crate::write::{find_drive, Stick};
+use crate::write::{find_drive, lost, wait_for_loss, Stick};
 
 /// So long the system may take to show what we have just made.
 const SETTLE_LIMIT: Duration = Duration::from_secs(10);
@@ -23,6 +24,9 @@ const SETTLE_PAUSE: Duration = Duration::from_millis(200);
 /// The desktop opens a new volume by itself, maybe right before the stick is let go.
 const RELEASE_TRIES: u32 = 6;
 const RELEASE_PAUSE: Duration = Duration::from_millis(500);
+/// So long the system may take to tell that a stick is gone which it could not let go.
+const GONE_LIMIT: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 1000 });
+const GONE_PAUSE: Duration = Duration::from_millis(20);
 /// So much of the second partition may wait in the memory of the system.
 const AREA_UNFLUSHED: u64 = 32 << 20;
 
@@ -32,11 +36,25 @@ const AREA_UNFLUSHED: u64 = 32 << 20;
 #[serde(rename_all = "camelCase")]
 pub struct Made {
     pub what: MadeWhat,
+    /// `BuildInfo::id` of the startup files that are on it now. After a repair these can be other ones than the newest.
+    pub build_id: String,
+    pub release: MacRelease,
+    /// The whole installer of macOS is on it, so it needs no internet.
+    pub whole: bool,
     /// The stick can be pulled out. Otherwise the person has to eject it first.
     pub released: bool,
+    /// Everything was written and checked, and then the stick was gone before we let it go.
+    pub gone: bool,
+    /// It came and went before the job, something had to be written once more, or it did not answer in time. What is
+    /// on it was read back and is right, but the person must know.
+    pub unsteady: bool,
     /// Only after an update: the person had changed the startup files, so the old ones were
     /// kept on the stick in the folder with this name.
     pub kept_old: Option<String>,
+    /// Only after a repair: files that did not fit were moved to the folder with this name. They may be damaged.
+    pub aside: Option<String>,
+    /// Only after a repair: the guide or a program for macOS was lost, so it is not on the stick.
+    pub incomplete: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -59,10 +77,29 @@ impl Made {
             MadeWhat::RepairedNew => "usb.done.repairedNew",
             MadeWhat::RepairedOld => "usb.done.repairedOld",
         };
-        let kept = self.kept_old.is_some().then_some("usb.done.keptOld");
-        let eject = if self.released { "usb.done.released" } else { "usb.done.ejectFirst" };
-        [Some(what), kept, Some(eject)].into_iter().flatten().map(MessageKey::from_static).collect()
+        let all = [
+            Some(what),
+            // Pulling it out too early is the only thing that can still go wrong.
+            (!self.released).then_some("usb.done.ejectFirst"),
+            self.gone.then_some("usb.done.gone"),
+            self.unsteady.then_some("usb.done.unsteady"),
+            self.kept_old.is_some().then_some("usb.done.keptOld"),
+            self.aside.is_some().then_some("usb.done.setAside"),
+            self.incomplete.then_some("usb.done.incomplete"),
+            (self.released && !self.gone).then_some("usb.done.released"),
+        ];
+        all.into_iter().flatten().map(MessageKey::from_static).collect()
     }
+}
+
+/// How the job let go of the stick.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    Released,
+    /// The computer still holds it.
+    Held,
+    /// It is not there any more.
+    Gone,
 }
 
 impl Sticks {
@@ -79,7 +116,8 @@ impl Sticks {
         let _working = self.start_work()?;
         self.accept(&confirmed, Task::Erase)?;
         let mut state = StickState::NothingChanged;
-        self.new_stick(&confirmed, load, &Run { stop, listener }, &mut state).map_err(|problem| UsbError { problem, state })
+        let made = self.new_stick(&confirmed, load, &Run { stop, listener }, &mut state);
+        self.note_end(&confirmed.identity.hardware, made).map_err(|problem| UsbError { problem, state })
     }
 
     fn new_stick(
@@ -90,13 +128,7 @@ impl Sticks {
         state: &mut StickState,
     ) -> Result<Made, Problem> {
         run.step(Step::CheckFiles, Some(load.bytes()), |counter| load.check(counter))?;
-        let watch = run.step(Step::CheckStick, None, |_| {
-            let watch = self.free_stick(confirmed, load.needed())?;
-            if load.whole.is_some() {
-                self.drives.ask_for_area(&confirmed.identity).map_err(no_password)?;
-            }
-            Ok(watch)
-        })?;
+        let watch = run.step(Step::CheckStick, None, |_| self.free_stick(confirmed, load.needed()))?;
         // Held until the end, on every way out.
         let _awake = self.drives.keep_awake();
         let new = run.step(Step::Erase, None, |_| self.erase(confirmed, load.needed(), &*watch, state))?;
@@ -110,8 +142,20 @@ impl Sticks {
             let _ = stick.unmount();
         }
         written?;
-        let released = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, confirmed, load.whole.is_some())))?;
-        Ok(Made { what: MadeWhat::NewStick, released, kept_old: None })
+        let unsteady = stick.is_unsteady();
+        let ending = run.step(Step::Finish, None, |_| Ok(self.finish(&mut stick, confirmed, load.whole.is_some())))?;
+        Ok(Made {
+            what: MadeWhat::NewStick,
+            build_id: load.info().id.clone(),
+            release: load.info().release,
+            whole: load.whole.is_some(),
+            released: ending != Ending::Held,
+            gone: ending == Ending::Gone,
+            unsteady,
+            kept_old: None,
+            aside: None,
+            incomplete: false,
+        })
     }
 
     /// Checks that this is still the stick, begins to watch it, and unmounts its volumes.
@@ -120,6 +164,9 @@ impl Sticks {
         // First without a question: nobody should say yes to something that can't be done.
         self.recheck(confirmed, needed)?;
         self.drives.ask_first()?;
+        if needed.area > 0 {
+            self.drives.ask_for_area(&confirmed.identity).map_err(no_password)?;
+        }
         let drive = self.recheck(confirmed, needed)?;
         let watch = self.drives.watch(&drive);
         // Files can come at any time, also after the question was answered.
@@ -270,17 +317,11 @@ impl Sticks {
     }
 
     fn after_erase(&self, confirmed: &Confirmed, watch: &dyn Watch, problem: Problem) -> Problem {
-        if matches!(problem, Problem::Changed | Problem::NoService) {
+        if problem == Problem::NoService {
             return problem;
         }
-        if let Err(lost) = watch.still_there() {
-            return lost;
-        }
-        match self.drives.read() {
-            Err(_) => Problem::NoService,
-            Ok(now) if now.drives.iter().any(|drive| drive.identity.hardware == confirmed.identity.hardware) => Problem::Format,
-            Ok(_) => Problem::Removed,
-        }
+        let gone = || lost(&*self.drives, watch, &confirmed.identity.hardware, &confirmed.service);
+        wait_for_loss(gone).unwrap_or(if problem == Problem::Changed { problem } else { Problem::Format })
     }
 
     pub(crate) fn stick<'a>(&'a self, confirmed: &Confirmed, watch: &'a dyn Watch, volume: (String, String)) -> Stick<'a> {
@@ -292,16 +333,22 @@ impl Sticks {
             volume: volume.0,
             uuid: volume.1,
             mounted: None,
+            unsteady: Cell::new(self.has_left(&confirmed.identity.hardware)),
+            errors: self.drives.errors(&confirmed.identity.hardware.block),
+            lost: Cell::new(None),
+            waited: Cell::new(false),
         }
     }
 
     /// Everything is written and checked. If this fails, the person ejects the stick. `whole`: there is a second partition.
-    pub(crate) fn finish(&self, stick: &mut Stick<'_>, confirmed: &Confirmed, whole: bool) -> bool {
-        if stick.unmount().is_err() {
-            return false;
+    pub(crate) fn finish(&self, stick: &mut Stick<'_>, confirmed: &Confirmed, whole: bool) -> Ending {
+        match stick.unmount() {
+            Ok(()) => {}
+            Err(Problem::Removed) => return Ending::Gone,
+            Err(_) => return held(stick.watch),
         }
         if !whole {
-            return self.drives.release(&confirmed.identity).is_ok();
+            return if self.drives.release(&confirmed.identity).is_ok() { Ending::Released } else { held(stick.watch) };
         }
         // The volume with the installer is one that the desktop may open by itself.
         for _ in 0..RELEASE_TRIES {
@@ -309,17 +356,32 @@ impl Sticks {
                 let _ = self.drives.unmount(&volume.object);
             }
             if self.drives.release(&confirmed.identity).is_ok() {
-                return true;
+                return Ending::Released;
+            }
+            if stick.watch.is_gone() {
+                return Ending::Gone;
             }
             std::thread::sleep(RELEASE_PAUSE);
         }
-        false
+        held(stick.watch)
     }
 
     fn volumes(&self, confirmed: &Confirmed) -> Vec<Volume> {
         let drives = self.drives.read().map(|reading| reading.drives).unwrap_or_default();
         find_drive(&drives, &confirmed.identity.hardware).map(|drive| drive.volumes.clone()).unwrap_or_default()
     }
+}
+
+/// The system could not let the stick go. Maybe because it is gone, and it says so only a moment later.
+fn held(watch: &dyn Watch) -> Ending {
+    let start = Instant::now();
+    while !watch.is_gone() {
+        if start.elapsed() > GONE_LIMIT {
+            return Ending::Held;
+        }
+        std::thread::sleep(GONE_PAUSE);
+    }
+    Ending::Gone
 }
 
 /// The new partitions.
@@ -377,10 +439,7 @@ fn write_all(stick: &mut Stick<'_>, area: Option<OpenArea<'_>>, load: &Load<'_>,
         counter.check()?;
         // Only now: a stick that is pulled out before must never count as finished.
         stick.mount(false)?;
-        stick.write_marker(&complete)?;
-        stick.flush()?;
-        stick.mount(true)?;
-        stick.has_marker(&complete)?;
+        stick.finish_with(&complete)?;
         counter.check()
     })
 }
@@ -422,6 +481,7 @@ fn compare(stick: &Stick<'_>, area: &mut dyn Area, installer: &Installer, counte
         found.resize(bytes.len(), 0);
         let mut is_right = |area: &mut dyn Area| area.get(at, &mut found).is_ok() && found == bytes;
         if !is_right(area) {
+            stick.unsteady.set(true);
             area.put(at, bytes).and_then(|()| area.flush()).map_err(|_| stick.reason(Problem::Verify))?;
             if !is_right(area) {
                 return Err(stick.reason(Problem::Verify));

@@ -113,7 +113,7 @@ impl FullFetcher<'_> {
             return Ok(found);
         }
         let mut meter = Meter::start(progress, self.clock, FetchStage::Recovery, None, None);
-        let result = self.loader().with_retries(cancel, |tries| self.once(macos, tries, &mut meter, cancel));
+        let result = self.loader().with_patience(cancel, &mut meter, |tries, meter| self.once(macos, tries, meter, cancel));
         meter.finish(result).map_err(|error| named(macos, error))
     }
 
@@ -190,7 +190,10 @@ impl FullFetcher<'_> {
     fn once(&self, macos: MacRelease, tries: &mut Tries, meter: &mut Meter<'_>, cancel: &Cancel) -> Result<VerifiedFull, FetchError> {
         let offer = self.ask(macos, cancel)?;
         let list = Chunklist::without_signature(&offer.parts)?;
+        tries.answered = true;
         meter.set_total(offer.size);
+        // What is here is read once more now, and that can take a while.
+        meter.go_on();
         let part = self.part(&offer.parts);
         take_back(&part, PACKAGE);
         self.loader().fill(&list, Request::get(&offer.file), &part, tries, meter, cancel)?;

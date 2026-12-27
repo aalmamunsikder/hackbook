@@ -73,6 +73,19 @@ fn processor_names_that_macos_does_not_know() {
     assert!(!has(&Pc::desktop(BigSur).plan(), "RestrictEvents"));
 }
 
+/// `config` writes the word that keeps macOS 13.3 and newer from crashing, and the kext has to be there for it.
+#[test]
+fn processors_that_macos_takes_for_newer_ones() {
+    let has_events = |brand: &str, codename, release| {
+        let mut pc = Pc::new(FormFactor::Desktop, brand, codename, release);
+        pc.profile.cpu.features.avx2 = Tri::No;
+        has(&pc.plan(), "RestrictEvents")
+    };
+    let ivy = "Intel(R) Core(TM) i7-3770 CPU @ 3.40GHz";
+    assert!(has_events(ivy, CpuCodename::IvyBridge, Ventura) && has_events(ivy, CpuCodename::IvyBridgeE, Ventura));
+    assert!(!has_events(ivy, CpuCodename::IvyBridge, Monterey) && !has_events(ivy, CpuCodename::SandyBridge, Ventura));
+}
+
 #[test]
 fn unknown_facts_take_the_safe_side() {
     // 00, C13: only a clear "no" leaves ECEnabler out.
@@ -138,15 +151,16 @@ fn network_messages() {
 /// The last page must not say the same card's limits three times.
 #[test]
 fn an_intel_wifi_card_has_one_note() {
-    let notes = |release, cable: Option<&str>| -> Vec<(String, Severity)> {
-        let mut pc = Pc::laptop(release).net(3, NetKind::WiFi, "8086-02F0");
+    let notes_of = |card: &str, release, cable: Option<&str>| -> Vec<(String, Severity)> {
+        let mut pc = Pc::laptop(release).net(3, NetKind::WiFi, card);
         if let Some(id) = cable {
             pc = pc.net(4, NetKind::Ethernet, id);
         }
         let plan = pc.plan();
-        let about = plan.notices.iter().filter(|n| n.args.get("device").is_some_and(|name| name.contains("8086-02F0")));
+        let about = plan.notices.iter().filter(|n| n.args.get("device").is_some_and(|name| name.contains(card)));
         about.map(|n| (n.key.to_string(), n.severity)).collect()
     };
+    let notes = |release, cable| notes_of("8086-02F0", release, cable);
     let one = |key: &str, severity| vec![(format!("kexts.{key}"), severity)];
     assert_eq!(notes(Catalina, None), one("wifiAfterwards", Severity::Warning));
     assert_eq!(notes(Ventura, None), one("airdropNo", Severity::Info));
@@ -155,7 +169,8 @@ fn an_intel_wifi_card_has_one_note() {
     assert_eq!(notes(Sequoia, Some("10EC-8168")), one("wifiAfterwards", Severity::Info));
     // A socket without a driver is no help.
     assert_eq!(notes(Sequoia, Some("10EC-8137")), one("wifiAfterwards", Severity::Warning));
-    assert_eq!(notes(Tahoe, None), one("wifiMaybeAfterwards", Severity::Warning));
+    assert_eq!(notes(Tahoe, None), one("wifiAfterwards", Severity::Warning));
+    assert_eq!(notes_of("8086-24FD", Tahoe, None), one("wifiMaybeAfterwards", Severity::Warning));
 }
 
 /// Nothing works in the installer, so the person needs an adapter, and a cable is no help.

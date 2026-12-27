@@ -7,6 +7,9 @@
 //! PortCheck::start_with(scan, used)   then update(scan) again and again
 //! PortCheck::sockets()        what the person sees
 //! PortCheck::outcome(all)     the map for HackbookUSB.kext
+//!
+//! PortCheck::start_choice()   or choice_from(map): what the person changes by hand
+//! PortCheck::map_of(choice)   the map of it
 //! ```
 
 mod check;
@@ -15,6 +18,6 @@ mod read;
 #[cfg(any(windows, hackbook_check_windows, test))]
 mod windows;
 
-pub use hackbook_kexts::{UsbMap, MAX_PORTS};
-pub use check::{Outcome, PortCheck, Socket, SocketKind, Used};
-pub use read::{read, Controller, Firmware, Plugged, Port, PortKey, Scan};
+pub use hackbook_kexts::{ControllerMatch, UsbMap, UsbPlug, MAX_PORTS};
+pub use check::{Choice, HandController, HandRow, InMap, Locked, Outcome, Place, Plug, PortCheck, Reach, Socket, SocketKind, Switch, Used};
+pub use read::{read, Behind, Controller, DeviceKind, Firmware, Plugged, Port, PortKey, Scan};

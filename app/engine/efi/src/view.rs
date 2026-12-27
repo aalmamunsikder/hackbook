@@ -236,6 +236,10 @@ pub(crate) fn item_name(place: &str, entry: Entry<'_>, index: usize) -> String {
 /// Title and sentence of a value with a name that everybody can choose.
 fn free_words(path: &[Step]) -> Option<(&'static str, &'static str)> {
     let Some(Step::Key(key)) = path.last() else { return None };
+    // `framebuffer-con1-type`: the same words for each of the six places.
+    let place = key.strip_prefix("framebuffer-con").and_then(|rest| rest.strip_prefix(['0', '1', '2', '3', '4', '5']));
+    let any = place.map(|rest| format!("framebuffer-con*{rest}"));
+    let key = any.as_ref().unwrap_or(key);
     let place = pattern(path);
     let list = if place.starts_with("NVRAM/Add/") { words::NVRAM } else if place.starts_with("DeviceProperties/Add/") { words::DEVICE } else { return None };
     list.iter().find(|(name, ..)| name.eq_ignore_ascii_case(key)).map(|(_, title, note)| (*title, *note))

@@ -7,6 +7,7 @@ use std::path::Path;
 use hackbook_config::check::referenced_files;
 use hackbook_config::plist;
 use hackbook_config::schema::{Node, OcConfig};
+use hackbook_config::variants::VariantId;
 use hackbook_types::*;
 
 use super::world::*;
@@ -52,6 +53,43 @@ fn a_drive_that_crashes_macos_is_hidden_in_the_finished_folder() {
     let own = TestPc::with_a_crashing_drive(true).plan_as(&net, &Run::quiet()).unwrap_or_else(|error| panic!("{:?}", error.details()));
     let table = own.plan().tables.iter().find(|table| hides(&table.bytes)).unwrap();
     assert!(table.bytes.windows(4).any(|part| part == b"XDSM"));
+}
+
+/// macOS doesn't give out the tables, so the repair for a PC that wakes up by itself is in the files before anybody needs it.
+#[test]
+fn the_repair_for_sleep_waits_in_the_finished_folder() {
+    const TABLE: &str = "EFI/OC/ACPI/SSDT-PRW.aml";
+    let net = Net::new();
+    let build = |pc: &TestPc| {
+        let prepared = pc.plan_as(&net, &Run::quiet()).unwrap_or_else(|error| panic!("{:?}", error.details()));
+        let result = net.build(&prepared, &Run::quiet()).unwrap_or_else(|stopped| panic!("{:?}", stopped.error.details()));
+        let settings = config(&fs::read(result.build.folder.join(BuildPlan::CONFIG_PATH)).unwrap());
+        let table = fs::read(result.build.folder.join(TABLE)).ok();
+        let offered = prepared.summary().variants.iter().any(|variant| variant.id == VariantId::StayAsleep);
+        (settings, table, offered)
+    };
+    let named = |settings: &OcConfig| {
+        let tables = settings.ACPI.Add.iter().filter(|table| table.Path == "SSDT-PRW.aml").map(|table| table.Enabled);
+        let patches = settings.ACPI.Patch.iter().filter(|patch| patch.Find.windows(4).any(|part| part == b"GPRW"));
+        (tables.collect::<Vec<_>>(), patches.map(|patch| patch.Enabled).collect::<Vec<_>>())
+    };
+    let mut pc = TestPc::intel_desktop();
+    let (usual, table, offered) = build(&pc);
+    assert_eq!((named(&usual), table, offered), ((vec![], vec![]), None, false), "nothing wakes this one");
+
+    pc.tables = super::firmware::intel_desktop_that_wakes();
+    let (waits, prepared, offered) = build(&pc);
+    assert_eq!((named(&waits), offered), ((vec![false], vec![false]), true));
+    // Nothing else is another one because of it.
+    let mut same = waits.clone();
+    same.ACPI = usual.ACPI.clone();
+    assert!(same == usual);
+    assert_eq!(waits.ACPI.Add.iter().filter(|table| table.Enabled).collect::<Vec<_>>(), usual.ACPI.Add.iter().collect::<Vec<_>>());
+
+    pc.extras.variants = vec![VariantId::StayAsleep];
+    let (asked, table, offered) = build(&pc);
+    assert_eq!((named(&asked), offered), ((vec![true], vec![true]), false));
+    assert!(table.is_some() && table == prepared, "it is the same table");
 }
 
 #[test]

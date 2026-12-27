@@ -409,8 +409,8 @@ fn is_for(id: Id, change: &str) -> bool {
     let Ok(change) = change.parse::<VariantId>() else { return false };
     matches!(
         (id, change),
-        (Id::Picture, V::FastGraphicsMemory | V::SecondScreenA | V::SecondScreenB | V::NextPlatformId)
-            | (Id::Sound, V::Driver(Extra::SimpleHda))
+        (Id::Picture, V::FastGraphicsMemory | V::SecondScreenA | V::SecondScreenB | V::NextPlatformId | V::HdmiSockets | V::GraphicsTiles)
+            | (Id::Sound, V::Driver(Extra::SimpleHda) | V::HdmiSockets)
             | (Id::Internet, V::Driver(Extra::ForbiddenItlwm | Extra::SimpleBcm | Extra::AirPortRtw89 | Extra::Feixiao | Extra::OldAtheros))
             | (Id::Usb, V::FreshUsb | V::Driver(Extra::AmdUsb))
             | (Id::Sleep, V::StayAsleep)
@@ -462,7 +462,9 @@ pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
     let key = case.key.map_or_else(|| "Tap the key for the list of drives".to_owned(), |key| format!("Tap {key}"));
     let from_the_stick = step("Start macOS from the stick", format!("{key} when the screen goes dark, and choose it."));
     let put = || step("Put the new files on the stick", "Hackbook leads you there after it has made them.".into());
-    let mut cards: Vec<Card> = case.tries.iter().filter(|one| !one.used && is_for(check.id, &one.id)).map(|one| Card {
+    // Tahoe has no driver for the sound of a screen, so there this is only about the picture.
+    let silent = |one: &Try| check.id == Id::Sound && case.release >= Release::Tahoe && one.id == VariantId::HdmiSockets.to_string();
+    let mut cards: Vec<Card> = case.tries.iter().filter(|one| !one.used && is_for(check.id, &one.id) && !silent(one)).map(|one| Card {
         icon: check.icon,
         title: one.title.clone(),
         text: one.body.clone(),
@@ -524,11 +526,11 @@ pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
         Id::Internet => {
             let heliport = check.ask.steps.first().is_some_and(|first| first.title.contains("HeliPort"));
             let first = if heliport {
-                step("Get HeliPort", "Connect a cable or your phone, open github.com/OpenIntelWireless/HeliPort and choose Releases. Move the app to Applications and open it.".into())
+                step("Get HeliPort", "Connect a cable or an iPhone, open github.com/OpenIntelWireless/HeliPort and choose Releases. Move the app to Applications and open it.".into())
             } else {
                 step("Look at the top right of the screen", "If the Wi-Fi sign is there, click it and turn Wi-Fi on.".into())
             };
-            ("Let's get the Wi-Fi working", "Until it works, a cable or your phone brings macOS online.".into(), vec![
+            ("Let's get the Wi-Fi working", "Until it works, a cable or an iPhone brings macOS online. An Android phone needs an extra driver in macOS.".into(), vec![
                 first,
                 step("Turn the PC off, not only restart it", "Wait ten seconds, then turn it on again. Windows can leave Wi-Fi and Bluetooth in a state that macOS can't use.".into()),
                 step("Start macOS from the stick", "If the Wi-Fi works then, open Start without the stick once more, so that the drive gets the same files.".into()),
@@ -539,8 +541,8 @@ pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
                 cards.insert(0, Card {
                     icon: "usb",
                     title: "Check the USB sockets".into(),
-                    text: "macOS has to know every socket of this PC. Plug a stick into each one here, and Hackbook makes files that fit.".into(),
-                    button: "Check USB Ports...",
+                    text: "macOS has to know every socket of this PC. Plug a stick into each one here, or choose the ports yourself, and Hackbook makes files that fit.".into(),
+                    button: "Check or Choose USB Ports...",
                     act: Act::Ports,
                 });
             }
@@ -556,7 +558,7 @@ pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
                     icon: "usb",
                     title: "Check the USB sockets".into(),
                     text: "A socket that macOS does not know is the usual reason for trouble with sleep.".into(),
-                    button: "Check USB Ports...",
+                    button: "Check or Choose USB Ports...",
                     act: Act::Ports,
                 });
             }
@@ -716,12 +718,29 @@ mod tests {
     fn a_try_belongs_to_one_check_or_none() {
         let checks = [Id::Picture, Id::Sound, Id::Internet, Id::Usb, Id::Sleep, Id::Account, Id::Start];
         let count = |change: &str| checks.iter().filter(|id| is_for(**id, change)).count();
-        for change in ["driver:SimpleHDA", "driver:ForbiddenItlwm", "stayAsleep", "freshUsb", "fastGraphicsMemory", "driver:GenericUSBXHCI"] {
+        for change in ["driver:SimpleHDA", "driver:ForbiddenItlwm", "stayAsleep", "freshUsb", "fastGraphicsMemory", "driver:GenericUSBXHCI", "graphicsTiles"] {
             assert_eq!(count(change), 1, "{change}");
         }
+        // The kind of a socket decides on the picture and on the sound.
+        assert!(is_for(Id::Picture, "hdmiSockets") && is_for(Id::Sound, "hdmiSockets") && count("hdmiSockets") == 2);
         for change in ["otherMemorySettings", "soundLayout:7", "pciAddresses", "nonsense"] {
             assert_eq!(count(change), 0, "{change}");
         }
+    }
+
+    /// The sound of a screen comes only through a socket that macOS takes for HDMI.
+    #[test]
+    fn no_sound_from_a_screen_has_its_own_change() {
+        let tries = ["hdmiSockets", "graphicsTiles"].map(|id| Try {
+            id: id.into(), title: id.into(), body: String::new(), purpose: String::new(), symptom: String::new(), symptom_text: String::new(), used: false,
+        });
+        let cards = |id, release| {
+            let case = Case { release, chip: None, key: None, sounds: &[], sound: None, tries: &tries, monitor: Vec::new(), ports: false, here: None, windows: false };
+            fix(&one(id, release), &Answers::default(), &case).cards.into_iter().map(|card| card.title).collect::<Vec<_>>()
+        };
+        assert_eq!(cards(Id::Sound, Release::Sequoia), ["hdmiSockets"]);
+        assert!(cards(Id::Sound, Release::Tahoe).is_empty());
+        assert_eq!(cards(Id::Picture, Release::Tahoe), ["hdmiSockets", "graphicsTiles"]);
     }
 
     /// An older Hackbook has saved less, and a newer one may save more.

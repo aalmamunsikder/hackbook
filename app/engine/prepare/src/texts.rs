@@ -686,6 +686,12 @@ pub const TEXTS: &[Text] = &[
         "Please try again. If it happens again, look for a newer version of this app.",
     ),
     t(
+        "build.checkerDidNotRun",
+        "The files could not be checked",
+        "Our check program did not give an answer, so the files were not saved. A virus scanner may have stopped it, or programs may not start in Hackbook's own folder.",
+        "Please try again. If it happens again, allow Hackbook in your virus scanner.",
+    ),
+    t(
         "build.damagedPart",
         "A download was changed",
         "{name} is not the same file any more as after the download, so we did not use it.",
@@ -782,6 +788,18 @@ pub const TEXTS: &[Text] = &[
         "Your PC has a mistake in its own description",
         "Some names in it are there twice. We could not correct all of them. macOS can often start all the same.",
         "If macOS does not start, look for a newer BIOS from the maker of your PC.",
+    ),
+    t(
+        "acpi.fieldsNotCertain",
+        "We could not read all of your PC's own description",
+        "A part of it seems to be missing, or we did not understand it. It is possible that macOS does not start.",
+        "If that happens, look for a newer BIOS from the maker of your PC, or send us the report.",
+    ),
+    t(
+        "acpi.partTooEarly",
+        "Some parts of your PC may not work in macOS",
+        "There was a mistake in your PC's own description. We corrected it so that macOS can start. But macOS may skip a whole section of the description, and then everything in that section is missing.",
+        "If something does not work, look for a newer BIOS from the maker of your PC.",
     ),
     t(
         "acpi.brightnessLimited",
@@ -917,6 +935,12 @@ pub const TEXTS: &[Text] = &[
         "Use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS. Or go back and choose macOS Ventura.",
     ),
     t(
+        "kexts.wifiRemovedTry",
+        "Apple removed support for your Wi-Fi card",
+        "{device} does not work in {macos} by itself. A young driver can bring it back. We left it out, because one person reports that macOS restarted again and again with it, one or two minutes after each start.",
+        "While installing, use a USB network adapter made for Mac, or a network cable if your socket for it works in macOS. Once macOS runs, you can try the driver: look under What do you see? in your startup files. Or go back and choose macOS Ventura.",
+    ),
+    t(
         "kexts.wifiAfterPatches",
         "Wi-Fi works only after one more step",
         "Apple removed the driver for {device}. OpenCore Legacy Patcher brings it back together with the graphics.",
@@ -925,25 +949,25 @@ pub const TEXTS: &[Text] = &[
     t(
         "kexts.wifiAfterwards",
         "Wi-Fi works only after installing",
-        "The installer can't use {device}. Afterwards you connect with a small free app called HeliPort, because the normal Wi-Fi menu does not work with it. AirDrop will not work.",
+        "The installer can't use {device}. Afterwards you connect with a small free app called HeliPort, because the normal Wi-Fi menu does not work with it. The usual driver has no AirDrop. A test driver can do it with newer Intel cards (AX200 and later).",
         "Have a USB network adapter made for Mac ready, or a network cable if your socket for it works in macOS. Install HeliPort when macOS is running.",
     ),
     t(
         "kexts.wifiMaybeAfterwards",
         "Wi-Fi may not work",
-        "The installer can't use {device}, and we can't tell whether it works afterwards. If it does, you connect with a small free app called HeliPort. AirDrop will not work.",
+        "The installer can't use {device}, and we can't tell whether it works afterwards. If it does, you connect with a small free app called HeliPort. The usual driver has no AirDrop.",
         "Have a USB network adapter made for Mac ready, or a network cable if your socket for it works in macOS.",
     ),
     t(
         "kexts.wifiSonoma",
         "Wi-Fi works with limits",
-        "AirDrop will not work with {device}. From macOS 14.4 on, iMessage and FaceTime may not work either, as the project behind the driver reports. We can't tell whether the installer can use this Wi-Fi.",
+        "The usual driver for {device} has no AirDrop. From macOS 14.4 on, iMessage and FaceTime may not work either, as the project behind the driver reports. We can't tell whether the installer can use this Wi-Fi.",
         "Have a USB network adapter made for Mac ready, or a network cable if your socket for it works in macOS.",
     ),
     t(
         "kexts.airdropNo",
-        "AirDrop will not work",
-        "It does not work with {device}. Normal Wi-Fi is not affected.",
+        "Wi-Fi works without AirDrop",
+        "The usual driver for {device} has no AirDrop. Normal Wi-Fi is not affected.",
         "",
     ),
     t(
@@ -1025,6 +1049,12 @@ pub const TEXTS: &[Text] = &[
         "Keep a USB mouse ready.",
     ),
     t(
+        "kexts.bluetoothYoung",
+        "Bluetooth is an experiment",
+        "The driver for {device} is new and was tried with only a few chips. Hackbook adds it.",
+        "Keep a mouse and a keyboard with a cable ready. If macOS does not start, turn off the drivers whose names begin with Realtek in your startup files.",
+    ),
+    t(
         "kexts.bluetoothNoDriver",
         "Bluetooth will not work",
         "We have no driver for {device} in this macOS.",
@@ -1035,6 +1065,12 @@ pub const TEXTS: &[Text] = &[
         "Some USB ports may not work yet",
         "macOS can use only a part of the ports until each of them was checked once.",
         "For the installation, use the ports directly on the PC. You can check the ports later.",
+    ),
+    t(
+        "kexts.usbByHand",
+        "You chose the USB ports yourself",
+        "If the keyboard or the stick does nothing in macOS, use a socket that you left on.",
+        "If that does not help, choose Use Automatic on the page USB Ports and make new files. Try them from the stick before you copy them to the drive.",
     ),
     t(
         "kexts.usbPortsLeftOut",
@@ -1292,7 +1328,7 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "config.change.otherMemorySettings",
-        "Other settings for the memory",
+        "Other startup settings",
         "Uses another set of settings for the memory while macOS starts. Some PCs start only with it.",
         "",
     ),
@@ -1304,8 +1340,8 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "config.change.flipVirtualMap",
-        "One more setting for the memory",
-        "Changes a single setting for the memory. Try it if the other settings for the memory did not help.",
+        "One more startup setting",
+        "Changes a single setting for the memory. Try it if Other startup settings did not help.",
         "",
     ),
     t(
@@ -1437,14 +1473,14 @@ pub const TEXTS: &[Text] = &[
     t(
         "config.change.driverForbiddenItlwm",
         "Another driver for Intel Wi-Fi",
-        "Puts your Wi-Fi into the usual menu of macOS, without HeliPort. Its author has tried it on one computer.",
+        "Puts your Wi-Fi into the usual menu of macOS, without HeliPort, and AirDrop can work with newer Intel cards (AX200 and later). People report that it works on several cards, but it is still a test version.",
         "If macOS does not start with it, go back to the files from before.",
     ),
     t(
         "config.change.driverSimpleBcm",
         "A driver for your Broadcom Wi-Fi",
-        "Brings back the Wi-Fi that Apple removed in macOS Sonoma. The driver is young.",
-        "If macOS does not start with it, go back to the files from before.",
+        "Brings back the Wi-Fi that Apple removed in macOS Sonoma. The driver is young, and one person reports that macOS restarted again and again with it, one or two minutes after each start. Wi-Fi comes about ten seconds later than usual.",
+        "If macOS does not start or restarts by itself, go back to the files from before, even if all went well at first.",
     ),
     t(
         "config.change.driverAirPortRtw89",

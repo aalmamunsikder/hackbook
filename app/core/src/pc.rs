@@ -5,7 +5,7 @@
 
 use crate::report::{Graphics, Part, PartKind, Report, Tone, Verdict};
 pub use crate::rows::Missing;
-use crate::rows::{note, start, NOT_HERE};
+use crate::rows::{note, start, NOT_HERE, NO_DEEP_SLEEP};
 use crate::versions::{Choice, Release};
 pub use crate::words::Question;
 use crate::words::{in_one, listed, no_text, says, short, words_for, words_of, Words};
@@ -195,7 +195,7 @@ pub fn check(root: &Path) -> Result<Pc, String> {
     #[cfg(windows)]
     let found = {
         let _ = root;
-        hackbook_detect::detect_windows()
+        hackbook_detect::detect_windows().map(with_deep_sleep)
     };
     #[cfg(not(windows))]
     let found = {
@@ -205,6 +205,18 @@ pub fn check(root: &Path) -> Result<Pc, String> {
         hackbook_detect::detect_linux(root)
     };
     from_detection(found.map_err(|e| format!("This PC could not be checked. {e}."))?)
+}
+
+/// Windows gives every program the tables of the firmware, so no password is needed. What can't be read stays not known.
+#[cfg(windows)]
+fn with_deep_sleep(mut found: Detection) -> Detection {
+    use hackbook_types::{DeepSleep, Fact};
+    let tables = hackbook_host::AdminTables::of_this_app().and_then(|admin| admin.ask(&|| false));
+    let sleep = tables.map_or(DeepSleep::Unknown, |read| hackbook_acpi::deep_sleep(&read.tables));
+    if sleep != DeepSleep::Unknown {
+        found.profile.firmware.deep_sleep = Fact::measured(sleep, "acpi");
+    }
+    found
 }
 
 /// Applies the rules of today, also to a report that was saved earlier.
@@ -243,13 +255,14 @@ fn plan(profile: &HardwareProfile, compat: &CompatReport, data: &HardwareData, r
 /// Warnings that mean this is not the PC to check.
 const WRONG_PC: [&str; 2] = ["compat.realMac", "compat.virtualMachine"];
 /// Warnings about the whole PC. The others are shown with the part, the drive or the version that they are about.
-const ABOUT_THE_PC: [&str; 7] = [
+const ABOUT_THE_PC: [&str; 8] = [
     "compat.legacyStart",
     "compat.repairSystem",
     "compat.server",
     "compat.surface",
     "compat.screenOnCard",
     "compat.keplerUnstable",
+    "compat.cameraNo",
     // macOS uses every drive of this kind, not only the one that it is on.
     "compat.drive.samsung970",
 ];
@@ -572,7 +585,7 @@ impl Pc {
             asks_shape: self.asks_shape(),
             asks_cores: self.asks_cores,
             cores: self.told_cores(),
-            notes: self.compat.warnings.iter().filter(|w| ABOUT_THE_PC.contains(&w.key.as_str()) && !told(w)).map(|w| self.says(w, main)).collect(),
+            notes: self.compat.warnings.iter().filter(|w| ABOUT_THE_PC.contains(&w.key.as_str()) && !told(w)).map(|w| self.says(w, main)).chain(self.young_bluetooth(main)).collect(),
             missing,
             limit: if verdict == Verdict::Blocked { None } else { no_stick(CAN_MAKE_STICKS) },
             displays: self.displays_in_words(main),
@@ -674,17 +687,19 @@ fn outlook(parts: &[Part], missing: Option<&Missing>) -> String {
         PartKind::Sound => "the sound",
         PartKind::Cable => "the network cable",
         PartKind::Wifi => "Wi-Fi",
+        PartKind::Sleep => "sleep",
     };
     let limits: Vec<_> = parts.iter().filter(|p| matches!(p.tone, Tone::Care | Tone::Bad)).collect();
     let unknown: Vec<_> = parts.iter().filter(|p| p.tone == Tone::Plain && p.model != NOT_HERE).map(|p| name(&p).to_owned()).collect();
     let mut says = Vec::new();
     match limits.as_slice() {
         [] => {}
+        [one] if one.kind == PartKind::Sleep && one.model == NO_DEEP_SLEEP && unknown.is_empty() && missing.is_none() => says.push("Everything should work except sleep.".into()),
         [one] => {
             let verb = if matches!(one.kind, PartKind::Gpu | PartKind::Drive) { "need" } else { "needs" };
             says.push(format!("{} {verb} attention.", start(name(one))));
         }
-        many => says.push(format!("{} parts need attention.", ["Two", "Three", "Four", "Five", "Six"][many.len().min(6) - 2])),
+        many => says.push(format!("{} parts need attention.", ["Two", "Three", "Four", "Five", "Six", "Seven"][many.len().min(7) - 2])),
     }
     if !unknown.is_empty() {
         says.push(format!("We can't tell yet about {}.", listed(&unknown)));
@@ -708,6 +723,7 @@ fn outlook(parts: &[Part], missing: Option<&Missing>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Note;
 
     #[test]
     fn a_system_without_a_check_says_so_before_the_start() {
@@ -716,6 +732,17 @@ mod tests {
             assert!(!here.check && !here.build);
             assert_eq!(here.note, Some(no_check()));
         }
+    }
+
+    #[test]
+    fn a_laptop_without_deep_sleep_is_told_in_one_sentence() {
+        let row = |kind, model: &str, tone| Part { kind, title: String::new(), model: model.into(), answer: String::new(), tone, note: Note { title: String::new(), body: String::new(), caution: false } };
+        let says = |gpu, model: &str| outlook(&[row(PartKind::Cpu, "", Tone::Good), row(PartKind::Gpu, "", gpu), row(PartKind::Sleep, model, Tone::Care)], None);
+        assert_eq!(says(Tone::Good, NO_DEEP_SLEEP), "Everything should work except sleep. This is a prediction, not a test result.");
+        // Not everything: the graphics are not known, or nobody can tell about the sleep.
+        assert!(says(Tone::Plain, NO_DEEP_SLEEP).starts_with("Sleep needs attention. We can't tell yet about the graphics."));
+        assert!(says(Tone::Good, "Made for light sleep").starts_with("Sleep needs attention."));
+        assert!(says(Tone::Bad, NO_DEEP_SLEEP).starts_with("Two parts need attention."));
     }
 
     #[test]

@@ -51,7 +51,8 @@ pub fn detect_linux_with(root: &Path, data: &HardwareData) -> Result<Detection, 
     let (nodes, unplug) = pci::scan(&tree, data);
     let ids: Vec<PciId> = nodes.iter().map(|node| node.function.id).collect();
 
-    let (gpus, strange_gpus) = system::gpus(&nodes, data);
+    let (mut gpus, strange_gpus) = system::gpus(&nodes, data);
+    system::hdmi_ports(&tree, &mut gpus);
     let igpu = gpus.iter().find(|gpu| gpu.kind.or_unknown() == GpuKind::Integrated).and_then(|gpu| gpu.family.value().copied());
     let mut issues = Vec::new();
     let cpu = system::cpu(&tree, root, igpu, &mut issues);

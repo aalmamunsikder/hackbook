@@ -185,6 +185,22 @@ fn a_folder_with_a_copy_of_the_tables() {
     assert_eq!(read(Tri::Yes), Err(TablesError::TooLarge));
 }
 
+/// The flag for the light sleep of Windows is in the FACP, which has no code. It must come through all the same, from the
+/// folder of Linux and from a copy.
+#[test]
+fn the_table_with_the_flags_is_kept() {
+    let folder = TestFolder::new();
+    let mut flags = vec![0; 208];
+    flags[78] = 1 << 5;
+    fs::write(folder.0.join("FACP"), firmware::table(b"FACP", flags)).unwrap();
+    for (sleep, expected) in [(b"_S0_", DeepSleep::NotFound), (b"_S3_", DeepSleep::LightPreferred)] {
+        fs::write(folder.0.join("DSDT"), firmware::table(b"DSDT", [&[8][..], sleep, &[0]].concat())).unwrap();
+        for tables in [TableFolder::live(&folder.0), TableFolder::imported(&folder.0, Tri::Yes)] {
+            assert_eq!(hackbook_acpi::deep_sleep(&tables.read(&|| false).unwrap().tables), expected);
+        }
+    }
+}
+
 /// Files that have nothing to do with it do not stop anything, and a table is never missing
 /// in silence.
 #[test]
@@ -852,11 +868,9 @@ fn every_try_has_words() {
             for variant in &prepared.summary().variants {
                 let words = crate::try_words(variant).unwrap_or_else(|| panic!("{name}: no words for {}", variant.symptom));
                 assert!(!words.title.is_empty() && !words.symptom.is_empty() && words.title != words.symptom);
-                for message in [Message::new(Severity::Info, variant.symptom.clone()), variant.id.change()] {
-                    let words = texts::fill(&message).unwrap_or_else(|| panic!("{name}: no words for {}", message.key));
-                    assert!(!format!("{} {} {}", words.title, words.body, words.next).contains(['{', '?']), "{}", message.key);
-                    count += 1;
-                }
+                let all = [&words.title, &words.text, &words.next, &words.purpose, &words.symptom, &words.symptom_text];
+                assert!(!all.iter().any(|part| part.contains(['{', '?'])), "{}", variant.id);
+                count += 1;
             }
         }
     }
@@ -908,6 +922,11 @@ fn a_notice_shows_the_name_of_a_device() {
     };
     assert_eq!(notice(pc.profile.gpus[0].key.as_str()), "Example graphics");
     assert_eq!(notice("pci:00:99.9"), "a device");
+}
+
+/// Those of the tries are beside them.
+fn all_texts() -> impl Iterator<Item = &'static texts::Text> {
+    texts::TEXTS.iter().chain(crate::tries::WORDS)
 }
 
 /// Every text in quotes in this program text that starts with `start`.
@@ -979,7 +998,7 @@ fn every_notice_has_words() {
             }
         }
     }
-    let missing: Vec<_> = keys.iter().filter(|key| texts::text(&key.parse().unwrap()).is_none()).collect();
+    let missing: Vec<_> = keys.iter().filter(|key| !all_texts().any(|text| text.key == key.as_str())).collect();
     assert!(missing.is_empty(), "no words for {missing:?}");
 }
 
@@ -1053,12 +1072,24 @@ fn every_step_has_a_name_and_words() {
     assert!(Step::ALL.is_sorted(), "the order in which they run");
 }
 
+/// The restarts came after each start, not at once, and the first one hours after the driver was added. So
+/// a PC that starts is no sign yet that all is well.
+#[test]
+fn the_young_wifi_driver_says_when_the_restarts_came() {
+    let words = |key: &str| texts::text(&key.parse().unwrap()).unwrap();
+    for key in ["kexts.wifiRemovedTry", "config.change.driverSimpleBcm"] {
+        assert!(words(key).body.contains("one person reports") && words(key).body.contains("one or two minutes after each start"), "{key}");
+    }
+    let next = words("config.change.driverSimpleBcm").next;
+    assert!(next.contains("restarts by itself") && next.contains("the files from before"), "{next}");
+}
+
 /// The same rules as for the texts of `hackbook-compat`.
 #[test]
 fn the_words_are_plain() {
     let jargon = ["kext", "smbios", "acpi", "efi", "dsdt", "ssdt", "pci", "codename", "plist", "ocvalidate"];
     let mut keys = BTreeSet::new();
-    for text in texts::TEXTS {
+    for text in all_texts() {
         assert!(keys.insert(text.key), "{} is there twice", text.key);
         assert!(text.key.parse::<MessageKey>().is_ok(), "{}", text.key);
         assert!(!text.title.is_empty() && text.title.len() <= 70 && !text.body.is_empty(), "{}", text.key);

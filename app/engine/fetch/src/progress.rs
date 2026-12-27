@@ -59,6 +59,8 @@ pub enum FetchStage {
 #[serde(rename_all = "camelCase")]
 pub enum StageState {
     Running,
+    /// The internet is away. The work goes on by itself as soon as it is back.
+    Waiting,
     Done,
     Failed,
     Cancelled,
@@ -119,7 +121,24 @@ impl<'a> Meter<'a> {
         self.event.total = Some(total);
     }
 
+    /// The connection is gone, and nothing comes until it is back.
+    #[cfg(feature = "recovery")]
+    pub fn wait(&mut self) {
+        self.event.state = StageState::Waiting;
+        self.progress.event(self.event.clone());
+    }
+
+    /// It is back. Said at once, although nothing new has come yet.
+    pub fn go_on(&mut self) {
+        if self.event.state == StageState::Waiting {
+            self.event.state = StageState::Running;
+            self.sent = self.clock.now();
+            self.progress.event(self.event.clone());
+        }
+    }
+
     pub fn at(&mut self, done: u64) {
+        self.go_on();
         if done <= self.event.done {
             return;
         }

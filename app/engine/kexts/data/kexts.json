@@ -193,6 +193,7 @@
         {"rule": "04.SYS-1", "when": "macProWarnings", "reason": "kexts.why.macProWarnings", "evidence": "verified"},
         {"rule": "04.SYS-2", "when": "cpuNameNeeded", "reason": "kexts.why.cpuName", "evidence": "referenceOnly"},
         {"rule": "04.SYS-3", "when": "always", "first": "sonoma", "reason": "kexts.why.updates", "evidence": "referenceOnly"},
+        {"rule": "04.SYS-5", "when": "takenForAvx2", "first": "ventura", "reason": "kexts.why.takenForAvx2", "evidence": "verified"},
         {"rule": "04.GPU-4", "when": {"need": "rootPatcher"}, "reason": "kexts.why.changedGraphics", "evidence": "referenceOnly"}
       ],
       "builds": [
@@ -649,7 +650,7 @@
     },
     {
       "id": "ForbiddenItlwm", "order": 272, "tier": "experimental", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "group": "intelWifi", "priority": 5,
-      "source": "github.com/retropineaple/ForbiddenItlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Intel Wi-Fi in the usual menu of macOS, with AirDrop. Tested by its author on one computer only.",
+      "source": "github.com/retropineaple/ForbiddenItlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Intel Wi-Fi in the usual menu of macOS, with AirDrop. Its list of tested hardware has reports of users with AX200, AX201, AX210, AX211 and AX1690i.",
       "rules": [
         {"rule": "04.WIFI-6", "when": {"network": "itlwm"}, "reason": "kexts.why.wifi", "evidence": "verified"},
         {"rule": "04.WIFI-6", "when": {"network": "AirportItlwm"}, "reason": "kexts.why.wifi", "evidence": "verified"}
@@ -670,7 +671,7 @@
       ]
     },
     {
-      "id": "BTLEAdvFixup", "order": 362, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "group": "intelBtPatch", "priority": 20, "requires": ["Lilu", "ForbiddenItlwm"],
+      "id": "BTLEAdvFixup", "order": 362, "tier": "feature", "kernel": {"min": "22.0.0", "max": "25.99.99"}, "group": "bluetoothPatch", "priority": 20, "requires": ["Lilu", "ForbiddenItlwm"],
       "source": "github.com/retropineaple/ForbiddenItlwm", "licence": "GPL-2.0", "evidence": "verified", "note": "Only useful with ForbiddenItlwm. It changes the same functions as IntelBTPatcher, so only one of the two may run.",
       "rules": [
         {"rule": "04.WIFI-6", "when": {"asked": "ForbiddenItlwm"}, "reason": "kexts.why.bluetooth", "evidence": "verified"}
@@ -704,11 +705,12 @@
       ]
     },
     {
-      "id": "AirportBrcmFixup", "order": 290, "tier": "feature", "kernel": {"min": "", "max": "24.99.99"}, "requires": ["Lilu"],
-      "source": "github.com/acidanthera/AirportBrcmFixup", "licence": "BSD style", "evidence": "verified", "note": "AirPortBrcm4360_Injector must not load on macOS 11 and newer (README).",
+      "id": "AirportBrcmFixup", "order": 290, "tier": "feature", "kernel": {"min": "", "max": "25.99.99"}, "requires": ["Lilu"],
+      "source": "github.com/acidanthera/AirportBrcmFixup", "licence": "BSD style", "evidence": "verified", "note": "AirPortBrcm4360_Injector must not load on macOS 11 and newer (README). Knows Tahoe since 2.2.0 (its Changelog).",
       "rules": [
         {"rule": "04.WIFI-2", "when": {"network": "AirportBrcmFixup"}, "kernel": {"max": "22.99.99"}, "reason": "kexts.why.wifi", "evidence": "verified"},
-        {"rule": "04.WIFI-11", "when": {"afterPatches": "wifiBroadcomFixup"}, "first": "sonoma", "last": "sequoia", "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
+        {"rule": "04.WIFI-11", "when": {"afterPatches": "wifiBroadcomFixup"}, "first": "sonoma", "last": "sequoia", "kernel": {"max": "24.99.99"}, "reason": "kexts.why.wifi", "evidence": "referenceOnly"},
+        {"rule": "04.WIFI-7", "when": "besideSimpleBcm", "first": "sonoma", "kernel": {"min": "23.0.0"}, "reason": "kexts.why.wifi", "evidence": "referenceOnly"}
       ],
       "builds": [
         {"component": "airportbrcmfixup", "bundles": [
@@ -720,9 +722,9 @@
     },
     {
       "id": "SimpleBCM", "order": 295, "tier": "experimental", "kernel": {"min": "23.0.0", "max": "25.99.99"}, "group": "wifiParts", "priority": 5,
-      "source": "github.com/laobamac/SimpleBCM", "licence": null, "evidence": "verified", "note": "Broadcom Wi-Fi after Apple dropped it. Stands alone: none of the older Wi-Fi parts may be there beside it (its README).",
+      "source": "github.com/laobamac/SimpleBCM", "licence": null, "evidence": "verified", "note": "Broadcom Wi-Fi after Apple dropped it. Stands alone: none of the older Wi-Fi parts may be there beside it (its README). Never by itself: with 1.2.1 a PC set up as its README says stopped six times, 85 to 136 seconds after each start, the first time hours after the driver was added (its issue 23, the only such report, no answer yet).",
       "rules": [
-        {"rule": "04.WIFI-7", "when": {"networkPci": "wifiBroadcom"}, "first": "sonoma", "reason": "kexts.why.wifi", "evidence": "verified"}
+        {"rule": "04.WIFI-7", "when": "simpleBcm", "first": "sonoma", "reason": "kexts.why.wifi", "evidence": "verified"}
       ],
       "builds": [
         {"component": "simplebcm", "bundles": [
@@ -829,7 +831,7 @@
       ]
     },
     {
-      "id": "IntelBTPatcher", "order": 360, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "group": "intelBtPatch", "priority": 10, "requires": ["Lilu", "IntelBluetoothFirmware"],
+      "id": "IntelBTPatcher", "order": 360, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "group": "bluetoothPatch", "priority": 10, "requires": ["Lilu", "IntelBluetoothFirmware"],
       "source": "github.com/OpenIntelWireless/IntelBluetoothFirmware", "licence": "GPL-3.0", "evidence": "verified", "note": "2.4.0 stays off on macOS 15 and 26, so the catalogue has a newer build.",
       "rules": [
         {"rule": "04.BT-1", "when": {"usb": "bluetoothIntel"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "verified"}
@@ -865,16 +867,53 @@
       ]
     },
     {
+      "id": "RealtekBluetoothFirmware", "order": 367, "tier": "feature",
+      "source": "github.com/Nguyen12345tt/RealtekBluetoothFirmware", "licence": "GPL-3.0", "evidence": "verified", "note": "Loads the firmware into the chip. It has a general entry for every other Bluetooth chip with the vendor 0BDA, but a user reports that it did not take 0BDA-A728 (pull request 3). The project is from December 2026.",
+      "rules": [
+        {"rule": "04.BT-5", "when": {"usb": "bluetoothRealtek"}, "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "realtekbluetoothfirmware", "bundles": [
+          {"path": "RealtekBluetoothFirmware.kext", "identifier": "com.realtek.RealtekBluetoothFirmware"}
+        ]}
+      ]
+    },
+    {
+      "id": "RealtekBluetoothInjector", "order": 368, "tier": "feature", "kernel": {"min": "", "max": "20.99.99"}, "requires": ["RealtekBluetoothFirmware"],
+      "source": "github.com/Nguyen12345tt/RealtekBluetoothFirmware", "licence": "GPL-3.0", "evidence": "verified", "note": "Its project says never to use it from macOS 12 on.",
+      "rules": [
+        {"rule": "04.BT-5", "when": {"usb": "bluetoothRealtek"}, "last": "bigSur", "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "realtekbluetoothfirmware", "bundles": [
+          {"path": "RealtekBluetoothInjector.kext", "identifier": "com.realtek.RealtekBluetoothInjector", "codeless": true}
+        ]}
+      ]
+    },
+    {
       "id": "BlueToolFixup", "order": 370, "tier": "feature", "kernel": {"min": "21.0.0", "max": ""}, "requires": ["Lilu"],
       "source": "github.com/acidanthera/BrcmPatchRAM", "licence": "GPL-2.0", "evidence": "verified",
       "rules": [
         {"rule": "04.BT-1", "when": {"usb": "bluetoothIntel"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "verified"},
         {"rule": "04.BT-2", "when": {"usb": "bluetoothBroadcom"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "verified"},
-        {"rule": "04.BT-3", "when": {"usb": "bluetoothCsr"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "referenceOnly"}
+        {"rule": "04.BT-3", "when": {"usb": "bluetoothCsr"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "referenceOnly"},
+        {"rule": "04.BT-5", "when": {"usb": "bluetoothRealtek"}, "first": "monterey", "reason": "kexts.why.bluetooth", "evidence": "verified"}
       ],
       "builds": [
         {"component": "brcmpatchram", "bundles": [
           {"path": "BlueToolFixup.kext"}
+        ]}
+      ]
+    },
+    {
+      "id": "RealtekBTPatcher", "order": 372, "tier": "feature", "group": "bluetoothPatch", "priority": 5, "requires": ["Lilu", "RealtekBluetoothFirmware"],
+      "source": "github.com/Nguyen12345tt/RealtekBluetoothFirmware", "licence": "GPL-3.0", "evidence": "verified", "note": "Lets the chip rest while nothing happens, and repairs Bluetooth LE. It changes the same function of macOS as IntelBTPatcher, and Lilu stops macOS if both run (its kern_patcher.cpp). That one looks at no device, so it helps this chip too.",
+      "rules": [
+        {"rule": "04.BT-5", "when": {"usb": "bluetoothRealtek"}, "reason": "kexts.why.bluetooth", "evidence": "verified"}
+      ],
+      "builds": [
+        {"component": "realtekbluetoothfirmware", "bundles": [
+          {"path": "RealtekBTPatcher.kext", "identifier": "com.realtek.RealtekBTPatcher", "after": ["Lilu.kext", "RealtekBluetoothFirmware.kext", "BlueToolFixup.kext"]}
         ]}
       ]
     },
@@ -960,16 +999,22 @@
     },
     {
       "id": "VoodooI2C", "order": 410, "tier": "feature", "requires": ["VoodooPS2Controller"],
-      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "verified", "note": "Uses the VoodooInput of VoodooPS2Controller or VoodooRMI, never its own.",
+      "source": "github.com/VoodooI2C/VoodooI2C", "licence": "GPL-3.0", "evidence": "verified", "note": "Uses the VoodooInput of VoodooPS2Controller or VoodooRMI, never its own. The second build is for I2C controllers that 2.9.1 does not know yet, from the 11th generation of Intel on. It has names of its own, because both have the same ones.",
       "rules": [
         {"rule": "04.PAD-1", "when": "i2cTouchpad", "reason": "kexts.why.touchpad", "evidence": "verified"}
       ],
       "builds": [
-        {"component": "voodooi2c", "bundles": [
+        {"component": "voodooi2c", "for": "otherI2c", "bundles": [
           {"path": "VoodooI2C.kext", "identifier": "com.alexandred.VoodooI2C", "after": ["VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext", "VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext", "VoodooI2C.kext/Contents/PlugIns/VoodooGPIO.kext", "VoodooI2C.kext/Contents/PlugIns/VoodooI2CServices.kext"]},
           {"path": "VoodooI2C.kext/Contents/PlugIns/VoodooGPIO.kext", "identifier": "org.coolstar.VoodooGPIO", "beforeParent": true},
           {"path": "VoodooI2C.kext/Contents/PlugIns/VoodooI2CServices.kext", "identifier": "com.alexandred.VoodooI2CServices", "beforeParent": true},
           {"path": "VoodooI2C.kext/Contents/PlugIns/VoodooInput.kext", "use": "never"}
+        ]},
+        {"component": "voodooi2c-gen11", "for": "newI2c", "bundles": [
+          {"path": "VoodooI2C-Gen11.kext", "identifier": "com.alexandred.VoodooI2C", "after": ["VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext", "VoodooPS2Controller.kext/Contents/PlugIns/VoodooInput.kext", "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooGPIO.kext", "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooI2CServices.kext"]},
+          {"path": "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooGPIO.kext", "identifier": "org.coolstar.VoodooGPIO", "beforeParent": true},
+          {"path": "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooI2CServices.kext", "identifier": "com.alexandred.VoodooI2CServices", "beforeParent": true},
+          {"path": "VoodooI2C-Gen11.kext/Contents/PlugIns/VoodooInput.kext", "use": "never"}
         ]}
       ]
     },
@@ -980,8 +1025,11 @@
         {"rule": "04.PAD-3", "when": "i2cHidTouchpad", "reason": "kexts.why.touchpad", "evidence": "verified"}
       ],
       "builds": [
-        {"component": "voodooi2c", "bundles": [
+        {"component": "voodooi2c", "for": "otherI2c", "bundles": [
           {"path": "VoodooI2CHID.kext"}
+        ]},
+        {"component": "voodooi2c-gen11", "for": "newI2c", "bundles": [
+          {"path": "VoodooI2CHID-Gen11.kext", "identifier": "com.alexandred.VoodooI2CHID"}
         ]}
       ]
     },
@@ -1003,7 +1051,8 @@
       "source": "github.com/VoodooSMBus/VoodooRMI", "licence": "GPL-2.0", "evidence": "verified", "note": "Its archive has VoodooSMBus 3.0 beside VoodooRMI, not inside. It gets a name of its own, because RMISMBus can't work with the older VoodooSMBus of the row below.",
       "rules": [
         {"rule": "04.PAD-1", "when": "synapticsOverI2c", "reason": "kexts.why.touchpad", "evidence": "verified"},
-        {"rule": "04.PAD-5", "when": "synapticsOverSmbus", "reason": "kexts.why.touchpad", "evidence": "verified"}
+        {"rule": "04.PAD-5", "when": "synapticsOverSmbus", "reason": "kexts.why.touchpad", "evidence": "verified"},
+        {"rule": "04.PAD-7", "when": "synapticsPerhaps", "onlyIfAsked": true, "reason": "kexts.why.touchpad", "evidence": "referenceOnly"}
       ],
       "builds": [
         {"component": "voodoormi", "bundles": [
@@ -1011,7 +1060,7 @@
           {"path": "VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext"},
           {"path": "VoodooSMBus-RMI.kext", "identifier": "de.leo-labs.VoodooSMBus", "use": "withSynapticsSmbus", "after": ["VoodooRMI.kext/Contents/PlugIns/VoodooInput.kext"]},
           {"path": "VoodooRMI.kext/Contents/PlugIns/RMISMBus.kext", "use": "withSynapticsSmbus", "after": ["VoodooSMBus-RMI.kext"]},
-          {"path": "VoodooRMI.kext/Contents/PlugIns/RMII2C.kext", "use": "withSynapticsI2c", "after": ["VoodooI2C.kext"]}
+          {"path": "VoodooRMI.kext/Contents/PlugIns/RMII2C.kext", "use": "withSynapticsI2c", "after": ["VoodooI2C.kext", "VoodooI2C-Gen11.kext"]}
         ]}
       ]
     },

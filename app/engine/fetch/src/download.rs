@@ -16,8 +16,10 @@ use crate::progress::Meter;
 use crate::tree::{finish, read_some, BUFFER};
 use crate::{Cache, Cancel, Clock, Component, FetchError, Http, HttpsUrl, Reply, Request, WebUrl};
 
-/// Tries for each address.
+/// Tries for each address without any progress.
 const ATTEMPTS: u32 = 4;
+/// Less than this in one try is no progress: a line that brings a few bytes each time would go on for ever.
+const PROGRESS: u64 = 64 << 10;
 /// Connections to one server at the same time.
 const PER_HOST: usize = 2;
 /// If the server asks for more patience than this, we tell the user.
@@ -69,7 +71,11 @@ impl Downloader<'_> {
         let mut reason = None;
         for url in &item.urls {
             let mut wrong = 0u32;
-            for attempt in 1..=ATTEMPTS {
+            // The most that was ever here from this address, not what the last try found: without an ETag each try starts
+            // again, and that must not look like progress.
+            let mut furthest = if PartNote::read(&part).is_some_and(|note| note.url == *url) { length(&part) } else { 0 };
+            let mut attempt = 1u32;
+            while attempt <= ATTEMPTS {
                 cancel.check()?;
                 let step = {
                     let _slot = self.hosts.enter(url.host(), PER_HOST, cancel)?;
@@ -90,15 +96,22 @@ impl Downloader<'_> {
                         if wrong == 2 {
                             break;
                         }
+                        attempt = attempt.saturating_add(1);
                         continue;
                     }
                 };
                 remember(&mut reason, error);
+                // A slow connection may break often, as long as something new comes each time.
+                let have = length(&part);
+                if have >= furthest.saturating_add(PROGRESS) {
+                    (furthest, attempt) = (have, 1);
+                }
                 if attempt < ATTEMPTS {
                     // 1, 3 and 9 seconds, or what the server asked for.
                     let pause = wait.unwrap_or_else(|| 3u64.saturating_pow(attempt.saturating_sub(1)));
                     self.clock.wait(Duration::from_secs(pause).saturating_add(self.clock.jitter()), cancel);
                 }
+                attempt = attempt.saturating_add(1);
             }
         }
         cancel.check()?;
@@ -225,6 +238,11 @@ impl Downloader<'_> {
             _ => Err(Step::NextAddress(FetchError::Gone)),
         }
     }
+}
+
+/// 0 if it is not there.
+fn length(part: &Path) -> u64 {
+    std::fs::symlink_metadata(part).map_or(0, |file| file.len())
 }
 
 /// Keeps the reason that helps most: "gone" counts only if nothing else happened.

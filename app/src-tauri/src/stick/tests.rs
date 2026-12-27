@@ -96,11 +96,11 @@ impl Whole {
         write_file(&at.join(".hackbook-build"), format!("Hackbook made this folder. Build {}\n", info.id));
         write_file(&at.join("build-manifest.json"), serde_json::to_vec(&info).unwrap());
         let advice: Advice = serde_json::from_value(json!({
-            "notes": [], "bios": { "must": [{ "title": "Secure Boot", "detail": "b", "value": "Off" }], "check": [], "save": { "title": "a", "detail": "b", "value": null }, "open": "c" }, "next": [], "tries": [],
+            "notes": [], "bios": { "must": [{ "title": "VT-d", "detail": "b", "value": "Set to On" }], "check": [], "save": { "title": "a", "detail": "b", "value": null }, "open": "c" }, "next": [], "tries": [],
         }))
         .unwrap();
         let store = IdentityStore::open(&self.system.folders.identities).unwrap();
-        let last = LastFiles { build: info.id.clone(), drive: drive_mark(&self.pc.detection.profile.drives[0]), advice };
+        let last = LastFiles { build: info.id.clone(), drive: drive_mark(&self.pc.detection.profile.drives[0]), advice, own_ports: false };
         store.remember_files(&PcKey::of(&self.pc.detection.profile).unwrap(), MacRelease::Sequoia, &last).unwrap();
     }
 
@@ -193,9 +193,9 @@ fn the_whole_way_of_the_pages() {
     let done = whole.write(&row.id, "ERASE").unwrap();
     assert!(done.released && whole.root.join("stick/com.apple.recovery.boot/BaseSystem.dmg").exists());
     assert!(!StickNote::left(&whole.system.folders.temporary), "it ended, and the person was told");
-    // The guide of this PC, with the settings of the files.
+    // The guide of this PC, with the settings of the files. Secure Boot is off already, so it is not in it.
     let ready = whole.system.ready(&whole.pc, RELEASE, &whole.of().2).unwrap();
-    assert_eq!(whole.pc.guide(RELEASE, &whole.of().2, &ready.advice, false).unwrap().must[0].title, "Secure Boot");
+    assert_eq!(whole.pc.guide(RELEASE, &whole.of().2, &ready.advice, false).unwrap().must[0].title, "VT-d");
 }
 
 /// All of macOS on the stick. The next start of Hackbook still knows it, for the guide.
@@ -295,6 +295,52 @@ fn a_failed_try_does_not_ask_to_plug_the_stick_in_again() {
     assert_eq!(whole.write(&id, "ERASE").unwrap_err().stick, Some(StickState::NothingChanged));
     let row = whole.page().list.remove(0);
     assert_eq!((row.id, row.state), (id, RowState::Ready));
+}
+
+/// An update was cut short. After the repair the stick can have the old files or the new ones, and only with the new ones
+/// it is the installer that the next start of Hackbook asks about.
+#[test]
+fn a_repair_is_remembered_only_with_the_new_files() {
+    let whole = Whole::new();
+    let id = whole.with_stick("");
+    whole.bench.place().unwrap().desk.look(&id).unwrap();
+    whole.write(&id, "ERASE").unwrap();
+    let marker = whole.root.join("stick/hackbook-usb.json");
+    let complete: Value = serde_json::from_slice(&fs::read(&marker).unwrap()).unwrap();
+    let installer = || serde_json::to_value(IdentityStore::open(&whole.system.folders.identities).unwrap().starts::<Value>().unwrap()).unwrap()["installer"].clone();
+    let remembered = installer();
+    assert!(remembered.is_object());
+
+    for (number, new) in [(3, false), (5, true)] {
+        let mut half = complete.clone();
+        half["state"] = "updating".into();
+        half["update"] = json!({ "before": "00".repeat(32), "after": "00".repeat(32), "buildId": "another one", "appVersion": "1" });
+        if new {
+            // The update to the files of this job.
+            half["buildId"] = "another one".into();
+            half["update"]["after"] = complete["efiHash"].clone();
+            half["update"]["buildId"] = complete["buildId"].clone();
+        } else {
+            half["update"]["before"] = complete["efiHash"].clone();
+            half["buildId"] = "an old one".into();
+        }
+        fs::write(&marker, half.to_string()).unwrap();
+        whole.plug(number);
+        whole.page();
+        let id = whole.page().list[0].id.clone();
+        let place = whole.bench.place().unwrap();
+        assert_eq!(place.desk.look(&id).unwrap().offers[0], How::Repair);
+        let order = Order { id: &id, how: How::Repair, saved: false, typed: "" };
+        let done = work(&place, &whole.system, order, &|_| (), &Default::default(), &|| true).unwrap();
+        if new {
+            assert!(done.older.is_none() && installer().is_object() && matches!(ending(Ok(done)), JobEvent::Finished(_)));
+            continue;
+        }
+        assert_eq!(installer(), remembered, "nothing was changed for the next start");
+        let JobEvent::Failed(why) = ending(Ok(done)) else { panic!("it went on to the guide") };
+        assert_eq!((why.title.as_str(), why.stick), ("Your USB stick is as before", Some(StickState::NothingChanged)));
+        assert!(why.body.contains("choose it again") && !why.body.contains("guide"), "{}", why.body);
+    }
 }
 
 #[test]
@@ -413,7 +459,7 @@ fn the_ends_of_the_jobs_come_as_data() {
         json!({ "kind": "finished", "data": { "title": "a", "body": "b", "note": { "title": "c", "body": "d" } } })
     );
     assert_eq!(
-        end(Finished::Stick(stick::Done { title: "a".into(), body: "b".into(), notes: vec![note], released: true })),
+        end(Finished::Stick(stick::Done { title: "a".into(), body: "b".into(), notes: vec![note], released: true, older: None })),
         json!({ "kind": "finished", "data": { "title": "a", "body": "b", "notes": [{ "title": "c", "body": "d" }], "released": true } })
     );
     let failure = stick::failure(hackbook_usb::Problem::NoService.into());

@@ -60,6 +60,21 @@ fn the_timer_gets_the_interrupts_of_its_neighbours() {
     assert_eq!(changed, 3);
 }
 
+/// Seen on laptops of ASUS and Acer: the status is a number and stands right beside the resources.
+#[test]
+fn status_and_resources_of_the_timer_can_stand_side_by_side() {
+    let status = || name(*b"_STA", int(15));
+    let resources = || name(*b"_CRS", buffer(&[0x86, 9, 0, 1, 0x00, 0x10, 0xD0, 0xFE, 0x00, 0x04, 0, 0, 0x79, 0]));
+    for members in [[status(), resources()], [resources(), status()]] {
+        let [first, second] = members;
+        let pc = laptop(neighbours().into_iter().chain([device(*b"HPET", join([hid("PNP0103"), first, second]))]).collect());
+        let plan = pc.plan();
+        assert_eq!((outcome(&plan, "06.3.12"), notice(&plan, "06.3.12")), (AcpiOutcome::Generated, None));
+        let after = patched(&pc, &plan);
+        assert!(contains(&after, b"XCRS") && contains(&after, b"XSTA"));
+    }
+}
+
 #[test]
 fn a_laptop_without_a_timer_gets_one_for_macos() {
     let plan = laptop(neighbours()).plan();

@@ -427,6 +427,71 @@ fn sandy_bridge_on_high_sierra() {
 }
 
 #[test]
+fn a_core_2_has_no_locked_clock_setting() {
+    let quirks = |codename| {
+        let mut case = comet_lake_with_card().chipset("Example", ChipsetClass::IntelOld).release(MacRelease::HighSierra, 7);
+        case.profile.cpu.codename = Fact::measured(codename, "test");
+        let quirks = case.ok().config.Kernel.Quirks;
+        (quirks.AppleCpuPmCfgLock, quirks.AppleXcpmCfgLock)
+    };
+    assert_eq!(quirks(CpuCodename::Penryn), (false, false));
+    assert_eq!(quirks(CpuCodename::Lynnfield), (true, false));
+}
+
+/// The crash of macOS 13.3 comes from the processor. The graphics and the patcher have no part in it.
+#[test]
+fn a_processor_that_macos_takes_for_a_newer_one() {
+    let word = |codename, avx2, release, minor| {
+        let mut case = comet_lake_with_card().chipset("Example", ChipsetClass::IntelOld).release(release, minor);
+        case.profile.cpu.codename = Fact::measured(codename, "test");
+        case.profile.cpu.features.avx2 = avx2;
+        nvram(&case.ok(), RESTRICT, "revpatch")
+    };
+    for codename in [CpuCodename::IvyBridge, CpuCodename::IvyBridgeE] {
+        assert_eq!(word(codename, Tri::No, MacRelease::Ventura, 6).as_deref(), Some("auto,f16c"), "{codename:?}");
+        assert_eq!(word(codename, Tri::No, MacRelease::Sequoia, 6).as_deref(), Some("auto,sbvmm,f16c"), "{codename:?}");
+        assert_eq!(word(codename, Tri::No, MacRelease::Monterey, 6), None, "{codename:?}");
+    }
+    assert_eq!(word(CpuCodename::SandyBridge, Tri::No, MacRelease::Ventura, 6), None);
+    assert_eq!(word(CpuCodename::Haswell, Tri::Yes, MacRelease::Ventura, 6), None);
+}
+
+/// The usual driver for the installer needs RDRAND, and stops a processor without it before the start menu.
+#[test]
+fn a_processor_without_random_numbers_gets_the_driver_for_old_ones() {
+    let hfs = |case: &Case| {
+        let output = case.ok();
+        let found: Vec<&str> = drivers(&output).into_iter().filter(|name| name.contains("Hfs")).collect();
+        assert!(output.files.contains(&format!("Drivers/{}", found[0]).parse().unwrap()));
+        found.join(", ")
+    };
+    let intel = |codename, shape| {
+        let mut case = comet_lake_with_card().chipset("Example", ChipsetClass::IntelOld).release(MacRelease::BigSur, 6);
+        case.profile.cpu.codename = Fact::measured(codename, "test");
+        case.profile.form_factor = Fact::measured(shape, "test");
+        hfs(&case)
+    };
+    use CpuCodename as C;
+    for shape in [FormFactor::Desktop, FormFactor::Laptop] {
+        for old in [C::Lynnfield, C::SandyBridge, C::IvyBridge, C::IvyBridgeE] {
+            assert_eq!(intel(old, shape), "HfsPlusLegacy.efi", "{old:?}");
+        }
+        for new in [C::Haswell, C::Skylake] {
+            assert_eq!(intel(new, shape), "HfsPlus.efi", "{new:?}");
+        }
+    }
+    let mut amd = ryzen_desktop().release(MacRelease::Monterey, 6);
+    assert_eq!(hfs(&amd), "HfsPlus.efi");
+    for old in [C::AmdFamily15h, C::AmdFamily16h] {
+        amd.profile.cpu.codename = Fact::measured(old, "test");
+        assert_eq!(hfs(&amd), "HfsPlusLegacy.efi", "{old:?}");
+    }
+    // The choice of OpenCore's own driver stays.
+    amd.settings.hfs_driver = HfsDriver::OpenHfsPlus;
+    assert_eq!(hfs(&amd), "OpenHfsPlus.efi");
+}
+
+#[test]
 fn t12_apples_secure_start() {
     let model = |release, minor| comet_lake_desktop().release(release, minor).ok().config.Misc.Security.SecureBootModel;
     for release in MacRelease::ALL {
@@ -671,6 +736,8 @@ fn t18_start_arguments_have_limits() {
 fn t19_the_finished_mac() {
     let mut case = comet_lake_desktop();
     let install = case.ok().config;
+    // OpenCore saves the crash text of macOS only if the list of drivers is in it.
+    assert!(!install.Kernel.Quirks.PanicNoKextDump);
     assert!(install.Misc.Debug.ApplePanic && install.Misc.Debug.AppleDebug && !install.Misc.Boot.HideAuxiliary);
     // 00, C08: no time limit while macOS installs.
     assert_eq!((install.Misc.Debug.Target, install.Misc.Boot.Timeout), (67, 0));
@@ -678,7 +745,7 @@ fn t19_the_finished_mac() {
     let daily = case.ok();
     assert_eq!(args(&daily), "igfxonln=1");
     let misc = &daily.config.Misc;
-    assert!(!misc.Debug.ApplePanic && !misc.Debug.AppleDebug && misc.Boot.HideAuxiliary);
+    assert!(!misc.Debug.ApplePanic && !misc.Debug.AppleDebug && misc.Boot.HideAuxiliary && daily.config.Kernel.Quirks.PanicNoKextDump);
     assert_eq!((misc.Debug.Target, misc.Boot.Timeout), (3, 20));
 }
 
@@ -686,8 +753,10 @@ fn t19_the_finished_mac() {
 fn the_person_can_switch_the_start_logs_off() {
     let mut case = comet_lake_desktop();
     case.settings.logs = StartLogs::Off;
-    let debug = case.ok().config.Misc.Debug;
+    let config = case.ok().config;
+    let debug = config.Misc.Debug;
     assert_eq!((debug.Target, debug.AppleDebug, debug.ApplePanic, debug.DisableWatchDog), (3, false, false, true));
+    assert!(config.Kernel.Quirks.PanicNoKextDump);
 }
 
 #[test]
@@ -793,6 +862,168 @@ fn variants_change_only_what_they_say() {
     assert!(matches!(wrong.run(), Err(ConfigError::VariantDoesNotFit { .. })));
 }
 
+/// The numbers of the connectors that a config makes HDMI. Each has its switch, and the built-in screen is none of them.
+fn hdmi_places(output: &ConfigOutput) -> String {
+    let set = properties(output, IGPU);
+    let kinds: Vec<_> = set.iter().filter(|(name, _)| name.starts_with("framebuffer-con") && name.ends_with("-type")).collect();
+    for (name, value) in &kinds {
+        assert_eq!(value, "00080000");
+        assert!(set.contains(&(name.replace("-type", "-enable"), "01000000".into())), "{name}");
+    }
+    kinds.iter().map(|(name, _)| name["framebuffer-con".len()..].trim_end_matches("-type")).collect()
+}
+
+/// WhateverGreen stops calling the sockets HDMI as soon as we set the memory, and macOS sends sound only to HDMI.
+#[test]
+fn a_socket_that_was_measured_as_hdmi_can_have_sound() {
+    use VideoPort as P;
+    let with = |mut case: Case, ports: &[P]| {
+        case.profile.gpus[0].hdmi_ports = ports.to_vec();
+        case
+    };
+    let haswell = || comet_lake_desktop().chipset("H97", ChipsetClass::IntelOld)
+        .cpu(CpuCodename::Haswell, SkuLine::Core, "4770", "Intel Core i7-4770", 4)
+        .model("iMac14,4").release(MacRelease::BigSur, 6);
+    let mut old = haswell();
+    old.profile.gpus[0].id = PciId::new(0x8086, 0x0412);
+    old.profile.gpus[0].family = Fact::measured(GpuFamily::Haswell, "test");
+    // 05, 04 and 06, without a built-in screen before them.
+    assert_eq!(has(&old.ok(), IGPU, "AAPL,ig-platform-id").as_deref(), Some("0300220D"));
+    assert_eq!(hdmi_places(&old.ok()), "", "nobody measured it");
+    assert_eq!(hdmi_places(&with(old.clone(), &[P::C]).ok()), "1");
+    assert_eq!(hdmi_places(&with(old.clone(), &[P::B, P::D]).ok()), "02");
+    // The numbers of another chipset, and a port that the list does not have.
+    assert_eq!(hdmi_places(&with(old.clone(), &[P::Tc1, P::E]).ok()), "");
+    // Ice Lake: 02 is the first entry behind the built-in screen, 09 the next.
+    assert_eq!(hdmi_places(&with(ice_lake_laptop(), &[P::B]).ok()), "1");
+    assert_eq!(hdmi_places(&with(ice_lake_laptop(), &[P::Tc1]).ok()), "2");
+    // Here 04 is HDMI in Apple's own list, and 06 is not.
+    let next = |mut case: Case| {
+        case.variants = vec![VariantId::NextPlatformId];
+        case
+    };
+    let kaby = || {
+        let mut case = kaby_lake_laptop();
+        case.profile.gpus[0].id = PciId::new(0x8086, 0x591b);
+        case
+    };
+    assert_eq!(hdmi_places(&with(kaby(), &[P::C, P::D]).ok()), "2");
+    // With another list, the same sockets have other numbers.
+    assert_eq!(hdmi_places(&with(kaby(), &[P::B]).ok()), "");
+    assert_eq!(hdmi_places(&next(with(kaby(), &[P::B])).ok()), "1");
+    // Apple's list has only the built-in screen here, and one value of ours brings the sockets behind it.
+    let ivy = |ports: &[P]| {
+        let mut case = kaby_lake_laptop().chipset("HM77", ChipsetClass::IntelOld)
+            .cpu(CpuCodename::IvyBridge, SkuLine::Core, "3210", "Intel Core i5-3210M", 2)
+            .model("MacBookPro10,2").release(MacRelease::Catalina, 7);
+        case.profile.gpus[0].id = PciId::new(0x8086, 0x0166);
+        case.profile.gpus[0].family = Fact::measured(GpuFamily::IvyBridge, "test");
+        with(case, ports).ok()
+    };
+    assert_eq!(has(&ivy(&[]), IGPU, "AAPL,ig-platform-id").as_deref(), Some("04006601"));
+    assert_eq!([P::B, P::C, P::D].map(|port| hdmi_places(&ivy(&[port]))), ["1", "2", "3"]);
+    // From the 300 series on, the numbers of the chipset are not those of the list.
+    for case in [coffee_lake_desktop(), comet_lake_desktop()] {
+        assert_eq!(hdmi_places(&with(case, &[P::B, P::C, P::D]).ok()), "");
+    }
+    // Without our memory setting, WhateverGreen does it.
+    let large = with(old, &[P::C]).screen(3840, 2160, false).ok();
+    assert!(properties(&large, IGPU).iter().all(|(name, _)| !name.starts_with("framebuffer-")));
+}
+
+#[test]
+fn the_person_can_make_all_screen_sockets_hdmi() {
+    let offered = |output: &ConfigOutput| {
+        output.variants.iter().find(|variant| variant.id == VariantId::HdmiSockets).map(|variant| variant.symptom.to_string())
+    };
+    let all = |mut case: Case, others: &[VariantId]| {
+        case.variants = others.iter().copied().chain([VariantId::HdmiSockets]).collect();
+        hdmi_places(&case.ok())
+    };
+    let silent = Some("config.symptom.silentCable".to_owned());
+    assert_eq!((offered(&coffee_lake_desktop().ok()), hdmi_places(&coffee_lake_desktop().ok())), (silent, String::new()));
+    // This list begins with a built-in screen, and the next one does not.
+    assert_eq!(all(coffee_lake_desktop(), &[]), "12");
+    assert_eq!(all(coffee_lake_desktop(), &[VariantId::NextPlatformId]), "012");
+    assert_eq!(all(ice_lake_laptop(), &[]), "12345");
+    // The first set for the second screen makes both HDMI, the other one only the first.
+    assert_eq!(all(kaby_lake_laptop(), &[VariantId::SecondScreenA]), "");
+    assert_eq!(all(kaby_lake_laptop(), &[VariantId::SecondScreenB]), "2");
+    // Tahoe has no sound of this kind, so nothing is said about it.
+    let tahoe = coffee_lake_desktop().release(MacRelease::Tahoe, 2).ok();
+    assert_eq!(offered(&tahoe).as_deref(), Some("config.symptom.pinkPicture"));
+    // Nothing to change: WhateverGreen does it, all are measured, a card shows the picture, or nobody reads it.
+    let mut measured = ice_lake_laptop();
+    measured.profile.gpus[0].hdmi_ports = vec![VideoPort::B, VideoPort::Tc1, VideoPort::Tc2, VideoPort::Tc3, VideoPort::Tc4];
+    let large = coffee_lake_desktop().screen(3840, 2160, false);
+    for case in [measured, large, comet_lake_with_card(), ryzen_desktop(), coffee_lake_desktop().without_kext("WhateverGreen")] {
+        assert_eq!(offered(&case.ok()), None);
+    }
+}
+
+/// Skylake graphics run from Ventura on only as Kaby Lake. The manual of WhateverGreen names this against glitches.
+#[test]
+fn skylake_graphics_can_store_the_picture_in_another_way() {
+    let case = |release| {
+        let mut case = kaby_lake_laptop().cpu(CpuCodename::Skylake, SkuLine::Core, "6200", "Intel Core i5-6200U", 2).release(release, 6);
+        case.profile.gpus[0].id = PciId::new(0x8086, 0x1916);
+        case.profile.gpus[0].family = Fact::measured(GpuFamily::Skylake, "test");
+        case
+    };
+    let offered = |case: &Case| case.ok().variants.iter().any(|variant| variant.id == VariantId::GraphicsTiles);
+    let mut new = case(MacRelease::Ventura);
+    assert!(offered(&new) && !offered(&case(MacRelease::Monterey)) && !offered(&kaby_lake_laptop()));
+    assert_eq!(has(&new.ok(), IGPU, "AAPL,GfxYTile"), None);
+    new.variants = vec![VariantId::GraphicsTiles];
+    assert_eq!(has(&new.ok(), IGPU, "AAPL,GfxYTile").as_deref(), Some("01000000"));
+}
+
+fn arrow_lake(mut case: Case, codename: CpuCodename, cores: u16, threads: u16) -> Case {
+    case = case.chipset("Z890", ChipsetClass::Intel700).cpu(codename, SkuLine::Core, "245", "Intel Core Ultra 5 245K", cores);
+    case.profile.cpu.topology.logical_processors = Some(threads);
+    case.profile.cpu.topology.thread_numbers = Some(64);
+    case
+}
+
+#[test]
+fn arrow_lake_is_told_its_speed_and_has_two_tries_of_its_own() {
+    use VariantId::{NoIsolationTable, NoProcessorInfo};
+    let ids = |output: &ConfigOutput| output.variants.iter().map(|variant| variant.id).collect::<Vec<_>>();
+    let desktop = arrow_lake(comet_lake_with_card(), CpuCodename::ArrowLakeS, 14, 14);
+    // One of these has cores with two threads, and so it needs the right number as Alder Lake does.
+    let laptop = arrow_lake(ice_lake_laptop(), CpuCodename::ArrowLakeU, 12, 14);
+    for (case, patches) in [(desktop, 0), (laptop, 3)] {
+        for rebuild in [false, true] {
+            let mut case = case.clone();
+            if rebuild {
+                case.kexts.ordered.push(kext("CpuTopologyRebuild"));
+            }
+            let output = case.ok();
+            assert!(output.config.Kernel.Quirks.ProvideCurrentCpuInfo && output.config.ACPI.Delete.is_empty());
+            let decision = output.decisions.iter().find(|d| d.key_path == "Kernel/Quirks/ProvideCurrentCpuInfo").unwrap();
+            assert_eq!((decision.evidence, output.config.Kernel.Patch.len()), (Evidence::ReferenceOnly, patches));
+            assert!(ids(&output).contains(&NoProcessorInfo) && ids(&output).contains(&NoIsolationTable));
+
+            case.variants = vec![NoProcessorInfo];
+            let off = case.ok();
+            assert!(!off.config.Kernel.Quirks.ProvideCurrentCpuInfo && off.config.Kernel.Patch.is_empty());
+            case.variants = vec![NoIsolationTable];
+            let hidden = case.ok();
+            let tables: Vec<_> = hidden.config.ACPI.Delete.iter().map(|d| (d.TableSignature.to_string(), d.All, d.Enabled)).collect();
+            assert_eq!(tables, [("444D4152".to_owned(), true, true)]);
+            assert!(hidden.config.Kernel.Quirks.ProvideCurrentCpuInfo);
+        }
+    }
+    // A network chip that needs VT-d needs the table too.
+    let mut network = arrow_lake(comet_lake_with_card(), CpuCodename::ArrowLakeS, 14, 14);
+    network.kexts.requests = vec![request("Lilu", ConfigSetting::KernelQuirk(KernelQuirk::ForceAquantiaEthernet))];
+    assert!(!ids(&network.ok()).contains(&NoIsolationTable));
+    network.variants = vec![NoIsolationTable];
+    assert!(matches!(network.run(), Err(ConfigError::VariantDoesNotFit { .. })));
+    let alder = ids(&hybrid_laptop(Some(12), Some(64)).ok());
+    assert!(!alder.contains(&NoProcessorInfo) && !alder.contains(&NoIsolationTable));
+}
+
 /// Nobody can know the memory areas of a TRX40 board in advance (05, BM-03). Then the person can leave the setting out.
 #[test]
 fn a_threadripper_board_can_do_without_the_memory_areas() {
@@ -820,6 +1051,78 @@ fn changes_of_the_tables_are_offered_if_they_fit() {
     assert!(offered(&case, VariantId::FreshUsb) && !offered(&case, VariantId::StayAsleep), "one is in use");
 }
 
+/// OpenCore takes no notice of it before somebody switches it on, and the person can still ask for it.
+#[test]
+fn a_repair_that_waits_is_written_down_switched_off() {
+    let mut case = comet_lake_desktop();
+    let without = case.ok();
+    case.acpi.hints.can_stay_asleep = true;
+    let patch = |find: [u8; 8], replace: [u8; 8]| AcpiPatch { comment: "Sleep".into(), find: find.into(), replace: replace.into(), count: 1, ..AcpiPatch::default() };
+    case.acpi.patches = vec![patch(*b"_OSI1234", *b"XOSI1234")];
+    let table = GeneratedTable { file_name: "SSDT-PRW.aml".parse().unwrap(), comment: "Sleep".into(), bytes: (*b"made up").into() };
+    case.acpi.waiting = Some(WaitingRepair { table, patches: vec![patch(*b"GPRW1234", *b"XPRW1234"), patch(*b"UPRW1234", *b"YPRW1234")] });
+    let output = case.ok();
+    let acpi = &output.config.ACPI;
+    assert_eq!(acpi.Add.iter().map(|table| (table.Path.as_str(), table.Enabled)).collect::<Vec<_>>(), [("SSDT-EC.aml", true), ("SSDT-PRW.aml", false)]);
+    assert_eq!(acpi.Patch.iter().map(|patch| (&patch.Find.0[..4], patch.Enabled)).collect::<Vec<_>>(), [(&b"_OSI"[..], true), (b"GPRW", false), (b"UPRW", false)]);
+    assert!(output.files.iter().any(|file| file.as_str() == "ACPI/SSDT-PRW.aml"));
+    assert!(output.variants.iter().any(|variant| variant.id == VariantId::StayAsleep), "it is not in use");
+    // Nothing else is different, and nobody is told about it.
+    let mut same = output.config.clone();
+    same.ACPI = without.config.ACPI.clone();
+    assert!(same == without.config && output.notices == without.notices);
+}
+
+/// A T480 gets VoodooRMI by itself, and nobody has tried that on one. So there is a way back.
+#[test]
+fn a_touchpad_can_go_back_to_its_plain_driver() {
+    let id = VariantId::PlainTouchpad;
+    let offered = |case: &Case| case.ok().variants.iter().any(|variant| variant.id == id);
+    let mut case = kaby_lake_laptop();
+    let refused = |case: &Case| matches!(case.run(), Err(ConfigError::VariantDoesNotFit { id: other }) if other == id);
+    case.variants = vec![id];
+    assert!(refused(&case), "it has no such touchpad");
+    case.profile.input.push(InputDevice {
+        key: DeviceKey::numbered(ChildKind::Input, 1),
+        name: "Touchpad".into(),
+        kind: InputKind::Touchpad,
+        transport: Bus::Ps2,
+        acpi_hid: Some("LEN0071".into()),
+        id: None,
+        acpi_path: None,
+        internal: Tri::Yes,
+        smbus_capable: Tri::Unknown,
+    });
+    // The kext plan leaves the driver out, and only then the change is done.
+    assert!(!refused(&case) && !offered(&case));
+    case.kexts.ordered.extend([kext("VoodooRMI"), kext("VoodooSMBus-RMI")]);
+    assert!(refused(&case));
+    case.variants.clear();
+    assert!(offered(&case));
+    // If the person asked for the driver, that choice is the one to undo.
+    case.kexts.offers.push(KextId::from_static("VoodooRMI"));
+    assert!(!offered(&case));
+}
+
+/// With a touch screen on the same bus the touchpad is asked again and again. The person can end that.
+#[test]
+fn a_touchpad_beside_a_touch_screen_can_report_by_itself() {
+    let id = VariantId::TouchpadInterrupts;
+    let asked = |case: &Case| {
+        let output = case.ok();
+        let argument = args(&output).contains("-vi2c-force-polling");
+        (argument, output.variants.iter().any(|variant| variant.id == id))
+    };
+    let mut case = kaby_lake_laptop();
+    case.kexts.ordered.push(kext("VoodooI2C"));
+    case.kexts.requests.push(request("VoodooI2C", ConfigSetting::BootArgument("-vi2c-force-polling".into())));
+    assert_eq!(asked(&case), (true, false));
+    case.acpi.hints.gpio_trackpad_shared = true;
+    assert_eq!(asked(&case), (true, true));
+    case.variants = vec![id];
+    assert_eq!(asked(&case), (false, false));
+}
+
 /// An app saves these names, so this list may only grow.
 #[test]
 fn every_alternative_has_a_name_that_stays() {
@@ -839,6 +1142,12 @@ fn every_alternative_has_a_name_that_stays() {
         (V::FewerMemoryChanges, "fewerMemoryChanges"),
         (V::StayAsleep, "stayAsleep"),
         (V::FreshUsb, "freshUsb"),
+        (V::HdmiSockets, "hdmiSockets"),
+        (V::GraphicsTiles, "graphicsTiles"),
+        (V::NoProcessorInfo, "noProcessorInfo"),
+        (V::NoIsolationTable, "noIsolationTable"),
+        (V::PlainTouchpad, "plainTouchpad"),
+        (V::TouchpadInterrupts, "touchpadInterrupts"),
     ];
     let mut changes = std::collections::BTreeSet::new();
     for (id, name) in names {

@@ -4,6 +4,7 @@ import * as core from "../core.js";
 import { button, caution, esc, heading, icon, infoRow, lines, note, radio, single, small, stickTone, usbStick } from "../parts.js";
 import { allowExternal, askLicence, askWay, needDrive, readNotes } from "../sheets.js";
 import { showFiles } from "./files.js";
+import { askOld } from "./ports.js";
 
 const back = (app) => ({ label: "Back", disabled: app.state.busy, act: () => app.back() });
 const chosen = ({ state }) => state.page?.list.find((s) => s.id === state.stick && s.state === "ready");
@@ -14,6 +15,8 @@ export const toStick = single(async (app) => {
   const { state } = app, { pc, release } = state;
   if (pc.demo) return app.go("usb");
   if (!state.drive) return needDrive(app);
+  if (!state.built) return app.go("choose");       // no download for files that nobody has made
+  if (!await askOld(app)) return;
   const about = await core.aboutMacos(pc.id, release);
   if (state.pc !== pc || state.release !== release) return;
   const before = state.macos ? state.gotWhole : null;
@@ -53,11 +56,12 @@ function demoText(s, app) {
 function card(s, app, isSmall) {
   const free = s.state === "ready", names = s.labels.map((l) => `\u201c${l}\u201d`).join(", ");
   const [text, tone] = s.external ? ["An external drive. All of it is erased, not only a part.", "care"] : s.files === undefined ? ["You see what is on it before anything is erased."] : demoText(s, app);
+  const care = s.note ? `<small class="fate care">${esc(s.note.title)}</small>${small(s.note.body)}` : "";     // also one that can be used may have a bad cable
   const about = `${s.size}${s.letter ? `, drive ${s.letter}` : names ? `, named ${names}` : ""}`;
   const inside = `<div class="stage">${usbStick(stickTone(s))}</div>
-    <div class="about"><b>${esc(s.name)}</b>${small(about)}${free ? small(text, `fate ${tone ?? ""}`) : `<small class="fate care">${esc(s.note.title)}</small>${small(s.note.body)}`}</div>`;
+    <div class="about"><b>${esc(s.name)}</b>${small(about)}${free ? small(text, `fate ${tone ?? ""}`) : ""}${care}</div>`;
   const cls = `stick ${isSmall ? "small" : ""}`;
-  return free ? `<label class="${cls}">${radio("stick", s.id, s.id === app.state.stick, `${s.name}, ${about}. ${text}`)}${inside}<span class="radio"></span></label>`
+  return free ? `<label class="${cls}">${radio("stick", s.id, s.id === app.state.stick, `${s.name}, ${about}. ${text}${s.note ? ` ${s.note.title}. ${s.note.body}` : ""}`)}${inside}<span class="radio"></span></label>`
     : `<div class="${cls} off">${inside}<span class="sign">${caution(18)}</span></div>`;
 }
 
@@ -137,7 +141,11 @@ const askErase = (app, look, answer, drop) => app.sheet({
 });
 
 const makeStick = single(async (app) => {
-  const { state } = app, id = state.stick, { external, ssd } = chosen(app);
+  // The last place to notice it, whatever way has led here.
+  if (!await askOld(app)) return;
+  const stick = chosen(app);
+  if (!stick) return;                   // pulled out while the question was open
+  const { state } = app, { id, external, ssd } = stick;
   let look, gone = false, close = null;
   const drop = (fn) => { close = fn; };
   state.stickLost = () => { gone = true; close?.("gone"); };
@@ -162,7 +170,7 @@ const makeStick = single(async (app) => {
   }
   if (!sure) sure = await askErase(app, look, answer, drop);
   state.stickLost = null;
-  if (sure === "gone") return void await app.fail({ title: "The stick was removed", body: "Nothing on it was changed. Put it back in and choose it again." });
+  if (sure === "gone") return void await app.fail({ title: "The connection to the stick was lost", body: "Nothing on it was changed. It was taken out, or its cable or socket has a bad contact. Plug it straight into the PC, with another cable or in another socket if you can, and choose it again." });
   if (!sure) return;
   Object.assign(state, { look, order: answer, written: false });     // the write page starts the job
   app.go("write");

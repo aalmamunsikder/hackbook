@@ -1,7 +1,8 @@
 // The other pages of "Your Hackintosh": Updates, Startup, Repairs and Backups. All words about this PC come from
 // desk/src/installed/. The startup files are open in the same desk as in the editor, so `state.editor` is their frame.
 import * as core from "../core.js";
-import { badge, button, dot, esc, heading, icon, kindOf, lines, mark, single, tower, usbStick, words } from "../parts.js";
+import { badge, button, caution, dot, esc, heading, icon, kindOf, lines, mark, note, single, tower, usbStick, words } from "../parts.js";
+import { connectAgent } from "../sheets.js";
 import { begin, review, updateDrivers, updateOpenCore } from "./editor.js";
 
 const { home } = core;
@@ -60,8 +61,11 @@ const closed = (title, text, picture) => split(picture, `${heading(title, text)}
 async function load(app, id, work) {
   const now = await work();
   app.state.area[id] = now;
-  app.state.area.fresh = id;
-  if (app.onPage(id)) app.redraw();
+  // Only for the drawing that comes at once. A later visit looks again.
+  if (app.onPage(id)) {
+    app.state.area.fresh = id;
+    app.redraw();
+  }
   return now;
 }
 /** For Startup and Backups: opens the files if that needs no password, and loads the page. */
@@ -130,15 +134,22 @@ export const updates = page({
 async function renew(app) {
   if (!await openFiles(app, true)) return;
   const { frame } = app.state.editor;
-  app.state.area.updates = null;
-  if (frame.newer) return updateOpenCore(app);
-  if (!frame.updates) {
+  if (!frame.newer && !frame.updates) {
+    app.state.area.updates = null;
     askApple(app);
     app.redraw();
     return app.sheet({ title: "Your startup files are up to date", body: "OpenCore and its drivers are the newest ones that Hackbook knows.", buttons: OK });
   }
-  await updateDrivers(app);
-  if (app.onPage("updates")) app.redraw();
+  // After Cancel, Stop or a mistake the list still fits, so its buttons have to work.
+  const missing = ({ editor }) => JSON.stringify([editor?.frame.newer, editor?.frame.updates]), before = missing(app.state);
+  try {
+    await (frame.newer ? updateOpenCore(app) : updateDrivers(app));
+  } finally {
+    if (!app.state.area.updates || missing(app.state) !== before) {
+      app.state.area.updates = null;
+      if (app.onPage("updates")) app.redraw();
+    }
+  }
 }
 
 async function getReady(app) {
@@ -165,7 +176,7 @@ async function getReady(app) {
 }
 
 // ---------------------------------------------------------------- startup
-const WAITS = [[null, "Don't show the menu"], [0, "Until I choose"], [3, "3 seconds"], [5, "5 seconds"], [10, "10 seconds"], [15, "15 seconds"], [30, "30 seconds"], [60, "One minute"]];
+const WAITS = [[null, "Don't show the menu"], [0, "Until I choose"], [3, "3 seconds"], [5, "5 seconds"], [10, "10 seconds"], [15, "15 seconds"], [20, "20 seconds"], [30, "30 seconds"], [60, "One minute"]];
 const popup = (name, list, now) => `<span class="popup"><select data-choose="${name}" aria-label="${esc(name)}">${list.map(([value, label]) => `<option value="${esc(String(value))}" ${value === now ? "selected" : ""}>${esc(label)}</option>`).join("")}</select></span>`;
 const toggle = (name, on, label) => `<button class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-toggle="${name}"><i></i></button>`;
 
@@ -285,7 +296,7 @@ export const repairs = page({
   cls: "repairs",
   title: "Repairs",
   status: "Hackbook looks for the reason first. It changes nothing without asking you.",
-  buttons: (app) => [{ label: "Open the Editor...", act: async () => { if (await openFiles(app, true)) app.go("editor"); } }],
+  buttons: (app) => [{ label: "Connect an AI Agent...", act: () => connectAgent(app) }, { label: "Open the Editor...", act: async () => { if (await openFiles(app, true)) app.go("editor"); } }],
   view: ({ state: { area } }) => `${heading("What is wrong?", "Choose what you notice. Hackbook looks for the reason and offers one repair at a time.")}
     <div class="problems">${(area.tiles ?? []).map(box).join("")}</div>
     <div class="group"><div class="row nostart"><span class="accent">${icon("halted", 22, 1.8)}</span>${words("macOS does not start at all", "Start from the USB stick, or open Hackbook in Windows or Linux. It reads there why macOS stopped.")}${button("Show Me...", "", "data-dead")}</div></div>`,
@@ -317,10 +328,13 @@ export async function openRepair(app, id) {
   app.go("repair");
 }
 
-const NIGHT = (view) => `<h3>${view.slept ? "The last long sleep" : ""}</h3><ol class="night">${view.night.map((m) => `<li class="${m.alone ? "care" : m.icon === "moon" ? "" : "good"}"><time>${esc(m.at)}</time><span>${icon(m.icon, 14, 2.4)}</span><div><b>${esc(m.title)}</b>${m.detail ? `<small>${esc(m.detail)}</small>` : ""}</div></li>`).join("")}</ol><p class="slept">${esc(view.slept)}</p>`;
+const NIGHT = (view) => `<h3>${esc(view.night_title)}</h3><ol class="night">${view.night.map((m) => `<li class="${m.alone ? "care" : m.icon === "moon" ? "" : "good"}"><time>${esc(m.at)}</time><span>${icon(m.icon, 14, 2.4)}</span><div><b>${esc(m.title)}</b>${m.detail ? `<small>${esc(m.detail)}</small>` : ""}</div></li>`).join("")}</ol><p class="slept">${esc(view.slept)}</p>`;
 const PART = { picture: ["gpu"], internet: ["wifi"], sound: ["sound"], windows: ["drive"] };
-const cardOf = (c, i, one) => (one ? `<div class="group mend"><span class="tile big">${icon(c.icon, 20)}</span><div><b>${esc(c.title)}</b><p>${esc(c.text)}</p></div>${button(c.button, "primary", `data-card="${i}"`)}</div>`
-  : `<div class="row"><span class="tile">${icon(c.icon, 18)}</span>${words(c.title, c.text)}${button(c.button, i ? "" : "primary", `data-card="${i}"`)}</div>`);
+/** Only a change that Hackbook advises has a blue button. */
+const kindOfCard = ({ act }) => (act.do === "undo" || act.again ? "" : "primary");
+const warns = (text) => (text ? `<p class="warns">${caution(18)}${esc(text)}</p>` : "");
+const cardOf = (c, i, one) => (one ? `<div class="group mend">${c.act.do === "undo" ? dot("good", true) : `<span class="tile big">${icon(c.icon, 20)}</span>`}<div><b>${esc(c.title)}</b><p>${esc(c.text)}</p>${warns(c.act.warning)}</div>${button(c.button, kindOfCard(c), `data-card="${i}"`)}</div>`
+  : `<div class="row"><span class="tile">${icon(c.icon, 18)}</span>${words(c.title, c.text)}${button(c.button, i ? "" : kindOfCard(c), `data-card="${i}"`)}</div>`);
 const cards = (all) => (all.length > 1 ? `<div class="group options">${all.map((c, i) => cardOf(c, i)).join("")}</div>` : all.map((c, i) => cardOf(c, i, true)).join(""));
 
 export const repair = page({
@@ -329,16 +343,19 @@ export const repair = page({
   cls: "came",
   title: "Repairs",
   subtitle: ({ state }) => state.area.repair.name,
-  status: ({ state: { area: { repair: view } } }) => (view.id === "sleep" ? "macOS writes this down by itself. Hackbook only reads it." : "Try one thing at a time."),
+  status: ({ state: { area: { repair: view } } }) => view.status ?? (view.id === "sleep" ? "macOS writes this down by itself. Hackbook only reads it." : "Try one thing at a time."),
   buttons(app) {
-    const { asks } = app.state.area.repair;
+    const { asks, waits, said_no: no, no_wake: canSay, no_yes: never } = app.state.area.repair;
     return [{ label: "Back", act: () => app.backward() },
-      ...(asks ? [{ label: "It Did Not Help", act: () => solved(app, false) }, { label: "It Works Now", kind: "primary", act: () => solved(app, true) }] : [])];
+      ...(no ? [{ label: "It Works Now", act: () => solved(app, true) }] : []),
+      ...(canSay ? [{ label: "It Does Not Wake Up", act: () => noWake(app) }] : []),
+      ...(waits ? [{ label: "Done", kind: "primary", act: () => app.go("repairs") }] : []),
+      ...(asks ? [{ label: "It Did Not Help", act: () => solved(app, false) }, { label: "It Works Now", kind: "primary", disabled: never, act: () => solved(app, true) }] : [])];
   },
   view({ state }) {
     const view = state.area.repair;
     const left = view.night.length ? NIGHT(view) : (view.id === "usb" ? usbStick("graphite") : PART[view.id] ? tower(0.62, true, kindOf(state.home)) : state.home?.release ? badge(state.home.release, state.home.name) : tower(0.62, true, kindOf(state.home))) + caption(view.name, state.home?.macos ?? "macOS");
-    return split(left, `${heading(view.title, view.text)}${cards(view.cards)}${lines(view.steps, 1)}`);
+    return split(left, `${heading(view.title, view.text)}${cards(view.cards)}${view.steps_title ? `<h3>${esc(view.steps_title)}</h3>` : ""}${view.steps.length ? lines(view.steps, 1) : ""}${view.notes.map((n) => note(n.icon, n.title, n.text)).join("")}`);
   },
   mount(el, app) {
     const { repair: view } = app.state.area;
@@ -355,6 +372,26 @@ const ACTS = {
   settings: (app, { act }) => home.settings(act.page),
   patcher: () => home.patcher(),
   drive: (app) => putOnDrive(app),
+  async hibernation(app, { title, act: { settings, warning } }) {
+    if (!await app.sheet({
+      title: `${title}?`,
+      body: "The settings from before are kept, and Undo brings them back. Your files and the startup files stay as they are.",
+      html: `<div class="group asked">${settings.map((one) => `<div class="row"><b>${esc(one.title)}</b><span>On → Off</span></div>`).join("")}</div><small class="named">In macOS: ${esc(settings.map((one) => one.name).join(", "))}</small>${warns(warning)}${ASKS}`,
+      buttons: [{ label: "Cancel", value: false }, { label: "Change Settings", kind: "primary", value: true }],
+      cancel: false,
+    })) return;
+    await sleepSettings(app, "turnOff");
+  },
+  async undo(app) {
+    if (!await app.sheet({
+      title: "Bring back the settings from before?",
+      body: "macOS can then hibernate again during a long sleep. Your files and the startup files stay as they are.",
+      html: ASKS,
+      buttons: [{ label: "Cancel", value: false }, { label: "Undo", kind: "primary", value: true }],
+      cancel: false,
+    })) return;
+    await sleepSettings(app, "undo");
+  },
   async change(app, { title, text, button: label, act: { change } }) {
     if (!await settled(app)) return;
     const stick = label.includes("Stick") || app.state.area.repair.cards[0].button.includes("Stick"), { id } = app.state.area.repair;
@@ -368,11 +405,29 @@ const ACTS = {
       buttons: [{ label: "Cancel", value: false }, { label: stick ? "Put on the Stick" : "Change the Files", kind: "primary", value: true }],
       cancel: false,
     })) return;
-    await app.hold(home.change(id, change), "Changing the startup files...");
-    forget(app);
-    await openRepair(app, id);
+    try {
+      await app.hold(home.change(id, change), "Changing the startup files...");
+    } finally {
+      // Also if nothing was changed: a stick can have come or gone, and then the page has to say another place.
+      forget(app);
+      await openRepair(app, id);
+    }
   },
 };
+
+const ASKS = `<p class="warns asks">${icon("lock", 18, 1.8)}macOS asks for your password. Hackbook never sees it.</p>`;
+/** Changes settings of macOS itself, or takes that back. The startup files have nothing to do with it. */
+async function sleepSettings(app, answer) {
+  await app.hold(home.hibernation(answer), answer === "turnOff" ? "Changing the sleep settings..." : "Bringing back the settings from before...");
+  await refresh(app);
+  // After a no the page says what to try next.
+  await (answer === "didNotHelp" ? noWake(app) : openRepair(app, "sleep"));
+}
+/** The person says that the PC does not wake up. macOS can't tell that by itself. */
+async function noWake(app) {
+  app.state.area.repair = await app.hold(home.noWake(), "Looking for the reason...");
+  app.redraw(true);
+}
 
 async function putOnDrive(app) {
   if (!await settled(app)) return false;
@@ -385,12 +440,13 @@ async function putOnDrive(app) {
     cancel: false,
   })) return false;
   await app.hold(home.changeDrive(id), "Changing the startup files...");
-  await finished(app, id, "The drive has the change too", "Take the stick out and restart. Keep the stick in a safe place.");
+  await finished(app, id, "The drive has the change too", `Take the stick out and restart.${id === "windows" ? " Tap F8, F11 or F12 when the PC turns on, and choose the drive with macOS once." : ""} Keep the stick in a safe place.`);
   return true;
 }
 async function solved(app, works) {
-  const { id, cards: all, name } = app.state.area.repair;
-  if (works && all.some((card) => card.act.do === "drive")) return putOnDrive(app);
+  const { id, drive, name, settings } = app.state.area.repair;
+  if (settings && !works) return sleepSettings(app, "didNotHelp");
+  if (works && drive) return putOnDrive(app);
   if (works) return finished(app, id, "Good", `Hackbook remembers that ${name === "Sleep" ? "it sleeps well" : "this works"} now.`);
   if (!await settled(app)) return;
   try {
@@ -403,7 +459,7 @@ async function solved(app, works) {
   }
 }
 async function finished(app, id, title, body) {
-  await app.hold(home.solved(id, true));
+  await app.hold(app.state.area.repair.settings ? home.hibernation("helped") : home.solved(id, true));
   // Changes that wait in Startup stay. After a change of the drive there are none, and the files are closed.
   if (!app.state.editor?.frame.changes) forget(app);
   await refresh(app);
@@ -418,7 +474,7 @@ async function refresh(app) {
 
 // ---------------------------------------------------------------- backups
 function copy(one) {
-  const now = !one.id, text = [one.at ? when(one.at) : "Since the beginning", one.started ? "" : now ? "Restart to try them" : "Not started with yet"].filter(Boolean).join(". ");
+  const now = !one.id, text = [one.at ? when(one.at) : "Since the beginning", one.started !== false ? "" : now ? "Restart to try them" : "Not started with yet"].filter(Boolean).join(". ");
   return `<div class="row">${one.started ? dot("good", true) : `<span class="dot quiet big">${icon("minus", 12, 3)}</span>`}${words(one.title, `${text}.`)}${now ? "" : button("Go Back...", "", `data-back="${esc(one.id)}" aria-label="Go back to: ${esc(one.title)}"`)}</div>`;
 }
 export const backups = page({
@@ -432,14 +488,16 @@ export const backups = page({
     const now = app.state.editor && app.state.area.backups;
     if (!now) return [];
     return [{ label: "Save a Copy Elsewhere...", act: () => elsewhere(app) },
-      ...(now.on_stick ? [] : [{ label: "Update the Stick...", kind: "primary", disabled: !now.stick || now.stick.same, act: () => updateStick(app) }])];
+      // Only after a start from the stick, because nobody knows before that if its files work.
+      ...(now.stick?.started && !now.stick.same && !now.on_stick ? [{ label: "Copy to the Drive...", kind: "primary", act: () => updateDrive(app) }] : []),
+      ...(now.on_stick ? [] : [{ label: "Update the Stick...", kind: now.stick?.started ? "" : "primary", disabled: !now.stick || now.stick.same, act: () => updateStick(app) }])];
   },
   view({ state }) {
     const now = state.editor && state.area.backups;
     if (!now) return closed("You can always go back", "Hackbook copies the startup files before every change, and remembers which ones started macOS.", usbStick("silver"));
     const { stick } = now;
     const under = now.on_stick ? caption(now.drive, "macOS starts from this stick") : !stick ? caption("Rescue stick", "Plug it in to see if it is up to date")
-      : `<div class="caption">${dot(stick.same ? "good" : "care", true)}<b>${esc(stick.name)}</b>${stick.same ? "It has the same files as the drive" : "Its files are not the same as those on the drive"}</div>`;
+      : `<div class="caption">${dot(stick.same ? "good" : "care", true)}<b>${esc(stick.name)}</b>${stick.same ? "Its files fit the ones on the drive" : "Its files are not the same as those on the drive"}</div>`;
     return split(`<h3>${now.on_stick ? "Your stick" : "Rescue stick"}</h3><div class="${stick || now.on_stick ? "" : "away"}">${usbStick("silver")}</div>${under}`,
       `${heading("You can always go back", "Hackbook copies the startup files before every change, and remembers which ones started macOS.")}<div class="group copies">${now.list.map(copy).join("")}</div>`);
   },
@@ -488,18 +546,36 @@ async function elsewhere(app) {
   if (name) await app.sheet({ title: "The copy is saved", body: `It is in ${name}, in the folder EFI.`, buttons: OK });
 }
 
+/** For files that macOS has started with from the stick, such as new ones with every USB socket in them. */
+async function updateDrive(app) {
+  const { stick, drive } = app.state.area.backups;
+  if (!await settled(app)) return;
+  if (!await app.sheet({
+    title: `Put the files of ${stick.name} on ${drive}?`,
+    body: "macOS was started from the stick this time. With the same files on the drive, it starts like that without the stick too. Do this only if everything works well now.",
+    html: things([["drive", "OpenCore, its drivers and the settings change", "All of them together. Windows, Linux and your own files stay."], ["clock", "macOS starts by itself after 20 seconds", "The start menu of the stick waits until you choose. A time that you have chosen yourself stays."], ["check", "The files from before are kept", "You find them in Backups."]]) + PASSWORD,
+    buttons: [{ label: "Cancel", value: false }, { label: "Copy to the Drive", kind: "primary", value: true }],
+    cancel: false,
+  })) return;
+  await app.hold(home.updateDrive(), "Writing to the drive...");
+  forget(app);
+  Object.assign(app.state.area, { startup: null, updates: null, tiles: null });
+  if (await openFiles(app, true)) await load(app, "backups", home.backups);
+  await app.sheet({ title: "The drive has the files of the stick now", body: "Take the stick out and restart. Keep the stick in a safe place: it is your way back.", buttons: OK });
+}
+
 async function updateStick(app) {
   const { stick, drive, list } = app.state.area.backups;
   if (!await settled(app)) return;
   if (!list[0].started && !await app.sheet({
-    title: "Restart first",
-    body: `macOS has not started with the files of ${drive} yet. If they don't work, the stick is your way back, so it should keep its own files until you know.`,
+    title: list[0].started === false ? "Restart first" : "Has macOS started with these files?",
+    body: `${list[0].started === false ? `macOS has not started with the files of ${drive} yet.` : `OpenCore does not tell if macOS has started with the files of ${drive}.`} If they don't work, the stick is your way back, so it should keep its own files until you know.`,
     buttons: [{ label: "Update Anyway...", value: true }, { label: "Cancel", kind: "primary", value: false }],
     cancel: false,
   })) return;
   if (!await app.sheet({
     title: `Put the files of ${drive} on ${stick.name}?`,
-    body: "Do this only if macOS starts well from the drive. The stick is your way back, so it should always have files that work.",
+    body: `${stick.started ? "macOS was started from the stick this time, with other files than those on the drive. The ones on the stick are replaced. " : ""}Do this only if macOS starts well from the drive. The stick is your way back, so it should always have files that work.`,
     html: things([["usb", "Only the startup files on the stick change", "The installer and everything else on it stay."], ["check", "The files from before are kept", "On this PC."]]),
     buttons: [{ label: "Cancel", value: false }, { label: "Update the Stick", kind: "primary", value: true }],
     cancel: false,

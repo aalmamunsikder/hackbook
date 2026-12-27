@@ -254,6 +254,23 @@ fn from_the_finished_files_to_a_stick_without_internet() {
     let look = desk.look(&id).unwrap();
     assert_eq!((look.title.as_str(), look.offers.as_slice(), look.password.is_some()), ("This stick needs internet", &[How::Erase][..], cfg!(target_os = "linux")));
 
+    // An update of it was cut short. After the repair it has the right startup files, and nobody may be told otherwise.
+    let marker = whole.folder.0.join("stick/hackbook-usb.json");
+    let text = fs::read_to_string(&marker).unwrap();
+    let mut half: serde_json::Value = serde_json::from_str(&text).unwrap();
+    half["state"] = "updating".into();
+    half["update"] = serde_json::json!({ "before": half["efiHash"], "after": "00".repeat(32), "buildId": "x", "appVersion": "1" });
+    fs::write(&marker, half.to_string()).unwrap();
+    whole.plug(4, "");
+    let id = desk.page().unwrap().list[0].id.clone();
+    desk.look(&id).unwrap();
+    let repair = Order { id: &id, how: How::Repair, saved: false, typed: "" };
+    let told = whole.write(&desk, &macos, repair, &Stop::default(), &|_| ()).0.unwrap().older.unwrap();
+    assert!(told.title.contains("as before") && told.body.contains("without internet") && told.body.contains("erased") && !told.body.contains("not the startup files"), "{told:?}");
+    whole.plug(5, "");
+    let id = desk.page().unwrap().list[0].id.clone();
+    desk.look(&id).unwrap();
+
     let seen = RefCell::new(Vec::new());
     let (result, began) = whole.write(&desk, &macos, yes(&id), &Stop::default(), &|now| seen.borrow_mut().push(now));
     assert!(result.unwrap().released && began == 1);
@@ -266,7 +283,7 @@ fn from_the_finished_files_to_a_stick_without_internet() {
     assert!(page.contains("If you chose \u{201c}Without internet\u{201d}") && page.contains("Type /Volumes/Hackbook/go"));
 
     // Now it is the right one, and new startup files need no erase.
-    whole.plug(4, "");
+    whole.plug(6, "");
     let id = desk.page().unwrap().list[0].id.clone();
     assert_eq!(desk.look(&id).unwrap().offers, [How::Update, How::Erase]);
     let order = Order { id: &id, how: How::Update, saved: false, typed: "" };
@@ -278,7 +295,7 @@ fn from_the_finished_files_to_a_stick_without_internet() {
     let text = fs::read_to_string(&marker).unwrap();
     assert!(text.contains("\"signed\": true"));
     fs::write(&marker, text.replace("\"signed\": true", "\"signed\": false")).unwrap();
-    whole.plug(5, "");
+    whole.plug(7, "");
     let refused = desk.page().unwrap().list[0].id.clone();
     let look = desk.look(&refused).unwrap();
     assert_eq!((look.title.as_str(), look.offers.as_slice()), ("The installer on this stick doesn't work", &[How::Erase][..]));
@@ -434,6 +451,34 @@ fn our_own_stick_gets_new_startup_files_without_erasing() {
     assert_eq!((result.unwrap().title.as_str(), began), ("Your USB stick is up to date", 1));
     forward(&seen.into_inner(), stick::tasks(How::Update).len());
     assert!(whole.folder.0.join("stick/My notes.txt").exists());
+}
+
+/// A stick that comes and goes can be used, but the list and the ending say so.
+#[test]
+fn a_connection_that_is_not_steady_is_told() {
+    let whole = Whole::new();
+    let macos = whole.macos();
+    let (desk, id) = whole.desk_with_stick(&macos, "");
+    assert!(desk.page().unwrap().list[0].note.is_none());
+    desk.look(&id).unwrap();
+    let done = whole.write(&desk, &macos, yes(&id), &Stop::default(), &|_| ()).0.unwrap();
+    assert!(!done.body.contains("not steady") && done.notes.iter().all(|note| !note.title.contains("steady")));
+    for number in 3..6 {
+        whole.plug(number, "");
+        desk.page().unwrap();
+    }
+    let row = desk.page().unwrap().list.remove(0);
+    let note = row.note.unwrap();
+    assert!(row.state == RowState::Ready && note.title.contains("losing its connection") && note.body.contains("cable"), "{note:?}");
+    desk.look(&row.id).unwrap();
+    let details = RefCell::new(Vec::new());
+    let update = Order { id: &row.id, how: How::Update, saved: false, typed: "" };
+    let done = whole.write(&desk, &macos, update, &Stop::default(), &|now| details.borrow_mut().push(now.detail)).0.unwrap();
+    assert!(done.body.contains("not check it again") && done.body.contains("connection was not steady") && done.body.contains("another cable"), "{}", done.body);
+    assert!(done.notes.iter().any(|note| note.title == "The connection was not steady") && done.older.is_none());
+    // Only the startup files are read back, so nothing else is claimed.
+    assert!(details.into_inner().iter().all(|detail| !detail.contains("read everything back")));
+    assert!(stick::tasks(How::Update).iter().all(|task| !task.contains("everything")));
 }
 
 /// Apple's files stay on the stick when it is updated, so a stick for another macOS can only be erased.

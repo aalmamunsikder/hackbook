@@ -3,8 +3,8 @@ use crate::words::Question;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Every macOS version the app covers, oldest first. macOS 27 needs an Apple
-/// processor, so Tahoe is the last one a PC can run.
+/// Every macOS version the app covers, oldest first. Apple made macOS 27 only for its own chips.
+/// Volunteers have started it on a few PCs, and Hackbook does not support it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Release {
@@ -140,7 +140,7 @@ fn facts(r: Release) -> Vec<Fact> {
         fact("Graphics", if r.experimental() { "May need extra steps" } else { "Works fully" }),
         fact("Sound", if r.experimental() { "Not built-in, use USB sound" } else { "Works" }),
         fact("Wi-Fi", if r >= Release::Sequoia { "After installing, with HeliPort" } else { "Works" }),
-        fact("AirDrop", "Not available"),
+        fact("AirDrop", "Not with the usual driver"),
     ]
 }
 

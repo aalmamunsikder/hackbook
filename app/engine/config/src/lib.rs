@@ -133,7 +133,7 @@ pub const MENU_LOOK: i64 = 144;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HfsDriver {
-    /// `HfsPlus.efi`, or `HfsPlusLegacy.efi` for old processors. Made by Apple.
+    /// `HfsPlus.efi`, or `HfsPlusLegacy.efi` for processors without the command RDRAND. Made by Apple.
     #[default]
     Apple,
     /// `OpenHfsPlus.efi`, part of OpenCore. Slower.
@@ -253,8 +253,9 @@ pub fn generate(input: &ConfigInput) -> Result<ConfigOutput, ConfigError> {
     start::identity(&mut draft, input);
     requests(&mut draft, input)?;
     devices::firmware_notices(&mut draft, input, &pc);
-    let variants = variants::available(&draft, input, &pc);
-    variants::apply(&mut draft, input, &pc)?;
+    let variants = variants::available(&draft, input, &pc, tables);
+    variants::apply(&mut draft, input, &pc, tables)?;
+    graphics::hdmi_sockets(&mut draft, input, &pc, tables)?;
     needs::check(&draft, input, &pc, tables)?;
     draft.finish_arguments()?;
     let emulate = ["Kernel".to_owned(), "Emulate".to_owned()];

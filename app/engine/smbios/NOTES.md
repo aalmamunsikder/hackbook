@@ -29,7 +29,7 @@ Our own guesses carry `Uncertain`: a desktop with a laptop processor is a mini P
 
 | Message key | Error | Which PCs | What helps |
 |---|---|---|---|
-| `smbios.noModel.firstGeneration` | `GenerationUnsupported` | Processors from before the first Core i3, i5 and i7 (Core 2), with any graphics, and a Clarkdale desktop on its own graphics | Nothing |
+| `smbios.noModel.firstGeneration` | `GenerationUnsupported` | A Core 2 and a Clarkdale desktop on their own graphics | Nothing |
 | `smbios.noModel.newGraphics` | `BuiltInGraphicsTooNew` | A processor of the 11th generation or newer with graphics that do not belong to it. The real ones, Intel Xe, have the ladders X1 and X2 | A supported card |
 | `smbios.noModel.graphicsCannotChange` | `GraphicsCannotChange` | The same graphics, or graphics in the chipset, in a laptop, an all-in-one PC or any other PC with a built-in screen (i7-1165G7) | Nothing |
 | `smbios.noModel.smallProcessor` | `AtomUnsupported` | Atom, and Celeron and Pentium of the same kind, on their own graphics. No Mac had one | Nothing |

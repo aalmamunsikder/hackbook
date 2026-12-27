@@ -9,7 +9,7 @@ use hackbook_core::pc::{from_detection, Pc, View};
 use hackbook_core::report::{PartKind, StorageMode, Tone, Verdict};
 use hackbook_core::Release;
 use hackbook_detect::{Detection, QuestionCode};
-use hackbook_types::{Bus, CpuCodename, CpuSignature, DeviceKey, Fact, FormFactor, Gpu, GpuKind, HwId, MacRelease, Message, NetKind, NetworkDevice, PciId, PeripheralDevice, PeripheralKind, StorageMode as Mode, Tri};
+use hackbook_types::{BluetoothDevice, Bus, CpuCodename, CpuSignature, DeepSleep, DeviceKey, Fact, FormFactor, Gpu, GpuKind, HwId, MacRelease, Message, NetKind, NetworkDevice, PciId, PeripheralDevice, PeripheralKind, StorageMode as Mode, Tri, UsbId};
 
 fn desktop() -> Detection {
     serde_json::from_str(include_str!("desktop.json")).unwrap()
@@ -36,6 +36,38 @@ fn a_common_desktop_gets_a_careful_yes() {
     assert_eq!(sure, [Release::Sequoia]);
     assert_eq!(view.choices.len(), 9);
     assert_eq!(view.choices.iter().find(|c| c.id == Release::Tahoe).unwrap().label, "Experimental");
+}
+
+/// macOS runs without it, so the row stops nothing. Only a laptop has one, and only if its firmware says so.
+#[test]
+fn a_laptop_that_only_sleeps_lightly_is_told() {
+    use PartKind::*;
+    let look = |shape, sleep| pc(|found| {
+        found.profile.form_factor = Fact::measured(shape, "test");
+        found.profile.firmware.deep_sleep = Fact::measured(sleep, "test");
+    }).view();
+    let row = |view: &View| view.report.parts.iter().find(|part| part.kind == Sleep).cloned();
+    let right = look(FormFactor::Laptop, DeepSleep::Found);
+    assert!(row(&right).is_none() && row(&look(FormFactor::Laptop, DeepSleep::Unknown)).is_none() && row(&look(FormFactor::Desktop, DeepSleep::NotFound)).is_none());
+    for (sleep, answer) in [(DeepSleep::NotFound, "With limits"), (DeepSleep::LightPreferred, "Not sure")] {
+        let view = look(FormFactor::Laptop, sleep);
+        assert_eq!(view.report.parts.iter().map(|part| part.kind).collect::<Vec<_>>(), [Cpu, Gpu, Drive, Sound, Cable, Wifi, Sleep]);
+        assert!(view.report.is_complete());
+        let sleep = row(&view).unwrap();
+        assert_eq!((sleep.answer.as_str(), sleep.tone), (answer, Tone::Care));
+        assert!(sleep.note.body.contains("instead of closing the lid") && sleep.note.body.contains("the guide shows you how"));
+        assert_eq!((view.verdict, &view.choices), (right.verdict, &right.choices));
+    }
+    // A laptop without a socket for the cable keeps six rows.
+    let view = pc(|found| {
+        found.profile.form_factor = Fact::measured(FormFactor::Laptop, "test");
+        found.profile.firmware.deep_sleep = Fact::measured(DeepSleep::NotFound, "test");
+        for adapter in &mut found.profile.network {
+            adapter.kind = NetKind::WiFi;
+        }
+    }).view();
+    let kinds: Vec<_> = view.report.parts.iter().filter(|part| part.kind != Cable || part.model == "Not in this PC").map(|part| part.kind).collect();
+    assert!(view.report.is_complete() && !kinds.contains(&Cable) && kinds.contains(&Sleep), "{kinds:?}");
 }
 
 #[test]
@@ -342,6 +374,30 @@ fn what_will_not_work_is_told_once_and_only_if_known() {
     assert_eq!(pc(|_| ()).view().missing, None);
 }
 
+/// The README promises that Hackbook says it before the person chooses.
+#[test]
+fn bluetooth_that_is_an_experiment_is_told_on_the_first_page() {
+    let notes = |ids: &'static [(u16, u16)]| {
+        let view = pc(move |d| {
+            let radio = |(at, (vendor, product)): (u8, &(u16, u16))| BluetoothDevice {
+                key: DeviceKey::imported(94 + u16::from(at)),
+                name: format!("Example radio {at}"),
+                bus: Bus::Usb,
+                id: Some(HwId::Usb(UsbId::new(*vendor, *product))),
+                removable: Tri::No,
+            };
+            d.profile.bluetooth = (0..).zip(ids).map(radio).collect();
+        })
+        .view();
+        view.notes.into_iter().filter(|n| n.title.contains("Bluetooth")).collect::<Vec<_>>()
+    };
+    let told = notes(&[(0x0bda, 0xc822)]);
+    assert_eq!(told.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["Bluetooth with Example radio 0 is an experiment"]);
+    assert!(told[0].body.contains("a mouse and a keyboard with a cable"), "{told:?}");
+    // Nothing to say about a good chip, also beside the other one, and about none.
+    assert!(notes(&[(0x8087, 0x0029)]).is_empty() && notes(&[(0x0bda, 0xc822), (0x8087, 0x0029)]).is_empty() && notes(&[]).is_empty());
+}
+
 /// In macOS there is nothing to set up: see `no_check`.
 #[cfg(not(target_os = "macos"))]
 #[test]
@@ -467,15 +523,19 @@ fn the_caution_about_a_drive_belongs_to_the_versions_that_it_is_about() {
 
 #[test]
 fn wifi_that_works_only_after_installing_is_told_everywhere() {
-    let view = pc(|d| d.profile.network.push(adapter(Some((0x8086, 0x2723)), NetKind::WiFi))).view();
-    let wifi = |id| {
+    let with = |card| pc(|d| d.profile.network.push(adapter(Some((0x8086, card)), NetKind::WiFi))).view();
+    let (view, older) = (with(0x2723), with(0x24fd));
+    let of = |view: &View, id| {
         let choice = view.choices.iter().find(|c| c.id == id).unwrap();
         let notes: Vec<_> = choice.notes.iter().map(|n| n.title.as_str()).filter(|t| t.contains("Wi-Fi")).collect();
         (choice.facts.iter().find(|f| f.title == "Wi-Fi").unwrap().answer.clone(), notes.join(", "))
     };
+    let wifi = |id| of(&view, id);
     assert_eq!(wifi(Release::Sequoia), ("After installing".into(), "Wi-Fi works only after installing".into()));
     assert_eq!(wifi(Release::Sonoma), ("After installing".into(), "Wi-Fi may not work while installing".into()));
-    assert_eq!(wifi(Release::Tahoe), ("Not known".into(), "Wi-Fi may not work".into()));
+    assert_eq!(wifi(Release::Tahoe), ("After installing".into(), "Wi-Fi works only after installing".into()));
+    // Nobody has reported this older card in Tahoe.
+    assert_eq!(of(&older, Release::Tahoe), ("Not known".into(), "Wi-Fi may not work".into()));
     let row = &view.report.parts[5];
     assert_eq!((row.answer.as_str(), row.note.title.as_str()), ("After installing", "Wi-Fi works only after installing"));
 }

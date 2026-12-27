@@ -115,6 +115,13 @@ pub const TEXTS: &[Text] = &[
         "It seems to hold a backup or a computer system. We will not erase it.",
         "Use another stick.",
     ),
+    // --- a stick that can be used, but is not a good choice as it is --
+    t(
+        "usb.stick.unsteady",
+        "It keeps losing its connection",
+        "It came and went several times. Its cable or socket may have a bad contact.",
+        "Try another cable, or another USB socket without a hub, before you go on.",
+    ),
     // --- why a drive is hidden ---------------------------------------
     t("usb.hidden.notADisk", "Not a normal drive", "For example a CD drive, or several drives that work as one.", ""),
     t("usb.hidden.inUse", "In use by your computer", "Your computer needs this drive right now, so we never touch it.", ""),
@@ -155,7 +162,7 @@ pub const TEXTS: &[Text] = &[
     t(
         "usb.done.updated",
         "Your USB stick is up to date",
-        "The startup files are new. Everything else on the stick is as before.",
+        "The startup files are new. Everything else on the stick is as before, and we did not check it again.",
         "Go on with the guide.",
     ),
     t(
@@ -175,6 +182,30 @@ pub const TEXTS: &[Text] = &[
         "Your own changes are safe",
         "Somebody had changed the startup files on this stick. The changed files are still on it, in a folder whose name begins with EFI.backup.",
         "",
+    ),
+    t(
+        "usb.done.setAside",
+        "Some files were set aside",
+        "They were not as we wrote them, and they may be damaged. They are still on the stick, in a folder whose name begins with EFI.backup.",
+        "",
+    ),
+    t(
+        "usb.done.incomplete",
+        "Something is missing on the stick",
+        "The guide or a program for macOS was lost or damaged, so it is not on the stick now. The startup files are complete.",
+        "To get it back, choose the stick again and replace its startup files.",
+    ),
+    t(
+        "usb.done.unsteady",
+        "The connection was not steady",
+        "Everything that we wrote was read back and is right. But the stick lost its connection, or it did not answer in time. Its cable or socket may have a bad contact.",
+        "Before you start from it, use another cable, or another USB socket without a hub, unless you have changed that already.",
+    ),
+    t(
+        "usb.done.gone",
+        "The stick is not connected any more",
+        "Everything was written and checked before that. If you did not take it out, its cable or socket may have a bad contact.",
+        "Then use another cable, or another USB socket without a hub, before you start from it.",
     ),
     t("usb.done.released", "You can take the stick out", "Nothing is being written any more.", ""),
     t(
@@ -206,8 +237,8 @@ pub const TEXTS: &[Text] = &[
     t(
         "usb.state.halfUpdated",
         "The stick is not ready",
-        "Its startup files are not complete. Everything else on the stick is still there. Nothing on your computer was changed.",
-        "Put the stick back in. We will offer to repair it.",
+        "Its startup files may not be complete. Everything else on the stick is still there. Nothing on your computer was changed.",
+        "Put the stick back in and choose it again. If it needs a repair, we offer that.",
     ),
     // --- errors ------------------------------------------------------
     t(
@@ -277,9 +308,9 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "usb.error.removed",
-        "The stick was removed",
-        "It was taken out before we finished.",
-        "Put it back in and begin again.",
+        "The connection to the stick was lost",
+        "It was taken out, or its cable or socket has a bad contact.",
+        "Plug it straight into the PC, with another cable or in another socket if you can, and begin again.",
     ),
     t(
         "usb.error.format",
@@ -291,13 +322,13 @@ pub const TEXTS: &[Text] = &[
         "usb.error.write",
         "We could not write to the stick",
         "It may be faulty, or smaller than it says.",
-        "Try again. If it fails again, use another stick.",
+        "Try again, with another cable or in another socket if you can. If it fails again, use another stick.",
     ),
     t(
         "usb.error.verify",
         "Some files on the stick are wrong",
         "We read everything back, and it was not the same. The stick may be faulty.",
-        "Try once more. If it fails again, use another stick.",
+        "Try once more, with another cable or in another socket if you can. If it fails again, use another stick.",
     ),
     t(
         "usb.error.cannotUpdate",

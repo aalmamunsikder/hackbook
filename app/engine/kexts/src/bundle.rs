@@ -116,7 +116,7 @@ impl BundleMeta {
     }
 
     /// `None` if the kext doesn't say which PCI devices it takes.
-    pub(crate) fn takes(&self, id: PciId) -> Option<bool> {
+    pub fn takes(&self, id: PciId) -> Option<bool> {
         (!self.pci.is_empty()).then(|| self.pci.iter().any(|entry| entry.matches(id)))
     }
 }
