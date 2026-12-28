@@ -74,7 +74,7 @@ The app gives the real answer for your exact parts, and the check changes nothin
 - **Good** means that others run macOS on such parts. It does not mean that somebody tried it with Hackbook.
 - **An experiment** can work, but nobody promises it. Hackbook says so before you choose it. macOS Tahoe is one on every PC.
 - **From the 11th generation of Intel on**, a desktop is only good with a graphics card that is good too. Few people have written down how macOS runs on Ryzen 9000 and Core Ultra 200. Take Sequoia there, and expect to try some settings.
-- **Not in Hackbook** does not always mean never. Volunteers have early drivers for the Radeon RX 9000, for some of the newest built-in graphics, for some MediaTek cards and for many Realtek Wi-Fi sticks. Hackbook does not add them yet.
+- **Not in Hackbook** does not always mean never. Volunteers have early drivers for the Radeon RX 9000, for some of the newest built-in graphics, for some MediaTek cards and for many Realtek Wi-Fi sticks. Hackbook does not add them yet. For Radeon cards, [our own driver is planned for 1.6](#coming-in-16).
 
 ## What it does
 
@@ -191,6 +191,16 @@ Through Hackbook, an agent can't erase a drive and never sees your serial number
 - **Every change to the startup files can be undone.** The files from before are kept.
 - **Your PC's data stays with you.** There is no account and no tracking. Hackbook goes online for downloads, from GitHub and from Apple, and once a day it asks GitHub whether there is a new version. You can turn that off in Settings.
 - **It doesn't promise.** What nobody has tested is called untested.
+
+## Coming in 1.6
+
+<p>
+<img alt="Coming in 1.6: our own driver for AMD graphics. Radeon RX 6000: written, but no real card has run it yet. Radeon RX 7000: just begun. Radeon RX 9000: after the RX 7000. The goal of 1.6: stable, from end to end" src="docs/images/next.webp" width="100%">
+</p>
+
+macOS has no driver for many newer Radeon cards. We are writing one for all of them, free and open source like the rest. Version 1.6.0 brings the driver, and the versions after it, still in 1.6, make it stable. This is a plan, without a date, so please don't buy a card because of it yet. The graphics inside newer Ryzen processors are a goal for later.
+
+Do you have one of the RX 6000 cards that macOS leaves out, such as the RX 6400, 6500 XT, 6700 XT or 6750 XT? [Test the driver](https://github.com/aalmamunsikder/hackbook-radeon) and tell us what you see. A black screen helps too.
 
 ## Take part
 
