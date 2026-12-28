@@ -95,7 +95,8 @@ mod tests {
         assert_eq!(Bar::new(&[1.0]).left("a", 5, 10), "");
     }
 
-    /// Half of it came in ten seconds, and then there was no internet for an hour.
+    /// Half of it came in ten seconds, and then there was no internet for two minutes. Not longer:
+    /// in Windows this clock begins when the PC starts, and a test PC may have been on for minutes only.
     #[test]
     fn a_pause_is_not_part_of_the_speed() {
         let began = |ago: u64| Instant::now().checked_sub(Duration::from_secs(ago)).unwrap();
@@ -103,8 +104,8 @@ mod tests {
         let since = |ago| bar.last.lock().unwrap().pace = Some(("a", began(ago), 0));
         since(10);
         assert_eq!(bar.left("a", 500, 1000), "Less than a minute left");
-        since(3610);
-        assert_eq!(bar.left("a", 500, 1000), "About 61 minutes left");
+        since(130);
+        assert_eq!(bar.left("a", 500, 1000), "About 3 minutes left");
         bar.pause();
         assert_eq!(bar.left("a", 500, 1000), "");
         // It is measured from the first new byte on.
