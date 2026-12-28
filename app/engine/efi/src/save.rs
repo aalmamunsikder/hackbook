@@ -281,20 +281,22 @@ impl<'h> Copies<'h> {
 
     fn keep(&self, bytes: &[u8]) -> io::Result<()> {
         let entry = Entry { path: String::new(), size: bytes.len() as u64, sha256: hash(bytes) };
-        if self.read_object(&entry).is_ok() {
-            return Ok(());
-        }
+        // Only this one look decides. What comes after it is from another program that keeps the same file for another
+        // place, and that one counts on it.
+        let missing = match self.read_object(&entry) {
+            Ok(_) => return Ok(()),
+            Err(error) => error.kind() == io::ErrorKind::NotFound,
+        };
         let place = self.object(entry.sha256);
-        // A damaged one, from a drive with mistakes.
-        if self.host.kind(&place)?.is_some() {
-            self.host.remove_file(&place)?;
-        }
         let new = self.folder.join(OBJECTS).join(format!("{NEW}{:016x}", self.host.random()));
         self.host.write_new(&new, bytes)?;
-        match self.host.rename_new(&new, &place) {
-            // Another program has kept the same file for another place in between.
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => self.host.remove_file(&new)?,
-            done => done?,
+        // A damaged one, from a drive with mistakes, is replaced in one step, so that the file is never gone.
+        let done = if missing { self.host.rename_new(&new, &place) } else { self.host.replace(&new, &place) };
+        if let Err(error) = done {
+            // It is of no use any more, whether this works or not.
+            let _ = self.host.remove_file(&new);
+            // The other program was faster.
+            return self.read_object(&entry).map(drop).map_err(|_| error);
         }
         self.read_object(&entry).map(drop)
     }

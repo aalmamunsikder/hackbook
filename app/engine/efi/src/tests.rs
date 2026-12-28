@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 use std::{fs, io};
 
@@ -40,11 +41,15 @@ struct Bad {
     free: Option<u64>,
     /// The name of the stick. "" means that the system does not say.
     stick: Option<&'static str>,
+    /// Kept files of another program. Each one arrives right after somebody has looked for it here.
+    other: Option<PathBuf>,
+    /// What was removed.
+    gone: Mutex<Vec<PathBuf>>,
 }
 
 impl Bad {
     fn never() -> Bad {
-        Bad { step: AtomicU64::new(0), fail: u64::MAX, for_good: false, kind: io::ErrorKind::Other, free: None, stick: None }
+        Bad { step: AtomicU64::new(0), fail: u64::MAX, for_good: false, kind: io::ErrorKind::Other, free: None, stick: None, other: None, gone: Mutex::default() }
     }
     fn at(fail: u64, for_good: bool) -> Bad {
         Bad { fail, for_good, ..Bad::never() }
@@ -63,7 +68,11 @@ impl Host for Bad {
         RealHost.list(folder)
     }
     fn read(&self, path: &Path, limit: u64) -> io::Result<Vec<u8>> {
-        RealHost.read(path, limit)
+        let bytes = RealHost.read(path, limit);
+        if let (Err(_), Some(from)) = (&bytes, self.other.as_ref().and_then(|other| Some(other.join(path.file_name()?))).filter(|from| from.exists())) {
+            fs::copy(from, path)?;
+        }
+        bytes
     }
     fn create_folder(&self, path: &Path) -> io::Result<()> {
         self.write()?;
@@ -91,6 +100,7 @@ impl Host for Bad {
     }
     fn remove_file(&self, path: &Path) -> io::Result<()> {
         self.write()?;
+        self.gone.lock().unwrap().push(path.to_owned());
         RealHost.remove_file(path)
     }
     fn remove_folder(&self, path: &Path) -> io::Result<()> {
@@ -1170,6 +1180,42 @@ fn two_places_are_changed_at_the_same_moment() {
         });
         assert_eq!(done, [Ok(()), Ok(())]);
     }
+}
+
+/// Another program keeps the same file right after this one has looked for it. Nobody may take it away again, because the
+/// other program counts on it from then on.
+#[test]
+fn a_file_that_another_program_has_just_kept_stays() {
+    let world = good();
+    let spot = find(&RealHost, &world.root()).unwrap();
+    let theirs = world.temp.0.join("theirs");
+    fs::create_dir(&theirs).unwrap();
+    Copies::new(&RealHost, &theirs).first(&spot, "The first files").unwrap();
+    let host = Bad { other: Some(theirs.join("files")), ..Bad::never() };
+    let folder = world.copies();
+    assert_eq!(Copies::new(&host, &folder).first(&spot, "The first files"), Ok(()));
+    let gone = host.gone.into_inner().unwrap();
+    assert!(!gone.is_empty() && gone.iter().all(|path| path.to_string_lossy().contains(".hackbook-new-")), "{gone:?}");
+    let names = |folder: &Path| fs::read_dir(folder.join("files")).unwrap().map(|entry| entry.unwrap().file_name()).collect::<BTreeSet<_>>();
+    assert_eq!(names(&folder), names(&theirs));
+}
+
+/// A damaged file is replaced by a good one, and is never gone in between.
+#[test]
+fn a_damaged_kept_file_is_replaced_in_one_step() {
+    let world = good();
+    let (folder, editor) = (world.copies(), edited(&world));
+    Copies::new(&RealHost, &folder).first(&editor.spot, "The first files").unwrap();
+    let objects = || fs::read_dir(folder.join("files")).unwrap().map(|entry| entry.unwrap().path()).collect::<BTreeSet<_>>();
+    let before = objects();
+    before.iter().for_each(|file| fs::write(file, b"rot").unwrap());
+    let host = Bad::never();
+    assert_eq!(Copies::new(&host, &folder).save(&editor), Ok(()));
+    assert!(host.gone.into_inner().unwrap().iter().all(|path| !path.starts_with(&folder)));
+    assert_eq!(objects(), before);
+    let copies = Copies::new(&RealHost, &folder);
+    let copy = copies.list(&editor.spot).pop().unwrap();
+    assert_eq!(copies.restore(&editor.spot, &copy.id), Ok(()));
 }
 
 /// The rest of a crash is no file of anybody: it is in no copy, and the next change takes it away.
