@@ -596,9 +596,11 @@ def hackintosh(binary, home):
     macos()
 
     # Somebody who does not wait long gets the result with the same request.
-    quick = Agent(binary, env | {"HACKBOOK_PATIENCE": "1"})
-    first = quick.call("check_hackintosh")
-    calls = 1
+    quick = Agent(binary, env | {"HACKBOOK_PATIENCE": "0"})
+    for _ in range(20):  # a fast computer can have the whole result at once, and that is right too
+        first, calls = quick.call("check_hackintosh"), 1
+        if first["still_waiting"]:
+            break
     while first["still_waiting"] and calls < 2000:
         first, calls = quick.call("check_hackintosh"), calls + 1
         time.sleep(.01)

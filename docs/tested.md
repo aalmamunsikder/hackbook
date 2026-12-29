@@ -8,7 +8,7 @@ Hackbook has more than a thousand automatic tests. They run on Linux, Windows an
 | Check a PC, Windows | Yes | Yes |
 | Build the files, Linux and Windows | Yes | Yes, with real downloads and OpenCore's checking program |
 | Write a USB stick, Linux | Yes | Yes |
-| Write a USB stick, Windows | **Not yet** | Yes, on a whole disk in a file |
+| Write a USB stick, Windows | On Windows 11 yes, a tester told us. On Windows 10 it stopped with an error for the same tester. 1.5.1 has a repair, and nobody has tried it there yet | Yes, on a whole disk in a file, on two versions of Windows |
 | Start the macOS installer | Yes, three laptops | |
 | Install macOS, and use it | Yes, two laptops. On an HP EliteBook 9480m (Core i7-4600U, macOS Ventura 13.7.8, Hackbook 1.5.0) picture, sound, Wi-Fi, Bluetooth, USB, sleep and the Apple Account work ([report](https://github.com/aalmamunsikder/hackbook/issues/6)). The other one starts with the stick, and without it only shows a blue screen of Windows | Yes, macOS Sequoia in a virtual PC |
 | Install macOS without internet | **Not yet**. With 1.3.0 and older, macOS says that the installer is damaged | Yes, in a virtual PC without any network: from the start menu to the desktop of macOS Sequoia in 50 minutes |
