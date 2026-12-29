@@ -69,7 +69,6 @@ const STEPS: &[(&str, Way, &str)] = &[
     ("kexts.missing.processor", Way::Another, LATER),
     ("kexts.missing.drive", Way::Another, LATER),
     ("kexts.notForRelease", Way::Another, DRIVERS),
-    ("kexts.gpuDriverNotYet", Way::Another, LATER),
     ("kexts.wifiRemovedByApple", Way::Only(Ventura), CABLE_OR_ADAPTER),
     ("kexts.wifiRemovedTry", Way::Only(Ventura), TRY_BROADCOM),
     ("kexts.audioTahoe", Way::Only(Sequoia), ""),

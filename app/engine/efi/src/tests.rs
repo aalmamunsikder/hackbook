@@ -1808,6 +1808,11 @@ fn the_files_of_one_place_go_to_another() {
     copies.over(&to, from, Goal::Drive, "Before the files of the stick").unwrap();
     assert_eq!(first(from), ("Full".into(), Some(true)));
 
+    // The settings of the stick are damaged and can't say what they had. It still never puts itself in front.
+    fs::write(to.efi.join(&to.config), "damaged").unwrap();
+    copies.over(from, &to, Goal::Stick, "Before the files of the drive").unwrap();
+    assert!(first(&to).0 == "Disabled" && copies.same(from, &to));
+
     // And all of them into a new folder.
     let out = stick.root().join("out");
     fs::create_dir(&out).unwrap();

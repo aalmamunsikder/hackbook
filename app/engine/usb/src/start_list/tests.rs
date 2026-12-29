@@ -10,6 +10,7 @@ struct Made {
     all: BTreeMap<String, Vec<u8>>,
     stubborn: Option<&'static str>,
     full: bool,
+    below: bool,
 }
 
 impl Firmware for Made {
@@ -27,6 +28,9 @@ impl Firmware for Made {
     }
     fn remove(&mut self, name: &str) -> Result<(), ()> {
         self.all.remove(name).map(drop).ok_or(())
+    }
+    fn is_below_opencore(&self) -> bool {
+        self.below
     }
 }
 
@@ -93,6 +97,16 @@ fn once_then_always_then_as_before() {
     assert_eq!(made.all, before.all);
     assert_eq!(change(Step::Out, None, &mut made, &[]), Answer::Gone);
     assert_eq!(made.all, before.all);
+}
+
+/// What it would change then is a list that only OpenCore reads.
+#[test]
+fn a_system_from_the_menu_changes_nothing() {
+    for step in [Step::Once, Step::Always, Step::Out] {
+        let mut made = Made { below: true, ..pc() };
+        assert_eq!(change(step, None, &mut made, &[area(1, &SHARED)]), Answer::Failed { why: Fault::Menu });
+        assert_eq!(made.all, pc().all);
+    }
 }
 
 #[test]
@@ -271,6 +285,9 @@ fn the_drives_and_the_list_of_linux() {
     assert_eq!(files.get("BootNext"), Ok(Some(vec![1, 0])));
     assert_eq!(change(Step::Out, None, &mut files, &[]), Answer::Gone);
     assert_eq!((files.get("BootNext"), files.get("Boot0001"), files.get("BootOrder")), (Ok(None), Ok(None), Ok(Some(bytes(&[3, 0, 5])))));
+
+    write(list.join("opencore-version-4d1fda02-38c7-4a6a-9cc6-4bcca8b30102"), b"\x06\0\0\0REL-108-2026-09-27").unwrap();
+    assert_eq!(change(Step::Once, None, &mut files, &found), Answer::Failed { why: Fault::Menu });
 
     // The entries that the systems on this computer have made. They are only read.
     let real = linux::Variables("/sys/firmware/efi/efivars".into());

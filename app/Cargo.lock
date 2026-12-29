@@ -1543,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "gtk",
  "hackbook-build",
@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-acpi"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-kexts",
  "hackbook-types",
@@ -1582,7 +1582,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-build"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-fetch",
  "hackbook-types",
@@ -1597,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-catalogue-tool"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-build",
  "hackbook-config",
@@ -1613,12 +1613,13 @@ dependencies = [
 
 [[package]]
 name = "hackbook-cli"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-core",
  "hackbook-desk",
  "hackbook-efi",
  "hackbook-host",
+ "hackbook-knowledge",
  "hackbook-types",
  "serde",
  "serde_json",
@@ -1627,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-compat"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-data",
  "hackbook-types",
@@ -1638,7 +1639,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-config"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-acpi",
  "hackbook-compat",
@@ -1654,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-core"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-acpi",
  "hackbook-build",
@@ -1678,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-data"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-types",
  "serde",
@@ -1688,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-desk"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-acpi",
  "hackbook-build",
@@ -1713,7 +1714,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-detect"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-data",
  "hackbook-types",
@@ -1725,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-efi"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-build",
  "hackbook-config",
@@ -1741,7 +1742,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-fetch"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-plist",
  "hackbook-types",
@@ -1757,7 +1758,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-host"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "getrandom 0.3.4",
  "hackbook-acpi",
@@ -1778,7 +1779,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-kexts"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-data",
  "hackbook-types",
@@ -1788,12 +1789,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "hackbook-knowledge"
+version = "1.5.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hackbook-menu"
-version = "1.5.0"
+version = "1.5.1"
 
 [[package]]
 name = "hackbook-offline"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "flate2",
  "lzma-rs",
@@ -1802,14 +1811,14 @@ dependencies = [
 
 [[package]]
 name = "hackbook-plist"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "hackbook-ports"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-kexts",
  "hackbook-types",
@@ -1820,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-prepare"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-acpi",
  "hackbook-build",
@@ -1842,7 +1851,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-smbios"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "hackbook-compat",
  "hackbook-data",
@@ -1854,14 +1863,14 @@ dependencies = [
 
 [[package]]
 name = "hackbook-startlog"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "hackbook-types"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1870,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "hackbook-usb"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "getrandom 0.3.4",
  "hackbook-build",

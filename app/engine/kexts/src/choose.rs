@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use hackbook_data::UsbGroup;
 use hackbook_types::{
-    AudioPlan, BlockStrategy, Bus, Bytes, ChoiceSource, ConfigRequest, ConfigSetting, DarwinVersion, DeviceKey, Evidence, GpuVendor, GraphicsDriver, InputKind, KernelQuirk, KernelRange,
-    KextId, KextTier, MacRelease, Message, MessageKey, Need, PropertyValue, RuleId,
+    AudioPlan, BlockStrategy, Bus, Bytes, ChoiceSource, ConfigRequest, ConfigSetting, DarwinVersion, DeviceKey, Evidence, GpuVendor, InputKind, KernelQuirk, KernelRange,
+    KextId, KextTier, MacRelease, Message, MessageKey, PropertyValue, RuleId,
 };
 
 use crate::facts::{is_chip, Facts, Hit, Touch};
@@ -418,11 +418,6 @@ fn other_notices(facts: &Facts, picks: &Picks, notices: &mut Vec<Message>) {
     let (profile, plan) = (facts.input.profile, facts.input.plan);
     let display = profile.gpu(&plan.gpu.display);
     let name = display.map(|gpu| gpu.name.as_str()).unwrap_or_default();
-    // Its licence forbids what Hackbook does (see `kexts.json`).
-    if plan.needs.contains(&Need::GraphicsDriver(GraphicsDriver::NootRx)) {
-        // The picture depends on a driver that this version does not add (00, B01).
-        notices.push(Message::blocker("kexts.gpuDriverNotYet").with("device", name));
-    }
     // What it says is about WhateverGreen.
     if facts.release == MacRelease::Tahoe && picks.contains_key(&id("WhateverGreen")) && display.is_some_and(|gpu| gpu.vendor() == GpuVendor::Amd) {
         notices.push(Message::warning("kexts.tahoeAmdGraphics").with("device", name));

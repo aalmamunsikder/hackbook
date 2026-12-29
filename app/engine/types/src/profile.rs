@@ -468,6 +468,13 @@ pub struct Drive {
     #[serde(default)]
     pub in_use: Tri,
     pub holds_windows: Tri,
+    /// A partition of a kind that Linux uses is on it. That can also be a drive with only files.
+    #[serde(default)]
+    pub holds_linux: Tri,
+    /// It has a start area, the small partition (EFI) from which a PC starts its systems. The start files of a
+    /// system can be on another drive than the system.
+    #[serde(default)]
+    pub has_start_area: Tri,
     pub behind_vmd_or_raid: Tri,
 }
 
@@ -486,6 +493,8 @@ impl Drive {
             holds_running_os: Tri::Unknown,
             in_use: Tri::Unknown,
             holds_windows: Tri::Unknown,
+            holds_linux: Tri::Unknown,
+            has_start_area: Tri::Unknown,
             behind_vmd_or_raid: Tri::Unknown,
         }
     }

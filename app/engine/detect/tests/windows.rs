@@ -54,6 +54,7 @@ fn an_intel_desktop_with_an_amd_card() {
     let [main, second, stick] = p.drives.as_slice() else { panic!("{:?}", p.drives) };
     assert_eq!((main.holds_running_os, main.in_use, main.holds_windows, main.external), (Tri::Yes, Tri::Yes, Tri::Yes, Tri::No));
     assert_eq!((second.holds_running_os, second.in_use, second.holds_windows), (Tri::No, Tri::No, Tri::Unknown));
+    assert_eq!([main, second, stick].map(|d| (d.holds_linux, d.has_start_area)), [(Tri::Yes, Tri::Yes), (Tri::Yes, Tri::No), (Tri::No, Tri::No)]);
     assert_eq!((stick.model.as_str(), stick.external, stick.rotational), ("SanDisk Ultra", Tri::Yes, Tri::Unknown));
     assert_eq!(p.storage.iter().map(|c| (c.mode, c.hides_nvme.value(), c.holds_running_os)).collect::<Vec<_>>(), [(StorageMode::Ahci, Some(&false), Tri::Yes)]);
 

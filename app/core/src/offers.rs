@@ -9,7 +9,7 @@ use hackbook_types::{FeatureState, Message, NetKind, ReleaseStatus, ReleaseVerdi
 use std::collections::BTreeSet;
 
 /// What a person has to know before choosing a version. What a question asks later is not here.
-const TO_KNOW: [&str; 30] = [
+const TO_KNOW: [&str; 31] = [
     "compat.release.cableMove",
     "compat.release.plugMonitor",
     "compat.release.panelNotSure",
@@ -19,6 +19,7 @@ const TO_KNOW: [&str; 30] = [
     "compat.release.graphicsUntried",
     "compat.release.slowGraphics",
     "compat.release.communityGraphics",
+    "compat.release.radeonTest",
     "compat.release.tahoeAmd",
     "compat.release.tahoeProcessor",
     "compat.release.oldProcessor",

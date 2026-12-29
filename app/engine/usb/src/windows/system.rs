@@ -478,7 +478,12 @@ const GLOBAL: &str = "{8be4df61-93ca-11d2-aa0d-00e098032b8c}";
 
 /// `None` if the firmware has no such variable.
 pub(crate) fn firmware(name: &str) -> Result<Option<Vec<u8>>, ()> {
-    let (name, owner) = (wide(name), wide(GLOBAL));
+    firmware_of(name, GLOBAL)
+}
+
+/// The same for a variable with another owner.
+pub(crate) fn firmware_of(name: &str, owner: &str) -> Result<Option<Vec<u8>>, ()> {
+    let (name, owner) = (wide(name), wide(owner));
     let mut bytes = vec![0_u8; 1 << 14];
     // SAFETY: both names end with a zero, and the buffer is as long as we say.
     let length = unsafe { GetFirmwareEnvironmentVariableW(name.as_ptr(), owner.as_ptr(), bytes.as_mut_ptr().cast(), 1 << 14) };

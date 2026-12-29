@@ -394,12 +394,12 @@ const ACTS = {
   },
   async change(app, { title, text, button: label, act: { change } }) {
     if (!await settled(app)) return;
-    const stick = label.includes("Stick") || app.state.area.repair.cards[0].button.includes("Stick"), { id } = app.state.area.repair;
+    const { id, goes } = app.state.area.repair, stick = goes ? goes.stick : label.includes("Stick");
     if (!await app.sheet({
       title: `${title}?`,
       body: text,
       html: things([
-        ["usb", stick ? "It goes on the USB stick" : "It goes on the drive with macOS", stick ? "The drive keeps its files, so macOS starts from it whatever happens." : "Have your USB stick ready. macOS starts from it if something goes wrong."],
+        [stick ? "usb" : "drive", `It goes on ${goes?.name ?? (stick ? "the USB stick" : "the drive with macOS")}`, goes?.back ?? "Have a second way to start this PC ready."],
         ["check", "Only this is changed", "The files from before are kept. You find them in Backups."],
       ]) + (stick ? "" : PASSWORD),
       buttons: [{ label: "Cancel", value: false }, { label: stick ? "Put on the Stick" : "Change the Files", kind: "primary", value: true }],
@@ -439,7 +439,10 @@ async function putOnDrive(app) {
     buttons: [{ label: "Cancel", value: false }, { label: "Change the Drive", kind: "primary", value: true }],
     cancel: false,
   })) return false;
-  await app.hold(home.changeDrive(id), "Changing the startup files...");
+  if (!await app.hold(home.changeDrive(id), "Changing the startup files...")) {
+    await finished(app, id, "Good, it works", "The drive has no startup files yet, so nothing was changed there. When you open Start without the stick on the stick, it takes this change along.");
+    return true;
+  }
   await finished(app, id, "The drive has the change too", `Take the stick out and restart.${id === "windows" ? " Tap F8, F11 or F12 when the PC turns on, and choose the drive with macOS once." : ""} Keep the stick in a safe place.`);
   return true;
 }
@@ -496,7 +499,7 @@ export const backups = page({
     const now = state.editor && state.area.backups;
     if (!now) return closed("You can always go back", "Hackbook copies the startup files before every change, and remembers which ones started macOS.", usbStick("silver"));
     const { stick } = now;
-    const under = now.on_stick ? caption(now.drive, "macOS starts from this stick") : !stick ? caption("Rescue stick", "Plug it in to see if it is up to date")
+    const under = now.on_stick ? caption(now.drive, "macOS starts from this stick") : now.several ? caption("Two sticks are plugged in", "Take one out, and look here again") : !stick ? caption("Rescue stick", "Plug it in to see if it is up to date")
       : `<div class="caption">${dot(stick.same ? "good" : "care", true)}<b>${esc(stick.name)}</b>${stick.same ? "Its files fit the ones on the drive" : "Its files are not the same as those on the drive"}</div>`;
     return split(`<h3>${now.on_stick ? "Your stick" : "Rescue stick"}</h3><div class="${stick || now.on_stick ? "" : "away"}">${usbStick("silver")}</div>${under}`,
       `${heading("You can always go back", "Hackbook copies the startup files before every change, and remembers which ones started macOS.")}<div class="group copies">${now.list.map(copy).join("")}</div>`);
@@ -532,7 +535,7 @@ async function goBack(app, id) {
   app.state.editor = begin(frame);
   Object.assign(app.state.area, { startup: null, updates: null });
   await load(app, "backups", home.backups);
-  await app.sheet({ title: "The files are back", body: "Restart to start macOS with them. If it does not start, start from your USB stick.", buttons: OK });
+  await app.sheet({ title: "The files are back", body: app.state.area.backups.on_stick ? "Restart to start macOS with them." : "Restart to start macOS with them. If it does not start, start from your USB stick. If all is well, choose Update the Stick here, so that both have the same.", buttons: OK });
 }
 
 async function elsewhere(app) {

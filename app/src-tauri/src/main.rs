@@ -109,6 +109,7 @@ fn main() {
             stick::wait_for_sticks,
             stick::close_sticks,
             stick::look_at_stick,
+            stick::made_by_hand,
             stick::may_erase,
             stick::write,
             stick::watch_stick,

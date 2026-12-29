@@ -107,7 +107,23 @@ pub struct Repair {
     pub said_no: bool,
     /// The change is only on the stick, and macOS runs with it. If it works, it has to go on the drive too.
     pub drive: bool,
+    /// Where a change of the startup files goes. Nothing if this page offers none.
+    pub goes: Option<Goes>,
 }
+
+/// The place of a change, and the way back if macOS does not start with it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Goes {
+    /// "SanDisk Ultra". Nothing if macOS did not tell.
+    pub name: Option<String>,
+    pub stick: bool,
+    pub back: &'static str,
+}
+
+const BACK_DRIVE: &str = "The drive keeps its files, so macOS starts from it whatever happens.";
+const BACK_STICK: &str = "Have your USB stick ready. macOS starts from it if something goes wrong.";
+/// Hackbook has never seen a start without the stick.
+const BACK_NONE: &str = "Hackbook knows no other place that starts macOS. If you have not used Start without the stick yet, do that first, or save a copy of the files under Backups on another PC.";
 
 /// Whether a change of the startup files could keep this PC asleep.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -141,6 +157,12 @@ pub struct Around {
     pub can_sleep: CanSleep,
     /// The app for graphics drivers is installed.
     pub patcher: bool,
+    /// The drive with the startup files of every day.
+    pub drive: Option<String>,
+    /// macOS also starts without the stick.
+    pub starts_alone: bool,
+    /// No drive has startup files, so nothing can be changed there.
+    pub only_stick: bool,
 }
 
 pub(super) fn step(title: &str, detail: &str) -> Line {
@@ -185,9 +207,9 @@ const ON_DRIVE: &str = "Change the Files...";
 fn next_steps(around: &Around, how: Line) -> Vec<Line> {
     match &around.stick {
         Some(_) => vec![
-            step("Start macOS from the stick", "Your drive keeps the files that work, until you know."),
+            step("Start macOS from the stick", if around.starts_alone { "Your drive keeps the files that work, until you know." } else { "The files from before are kept in Backups." }),
             how,
-            step("Look here again", "If it helped, Hackbook makes the same change on the drive."),
+            step("Look here again", if around.only_stick { "Hackbook asks you then if it helped." } else { "If it helped, Hackbook makes the same change on the drive." }),
         ],
         None => vec![
             step("Have your USB stick ready", "If you plug it in and open this page again, Hackbook tries the change there first. That is safer."),
@@ -494,7 +516,7 @@ pub(super) fn runs_without(seen: &Seen, last: &Try) -> bool {
 }
 
 /// After a change: start with it, and then say if it helped.
-fn after_try(id: Problem, seen: &Seen, last: &Try) -> Found {
+fn after_try(id: Problem, seen: &Seen, last: &Try, only_stick: bool) -> Found {
     let restarted = seen.booted.is_some_and(|booted| booted > last.at);
     let runs = runs_with(seen, last);
     let first = if last.stick {
@@ -514,7 +536,7 @@ fn after_try(id: Problem, seen: &Seen, last: &Try) -> Found {
     if runs_without(seen, last) {
         return found("The change is ready. Start with it", &format!("It is on {} now, and this macOS still runs without it.", last.drive), Vec::new(), vec![first, how, step("Look here again", "Hackbook asks you then if it helped.")]);
     }
-    let cards = if last.stick {
+    let cards = if last.stick && !only_stick {
         vec![Card { icon: "drive", title: "Make the same change on the drive".into(), text: format!("Then macOS has it without the stick too. {RISK}"), button: "Change the Drive...", act: Do::Drive }]
     } else {
         Vec::new()
@@ -541,7 +563,7 @@ pub fn repair(id: Problem, seen: &Seen, known: &Known, around: &Around, now: u64
     // Numbers for the sound that were tried with another driver before don't count.
     let tried = known.tries.get(&id).filter(|_| id != Problem::Sound || !around.sound_finds_itself).map(Vec::as_slice).unwrap_or_default();
     // After a no the change stays in the files, but the question is answered.
-    let again = tried.last().filter(|last| !last.failed).map(|last| after_try(id, seen, last));
+    let again = tried.last().filter(|last| !last.failed).map(|last| after_try(id, seen, last, around.only_stick));
     let asks = again.is_some();
     if id == Problem::Sleep && !asks {
         let missed = || hibernate::missed(seen, known).map(|missed| Repair { cards: hibernate::undo_card(seen, known, now).into_iter().collect(), ..hibernate::maybe_missed(missed, seen.is_laptop(), now) });
@@ -570,11 +592,19 @@ pub fn repair(id: Problem, seen: &Seen, known: &Known, around: &Around, now: u64
     let rest = seen.rest.as_ref().filter(|_| id == Problem::Sleep);
     // The last settings can work after all, for example in another socket. They are still on the stick, and only there.
     let late = tried.last().is_some_and(|last| last.failed && last.stick && seen.booted.is_some_and(|booted| booted > last.at) && runs_with(seen, last) != Some(false));
-    let drive = late || cards.iter().any(|card| card.act == Do::Drive);
+    let drive = late && !around.only_stick || cards.iter().any(|card| card.act == Do::Drive);
     let said_no = !asks && row_of(id).and_then(|row| known.told.get(&row)).is_some_and(|told| !told.works);
+    let goes = cards.iter().find_map(|card| match &card.act {
+        Do::Change { change: Change::First } => Some(None),
+        Do::Change { .. } => Some(around.stick.as_ref()),
+        _ => None,
+    }).map(|stick| match stick {
+        Some(name) => Goes { name: Some(name.clone()), stick: true, back: if around.starts_alone { BACK_DRIVE } else { BACK_NONE } },
+        None => Goes { name: around.drive.clone(), stick: false, back: BACK_STICK },
+    });
     Repair {
         id, name, icon, title, text, night_title: "The last long sleep", night: rest.map(moments).unwrap_or_default(), slept: rest.map(slept), cards, steps_title: None, steps, notes: Vec::new(), status: None,
-        asks, waits: false, no_yes: false, no_wake: id == Problem::Sleep && !asks, settings: false, said_no, drive,
+        asks, waits: false, no_yes: false, no_wake: id == Problem::Sleep && !asks, settings: false, said_no, drive, goes,
     }
 }
 
@@ -615,6 +645,9 @@ impl Home {
             sounds: if id == Problem::Sound && !sound_finds_itself { sounds(mac::sound_chip(programs), mac::sound_number(programs), &known, seen.is_laptop()) } else { Vec::new() },
             can_sleep: if id == Problem::Sleep { self.can_sleep(stick.as_ref()) } else { CanSleep::default() },
             patcher: id == Problem::Picture && mac::is_there(programs, PATCHER),
+            drive: self.drive_name(),
+            starts_alone: self.starts_alone(),
+            only_stick: self.only_stick(),
         };
         repair(id, &seen, &known, &around, RealHost.now())
     }
@@ -683,7 +716,7 @@ mod tests {
     }
 
     fn stick() -> Around {
-        Around { stick: Some("SanDisk Ultra".into()), can_sleep: CanSleep::Yes, sounds: vec![(11, "Gigabyte Z390".into()), (12, String::new())], ..Around::default() }
+        Around { stick: Some("SanDisk Ultra".into()), drive: Some("WD Blue SN570".into()), starts_alone: true, can_sleep: CanSleep::Yes, sounds: vec![(11, "Gigabyte Z390".into()), (12, String::new())], ..Around::default() }
     }
 
     fn tried(change: Change, stick: bool) -> Try {

@@ -584,6 +584,15 @@ pub(super) fn try_update(about: &About<'_>, stick: bool, copies: bool) -> (Vec<S
     ], "Save your work and restart this PC. If macOS does not start, plug in your USB stick and start from it.".into())
 }
 
+/// After an update of files that are only in a folder of this computer.
+pub(super) fn copy_update() -> (Vec<Step>, String) {
+    (vec![
+        step("Copy the folder EFI to a USB stick", "A PC starts only from a drive, not from this folder. Keep a stick that works, and take another one for this."),
+        step("Start macOS from that stick", "If macOS starts as always, the files are good."),
+        step("If it stops, start from the old stick", "Then open these files here again and go back to the version from before."),
+    ], "Save your work and restart this PC. When the screen goes dark, choose the stick with the new files.".into())
+}
+
 /// Below the steps after a change.
 fn stops_again() -> Step {
     step("If it stops again", "Come back and plug the drive in. Hackbook compares the new log with this one and suggests the next step.")

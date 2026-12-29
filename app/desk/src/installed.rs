@@ -47,6 +47,8 @@ pub struct Home {
     empty: Mutex<Vec<String>>,
     /// The stick that the last page of a repair has named, so that a change never goes to another place than the page said.
     offered: Mutex<Option<Offered>>,
+    /// The same for the page Backups, whose buttons copy from and to the stick.
+    compared: Mutex<Option<Offered>>,
     /// The music that plays now.
     #[cfg(unix)]
     playing: Mutex<Option<std::process::Child>>,
@@ -127,6 +129,7 @@ impl Home {
             seen: Mutex::default(),
             empty: Mutex::default(),
             offered: Mutex::default(),
+            compared: Mutex::default(),
             #[cfg(unix)]
             playing: Mutex::default(),
         })

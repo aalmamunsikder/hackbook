@@ -313,7 +313,7 @@ fn who_buys_the_advised_card_has_a_mac_then() {
     };
     let (mut advised, mut refused) = (BTreeSet::new(), BTreeSet::new());
     for cpu in CPUS.iter().chain(more) {
-        for cards in [&[][..], &["1002-743F"], &["10DE-2520"]] {
+        for cards in [&[][..], &["1002-7480"], &["10DE-2520"]] {
             for form in [FormFactor::Desktop, FormFactor::MiniPc, FormFactor::AllInOne, FormFactor::Laptop, FormFactor::Unknown] {
                 for avx2 in [cpu.3.into(), Tri::Unknown] {
                     let mut own = pc(form, cpu, cards);

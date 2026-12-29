@@ -395,10 +395,11 @@ const app = {
       Object.assign(state, { making: false, wanted: null, about: "next", builds: { ...state.builds, [now]: { advice: result, here: true } } });
     } else if (id === "write") {
       // They are about the drive from before. pages/return.js asks the core for the new one.
-      Object.assign(state, { from: null, why: null, place: null, fixed: null, runs: false });
+      // New startup files on the same stick install nothing, so macOS is still there after them.
+      Object.assign(state, { from: null, why: null, place: null, fixed: null, runs: app.runs() && !!state.order && state.order.how !== "erase" });
       if (demo) state.made[state.stick] = done ? { is: now, name: state.pc.choices.find((c) => c.id === state.release).name } : null;
       // It may be the stick that was made for another version, and nobody can tell. So only the last one counts.
-      else state.made = done ? { [now]: { result, whole: !!result && !!state.gotWhole } } : { was: state.made };
+      else state.made = done ? { [now]: { result, whole: !!result?.whole } } : { was: state.made };
     }
     app.sync();
   },
@@ -415,6 +416,7 @@ const app = {
   },
   /** After the stick. The question about the Windows key is only for a PC that may have Windows. */
   toGuide: single(async () => {
+    if (state.runs && !state.pc.demo) return openWorks(app);
     try {
       await hold(load(app));
     } catch (error) {
@@ -423,6 +425,8 @@ const app = {
     state.reading = false;              // the step in the sidebar also leads here from the guide
     app.go(!state.key && key.isAsked(app) ? "key" : "settings");
   }),
+  /** macOS is installed and has started, as far as the person has said it. */
+  runs: () => state.runs || (state.works?.choice === choices() && state.works.view.checks.some((c) => c.answer !== null)),
   /** False if somebody has moved, changed or deleted the finished files. */
   async filesThere() {
     return !state.drive || hold(load(app, true)).then(() => true, () => false);
@@ -438,15 +442,21 @@ const app = {
   },
   /** The same files once more, because the old ones can't be used. */
   async makeAgain(yes = true) {
-    const tries = state.advice?.tries.filter((t) => t.used).map((t) => t.id) ?? [], { drive } = state;
-    delete state.builds[choices()];
+    const tries = state.advice?.tries.filter((t) => t.used).map((t) => t.id) ?? [], { drive } = state, now = choices();
+    // With a question in between the files stay until the new ones are begun. Whoever says no still has them.
+    const giveUp = () => { delete state.builds[now]; };
+    if (!yes) giveUp();
     if (yes && drive && !sure()) {
+      giveUp();
       state.wanted = { choice: choices(), tries };
       app.sync();                       // Back must not lead to files that are given up
       return app.go("choose");
     }
     const start = yes && drive && await askTable(app) && await askStart(app);
-    if (start) state.tries = tries;
+    if (start) {
+      giveUp();
+      state.tries = tries;
+    }
     app.sync();
     if (start) app.go("build");
     else if (yes && !drive) await needDrive(app);
@@ -503,7 +513,13 @@ const app = {
   }),
   openReport: once(async () => {
     const asked = shown, found = await core.openReport();
-    if (asked !== shown) return;
+    if (!found || asked !== shown) return;
+    if (state.built && !state.pc.demo && !await app.sheet({
+      title: "Open this report?",
+      body: "Hackbook then shows the PC in the report, and your choices for this one are cleared. Your finished startup files stay where they are.",
+      buttons: [{ label: "Cancel", value: false }, { label: "Open", kind: "primary", value: true }],
+      cancel: false,
+    })) return;
     const pc = await complete(found, true);
     if (!pc || asked !== shown) return;     // the person has gone on in the meantime
     take(pc, true);
@@ -607,7 +623,7 @@ function sidebar() {
   if (state.mac) return area();
   const off = locked(), step = state.reading ? -1 : page.step, { report, choices, drive, demo } = state.pc ?? (BACK.includes(page.id) && state.from ? comesBack(state.from) : NOBODY);
   const blank = BACK.includes(page.id) && !state.pc;     // these pages can be open before a check
-  const tried = state.works?.choice === app.choice() ? state.works.view : null, runs = state.runs || tried?.checks.some((c) => c.answer !== null);
+  const tried = state.works?.choice === app.choice() ? state.works.view : null, runs = app.runs();
   const done = tried?.done ? 6 : runs && state.pc ? 5 : state.written || (blank && state.from) ? 4 : state.built ? 3 : step >= 2 && !BACK.includes(page.id) ? 2 : usable() ? 1 : 0;
   // The guide of a real PC comes with the finished files, because they decide on the BIOS settings.
   const canRead = demo ? usable() && (state.release || choices.some((c) => c.recommended)) && (state.drive ?? drive) : state.built && state.drive;

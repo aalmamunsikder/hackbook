@@ -227,7 +227,7 @@ fn bios(pc: &Pc, summary: &Summary, used: &[VariantId]) -> Bios {
 pub fn next(pc: &Pc, release: Release) -> Vec<Line> {
     let name = release.name();
     let stick = if CAN_MAKE_STICKS {
-        line("Make the USB stick next", format!("Hackbook gets macOS {name} from Apple and puts it on the stick with these files. Have a USB stick of 4 GB or more ready."), None)
+        line("Make the USB stick next", format!("Hackbook gets macOS {name} from Apple and puts it on the stick with these files. Have a USB stick of 4 GB or more ready. If all of macOS should go on it, so that the installation needs no internet, it has to be one of 16 or 32 GB."), None)
     } else {
         line("The USB stick is still missing", "Hackbook can't make it on this system yet, and without it you can't install macOS. On this PC, Hackbook can make it in Linux.", None)
     };

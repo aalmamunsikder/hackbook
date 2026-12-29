@@ -103,7 +103,7 @@ fn switch_off(
     // The property is read by WhateverGreen. Without it the device would stay on, and the
     // screen could stay black.
     if !has_bundle(input.kexts, "WhateverGreen") {
-        if !["WhateverXe", "NootedRed"].iter().any(|driver| has_bundle(input.kexts, driver)) {
+        if !["WhateverXe", "NootedRed", "HackbookRadeon"].iter().any(|driver| has_bundle(input.kexts, driver)) {
             return Err(fail());
         }
         // The same values as in Dortania's table for a card that macOS has no driver for. No driver takes it then.
@@ -213,11 +213,7 @@ fn built_in_graphics(
         GpuFamily::KabyLake | GpuFamily::AmberLake | GpuFamily::CoffeeLake | GpuFamily::CometLake
     );
     if pc.is_laptop() && recent {
-        // The older fix stops working with macOS 13.4 (05, IG-30). Never both.
-        let latest = input.plan.target.assumed_latest;
-        let new_way = (latest.major, latest.minor) >= (22, 5);
-        let name =
-            if new_way { "enable-backlight-registers-alternative-fix" } else { "enable-backlight-registers-fix" };
+        let name = BACKLIGHT[usize::from(newer_backlight(input))];
         set(name, &u32_bytes(1), why("05.IG-30", "config.backlight", Evidence::ReferenceOnly))?;
     }
     if pc.is_laptop() && ultra_hd {
@@ -311,6 +307,18 @@ pub(crate) fn hdmi_sockets(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tabl
     Ok(())
 }
 
+/// The two repairs of WhateverGreen for the light of a panel. Never both: then the brightness can't be changed at all.
+pub(crate) const BACKLIGHT: [&str; 2] = ["enable-backlight-registers-fix", "enable-backlight-registers-alternative-fix"];
+
+/// The first one stops working with macOS 13.4 (05, IG-30). The second one gives up with macOS 26.7 and with 15.8.2 at
+/// the latest, and the first one works again there (github.com/acidanthera/bugtracker/issues/2560: four laptops, no word of
+/// the makers yet). A new installation gets the newest version of its release, so Sequoia and Tahoe need the first one.
+/// Nobody knows where exactly in 15.x it changed, so the other one can be tried.
+fn newer_backlight(input: &ConfigInput) -> bool {
+    let target = &input.plan.target;
+    (target.assumed_latest.major, target.assumed_latest.minor) >= (22, 5) && target.release < MacRelease::Sequoia
+}
+
 /// Processors of 2011 on boards of 2012, and the other way round: macOS must see the
 /// board's management chip as the one that belongs to the processor.
 fn mixed_generations(draft: &mut Draft, pc: &Pc) -> Result<(), ConfigError> {
@@ -335,7 +343,7 @@ fn radeon(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables, gpu:
     if is_navi(gpu.family.or_unknown()) {
         draft.argument("agdpmod=pikera", why("05.BA-03", "config.naviPicture", Evidence::Verified))?;
         if input.plan.target.release == MacRelease::Tahoe {
-            draft.notice(Message::warning("config.naviOnTahoe"));
+            draft.notice(Message::warning("config.naviOnTahoe").with("device", gpu.name.as_str()));
         }
     }
     if let Some(accepted) = input.data.gpu_identities.get(&gpu.id) {

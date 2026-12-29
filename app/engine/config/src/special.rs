@@ -199,8 +199,8 @@ pub(crate) fn is_met(need: Need, draft: &Draft, has_kext: &dyn Fn(&str) -> bool)
         Need::GraphicsDriver(GraphicsDriver::NvidiaWebDrivers) => has_kext("WhateverGreen") && has("nvda_drv=1"),
         // It conflicts with WhateverGreen (its author).
         Need::GraphicsDriver(GraphicsDriver::NootedRed) => has_kext("NootedRed") && !has_kext("WhateverGreen"),
-        // Its licence doesn't allow us to use it (see `kexts.json`).
-        Need::GraphicsDriver(GraphicsDriver::NootRx) => false,
+        // Our own first try is without WhateverGreen (its README).
+        Need::GraphicsDriver(GraphicsDriver::HackbookRadeon) => has_kext("HackbookRadeon") && !has_kext("WhateverGreen"),
         Need::RootPatcher => has_kext("AMFIPass") && has_kext("RestrictEvents"),
         _ => false,
     }

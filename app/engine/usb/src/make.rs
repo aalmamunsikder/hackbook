@@ -246,9 +246,13 @@ impl Sticks {
         new: &NewVolume,
         area: Option<NewArea>,
     ) -> Result<New, Problem> {
-        self.settle(confirmed, needed, watch, |drive| {
-            (drive.table_kind == "gpt" && drive.volumes.is_empty()).then_some(true)
-        })?;
+        if self.drives.waits_after_erase() {
+            watch.still_there()?;
+        } else {
+            self.settle(confirmed, needed, watch, |drive| {
+                (drive.table_kind == "gpt" && drive.volumes.is_empty()).then_some(true)
+            })?;
+        }
         let made = self.drives.make_volume(&confirmed.identity, new, area.as_ref()).map_err(|_| Problem::Format)?;
         let drive = self.settle(confirmed, needed, watch, |drive| {
             if drive.volumes.len() != 1 + usize::from(area.is_some()) {

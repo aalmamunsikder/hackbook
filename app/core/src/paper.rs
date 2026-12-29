@@ -103,7 +103,12 @@ pub(crate) fn page(pc: &str, release: Release, advice: &Advice, guide: &Guide) -
     if !tries.is_empty() {
         page += "<h2>If macOS does not start, or a part does not work</h2>\n\
                  <p>Hackbook can make the files again with one of these changes. Try one at a time, from top to bottom.</p>\n\
-                 <p>To get back to them, open Hackbook on this PC and choose Check This PC, then Open Last Files, then the tab If it does not start.</p>\n";
+";
+        page += if guide.gone {
+            "<p>The system with Hackbook in it is gone once you have erased the drive. So put Hackbook on another computer before you begin. If macOS stops, plug the stick in there and choose Edit Startup Files.</p>\n"
+        } else {
+            "<p>To get back to them, open Hackbook on this PC and choose Check This PC, then Open Last Files, then the tab If it does not start.</p>\n"
+        };
         page += &list(tries.iter().map(change));
     }
     if !notes.is_empty() {
@@ -165,7 +170,7 @@ mod tests {
         let l = || line(text, text, None);
         Guide {
             must: vec![], good: vec![], trouble: vec![l()], save: l(), install: vec![l()], after: vec![l()], target: text.into(), keep: vec![l()], undo: text.into(), bios: text.into(),
-            key: Some(l()), way: Some(crate::guide::way(None, false, None)),
+            key: Some(l()), way: Some(crate::guide::way(None, false, None)), gone: false,
         }
     }
 

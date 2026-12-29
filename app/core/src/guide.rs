@@ -32,6 +32,9 @@ pub struct Guide {
     pub key: Option<Line>,
     /// For the page about the BIOS. A sample PC has none.
     pub way: Option<Way>,
+    /// Hackbook itself is on the drive that is erased.
+    #[serde(skip)]
+    pub gone: bool,
 }
 
 /// The way into the BIOS of a real PC, and what was seen there at the last check.
@@ -49,6 +52,10 @@ pub struct Way {
     pub gray: Line,
     /// The last line on the page. Hackbook looks at the PC again after it.
     pub save: Line,
+    /// How to start from the stick, once the BIOS is right.
+    pub start: String,
+    /// After these settings the system of today may not start any more, so the next start has to be the one from the stick.
+    pub direct: bool,
     /// Only for paper. Who reads it has left Hackbook, and may see the stick start before anything was installed.
     pub started: &'static str,
 }
@@ -83,6 +90,9 @@ pub struct Keys {
     pub list: [&'static str; 2],
 }
 
+/// Lenovo's laptops for offices have other keys than its other ones, so they count as a maker here.
+pub(crate) const THINKPAD: &str = "ThinkPad";
+
 /// `None` if we don't know the maker.
 pub fn keys_for(maker: &str, laptop: bool) -> Option<Keys> {
     let maker = maker.to_lowercase().replace("hewlett-packard", "hp");
@@ -94,7 +104,13 @@ pub fn keys_for(maker: &str, laptop: bool) -> Option<Keys> {
         ("ASRock", [["F2", "Delete"], ["F11", "F8"]], [["F2", "Delete"], ["F11", "F8"]]),
         ("Acer", [["Delete", "F2"], ["F12", "Esc"]], [["F2", "Delete"], ["F12", "Esc"]]),
         ("Dell", [["F2", "F12"], ["F12", "Esc"]], [["F2", "F12"], ["F12", "Esc"]]),
-        // The ThinkPads have F1.
+        // docs.lenovocdrt.com/ref/bios/startup_menu: "F1 to enter the BIOS Setup Utility", "F12 to choose a temporary startup device".
+        (THINKPAD, [["F1", "Enter"], ["F12", "Fn and F12 together"]], [["F1", "Enter"], ["F12", "Fn and F12 together"]]),
+        // samsung.com/us/support/answer/ANS10002820
+        ("Samsung", [["F2", "Delete"], ["F10", "Esc"]], [["F2", "Delete"], ["F10", "Esc"]]),
+        ("Huawei", [["F2", "Delete"], ["F12", "Esc"]], [["F2", "Delete"], ["F12", "Esc"]]),
+        // Its small PCs, the NUCs.
+        ("Intel", [["F2", "Delete"], ["F10", "Esc"]], [["F2", "Delete"], ["F10", "Esc"]]),
         ("Lenovo", [["F1", "F2"], ["F12", "Fn and F12 together"]], [["F2", "F1"], ["F12", "Fn and F12 together"]]),
         ("HP", [["F10", "Esc"], ["F9", "Esc"]], [["F10", "Esc"], ["F9", "Esc"]]),
     ]
@@ -148,8 +164,22 @@ pub(crate) fn way(keys: Option<Keys>, laptop: bool, secure_boot: Option<bool>) -
         ],
         gray: line("If the switch is gray", "Some PCs want an administrator password first. Write it down, or you can't open the BIOS again. You can remove it afterwards.", None),
         save: line("Save and exit", "Usually with F10. The PC restarts. Then open Hackbook again.\nChanged something by mistake? Choose to exit without saving.", None),
+        start: start_from_the_stick(keys),
+        direct: false,
         started: STARTED,
     }
+}
+
+fn start_from_the_stick(keys: Option<Keys>) -> String {
+    match keys {
+        Some(Keys { list: [first, second], .. }) => format!("Tap {first} again and again as soon as the screen goes dark, and choose the USB stick from the list. If no list opens, it is often {second}."),
+        None => "Tap F12, F11, F8 or Esc again and again as soon as the screen goes dark. One of them opens a list of drives on most PCs. Choose the USB stick there.".into(),
+    }
+}
+
+/// For a PC whose Windows needs the drives as they were: nobody can open Hackbook again before the installation.
+pub(crate) fn save_and_start(way: &Way) -> Line {
+    line("Save and start from the stick", format!("Usually with F10. Your usual system may not start with these settings, so go on right away. {}\nChanged something by mistake? Choose to exit without saving.", way.start), None)
 }
 
 /// Where a maker has put Secure Boot, only from its own pages. `None` if it does not say so for this kind of PC.
@@ -170,7 +200,11 @@ fn place_of_secure_boot(maker: &str, laptop: bool) -> Option<&'static str> {
         // dell.com/support/kbdoc/000123462, newer and older models.
         ("Dell", _) => "On Dell PCs: Boot Configuration, or a part called Secure Boot.",
         // support.hp.com/us-en/document/ish_6930187-6931079-16
-        ("HP", _) => "On many HP PCs: Security, Secure Boot Configuration.",
+        ("HP", _) => "On many HP PCs: Security, Secure Boot Configuration. At the next start, HP shows a number. Type it and press Enter, or nothing changes. You don't see what you type.",
+        // docs.lenovocdrt.com/ref/bios/settings/thinkpad/secureboot
+        (THINKPAD, _) => "On ThinkPads: Security, Secure Boot. If you see OS Optimized Defaults, turn that off first.",
+        // samsung.com, "How can I start my computer in DOS": Boot, Secure Boot Control.
+        ("Samsung", true) => "On Samsung laptops: Boot, Secure Boot Control. Turn Fast BIOS Mode off there too, or the PC does not look at the stick.",
         _ => return None,
     })
 }
@@ -253,6 +287,7 @@ pub fn guide(report: &Report, release: Release, target: &Drive) -> Guide {
         trouble: trouble(false),
         save: line("Save and exit", "Usually with F10. The PC then restarts.", None),
         way: None,
+        gone: false,
         after,
         target: full(target),
         bios: how_to_open(keys_for(&report.maker, false), false),
@@ -305,7 +340,8 @@ mod tests {
         assert_eq!((both("LENOVO", false).0, both("LENOVO", true).0), (["F1", "F2"], ["F2", "F1"]));
         assert_eq!((both("Acer", false).0, both("Acer", true)), (["Delete", "F2"], (["F2", "Delete"], ["F12", "Esc"])));
         assert_eq!((both("Gigabyte Technology Co., Ltd.", false).0[0], both("GIGABYTE", true).0[0]), ("Delete", "F2"));
-        for maker in ["MSI", "ASUS", "Gigabyte", "ASRock", "Acer", "Dell Inc.", "LENOVO", "HP"] {
+        assert_eq!((both("ThinkPad", true), both("Intel Corporation", false).1), ((["F1", "Enter"], ["F12", "Fn and F12 together"]), ["F10", "Esc"]));
+        for maker in ["MSI", "ASUS", "Gigabyte", "ASRock", "Acer", "Dell Inc.", "LENOVO", "HP", "ThinkPad", "SAMSUNG ELECTRONICS CO., LTD.", "HUAWEI", "Intel Corporation"] {
             for laptop in [false, true] {
                 let keys = keys_for(maker, laptop);
                 let (bios, list) = both(maker, laptop);

@@ -104,6 +104,20 @@ fn a_typed_crash_goes_through_the_rules_for_crashes() {
     // The name of a driver only counts in the text of a crash.
     let named = "AppleIntelMCEReporter: started";
     assert!(of(Seen::Stopped, named).reason.is_none() && of(Seen::Panic, named).reason.is_some());
+    // Lines that name the reason without a crash.
+    for (line, id) in [
+        ("kextd stall[0], (60s): 'AppleACPICPU'", "waitsForSmc"),
+        ("IOKit Daemon (kernelmanagerd) stall[0], (60s): 'AppleACPICPU'", "waitsForSmc"),
+        ("busy timeout[0], (60s): 'AppleACPICPU'", "waitsForSmc"),
+        ("x86_validate_topology() 16 threads but 12 registered from MADT", "crashThreads"),
+        ("initproc exited -- exit reason namespace 6 subcode 0x1", "crashSystem"),
+        ("Non-monotonic time: invoke at 0x1", "crashTime"),
+        ("Unsupported ICL SKU", "crashGraphicsMemory"),
+        ("Unsupported CD clock decimal frequency 0x137", "crashClock"),
+    ] {
+        assert_eq!(of(Seen::Stopped, line).reason.map(|cause| cause.id), Some(id), "{line}");
+    }
+    assert!(of(Seen::Stopped, "busy timeout[0], (60s): 'IOSCSIPeripheral'").reason.is_none());
     // Without a known reason nothing more is guessed.
     let other = of(Seen::Panic, "panic(cpu 0 caller 0x1): something new");
     assert!(other.reason.is_none() && other.steps.is_empty());

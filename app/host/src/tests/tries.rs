@@ -3,7 +3,7 @@ use std::fs;
 use hackbook_types::{Drive, HardwareProfile, MacRelease};
 
 use super::{mode, names, TestFolder};
-use crate::{drive_mark, IdentityStore, LastFiles, PcKey, StoreError};
+use crate::{drive_mark, drive_with, IdentityStore, LastFiles, PcKey, StoreError};
 
 fn pc(board: &str) -> PcKey {
     let mut profile = HardwareProfile::default();
@@ -52,6 +52,29 @@ fn the_file_says_nothing_about_the_pc() {
     assert_eq!(store.tries(&pc("Board One"), MacRelease::Sequoia), Ok(vec![]));
 }
 
+/// Hackbook itself asks the person to turn RAID off, and the drive then has another place in the PC.
+#[test]
+fn a_drive_is_known_again_at_another_place() {
+    let drive = |key: &str, model: &str, bytes| Drive { bytes, ..Drive::new(key.parse().unwrap(), model) };
+    let old = drive("pci:0000:00:17.0/drive.0", "Example SSD", Some(500));
+    let mark = drive_mark(&old);
+    let new = drive("pci:0000:01:00.0/drive.0", "Example SSD", Some(500));
+    let other = drive("pci:0000:02:00.0/drive.0", "Other SSD", Some(500));
+    let key = |drives: &[Drive], mark: &str| drive_with(drives, mark).map(|drive| drive.key.as_str().to_owned());
+    assert_eq!(key(&[other.clone(), new.clone()], &mark).as_deref(), Some("pci:0000:01:00.0/drive.0"));
+    // The place comes first, also with a twin beside it.
+    assert_eq!(key(&[new.clone(), old.clone()], &mark).as_deref(), Some("pci:0000:00:17.0/drive.0"));
+    // Of two that look the same, nobody knows which one it was. It would be erased.
+    let twin = drive("pci:0000:03:00.0/drive.0", "Example SSD", Some(500));
+    assert_eq!(key(&[new.clone(), twin], &mark), None);
+    assert_eq!(key(&[other], &mark), None);
+    // An older Hackbook has written only the first part.
+    let short = mark.split('.').next().unwrap();
+    assert_eq!((key(&[old], short).is_some(), key(&[new], short)), (true, None));
+    let unknown = |place: &str| drive(place, "Example SSD", None);
+    assert_eq!(key(&[unknown("pci:0000:01:00.0/drive.0")], &drive_mark(&unknown("pci:0000:00:17.0/drive.0"))), None);
+}
+
 #[test]
 fn the_last_files_are_saved_beside_the_tries_and_say_nothing_about_the_drive() {
     let folder = TestFolder::new();
@@ -59,7 +82,7 @@ fn the_last_files_are_saved_beside_the_tries_and_say_nothing_about_the_drive() {
     let mut drive = Drive::new("pci:0000:01:00.0/drive.0".parse().unwrap(), "Example SSD");
     let mark = drive_mark(&drive);
     drive.bytes = Some(500);
-    assert!(mark.len() == 16 && mark != drive_mark(&drive));
+    assert!(mark.len() == 33 && mark != drive_mark(&drive));
     let last = LastFiles { build: "0123".into(), drive: mark.clone(), advice: list(&["what to do"]), own_ports: false };
     store.remember_tries(&pc("Board One"), MacRelease::Sequoia, &[]).unwrap();
     store.remember_files(&pc("Board One"), MacRelease::Sequoia, &last).unwrap();

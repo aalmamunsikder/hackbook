@@ -215,7 +215,7 @@ mod on_windows {
         assert_eq!((failed.problem, failed.state), (Problem::NewFiles, StickState::NothingChanged));
 
         let start = Instant::now();
-        let made = sticks.make(yes(), &load, &Stop::default(), &step).unwrap();
+        let made = sticks.make(yes(), &load, &Stop::default(), &step).unwrap_or_else(|error| panic!("{error:?} at {:?}", sticks.where_it_stopped()));
         println!("made in {:?}: {made:?}", start.elapsed());
         assert_eq!(made.what, MadeWhat::NewStick);
         let new = letter("MACSETUP");
@@ -242,6 +242,20 @@ mod on_windows {
         assert_eq!(made.what, MadeWhat::Updated);
         letter("MACSETUP");
         same(&two);
+
+        // A drive that was given up half way, or that Windows has prepared: a table with nothing in it but the partition that
+        // Windows makes by itself. It can be chosen, and it ends as a good one.
+        let (done, text) = disk.script("clean\r\nconvert gpt\r\nlist partition");
+        println!("{text}");
+        assert!(done, "{text}");
+        let stick = wait_for(&sticks, 60, |stick| stick.verdict == Verdict::Eligible && stick.volumes.is_empty());
+        sticks.look(&stick.id).unwrap();
+        let agreed = sticks.confirm(&stick.id, Choice::Erase { saved: true, typed: ERASE_WORD }).unwrap();
+        let made = sticks.make(agreed, &load, &Stop::default(), &step);
+        assert_eq!(made.map(|made| made.what), Ok(MadeWhat::NewStick), "{:?}", sticks.where_it_stopped());
+        let new = letter("MACSETUP");
+        assert_eq!(fs::read(new.join("EFI/OC/OpenCore.efi")).unwrap(), b"opencore one");
+        let stick = wait_for(&sticks, 30, |stick| stick.verdict == Verdict::Eligible && stick.volumes.len() == 2);
 
         // Taken out in the middle.
         sticks.look(&stick.id).unwrap();

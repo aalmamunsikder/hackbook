@@ -6,14 +6,14 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
+use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_WRITE_FAULT, WIN32_ERROR};
 use windows_sys::Win32::System::Ioctl::{
     FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, IOCTL_DISK_CREATE_DISK, IOCTL_DISK_DELETE_DRIVE_LAYOUT,
     IOCTL_DISK_SET_DRIVE_LAYOUT_EX, IOCTL_DISK_UPDATE_PROPERTIES,
 };
 
 use super::facts::{self, reading, Entry};
-use super::pipe::{Answer, Ask, Second, ARGUMENT, AREA_PIECE, LONGEST, PIPE};
+use super::pipe::{Answer, Ask, Reply, Second, ARGUMENT, AREA_PIECE, LONGEST, PIPE};
 use super::system::{self, meaning, Closed, Handle};
 use crate::drive::{Drive, DriveError, Hardware};
 use crate::fat32::{Fat32, PIECE};
@@ -25,6 +25,12 @@ const TRIES: u32 = 10;
 const PAUSE: Duration = Duration::from_millis(200);
 /// So long Windows may take to show the new volume.
 const NEW_LIMIT: Duration = Duration::from_secs(20);
+/// Windows may add a partition of its own to a new table. Microsoft says to wait for it, but not every Windows makes one.
+const OWN_LIMIT: Duration = Duration::from_millis(1500);
+/// So long the drive may say something else than "empty" after the erase.
+const EMPTY_LIMIT: Duration = Duration::from_secs(6);
+/// Before everything is tried once more.
+const LONG_PAUSE: Duration = Duration::from_secs(2);
 
 /// `true` if this process was started as the writer, also if it could not do anything.
 pub(crate) fn run_if_asked() -> bool {
@@ -50,7 +56,7 @@ fn run(name: &str, images: bool) {
     if !system::is_from_us(&pipe) {
         return;
     }
-    let mut work = Work { images, held: Vec::new(), closed: Closed::new(), area: None };
+    let mut work = Work { images, held: Vec::new(), closed: Closed::new(), area: None, erased: None, at: None };
     let mut lines = BufReader::new(&pipe);
     loop {
         let mut line = String::new();
@@ -71,10 +77,12 @@ fn run(name: &str, images: bool) {
             }
         }
         let reads = matches!(ask, Ask::Get { .. });
+        work.at = None;
         let done = work.do_it(ask, &mut more);
-        let Ok(mut answer) = serde_json::to_vec(&done) else { return };
+        let good = done.is_ok();
+        let Ok(mut answer) = serde_json::to_vec(&Reply { done, at: work.at.take() }) else { return };
         answer.push(b'\n');
-        if reads && done.is_ok() {
+        if reads && good {
             answer.extend_from_slice(more.all());
         }
         if (&pipe).write_all(&answer).is_err() {
@@ -90,6 +98,17 @@ struct Work {
     closed: Closed,
     /// Our second partition: the disk, and where it begins and how long it is.
     area: Option<(Handle, u64, u64)>,
+    /// The drive that we have erased, and it stays open until our partitions are on it.
+    erased: Option<Erased>,
+    /// The step that failed, for a report.
+    at: Option<String>,
+}
+
+struct Erased {
+    disk: Hardware,
+    handle: Handle,
+    /// The id of the new table.
+    table: String,
 }
 
 impl Work {
@@ -151,6 +170,11 @@ impl Work {
         Ok(reading(&system::snapshot(&[], &self.closed, self.images)?, self.images).drives)
     }
 
+    fn failed(&mut self, step: &str, error: WIN32_ERROR) -> DriveError {
+        self.at = Some(format!("{step} {error}"));
+        meaning(error)
+    }
+
     /// Exactly this drive, and the rules allow it. The app has checked more: the size, and that the person plugged it in.
     fn allowed(&self, is_it: impl Fn(&Drive) -> bool) -> Result<Drive, DriveError> {
         let drive = self.read()?.into_iter().find(is_it).ok_or(DriveError::Gone)?;
@@ -193,15 +217,19 @@ impl Work {
 
     /// Opens the disk for writing, and makes sure that it is the one that was meant.
     fn open(&self, disk: &Hardware) -> Result<(Drive, Handle), DriveError> {
-        let drive = self.allowed(|drive| drive.identity.hardware == *disk)?;
+        // The count of the media is left out: a new table can change it, and the time of the arrival says more.
+        let drive = self.allowed(|drive| Hardware { medium_at: disk.medium_at, ..drive.identity.hardware.clone() } == *disk)?;
         let handle = Handle::to_change(&disk.id).map_err(meaning)?;
-        let same = handle.number().map(u64::from) == Some(disk.number) && system::arrived(&disk.id) == Some(disk.seen_at);
-        if same { Ok((drive, handle)) } else { Err(DriveError::Gone) }
+        if is_still(&handle, disk) { Ok((drive, handle)) } else { Err(DriveError::Gone) }
     }
 
     fn erase(&mut self, disk: &Hardware) -> Answer {
-        self.area = None;
+        (self.area, self.erased) = (None, None);
         let (drive, handle) = self.open(disk)?;
+        // Before, any medium with this name would have been right.
+        if drive.identity.hardware != *disk {
+            return Err(DriveError::Gone);
+        }
         if drive.volumes.iter().any(|volume| !volume.mounts.is_empty()) {
             return Err(DriveError::Mounted);
         }
@@ -211,22 +239,29 @@ impl Work {
                 return Err(DriveError::Encrypted);
             }
         }
-        let table = facts::new_table(&random_uuid().map_err(|_| DriveError::Refused)?).ok_or(DriveError::Refused)?;
+        let table = random_uuid().map_err(|_| DriveError::Refused)?;
+        if facts::new_table(&table).is_none() {
+            return Err(DriveError::Refused);
+        }
 
-        // From here on, what was on the drive is gone. An old table that can't be removed is overwritten anyway.
-        let _ = handle.ask(IOCTL_DISK_DELETE_DRIVE_LAYOUT, &[], 0);
-        let made = again(|| handle.ask(IOCTL_DISK_CREATE_DISK, &table, 0)).map_err(|_| DriveError::Failed);
+        // From here on, what was on the drive is gone.
+        let made = new_table(&handle, &table);
         self.held.clear();
         self.closed.clear();
-        made?;
-        let _ = handle.ask(IOCTL_DISK_UPDATE_PROPERTIES, &[], 0);
+        made.map_err(|error| {
+            self.failed("table", error);
+            DriveError::Failed
+        })?;
+        self.erased = Some(Erased { disk: disk.clone(), handle, table });
         Ok(String::new())
     }
 
     fn make(&mut self, disk: &Hardware, uuid: &str, second: Option<Second>) -> Answer {
-        let (drive, handle) = self.open(disk)?;
-        if drive.table_kind != "gpt" || !drive.volumes.is_empty() {
-            return Err(DriveError::Failed);
+        // Only right after our own erase. The drive was never let go since then, so it needs no second look: what Windows
+        // says about an empty drive is different from one version to the next.
+        let Erased { handle, table, .. } = self.erased.take().filter(|erased| erased.disk == *disk).ok_or(DriveError::Failed)?;
+        if !is_still(&handle, disk) {
+            return Err(DriveError::Gone);
         }
         let area = second.as_ref().map_or(0, |second| second.size);
         let size = partition_size(disk.size, area);
@@ -236,34 +271,115 @@ impl Work {
         let mut serial = [0; 4];
         getrandom::fill(&mut serial).map_err(|_| DriveError::Failed)?;
         let files = Fat32::new(PART_START, size, u32::from_le_bytes(serial), LABEL).ok_or(DriveError::Failed)?;
-        let empty = system::layout(&handle).ok_or(DriveError::Failed)?;
         let mut entries = vec![Entry { offset: PART_START, size, kind: PART_KIND, uuid }];
         entries.extend(second.iter().map(|own| Entry { offset: PART_START.saturating_add(size), size: own.size, kind: AREA_KIND, uuid: &own.uuid }));
-        let table = facts::partitions(&empty, &entries).ok_or(DriveError::Failed)?;
 
-        // First the file system, while no volume is there that Windows would protect. So Windows finds it complete.
-        let mut buffer = Aligned::new(PIECE);
-        files.write(|at, bytes| {
-            handle.seek(PART_START.saturating_add(at)).map_err(meaning)?;
-            let piece = buffer.first(bytes.len()).ok_or(DriveError::Failed)?;
-            piece.copy_from_slice(bytes);
-            (&handle).write_all(piece).map_err(|_| DriveError::Failed)
-        })?;
-        handle.flush_all().map_err(meaning)?;
-        again(|| handle.ask(IOCTL_DISK_SET_DRIVE_LAYOUT_EX, &table, 0)).map_err(meaning)?;
-        let _ = handle.ask(IOCTL_DISK_UPDATE_PROPERTIES, &[], 0);
+        if self.fill(disk, &handle, &table, &files, &entries).is_err() {
+            // Once more from the beginning. Without it the drive would stay without a partition, and Windows can't even
+            // format such a drive in its Explorer.
+            sleep(LONG_PAUSE);
+            if !is_still(&handle, disk) {
+                return Err(DriveError::Gone);
+            }
+            new_table(&handle, &table).map_err(|error| self.failed("table again", error))?;
+            self.fill(disk, &handle, &table, &files, &entries)?;
+        }
         drop(handle);
 
         let start = Instant::now();
         while start.elapsed() < NEW_LIMIT {
-            let now = system::snapshot(&[], &self.closed, self.images)?;
+            // Windows is changing something right now, so an error here can be gone a moment later.
+            let now = system::snapshot(&[], &self.closed, self.images).unwrap_or_default();
             let ours = |on: &[(u32, u64, u64)]| matches!(on, [(on, from, _)] if (u64::from(*on), *from) == (disk.number, PART_START));
             if let Some(volume) = now.volumes.into_iter().flatten().find(|volume| ours(&volume.on)) {
                 return Ok(volume.name);
             }
             sleep(PAUSE);
         }
+        self.at = Some("volume".into());
         Err(DriveError::Failed)
+    }
+
+    /// The file system and then the partitions, on a drive with an empty table.
+    fn fill(&mut self, disk: &Hardware, handle: &Handle, table: &str, files: &Fat32, entries: &[Entry<'_>]) -> Result<(), DriveError> {
+        let empty = wait_until_empty(handle).or_else(|| facts::empty_table(table, disk.size, disk.sector)).ok_or(DriveError::Failed)?;
+        let partitions = facts::partitions(&empty, entries).ok_or(DriveError::Failed)?;
+        // Windows protects what is below an open volume, and it can keep one for the letter of a removable drive.
+        let rest = self.close_rest(disk);
+
+        // First the file system, while no volume is there that Windows would protect. So Windows finds it complete.
+        let mut buffer = Aligned::new(PIECE);
+        files.write(|at, bytes| {
+            let piece = buffer.first(bytes.len()).ok_or(DriveError::Failed)?;
+            piece.copy_from_slice(bytes);
+            let piece = &*piece;
+            again(|| {
+                handle.seek(PART_START.saturating_add(at))?;
+                let mut disk = handle;
+                disk.write_all(piece).map_err(|error| error.raw_os_error().and_then(|error| error.try_into().ok()).unwrap_or(ERROR_WRITE_FAULT))
+            })
+            .map_err(|error| self.failed("files", error))
+        })?;
+        again(|| handle.flush_all()).map_err(|error| self.failed("flush", error))?;
+        again(|| handle.ask(IOCTL_DISK_SET_DRIVE_LAYOUT_EX, &partitions, 0)).map_err(|error| self.failed("partitions", error))?;
+        drop(rest);
+        let _ = handle.ask(IOCTL_DISK_UPDATE_PROPERTIES, &[], 0);
+        // A partition that Windows makes by itself could come late, and take the place of ours.
+        for _ in 0..TRIES {
+            sleep(PAUSE);
+            if system::layout(handle).is_some_and(|now| facts::has_all(&now, entries)) {
+                return Ok(());
+            }
+            let _ = handle.ask(IOCTL_DISK_SET_DRIVE_LAYOUT_EX, &partitions, 0);
+            let _ = handle.ask(IOCTL_DISK_UPDATE_PROPERTIES, &[], 0);
+        }
+        self.at = Some("partitions are not there".into());
+        Err(DriveError::Failed)
+    }
+
+    /// Volumes that are still on the erased drive. If one can't be closed, the writing says so.
+    fn close_rest(&self, disk: &Hardware) -> Vec<Handle> {
+        let all = system::snapshot(&[], &self.closed, self.images).unwrap_or_default().volumes.unwrap_or_default();
+        let here = all.iter().filter(|volume| matches!(volume.on.as_slice(), [(on, _, _)] if u64::from(*on) == disk.number));
+        let closed = here.filter_map(|volume| {
+            let handle = open_volume(&volume.name).ok()?;
+            again(|| handle.ask(FSCTL_LOCK_VOLUME, &[], 0)).ok()?;
+            handle.ask(FSCTL_DISMOUNT_VOLUME, &[], 0).ok()?;
+            Some(handle)
+        });
+        closed.collect()
+    }
+}
+
+/// The same drive as before, and it was not taken out in between.
+fn is_still(handle: &Handle, disk: &Hardware) -> bool {
+    handle.number().map(u64::from) == Some(disk.number) && system::arrived(&disk.id) == Some(disk.seen_at)
+}
+
+/// An empty GPT. An old table that can't be removed is overwritten anyway.
+fn new_table(handle: &Handle, uuid: &str) -> Result<(), WIN32_ERROR> {
+    let table = facts::new_table(uuid).unwrap_or_default();
+    let _ = handle.ask(IOCTL_DISK_DELETE_DRIVE_LAYOUT, &[], 0);
+    again(|| handle.ask(IOCTL_DISK_CREATE_DISK, &table, 0))?;
+    let _ = handle.ask(IOCTL_DISK_UPDATE_PROPERTIES, &[], 0);
+    Ok(())
+}
+
+/// The new table as Windows gives it, when nothing more comes. `None` if it never looks like an empty one.
+fn wait_until_empty(handle: &Handle) -> Option<Vec<u8>> {
+    let start = Instant::now();
+    loop {
+        if let Some(now) = system::layout(handle) {
+            match facts::only_reserved(&now) {
+                Some(0) if start.elapsed() < OWN_LIMIT => {}
+                Some(_) => return Some(now),
+                None => {}
+            }
+        }
+        if start.elapsed() > EMPTY_LIMIT {
+            return None;
+        }
+        sleep(PAUSE);
     }
 }
 

@@ -1,12 +1,12 @@
 //! The install guide of a real PC says only what is true for this PC. The PC is the made-up
-//! desktop of `real_check.rs`: an MSI board, one SSD with the running system and one with Windows.
+//! desktop of `real_check.rs`: an ASUS board, one SSD with the running system and one with Windows.
 
 use hackbook_core::advice::{next, Advice, Bios};
 use hackbook_core::guide::{Guide, Line};
 use hackbook_core::pc::{from_detection, Pc};
 use hackbook_core::Release;
 use hackbook_detect::Detection;
-use hackbook_types::{CpuCodename, DeviceKey, Fact, FormFactor, Gpu, GpuKind, HwId, NetKind, NetworkDevice, PciId, SecureBoot, Tri};
+use hackbook_types::{CpuCodename, DeviceKey, Drive, Fact, FormFactor, Gpu, GpuKind, HwId, NetKind, NetworkDevice, Origin, PciId, SecureBoot, Tri};
 
 fn pc(change: impl FnOnce(&mut Detection)) -> Pc {
     let mut found = serde_json::from_str(include_str!("desktop.json")).unwrap();
@@ -243,13 +243,59 @@ fn the_recovery_key_is_there_only_if_windows_may_be_there() {
     let (key, undo) = with(Tri::Unknown);
     assert!(key.unwrap().detail.starts_with("If Windows is on this PC: ") && undo.contains("If Windows is on this PC"));
     let (key, undo) = with(Tri::Yes);
-    assert!(key.unwrap().detail.starts_with("Windows may ask") && undo.contains("Windows and everything else on that drive is gone"));
+    assert!(key.unwrap().detail.starts_with("Windows may ask"));
+    // Linux runs from the same drive, and it goes too.
+    assert!(undo.contains("Windows, the system you use now and everything else on that drive is gone"), "{undo}");
 }
 
 #[test]
 fn a_drive_that_nobody_could_read_is_never_called_harmless() {
     let pc = pc(|d| d.profile.drives.iter_mut().for_each(|drive| (drive.holds_windows, drive.holds_running_os) = (Tri::Unknown, Tri::Unknown)));
     assert_eq!(guide(&pc, Release::Sequoia, 0).keep[0].detail, "We could not see what is on it.");
+}
+
+/// One, two and three systems, on one drive and on several.
+#[test]
+fn every_system_on_every_drive_is_named() {
+    // The drive for macOS comes first. What each one has: Windows, Linux, a start area, and the system that runs now.
+    let set = |origin, facts: &[(bool, bool, bool, bool)]| pc(|d| {
+        let example = d.profile.drives[0].clone();
+        d.profile.collection.origin = origin;
+        d.profile.drives = facts.iter().enumerate().map(|(at, (windows, linux, start, runs))| Drive {
+            key: DeviceKey::imported(u16::try_from(at).unwrap() + 50), model: format!("Example {at}"), bytes: Some(500_000_000_000 + 200_000_000_000 * at as u64),
+            holds_windows: (*windows).into(), holds_linux: (*linux).into(), has_start_area: (*start).into(), holds_running_os: (*runs).into(), ..example.clone()
+        }).collect();
+    });
+    let shown = |pc: &Pc| pc.view().report.drives.iter().map(|d| (d.systems.join("+"), d.running, d.starts.join("+"))).collect::<Vec<_>>();
+    let (windows, linux) = (Origin::LiveWindows, Origin::LiveLinux);
+    let row = |systems: &str, runs: bool, starts: &str| (systems.to_owned(), runs, starts.to_owned());
+
+    // Both on the drive for macOS.
+    let both = set(linux, &[(true, true, true, true)]);
+    assert_eq!(shown(&both), [row("Windows", true, "")]);
+    assert!(guide(&both, Release::Sequoia, 0).undo.contains("Windows, the system you use now and everything else"));
+    assert_eq!(shown(&set(windows, &[(true, true, true, true)])), [row("Linux", true, "")]);
+    // Windows itself runs, so it is named only once.
+    let undo = guide(&set(windows, &[(true, true, true, true)]), Release::Sequoia, 0).undo;
+    assert!(undo.contains("it, Windows, Linux and everything else") && !undo.contains("the system you use now"), "{undo}");
+    // One each, and macOS on a third one.
+    let three = set(linux, &[(false, false, true, false), (true, false, true, false), (false, true, true, true)]);
+    assert_eq!(shown(&three), [row("", false, ""), row("Windows", false, ""), row("", true, "")]);
+    let told = guide(&three, Release::Sequoia, 0);
+    assert_eq!(told.keep.iter().map(|l| l.detail.as_str()).collect::<Vec<_>>(), ["It holds Windows and your files.", "It holds the system you use now."]);
+    let back = told.after.iter().find(|l| l.title.starts_with("Going back")).unwrap();
+    assert_eq!(back.title, "Going back to Windows or the system you use now");
+    // Both beside each other, and macOS on another drive.
+    let beside = guide(&set(linux, &[(false, false, true, false), (true, true, true, true)]), Release::Sequoia, 0);
+    assert_eq!(beside.keep[0].detail, "It holds the system you use now, Windows and your files.");
+    // The start files of Windows are on the drive for macOS.
+    let split = set(windows, &[(false, false, true, false), (true, false, false, true)]);
+    assert_eq!(shown(&split), [row("", false, "Windows"), row("", true, "")]);
+    assert!(guide(&split, Release::Sequoia, 0).keep[0].detail.contains("starts from the drive that you erase"));
+    // Only files of Linux, and a drive that is erased without harm to others.
+    let files = set(windows, &[(false, false, true, false), (true, false, true, true), (false, true, false, false)]);
+    assert_eq!(shown(&files), [row("", false, ""), row("", true, ""), row("", false, "")]);
+    assert_eq!(guide(&files, Release::Sequoia, 0).keep[1].detail, "Its files stay as they are.");
 }
 
 #[test]
@@ -318,4 +364,37 @@ fn a_samsung_nvme_drive_gets_a_word_about_the_slow_start() {
     };
     assert!(stick(hackbook_types::PciId::new(0x144d, 0xa80a)).contains("some minutes longer"));
     assert!(!stick(hackbook_types::PciId::new(0x15b7, 0x5041)).contains("minutes"));
+}
+
+/// With RAID off, the Windows of today may not start. Nobody can open Hackbook there once more, so the way goes to the stick.
+#[test]
+fn after_a_change_of_the_drives_the_next_start_is_the_one_from_the_stick() {
+    let with = |hidden, must: &[&str]| guide_with(&pc(|d| d.profile.drives.iter_mut().for_each(|drive| drive.behind_vmd_or_raid = hidden)), Release::Sequoia, 0, &advice(must, &[]));
+    let raid = with(Tri::Yes, &["SATA mode"]);
+    let way = raid.way.as_ref().unwrap();
+    assert!(way.direct && raid.save == way.save && raid.save.title == "Save and start from the stick");
+    let key = pc(|_| ()).list_key().unwrap();
+    assert!(way.start.contains(&format!("Tap {key} ")) && raid.save.detail.contains(&way.start), "{}", raid.save.detail);
+    // It was changed already, or it never had to be.
+    for guide in [with(Tri::No, &["SATA mode"]), with(Tri::No, &["Secure Boot"])] {
+        assert!(!guide.way.as_ref().unwrap().direct && guide.save.title == "Save and exit");
+    }
+}
+
+/// Hackbook goes away with the system that it runs in.
+#[test]
+fn the_guide_knows_if_hackbook_itself_is_erased() {
+    let pc = pc(|_| ());
+    let running = pc.detection.profile.drives.iter().position(|d| d.holds_running_os == Tri::Yes).unwrap();
+    let gone = |at| guide(&pc, Release::Sequoia, at).gone;
+    assert!(gone(running) && !gone(1 - running));
+}
+
+/// Wi-Fi in the installer goes wrong often. A cable does not.
+#[test]
+fn a_stick_with_all_of_macos_is_the_better_way_without_a_cable() {
+    let cable = |id| pc(|d| d.profile.network = vec![network(NetKind::Ethernet, id)]);
+    assert!(!cable((0x10ec, 0x8168)).better_offline(Release::Sequoia));
+    assert!(pc(|d| d.profile.network = vec![network(NetKind::WiFi, (0x8086, 0x2723))]).better_offline(Release::Sequoia));
+    assert!(pc(|d| d.profile.network.clear()).better_offline(Release::Sequoia));
 }

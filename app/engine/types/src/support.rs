@@ -226,7 +226,8 @@ pub enum Need {
 pub enum GraphicsDriver {
     WhateverXe,
     NootedRed,
-    NootRx,
+    /// Our own, for the Radeon RX 6000 cards that Apple left out. Only for Sequoia.
+    HackbookRadeon,
     NullMoth,
     NvidiaWebDrivers,
 }
@@ -624,7 +625,7 @@ mod tests {
             stability: Stability::Stable,
             minimum: Some(MacVersion::new(12, 1, 0)),
             renderer_limited: false,
-            needs: [Need::GpuIdentity, Need::GraphicsDriver(GraphicsDriver::NootRx)].into(),
+            needs: [Need::GpuIdentity, Need::GraphicsDriver(GraphicsDriver::HackbookRadeon)].into(),
             evidence: Evidence::Verified,
             rule: RuleId::from_static("02.A4"),
         };

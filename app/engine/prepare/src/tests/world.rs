@@ -261,7 +261,7 @@ pub fn shop() -> &'static Shop {
             (bytes, json!({ "kind": "zipArchive", "extract": rules, "kexts": kexts }))
         };
 
-        let programs = ["BOOTx64.efi", "OpenCore.efi", "OpenRuntime.efi", "OpenCanopy.efi", "OpenHfsPlus.efi", "ResetNvramEntry.efi"];
+        let programs = ["BOOTx64.efi", "OpenCore.efi", "OpenRuntime.efi", "OpenCanopy.efi", "OpenHfsPlus.efi", "ResetNvramEntry.efi", "OpenShell.efi"];
         let mut opencore: Files = programs.iter().map(|name| (name.to_string(), efi_program())).collect();
         opencore.insert("ocvalidate".into(), b"made-up check program".to_vec());
         let outputs: Vec<&str> = opencore.keys().map(String::as_str).collect();

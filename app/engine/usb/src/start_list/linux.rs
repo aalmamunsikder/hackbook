@@ -9,7 +9,7 @@ use std::time::Duration;
 use rustix::fs::{ioctl_getflags, ioctl_setflags, IFlags};
 use rustix::mount::{mount, unmount, MountFlags, UnmountFlags};
 
-use super::{asked, change, Answer, Area, Fault, Firmware, Part, OPENCORE};
+use super::{asked, change, Answer, Area, Fault, Firmware, Part, OPENCORE, VERSION};
 
 const LIST: &str = "sys/firmware/efi/efivars";
 /// The owner of the variables that the UEFI specification names.
@@ -89,6 +89,10 @@ impl Firmware for Variables {
         let path = self.file(name);
         Self::unlock(&path);
         fs::remove_file(path).map_err(drop)
+    }
+
+    fn is_below_opencore(&self) -> bool {
+        self.0.join(format!("{}-{}", VERSION.0, VERSION.1)).exists()
     }
 }
 

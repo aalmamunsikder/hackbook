@@ -118,6 +118,12 @@ pub enum StartLogs {
 pub const OPENCORE: &str = "opencore";
 pub const OPENCORE_WITH_LOGS: &str = "opencore-debug";
 
+/// OpenCore's own shell. It starts a Linux as the PC itself does, with the program of that Linux. The driver
+/// OpenLinuxBoot would need a driver for each file system, and can't read joined or encrypted drives.
+pub const SHELL: &str = "OpenShell.efi";
+/// What the shell does, and its name in the folder `Tools`.
+pub const LINUX: (&str, &[u8]) = ("StartLinux.nsh", include_bytes!("linux.nsh"));
+
 /// To the screen (2) and to a file (64).
 pub const LOG_TO_FILE: i64 = 0x43;
 /// Only to the screen.

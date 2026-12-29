@@ -211,6 +211,18 @@ fn the_way_without_internet() {
     let store = IdentityStore::open(&whole.system.folders.identities).unwrap();
     let kept = serde_json::to_value(store.starts::<Value>().unwrap()).unwrap();
     assert_eq!(kept["installer"]["whole"], true);
+    // What is on this PC now is only the small part, and new startup files change nothing about the stick.
+    whole.whole.set(false);
+    whole.get_macos().unwrap();
+    whole.page();
+    whole.plug(7);
+    let id = whole.page().list[0].id.clone();
+    let place = whole.bench.place().unwrap();
+    let offers = place.desk.look(&id).unwrap().offers;
+    assert!(offers.contains(&How::Update), "{offers:?}");
+    let done = work(&place, &whole.system, Order { id: &id, how: How::Update, saved: false, typed: "" }, &|_| (), &Default::default(), &|| true).unwrap();
+    assert!(done.whole);
+    assert_eq!(serde_json::to_value(store.starts::<Value>().unwrap()).unwrap()["installer"]["whole"], true);
 
     // The other way is chosen again: the page asks for a stick for that one.
     whole.whole.set(false);
@@ -459,8 +471,8 @@ fn the_ends_of_the_jobs_come_as_data() {
         json!({ "kind": "finished", "data": { "title": "a", "body": "b", "note": { "title": "c", "body": "d" } } })
     );
     assert_eq!(
-        end(Finished::Stick(stick::Done { title: "a".into(), body: "b".into(), notes: vec![note], released: true, older: None })),
-        json!({ "kind": "finished", "data": { "title": "a", "body": "b", "notes": [{ "title": "c", "body": "d" }], "released": true } })
+        end(Finished::Stick(stick::Done { title: "a".into(), body: "b".into(), notes: vec![note], released: true, whole: false, older: None })),
+        json!({ "kind": "finished", "data": { "title": "a", "body": "b", "notes": [{ "title": "c", "body": "d" }], "released": true, "whole": false } })
     );
     let failure = stick::failure(hackbook_usb::Problem::NoService.into());
     let data = serde_json::to_value(JobEvent::Failed(failure)).unwrap();

@@ -10,7 +10,7 @@ use hackbook_core::make::{Failure, FailureKind};
 use hackbook_core::{advice, pc, pc::Pc, stick, versions::Release};
 use hackbook_fetch::recovery::{AppleEfiKey, FullFetcher, OsRandom, RecoveryFetcher};
 use hackbook_fetch::{SystemClock, UreqHttp};
-use hackbook_host::{drive_mark, Folders, IdentityStore, PcKey};
+use hackbook_host::{drive_with, Folders, IdentityStore, PcKey};
 use hackbook_usb::{drives_of_this_computer, Drives};
 #[cfg(debug_assertions)]
 use std::path::PathBuf;
@@ -113,8 +113,7 @@ impl System {
         let Some((build, last)) = find() else {
             return again("The startup files are not there any more", "They were moved, deleted or changed. Make them again.");
         };
-        let mine = pc.detection.profile.drives.iter().find(|d| d.key.as_str() == drive);
-        if mine.map(drive_mark) != Some(last.drive) {
+        if drive_with(&pc.detection.profile.drives, &last.drive).is_none_or(|mine| mine.key.as_str() != drive) {
             return again("The startup files are for another drive", "They were made for a different drive in this PC. Make them again for the drive that you have chosen.");
         }
         Ok(Ready { build, advice: Advice { next: advice::next(pc, release), ..last.advice } })

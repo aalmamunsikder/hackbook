@@ -4,7 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::time::Duration;
 
-use super::{asked, change, Answer, Area, Fault, Firmware, Step, OPENCORE, START_LIST};
+use super::{asked, change, Answer, Area, Fault, Firmware, Step, OPENCORE, START_LIST, VERSION};
 use crate::drive::DriveError;
 use crate::sticks::random_uuid;
 use crate::windows::facts;
@@ -71,6 +71,10 @@ impl Firmware for Variables {
     fn remove(&mut self, name: &str) -> Result<(), ()> {
         // Without a value, Windows removes it.
         system::set_firmware(name, &[])
+    }
+
+    fn is_below_opencore(&self) -> bool {
+        matches!(system::firmware_of(VERSION.0, &format!("{{{}}}", VERSION.1)), Ok(Some(_)))
     }
 }
 

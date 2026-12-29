@@ -44,7 +44,7 @@ pub struct Whole {
     pub size: String,
     /// What to say with the licence.
     pub about: String,
-    /// The better way, because the installer finds no network in this PC.
+    /// The better way, because the installer finds no network cable in this PC.
     pub best: bool,
 }
 
@@ -79,8 +79,8 @@ fn whole(release: Release, small: u64, both_here: bool, here: Option<u64>, best:
 }
 
 /// `here` is the size of an image on this PC: see [`RecoveryFetcher::here`]. `whole_here` is the same for the whole
-/// installer. `no_network`: the installer can't get into the internet with what is in this PC.
-pub fn notice(release: Release, catalogue: &Catalogue, here: Option<u64>, whole_here: Option<u64>, no_network: bool) -> Notice {
+/// installer. `no_network`: the installer can't get into the internet with what is in this PC. `offline`: it can't with a cable.
+pub fn notice(release: Release, catalogue: &Catalogue, here: Option<u64>, whole_here: Option<u64>, no_network: bool, offline: bool) -> Notice {
     let seen = catalogue.recovery_row(mac(release)).and_then(|row| row.seen.as_ref()).map(|seen| seen.size);
     let size = here.or(seen).map(|bytes| format!("{} MB", bytes.div_ceil(1_000_000)));
     let name = release.name();
@@ -94,7 +94,7 @@ pub fn notice(release: Release, catalogue: &Catalogue, here: Option<u64>, whole_
     let now = size.as_ref().map_or_else(|| "A small part now".into(), |size| format!("About {size} now"));
     let needs = if no_network { "This PC needs a USB network adapter for that." } else { "This PC needs a network cable, or Wi-Fi that works in the installer." };
     Notice {
-        whole: full_exists(mac(release)).then(|| whole(release, here.or(seen).unwrap_or(0), here.is_some() && whole_here.is_some(), whole_here, no_network)),
+        whole: full_exists(mac(release)).then(|| whole(release, here.or(seen).unwrap_or(0), here.is_some() && whole_here.is_some(), whole_here, no_network || offline)),
         online: Question::new("With internet on this PC", format!("{now}, and the rest while it installs. {needs}")),
         here: here.is_some(),
         title: words.title,
@@ -372,7 +372,7 @@ mod tests {
     fn both_ways_are_told_with_size_and_stick() {
         let catalogue = crate::pc::catalogue().unwrap();
         for release in Release::PREFERRED {
-            let new = notice(release, catalogue, None, None, false);
+            let new = notice(release, catalogue, None, None, false, false);
             assert!(new.online.body.contains("network cable") && !new.online.body.contains("adapter"));
             let Some(whole) = new.whole else {
                 assert!(release < Release::BigSur, "{release:?}");
@@ -383,11 +383,11 @@ mod tests {
             assert!(whole.way.body.ends_with(stick), "{whole:?}");
         }
         // Without a network in the installer, the way without internet is the better one.
-        let alone = notice(Release::Sequoia, catalogue, Some(1), Some(15_650_000_000), true);
+        let alone = notice(Release::Sequoia, catalogue, Some(1), Some(15_650_000_000), true, false);
         assert!(alone.online.body.contains("USB network adapter"));
         let whole = alone.whole.unwrap();
         assert!(whole.best && whole.here && whole.way.body.contains("on this PC already"));
-        assert!(!notice(Release::Sequoia, catalogue, None, Some(1), true).whole.unwrap().here);
+        assert!(!notice(Release::Sequoia, catalogue, None, Some(1), true, false).whole.unwrap().here);
     }
 
     /// The first part is small. Its size alone looked as if all of macOS was only that.
@@ -423,12 +423,12 @@ mod tests {
     fn the_notice_names_apple_the_size_and_the_licence() {
         let catalogue = crate::pc::catalogue().unwrap();
         for release in Release::PREFERRED {
-            let new = notice(release, catalogue, None, None, false);
+            let new = notice(release, catalogue, None, None, false, false);
             let size = new.size.clone().unwrap();
             assert!(!new.here && new.body.contains(&size) && new.body.contains("Apple") && new.body.contains(release.name()), "{new:?}");
             assert!(new.licence.body.contains("only on Apple-branded computers") && new.agree.contains("download from Apple"));
             // An image that is here has its own size.
-            let old = notice(release, catalogue, Some(500_000_001), None, false);
+            let old = notice(release, catalogue, Some(500_000_001), None, false, false);
             assert!(old.here && old.size.as_deref() == Some("501 MB") && !old.body.contains("downloads the part"), "{old:?}");
         }
     }

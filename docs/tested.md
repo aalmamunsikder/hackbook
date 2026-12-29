@@ -29,6 +29,10 @@ Hackbook has more than a thousand automatic tests. They run on Linux, Windows an
 | Sound over HDMI with Intel graphics | **Not yet** | Only that the settings get into the files |
 | Touchpads of ThinkPads, and of laptops with Intel processors of the 11th to 14th generation | **Not yet** | Only that the fitting driver gets into the files |
 | Say before the installation that a laptop has no deep sleep | **Not yet** | Yes, with made-up laptops |
+| Our own driver for the Radeon RX 6300, 6400, 6500 XT, 6700 and 6750 | **Not yet**. No real card has been reported running | It loads in macOS Sequoia in a virtual PC, and every place that it changes was compared with Apple's drivers of 15.8.5 |
+| Linux in the start menu, beside macOS and Windows | **Not yet** | Only that the right entries get into the files |
+| Put the old start files of an erased Windows aside | **Not yet** | Yes, with a stand-in for macOS |
+| Connect OpenCode | It connects to Hackbook on a real PC. Nobody has repaired a hackintosh with it yet | |
 | AMD PCs | **Not yet** | Yes, made-up ones |
 | Workstations, the last Core 2 and the first Core processors, the newest Intel processors and Microsoft Surface | **Not yet** | Yes, made-up ones |
 | "Tell Others How It Went..." | Yes, a first report has arrived | Yes, the lines, and that made-up private data stays out |

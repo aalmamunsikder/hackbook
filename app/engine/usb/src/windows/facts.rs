@@ -194,11 +194,37 @@ pub(crate) struct Entry<'a> {
     pub uuid: &'a str,
 }
 
-/// `DRIVE_LAYOUT_INFORMATION_EX` with these partitions. `now` is the empty GPT as Windows gave it.
+/// How many partitions a GPT has, if there are only those that Windows makes by itself. `None` for everything else.
+pub(crate) fn only_reserved(now: &[u8]) -> Option<usize> {
+    let found = layout(now).filter(|found| found.table == "gpt")?;
+    found.parts.iter().all(|part| part.kind == kinds::WINDOWS_RESERVED).then_some(found.parts.len())
+}
+
+/// The beginning of an empty GPT on a disk of this size, as Windows would give it. For a Windows that says something else
+/// about a drive that was just erased.
+pub(crate) fn empty_table(uuid: &str, size: u64, sector: u32) -> Option<Vec<u8>> {
+    // The table and its copy at the end: 34 and 33 sectors of 512 bytes.
+    let (first, sector) = (u64::from(sector).checked_mul(34)?, u64::from(sector));
+    let mut bytes = [1_u32.to_le_bytes(), 0_u32.to_le_bytes()].concat();
+    bytes.extend(guid_bytes(uuid)?);
+    bytes.extend(first.to_le_bytes());
+    bytes.extend(size.checked_sub(first)?.checked_sub(sector.checked_mul(33)?)?.to_le_bytes());
+    bytes.extend(128_u32.to_le_bytes());
+    bytes.resize(LAYOUT_START, 0);
+    Some(bytes)
+}
+
+/// Every one of our partitions is in the table that Windows gives now.
+pub(crate) fn has_all(now: &[u8], entries: &[Entry<'_>]) -> bool {
+    let Some(found) = layout(now) else { return false };
+    let is = |own: &Entry<'_>| found.parts.iter().any(|part| (part.offset, part.size, part.kind.as_str(), part.uuid.as_str()) == (own.offset, own.size, own.kind, own.uuid));
+    found.table == "gpt" && entries.iter().all(is)
+}
+
+/// `DRIVE_LAYOUT_INFORMATION_EX` with these partitions and no other. `now` is the GPT after the erase as Windows gave it. It
+/// may have made a reserved partition in it, and that one goes.
 pub(crate) fn partitions(now: &[u8], entries: &[Entry<'_>]) -> Option<Vec<u8>> {
-    if (u32_at(now, 0)?, u32_at(now, 4)?) != (1, 0) {
-        return None;
-    }
+    only_reserved(now)?;
     let mut bytes = now.get(..LAYOUT_START)?.to_vec();
     bytes.get_mut(4..8)?.copy_from_slice(&u32::try_from(entries.len()).ok()?.to_le_bytes());
     for (number, Entry { offset, size, kind, uuid }) in (1_u32..).zip(entries) {
@@ -275,6 +301,16 @@ pub(crate) fn reading(snapshot: &Snapshot, images: bool) -> Reading {
     reading
 }
 
+/// Windows can count a new table as another medium. The drive itself has not left since the erase, so it is still ours.
+pub(crate) fn still_the_same(now: &mut Reading, erased: &Hardware) {
+    for drive in &mut now.drives {
+        let found = &mut drive.identity.hardware;
+        if (&found.id, found.number, found.seen_at) == (&erased.id, erased.number, erased.seen_at) && found.size == erased.size {
+            found.medium_at = erased.medium_at;
+        }
+    }
+}
+
 /// `None` if it is not even clear which disk this is.
 fn one(disk: &Disk, snapshot: &Snapshot, images: bool) -> Option<Drive> {
     let number = disk.number?;
@@ -303,9 +339,12 @@ fn one(disk: &Disk, snapshot: &Snapshot, images: bool) -> Option<Drive> {
         seen_at: disk.arrived?,
         medium_at: disk.changes.unwrap_or(0).into(),
     };
-    let layout = if empty { Layout { table: "", parts: Vec::new() } } else { layout(disk.layout.as_ref()?)? };
+    let mut layout = if empty { Layout { table: "", parts: Vec::new() } } else { layout(disk.layout.as_ref()?)? };
+    layout.parts.retain(|part| part.kind != kinds::WINDOWS_RESERVED);
 
-    let here = snapshot.volumes.as_ref().map(|all| all.iter().filter(|v| v.on.iter().any(|(on, _, _)| *on == number)).collect::<Vec<_>>());
+    // Windows can keep a volume for the letter of a removable drive although no partition is left. Nothing is on it.
+    let is_rest = |v: &Vol| !layout.table.is_empty() && layout.parts.is_empty() && v.files == Files::Nothing && v.on.len() == 1;
+    let here = snapshot.volumes.as_ref().map(|all| all.iter().filter(|v| v.on.iter().any(|(on, _, _)| *on == number) && !is_rest(v)).collect::<Vec<_>>());
     let known = here.as_deref().unwrap_or_default();
     let mut volumes: Vec<Volume> = layout.parts.iter().map(|part| {
         let own = known.iter().find(|v| v.on.iter().any(|(on, from, _)| (*on, *from) == (number, part.offset)));
@@ -527,6 +566,46 @@ mod tests {
         let own = Vol { on: vec![(3, 0, 16 * GB)], ..vol(3) };
         let now = reading(&all(Disk { layout: Some(whole), ..stick(3) }, own), false);
         assert!(now.drives[0].table_kind.is_empty() && now.drives[0].volumes.len() == 1);
+    }
+
+    /// Windows 10 can do both: a partition of its own in the new table, and a volume that stays for the letter.
+    #[test]
+    fn what_windows_leaves_on_an_erased_drive() {
+        let own = Entry { offset: 17 * 1024, size: 16 << 20, kind: kinds::WINDOWS_RESERVED, uuid: "2a1b2c3d-4e5f-4071-8293-a4b5c6d7e8f9" };
+        let reserved = partitions(&empty_gpt(), &[own]).unwrap();
+        assert_eq!((only_reserved(&empty_gpt()), only_reserved(&reserved), only_reserved(&gpt())), (Some(0), Some(1), None));
+        let rest = Vol { on: vec![(3, 0, 16 * GB)], files: Files::Nothing, ..vol(3) };
+        for table in [empty_gpt(), reserved.clone()] {
+            for volumes in [vec![], vec![rest.clone()]] {
+                let snapshot = Snapshot { disks: vec![Disk { layout: Some(table.clone()), ..stick(3) }], volumes: Some(volumes), used: Some(vec![]) };
+                assert_eq!(judge(&snapshot), Verdict::Eligible);
+                let now = reading(&snapshot, false);
+                assert!(now.drives[0].table_kind == "gpt" && now.drives[0].volumes.is_empty() && !now.drives[0].kernel_mounts);
+            }
+        }
+        // Files on it, or a partition beside it: then it is no rest.
+        let real = Vol { files: files("FAT32"), ..rest.clone() };
+        assert_ne!(judge(&all(Disk { layout: Some(empty_gpt()), ..stick(3) }, real)), Verdict::Eligible);
+        assert_ne!(judge(&all(stick(3), rest)), Verdict::Eligible);
+
+        // The new table can count as another medium, and only for the drive that we have erased.
+        let before = reading(&all(stick(3), vol(3)), false).drives[0].identity.hardware.clone();
+        let mut after = reading(&all(Disk { changes: Some(2), ..stick(3) }, vol(3)), false);
+        assert!(after.drives[0].identity.hardware != before);
+        still_the_same(&mut after, &before);
+        assert!(after.drives[0].identity.hardware == before);
+        let mut other = reading(&all(Disk { changes: Some(2), arrived: Some(78), ..stick(3) }, vol(3)), false);
+        still_the_same(&mut other, &before);
+        assert!(other.drives[0].identity.hardware != before);
+
+        // Ours replace it.
+        let ours = [Entry { offset: PART_START, size: 8 * GB, kind: PART_KIND, uuid: UUID }];
+        let table = partitions(&reserved, &ours).unwrap();
+        assert!(has_all(&table, &ours) && !has_all(&reserved, &ours) && layout(&table).unwrap().parts.len() == 1);
+        assert!(partitions(&gpt(), &ours).is_none(), "somebody else's");
+        let made = empty_table(UUID, 16 * GB, 512).unwrap();
+        assert_eq!((made.len(), only_reserved(&made), u64_at(&made, 24), u64_at(&made, 32)), (LAYOUT_START, Some(0), Some(17408), Some(16 * GB - 67 * 512)));
+        assert!(has_all(&partitions(&made, &ours).unwrap(), &ours));
     }
 
     /// Windows knows no file system on the second one.

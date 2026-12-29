@@ -40,8 +40,8 @@ pub fn ready() -> Report {
                 ("You need a network cable to install", "With macOS Sequoia, Wi-Fi does not work while macOS installs. Afterwards you connect with a small free app called HeliPort. The usual driver has no AirDrop. A test driver can do it with this card.")),
         ],
         drives: vec![
-            self::Drive { id: "crucial".into(), name: "Crucial MX500".into(), size: "500 GB".into(), has_windows: false, empty: true, running: false, in_use: false, unsure: false, note: None },
-            self::Drive { id: "wd".into(), name: "WD Blue SN570".into(), size: "1 TB".into(), has_windows: true, empty: false, running: false, in_use: false, unsure: false, note: None },
+            self::Drive { id: "crucial".into(), name: "Crucial MX500".into(), size: "500 GB".into(), has_windows: false, empty: true, running: false, in_use: false, unsure: false, systems: Vec::new(), starts: Vec::new(), note: None },
+            self::Drive { id: "wd".into(), name: "WD Blue SN570".into(), size: "1 TB".into(), has_windows: true, empty: false, running: false, in_use: false, unsure: false, systems: vec!["Windows".into()], starts: Vec::new(), note: None },
         ],
     }
 }

@@ -127,7 +127,7 @@
     },
     {
       "id": "WhateverGreen", "order": 60, "tier": "boot", "group": "graphics", "priority": 10, "requires": ["Lilu"], "removableFrom": "tahoe",
-      "source": "github.com/acidanthera/WhateverGreen", "licence": "BSD style", "evidence": "verified", "note": "On macOS 26 Dortania reports kernel panics with some AMD cards, and removing this kext is its only advice. So the user may remove it there.",
+      "source": "github.com/acidanthera/WhateverGreen", "licence": "BSD style", "evidence": "verified", "note": "On macOS 26 Dortania reports kernel panics with some AMD cards, and removing this kext is its advice. The known cause was in Lilu and is repaired in Lilu 1.7.2 (January 2026), which the catalogue has. So first update Lilu, and only then try without this kext. The user may remove it there.",
       "rules": [
         {"rule": "04.BASE-2", "when": "always", "reason": "kexts.why.graphics", "evidence": "verified"}
       ],
@@ -158,6 +158,18 @@
       "builds": [
         {"component": "nootedred", "bundles": [
           {"path": "NootedRed.kext", "identifier": "org.ChefKiss.NootedRed"}
+        ]}
+      ]
+    },
+    {
+      "id": "HackbookRadeon", "order": 67, "tier": "boot", "kernel": {"min": "24.0.0", "max": "24.99.99"}, "group": "graphics", "priority": 40, "requires": ["Lilu"],
+      "source": "github.com/aalmamunsikder/hackbook-radeon", "licence": "BSD-3-Clause", "evidence": "uncertain", "note": "Our own. Checked against Apple's code of 15.8.5 and loaded in a virtual Mac, never yet seen on a real card. It switches the board check off itself, so WhateverGreen stays out in the first try. In any other macOS it does nothing.",
+      "rules": [
+        {"rule": "04.GPU-5", "when": {"need": {"graphicsDriver": "hackbookRadeon"}}, "reason": "kexts.why.graphics", "evidence": "uncertain"}
+      ],
+      "builds": [
+        {"component": "hackbookradeon", "bundles": [
+          {"path": "HackbookRadeon.kext", "identifier": "io.github.gethackbook.radeon"}
         ]}
       ]
     },

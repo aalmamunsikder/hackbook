@@ -258,6 +258,12 @@ pub const TEXTS: &[Text] = &[
         "The list of versions shows what this app can prepare for your PC.",
     ),
     t(
+        "compat.device.radeonTest",
+        "{device} needs our test driver",
+        "Apple left this card out. For macOS {releases}, Hackbook adds a driver of its own. It passes our checks, but nobody has reported a picture on a real card yet.",
+        "The way back is easy: switch the PC off and take the stick out.",
+    ),
+    t(
         "compat.device.networkOpen",
         "{device} may not work",
         "Our sources do not agree about it in macOS {releases}. It may work or not.",
@@ -312,9 +318,9 @@ pub const TEXTS: &[Text] = &[
         "",
     ),
     t(
-        "compat.device.radeonNavi24",
-        "{device} will not work",
-        "The Radeon RX 6300, RX 6400 and RX 6500 XT share a chip called Navi 24. macOS has drivers for bigger cards of the same series, such as the RX 6600, but not for this chip. Hackbook knows no setting and no driver that changes that.",
+        "compat.device.radeonNeedsNewerPc",
+        "{device} will not work in this PC",
+        "Apple left this card out. Hackbook has a driver for it, but only for macOS Sequoia. The graphics of Sequoia need a processor with a feature called AVX2, and Hackbook did not find it in yours.",
         "",
     ),
     t(
@@ -494,6 +500,12 @@ pub const TEXTS: &[Text] = &[
         "Choose a version without this note if there is one.",
     ),
     t(
+        "compat.release.radeonTest",
+        "Your graphics card runs with a test driver",
+        "Apple left {gpu} out, so Hackbook adds a driver of its own. Nobody has reported a picture on a real card yet, and the screen may stay black.",
+        "If it stays black, look under What do you see? in your startup files. There is a way to start with a plain picture.",
+    ),
+    t(
         "compat.release.slowGraphics",
         "The graphics will be slow",
         "In {release}, {gpu} can't use Metal, the graphics system that modern Mac apps need. Many apps will be slow or won't open.",
@@ -513,8 +525,8 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "compat.release.tahoeAmd",
-        "Radeon graphics can crash in Tahoe",
-        "Some PCs with a Radeon card crash while macOS Tahoe starts. {gpu} may be affected.",
+        "Radeon graphics can still have problems in Tahoe",
+        "The drivers that Hackbook adds repair a known crash at the start of macOS Tahoe. On some PCs, {gpu} may still show no picture.",
         "macOS Sequoia is the safer choice.",
     ),
     t(
@@ -1067,11 +1079,5 @@ pub const TEXTS: &[Text] = &[
         "macOS Tahoe is not ready yet",
         "Tahoe on PCs is still an experiment, and no complete installation has been done.",
         "Choose another version, or wait for a newer version of this app.",
-    ),
-    t(
-        "support.needsCommunityDriver",
-        "Your graphics need a driver that we don't use yet",
-        "Volunteers wrote a driver for them, but this app can't set it up safely yet.",
-        "Look for a newer version of this app later.",
     ),
 ];

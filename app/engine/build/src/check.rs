@@ -268,7 +268,9 @@ fn unnamed_files(plan: &BuildPlan, config: &ConfigFacts, tree: &Tree) -> Found {
     {
         let extra = tree.inside(folder).filter(|path| {
             let name = path.as_str().get(folder.len().saturating_add(1)..);
-            !names.iter().any(|known| Some(known.as_str()) == name) && !waits(path)
+            // What a shell does is in a file beside it.
+            let of_a_shell = folder == TOOLS && !names.is_empty() && name.is_some_and(|name| name.ends_with(".nsh"));
+            !names.iter().any(|known| Some(known.as_str()) == name) && !waits(path) && !of_a_shell
         });
         found.extend(extra.map(|path| (ProblemKind::ExtraFile, Some(path.to_string()))));
     }

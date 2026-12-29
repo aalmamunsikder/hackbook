@@ -20,7 +20,8 @@ export const toStick = single(async (app) => {
   const about = await core.aboutMacos(pc.id, release);
   if (state.pc !== pc || state.release !== release) return;
   const before = state.macos ? state.gotWhole : null;
-  const way = about.whole ? await askWay(app, about, before ?? state.whole ?? about.whole.best) : false;
+  // macOS runs already, so the stick only gets new startup files. What is on this PC is enough for that.
+  const way = !about.whole ? false : app.runs() ? before ?? about.whole.here : await askWay(app, about, before ?? state.whole ?? about.whole.best);
   if (way === null) return;
   const wished = state.whole;
   state.whole = way;                    // the notice about the licence depends on it
@@ -184,6 +185,9 @@ async function madeByHand(app) {
     buttons: [{ label: "Not Yet", value: false }, { label: "It Is Ready", kind: "primary", value: true }],
     cancel: false,
   })) {
+    const { state } = app;
+    // Without it only the question after the restart is missing.
+    if (!state.pc.demo) await core.madeByHand(state.pc.id, state.release, state.drive).catch(console.error);
     app.job("write", true, null);
     await app.toGuide();
   }

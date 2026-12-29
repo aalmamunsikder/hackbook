@@ -10,7 +10,7 @@ use hackbook_config::amd::{AmdPatchIndex, AmdPatches};
 use hackbook_config::aquantia::{NetworkPatchError, NetworkPatches};
 use hackbook_config::variants::{Extra, Variant, VariantId, APFS_DRIVER};
 use hackbook_config::{
-    generate, ConfigDecision, ConfigError, ConfigInput, ConfigOutput, ConfigSettings, IdentityFields, StartLogs, StartMenu,
+    generate, ConfigDecision, ConfigError, ConfigInput, ConfigOutput, ConfigSettings, IdentityFields, StartLogs, StartMenu, LINUX, SHELL,
 };
 use hackbook_data::HardwareData;
 use hackbook_fetch::{Catalogue, FetchError};
@@ -432,6 +432,10 @@ fn opencore_files(catalogue: &Catalogue, config: &ConfigOutput, logs: bool) -> R
             _ => continue,
         };
         files.push(placement(path(&format!("{OC_FOLDER}/{file}"))?, kind, name, catalogue, logs)?);
+        if (kind, name) == (FileKind::Tool, SHELL) {
+            let source = FileSource::Generated(LINUX.1.to_vec().into());
+            files.push(FilePlacement { path: path(&format!("{OC_FOLDER}/Tools/{}", LINUX.0))?, kind, source });
+        }
     }
     Ok(files)
 }

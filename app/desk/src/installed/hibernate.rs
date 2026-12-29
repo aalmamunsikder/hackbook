@@ -150,6 +150,7 @@ fn page(title: &str, text: String) -> Repair {
         settings: false,
         said_no: false,
         drive: false,
+        goes: None,
     }
 }
 

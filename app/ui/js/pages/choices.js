@@ -92,13 +92,18 @@ function older({ choices, older: why }) {
 
 const sign = (warned) => (warned ? `<span class="warned" role="img" aria-label="There is a note about this drive">${caution(18)}</span>` : "");
 
-function driveRow(d, suggested, on, warned, opened) {
-  const [text, tone] = d.running ? [opened ? "Erases the system of that PC and all its files." : "Erases this system and your files.", "care"]
-    : d.has_windows ? ["Erases Windows and all your files.", "care"]
+/** "Windows and Linux" */
+const both = (names) => listing.format(names);
+/** What goes with a drive on another one: its system can't start any more. */
+const alsoStarts = (d) => (d.starts?.length ? ` ${both(d.starts)} on another drive can't start without it.` : "");
+
+function driveRow(d, suggested, on, warned, opened, windowsStays) {
+  const own = d.running ? [opened ? "the system of that PC" : "this system"] : [];
+  const [text, tone] = d.running || d.systems?.length ? [`Erases ${both([...own, ...d.systems ?? [], opened ? "all files" : "your files"])}.`, "care"]
     : d.in_use ? [`${opened ? "That PC was using it." : "This PC is using it now."} Erases all files on it.`, "care"]
     : d.unsure ? ["May hold Windows. Erases everything.", "care"]
-    : d.empty ? [`${d.id === suggested ? "Recommended. " : ""}Empty, so Windows stays as it is.`]
-    : ["Erases all files on it. Windows stays as it is.", "care"];
+    : d.empty ? [`${d.id === suggested ? "Recommended. " : ""}Empty${windowsStays ? ", so Windows stays as it is" : ""}.`]
+    : [`Erases all files on it.${windowsStays ? " Windows stays as it is." : ""}`, "care"];
   return `<label class="row">${radio("drive", d.id, on)}<span class="radio"></span>${icon("drive", 26, 1.5)}${words(`${d.name}, ${d.size}`, text, tone)}${sign(warned)}</label>`;
 }
 
@@ -133,19 +138,20 @@ async function leaveChoose(app) {
     body: "This report comes from another PC. The startup files need details that only that PC has. Open Hackbook there and check it.",
     buttons: [{ label: "OK", kind: "primary", value: null }],
   });
-  if (drive.running || (drive.unsure && !drive.has_windows)) {
+  const more = alsoStarts(drive), gone = drive.systems ?? [];
+  if (drive.running || (drive.unsure && !gone.length)) {
     const now = drive.running;
     if ("keep" !== await app.sheet({
       title: now ? "Erase the system you are using now?" : `Erase everything on the ${drive.name}?`,
-      body: now ? `Installing here deletes the running system, your programs and all your files on the ${drive.name}. This cannot be undone.`
-        : "Hackbook could not see what is on this drive. It may hold Windows or your files. Installing macOS deletes all of it, and this cannot be undone.",
+      body: now ? `Installing here deletes ${both(["the running system", ...gone, "your programs", "all your files"])} on the ${drive.name}. This cannot be undone.${more}\n\nHackbook goes with it. If macOS does not start then, you need another computer to change the USB stick.`
+        : `Hackbook could not see what is on this drive. It may hold Windows or your files. Installing macOS deletes all of it, and this cannot be undone.${more}`,
       buttons: [{ label: "Use This Drive", kind: "danger", value: "keep" }, { label: "Cancel", kind: "primary", value: null }],
     })) return;
-  } else if (drive.has_windows) {
-    const other = state.pc.report.drives.find((d) => d.id === state.pc.drive);
+  } else if (gone.length) {
+    const other = state.pc.report.drives.find((d) => d.id === state.pc.drive && d.id !== drive.id);
     const answer = await app.sheet({
-      title: "Use the drive with Windows on it?",
-      body: `Installing here deletes Windows, your programs and all your files on the ${drive.name}.`,
+      title: `Use the drive with ${both(gone)} on it?`,
+      body: `Installing here deletes ${both([...gone, "your programs", "all your files"])} on the ${drive.name}.${more}`,
       buttons: [
         { label: "Use This Drive", kind: "danger", value: "keep" },
         other ? { label: `Use ${other.name}`, kind: "primary", value: "switch" } : { label: "Cancel", kind: "primary", value: null },
@@ -154,9 +160,9 @@ async function leaveChoose(app) {
     if (!answer) return;
     if (answer === "switch") drive = other;
   }
-  if (!drive.has_windows && !drive.empty && !drive.running && !drive.unsure && "keep" !== await app.sheet({
+  if (!drive.systems?.length && !drive.empty && !drive.running && !drive.unsure && "keep" !== await app.sheet({
     title: `Erase everything on the ${drive.name}?`,
-    body: `${drive.in_use ? "Your present system is using this drive. " : ""}Installing macOS deletes all files on it. This cannot be undone.`,
+    body: `${drive.in_use ? "Your present system is using this drive. " : ""}Installing macOS deletes all files on it. This cannot be undone.${alsoStarts(drive)}`,
     buttons: [{ label: "Use This Drive", kind: "danger", value: "keep" }, { label: "Cancel", kind: "primary", value: null }],
   })) return;
   if (!state.pc.demo) {
@@ -236,7 +242,7 @@ export const choose = {
       <div class="cards5"><div role="radiogroup" aria-label="macOS version">${possible.map((c) => (small ? smallCard : card)(c, c === version)).join("")}</div>${free ? others(pc, free) : ""}</div>
       ${free ? "" : others(pc)}
       <div class="two">
-        <div><h3 id="install-on">Install on</h3><div class="group drives" role="radiogroup" aria-labelledby="install-on">${drives.map((d) => driveRow(d, pc.drive, d === drive, version?.drives[d.id], app.state.opened)).join("")}</div></div>
+        <div><h3 id="install-on">Install on</h3><div class="group drives" role="radiogroup" aria-labelledby="install-on">${drives.map((d) => driveRow(d, pc.drive, d === drive, version?.drives[d.id], app.state.opened, drives.some((other) => other !== d && other.has_windows))).join("")}</div></div>
         <div><h3 class="facts-title">${esc(factsTitle(version, app.state))}</h3><div class="group facts">${factRows(version)}</div></div>
       </div><div class="remarks">${remarkBox(remarks({ version, drive }))}</div>`;
   },

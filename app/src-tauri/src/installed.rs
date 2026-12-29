@@ -116,10 +116,10 @@ pub fn home_change(area: State<Area>, desk: State<Desk>, id: Problem, change: Ch
 }
 
 #[tauri::command(async)]
-pub fn home_change_drive(area: State<Area>, desk: State<Desk>, id: Problem) -> Result<(), Failure> {
-    home(&area)?.change_drive(id)?;
+pub fn home_change_drive(area: State<Area>, desk: State<Desk>, id: Problem) -> Result<bool, Failure> {
+    let changed = home(&area)?.change_drive(id)?;
     desk.close();
-    Ok(())
+    Ok(changed)
 }
 
 #[tauri::command(async)]

@@ -18,7 +18,8 @@ case "$1 $2" in
   "info -plist") name=$3; [ "$3" = / ] && name=root; [ "$3" = "$ROOT/stick" ] && name=stick; cat "$ROOT/say/$name" ;;
   "apfs list") cat "$ROOT/say/apfs" ;;
   "list -plist") cat "$ROOT/say/list-$3" ;;
-  "mount "*) [ -d "$ROOT/esp" ] || exit 1; echo "MountPoint=$ROOT/esp" >> "$ROOT/say/$2" ;;
+  "mount disk0s1") [ -d "$ROOT/esp" ] || exit 1; echo "MountPoint=$ROOT/esp" >> "$ROOT/say/$2" ;;
+  "mount "*) [ -d "$ROOT/$2" ] || exit 1; echo "MountPoint=$ROOT/$2" >> "$ROOT/say/$2" ;;
   "unmount "*) ;;
 esac"#;
 
@@ -110,7 +111,9 @@ impl Mac {
     fn open(&self, answer: &str) -> (bool, String) {
         let _ = fs::remove_file(self.root.join("is-root"));
         let path = format!("{}:/usr/bin:/bin", self.root.join("bin").display());
-        let mut child = Command::new("/bin/sh")
+        // The shell of macOS is an old bash, and the one here can be another. `HACKBOOK_TEST_SHELL=/bin/bash` tries that one.
+        let shell = std::env::var("HACKBOOK_TEST_SHELL").unwrap_or("/bin/sh".into());
+        let mut child = Command::new(shell)
             .arg(self.root.join("stick/Start without the stick.command"))
             .env_clear()
             .envs([("PATH", path.as_str()), ("ROOT", self.root.to_str().unwrap())])
@@ -249,7 +252,7 @@ fn other_systems_get_a_neighbour_and_keep_their_files() {
     let windows = ["EFI/Microsoft/Boot/bootmgfw.efi", "EFI/BOOT/BOOTx64.efi"];
     let ubuntu = ["EFI/ubuntu/grubx64.efi", "EFI/BOOT/BOOTx64.efi", "EFI/BOOT/fbx64.efi"];
     let both = ["EFI/Microsoft/Boot/BCD", "EFI/ubuntu/shimx64.efi", "EFI/BOOT/BOOTx64.efi", "EFI/Dell/x"];
-    for (others, names) in [(&windows[..], "Windows"), (&ubuntu, "ubuntu"), (&both, "Windows, ubuntu"), (&["EFI/BOOT/BOOTx64.efi"], "another system")] {
+    for (others, names) in [(&windows[..], "Windows"), (&ubuntu, "Ubuntu"), (&both, "Windows, Ubuntu"), (&["EFI/BOOT/BOOTx64.efi"], "another system")] {
         let mac = Mac::new();
         others.iter().for_each(|other| write(&mac.root.join("esp").join(other), wide("bootmgfw.efi")));
         let before = mac.drive();
@@ -259,7 +262,7 @@ fn other_systems_get_a_neighbour_and_keep_their_files() {
         for tag in ["one", "two"] {
             mac.stick(tag);
             let (good, words) = mac.open("yes\n");
-            assert!(good && words.contains(&format!("Start {names} and open Hackbook there")) && !words.contains("Now shut down"), "{words}");
+            assert!(good && words.contains(&format!("Start {} and open Hackbook there", if names.contains(',') { "one of them" } else { names })) && !words.contains("Now shut down"), "{words}");
             let now = mac.drive();
             assert!(before.iter().all(|(name, bytes)| now.get(name) == Some(bytes)), "{names}");
             assert_eq!(now["EFI/hackbook.txt"], b"Hackbook copied the startup files in these folders: OC\n");
@@ -293,12 +296,11 @@ fn another_start_program_for_macos_stays() {
 
 #[test]
 fn what_nobody_can_tell_is_never_guessed() {
-    let cases: [(&str, &str, &str); 7] = [
+    let cases: [(&str, &str, &str); 6] = [
         ("root", "FilesystemType=apfs\nParentWholeDisk=disk7\n", "did not say which drive"),
         ("disk0s2", "Nothing=1\n", "did not say which drive"),
         ("stick", "ParentWholeDisk=disk0\n", "on the same drive already"),
         ("list-disk0", "AllDisksAndPartitions:0:Partitions:0:DeviceIdentifier=disk0s1\nAllDisksAndPartitions:0:Partitions:0:Content=Apple_APFS\n", "has no start area"),
-        ("list-disk0", "AllDisksAndPartitions:0:Partitions:0:DeviceIdentifier=disk0s1\nAllDisksAndPartitions:0:Partitions:0:Content=EFI\nAllDisksAndPartitions:0:Partitions:1:DeviceIdentifier=disk0s3\nAllDisksAndPartitions:0:Partitions:1:Content=EFI\n", "more than one start area"),
         ("disk0s1", "MountPoint=/\n", "can't open the start area"),
         ("apfs", "Containers:0:ContainerReference=disk2\nContainers:0:PhysicalStores:0:DeviceIdentifier=disk0s2\nContainers:0:PhysicalStores:1:DeviceIdentifier=disk1s2\n", "two drives at once"),
     ];
@@ -335,4 +337,154 @@ fn a_full_drive_and_a_bad_copy_are_noticed() {
     // The old ones still start.
     let now = mac.drive();
     assert!(old.iter().all(|(name, bytes)| now.get(name) == Some(bytes)));
+}
+
+impl Mac {
+    /// Every partition of this PC, as `diskutil list` tells it: the drive, its name, and its kind.
+    fn has_drives(&self, drives: &[(&str, &[(&str, &str, u64)])]) {
+        let mut text = String::new();
+        for (at, (disk, parts)) in drives.iter().enumerate() {
+            text += &format!("AllDisksAndPartitions:{at}:DeviceIdentifier={disk}\nAllDisksAndPartitions:{at}:Content=GUID_partition_scheme\n");
+            for (n, (part, kind, gb)) in parts.iter().enumerate() {
+                let start = format!("AllDisksAndPartitions:{at}:Partitions:{n}");
+                text += &format!("{start}:DeviceIdentifier={part}\n{start}:Content={kind}\n{start}:Size={}\n", gb * 1_000_000_000);
+            }
+        }
+        self.says("list-", &text);
+        if let Some((_, parts)) = drives.iter().find(|(disk, _)| *disk == "disk0") {
+            let lines = parts.iter().enumerate().map(|(n, (part, kind, _))| format!("AllDisksAndPartitions:0:Partitions:{n}:DeviceIdentifier={part}\nAllDisksAndPartitions:0:Partitions:{n}:Content={kind}\n"));
+            self.says("list-disk0", &lines.collect::<String>());
+        }
+    }
+
+    /// A second start area on the drive of macOS.
+    fn second_area(&self) -> PathBuf {
+        let at = self.root.join("disk0s3");
+        fs::create_dir_all(&at).unwrap();
+        self.says("disk0s3", "FilesystemType=msdos\n");
+        self.has_drives(&[("disk0", &[("disk0s1", "EFI", 0), ("disk0s4", "Microsoft Basic Data", 200), ("disk0s3", "EFI", 0), ("disk0s2", "Apple_APFS", 200)])]);
+        at
+    }
+
+    fn room(&self, first: u32, second: u32) {
+        let df = self.root.join("bin/df");
+        write(&df, format!("#!/bin/sh\necho Filesystem\ncase $2 in *disk0s3*) echo d 1 1 {second} 1% ;; *) echo d 1 1 {first} 1% ;; esac\n"));
+        fs::set_permissions(&df, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+const WINDOWS: [&str; 2] = ["EFI/Microsoft/Boot/bootmgfw.efi", "EFI/BOOT/bootx64.efi"];
+
+/// Windows makes a start area of 100 MB, and macOS wants a larger one on the same drive.
+#[test]
+fn with_two_start_areas_the_better_one_is_taken_and_kept() {
+    for (first, second) in [(60_000, 400_000), (400_000, 200_000)] {
+        let mac = Mac::new();
+        let second_area = mac.second_area();
+        mac.room(first, second);
+        WINDOWS.iter().for_each(|file| write(&mac.root.join("esp").join(file), "Windows"));
+        let before = mac.drive();
+        for tag in ["one", "two"] {
+            mac.stick(tag);
+            let (good, words) = mac.open("yes\n");
+            assert!(good && words.contains("also starts Windows") && words.contains("Start Windows and open Hackbook there"), "{words}");
+            assert!(mac.drive() == before, "nothing of Windows changes");
+            let mut copy = files(&second_area.join("EFI"));
+            assert!(copy.remove("hackbook.txt").is_some() && copy == files(&mac.root.join("stick/EFI")));
+        }
+        // Everything that was opened is closed again.
+        let calls = fs::read_to_string(mac.root.join("calls")).unwrap();
+        assert!(calls.contains("unmount disk0s1") && calls.contains("unmount disk0s3"), "{calls}");
+    }
+    // The files are on the start area of Windows since the time before there was another one.
+    let mac = Mac::new();
+    WINDOWS.iter().for_each(|file| write(&mac.root.join("esp").join(file), "Windows"));
+    assert!(mac.open("yes\n").0);
+    let second_area = mac.second_area();
+    mac.stick("two");
+    assert!(mac.open("yes\n").0 && files(&mac.root.join("esp/EFI/OC")) == files(&mac.root.join("stick/EFI/OC")) && files(&second_area).is_empty());
+
+    // One can't be opened.
+    let mac = Mac::new();
+    fs::remove_dir_all(mac.second_area()).unwrap();
+    assert!(mac.open("yes\n").0 && mac.is_copied());
+
+    // Somebody else's OpenCore, on any of them.
+    let mac = Mac::new();
+    write(&mac.second_area().join("EFI/OC/OpenCore.efi"), "other");
+    let (good, words) = mac.open("yes\n");
+    assert!(!good && words.contains("Another start program for macOS") && mac.drive().is_empty(), "{words}");
+}
+
+/// Disk Utility erases a drive and leaves the files on its start area. The PC then starts a Windows that is gone (0xc0000225).
+#[test]
+fn old_files_of_a_windows_that_is_gone_are_put_aside() {
+    let mac = Mac::new();
+    let erased: &[(&str, &str, u64)] = &[("disk0s1", "EFI", 0), ("disk0s2", "Apple_APFS", 500)];
+    let stick: &[(&str, &str, u64)] = &[("disk4s1", "Microsoft Basic Data", 32), ("disk4s2", "Apple_HFS", 32)];
+    mac.has_drives(&[("disk0", erased), ("disk4", stick)]);
+    WINDOWS.iter().for_each(|file| write(&mac.root.join("esp").join(file), wide("bootmgfw.efi")));
+    let before = mac.drive();
+    let (good, words) = mac.open("no\nno\n");
+    assert!(!good && words.contains("no Windows on this PC") && words.contains("also starts Windows") && mac.drive() == before, "{words}");
+    let (good, words) = mac.open("yes\nno\n");
+    assert!(!good && words.contains("Nothing was changed.") && mac.drive() == before, "{words}");
+    let (good, words) = mac.open("yes\nyes\n");
+    assert!(good && words.contains("Now shut down") && !words.contains("also starts"), "{words}");
+    let now = mac.drive();
+    assert_eq!(now["EFI/BOOT/BOOTx64.efi"], mac.stick_start());
+    assert!(now.keys().all(|name| !name.starts_with("EFI/Microsoft")) && now["EFI/hackbook-old/Microsoft/Boot/bootmgfw.efi"] == wide("bootmgfw.efi") && now["EFI/hackbook-old/BOOT/bootx64.efi"] == wide("bootmgfw.efi"));
+    // The next time there is nothing to ask.
+    mac.stick("two");
+    let (good, words) = mac.open("yes\n");
+    assert!(good && words.contains("are in the folder EFI/hackbook-old") && mac.drive()["EFI/BOOT/BOOTx64.efi"] == mac.stick_start(), "{words}");
+
+    // Linux is still there, so the PC's own folder stays.
+    let mac = Mac::new();
+    mac.has_drives(&[("disk0", erased), ("disk4", stick)]);
+    WINDOWS.iter().chain(&["EFI/ubuntu/shimx64.efi"]).for_each(|file| write(&mac.root.join("esp").join(file), wide("bootmgfw.efi")));
+    let (good, words) = mac.open("yes\nyes\n");
+    let now = mac.drive();
+    assert!(good && words.contains("also starts Ubuntu.") && now["EFI/BOOT/bootx64.efi"] == wide("bootmgfw.efi") && now.contains_key("EFI/hackbook-old/Microsoft/Boot/bootmgfw.efi"), "{words}");
+}
+
+#[test]
+fn a_windows_that_is_there_keeps_its_files() {
+    let part = |kind: &'static str, gb| [("disk1s1", kind, gb)];
+    let cases = [
+        // Encrypted, or not opened for another reason.
+        (part("Microsoft Basic Data", 200), "", false),
+        (part("Microsoft Basic Data", 200), "FilesystemType=ntfs\nMountPoint=WIN\n", false),
+        (part("Windows_NTFS", 200), "FilesystemType=ntfs\n", false),
+        (part("", 200), "", false),
+        (part("Microsoft LDM Data", 200), "", false),
+        // Only files, and nothing where Windows fits.
+        (part("Microsoft Basic Data", 200), "FilesystemType=exfat\n", true),
+        (part("Microsoft Basic Data", 200), "FilesystemType=ntfs\nMountPoint=DATA\n", true),
+        (part("Microsoft Basic Data", 8), "", true),
+        (part("Linux Filesystem", 200), "", true),
+    ];
+    for (parts, says, asks) in cases {
+        let mac = Mac::new();
+        mac.has_drives(&[("disk0", &[("disk0s1", "EFI", 0), ("disk0s2", "Apple_APFS", 500)]), ("disk1", &parts)]);
+        fs::create_dir_all(mac.root.join("win/Windows/System32")).unwrap();
+        fs::create_dir_all(mac.root.join("data/Photos")).unwrap();
+        mac.says("disk1s1", &says.replace("WIN", mac.root.join("win").to_str().unwrap()).replace("DATA", mac.root.join("data").to_str().unwrap()));
+        write(&mac.root.join("esp/EFI/Microsoft/Boot/BCD"), "Windows");
+        let (_, words) = mac.open("no\nno\n");
+        assert_eq!(words.contains("no Windows on this PC"), asks, "{parts:?} {says}: {words}");
+    }
+}
+
+/// The program and the app call each system by the same name.
+#[test]
+fn every_linux_is_known() {
+    let mac = Mac::new();
+    for (folder, name) in hackbook_usb::start_list::SYSTEMS {
+        let at = mac.root.join("esp/EFI").join(folder.to_uppercase());
+        fs::create_dir_all(&at).unwrap();
+        let (_, words) = mac.open("no\n");
+        assert!(words.contains(&format!("This drive also starts {name}. Those")), "{folder}: {words}");
+        fs::remove_dir(&at).unwrap();
+    }
 }

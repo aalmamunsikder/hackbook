@@ -48,3 +48,11 @@ pub(crate) struct Second {
 pub(crate) const AREA_PIECE: u32 = 4 << 20;
 
 pub(crate) type Answer = Result<String, DriveError>;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Reply {
+    pub done: Answer,
+    /// The step that failed, and the number that Windows gave.
+    pub at: Option<String>,
+}

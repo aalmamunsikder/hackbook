@@ -12,7 +12,7 @@
  "notes": [
   "NOT TESTED: no PC of any kind has completed an installation yet. So nothing is offered, every row is notYet or never, and testedOn is empty everywhere.",
   "To offer a row after a real installation: put exactly the tested kind of PC, graphics and release in a row of its own, with \"offer\": \"offered\", \"evidence\": \"hardwareTested\" and the kind of PC in testedOn. Take the same combination out of the old row, because the more careful row wins.",
-  "Reasons: support.ring1NotTested is first in line for a test (macOS 13 to 15 in 00, section 5.3). support.notTested is planned and comes later. support.tahoeExperimental is macOS 26. support.needsCommunityDriver needs a driver whose licence forbids what Hackbook does.",
+  "Reasons: support.ring1NotTested is first in line for a test (macOS 13 to 15 in 00, section 5.3). support.notTested is planned and comes later. support.tahoeExperimental is macOS 26.",
   "The releases from High Sierra to Monterey are here because the owner decided on 22 December 2026 to cover all of them.",
   "Limits that a row cannot say: B365 boards have the class intel300 with a Coffee Lake processor, but 00 wants them tested on their own first. X570 needs a current BIOS. X570, B550 and A520 have the same class amd500, although only X570 is in ring 1.",
   "What macOS itself supports is decided by the rules in compat, not here."
@@ -89,10 +89,10 @@
              "navi10", "navi12", "navi14", "navi21", "navi23"], "releases": ["tahoe"],
     "offer": {"notYet": {"reason": "support.tahoeExperimental"}}, "evidence": "uncertain", "testedOn": []},
 
-   {"note": "Shown but not built: the licence of NootRX forbids any use for or with artificial intelligence",
+   {"note": "Our own driver, HackbookRadeon. It does nothing in any other macOS",
     "platform": {},
-    "gpus": ["navi22"], "releases": ["catalina", "bigSur", "monterey", "ventura", "sonoma", "sequoia", "tahoe"],
-    "offer": {"notYet": {"reason": "support.needsCommunityDriver"}}, "evidence": "uncertain", "testedOn": []},
+    "gpus": ["navi22", "navi24"], "releases": ["sequoia"],
+    "offer": {"notYet": {"reason": "support.notTested"}}, "evidence": "uncertain", "testedOn": []},
    {"note": "Drivers from volunteers that we may use. Each is complete only after a step in macOS",
     "platform": {},
     "gpus": ["vegaApu"], "releases": ["catalina", "bigSur", "monterey", "ventura", "sonoma", "sequoia", "tahoe"],

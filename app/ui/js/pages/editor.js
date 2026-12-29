@@ -368,6 +368,7 @@ export async function updateOpenCore(app) {
 
 const TRY = {
   stick: ["Try it from the stick first", "If it does not start, your drive still has the files that work.", "The drive with macOS still has the files from before."],
+  folder: ["Copy it to a stick to try it", "These files are only in a folder, and no PC starts from there.", "The version from before is kept on this computer."],
   drive: ["Restart to try it", "macOS starts with the new OpenCore from now on.", "The version from before is kept on this computer."],
 };
 /** After the update of files on a drive. The editor stays open behind it. */

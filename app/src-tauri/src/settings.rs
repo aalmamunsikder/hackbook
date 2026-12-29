@@ -140,6 +140,9 @@ pub fn show_newer_version() -> Result<(), String> {
 pub struct Agents {
     pub claude_code: String,
     pub codex: String,
+    pub opencode: String,
+    /// The same for OpenCode's settings file. Its form differs from the one that most agents have.
+    pub opencode_json: String,
     /// For every agent that starts a program itself.
     pub command: String,
     /// The form that most agents have in their settings file.
@@ -173,6 +176,8 @@ fn agents(program: &str, windows: bool) -> Agents {
     Agents {
         claude_code: format!("claude mcp add --scope user hackbook -- {program} mcp"),
         codex: format!("codex mcp add hackbook -- {program} mcp"),
+        opencode: format!("opencode mcp add hackbook --global -- {program} mcp"),
+        opencode_json: format!("{{ \"mcp\": {{ \"servers\": {{ \"hackbook\": {{\n  \"type\": \"local\",\n  \"command\": [{quoted}, \"mcp\"] }} }} }} }}"),
         command: format!("{program} mcp"),
         json: format!("{{ \"mcpServers\": {{ \"hackbook\": {{\n  \"command\": {quoted},\n  \"args\": [\"mcp\"] }} }} }}"),
         passing,
@@ -196,8 +201,13 @@ mod tests {
         assert_eq!(word("/home/a b/it's $(x)/hackbook-cli", false), r"'/home/a b/it'\''s $(x)/hackbook-cli'");
         assert_eq!(word(r"C:\Program Files\Hackbook\hackbook-cli.exe", true), "\"C:\\Program Files\\Hackbook\\hackbook-cli.exe\"");
         assert_eq!(agents("/a/hackbook-cli", false).codex, "codex mcp add hackbook -- /a/hackbook-cli mcp");
-        let others: serde_json::Value = serde_json::from_str(&agents(r"C:\a b\hackbook-cli.exe", true).json).unwrap();
+        let there = agents(r"C:\a b\hackbook-cli.exe", true);
+        let others: serde_json::Value = serde_json::from_str(&there.json).unwrap();
         assert_eq!(others["mcpServers"]["hackbook"]["command"], r"C:\a b\hackbook-cli.exe");
+        assert_eq!(there.opencode, "opencode mcp add hackbook --global -- \"C:\\a b\\hackbook-cli.exe\" mcp");
+        // What OpenCode 2.3.2 writes itself after that line.
+        let own: serde_json::Value = serde_json::from_str(&there.opencode_json).unwrap();
+        assert_eq!(own, serde_json::json!({ "mcp": { "servers": { "hackbook": { "type": "local", "command": [r"C:\a b\hackbook-cli.exe", "mcp"] } } } }));
     }
 
     /// The program is inside the app, and the way to it stays the same only in a folder like Applications.

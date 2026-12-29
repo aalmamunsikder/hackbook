@@ -153,7 +153,7 @@ pub use folders::{real_place, Folders, FoldersError};
 pub use helper::{is_administrator, run_helper_if_asked, HELPER_ARGUMENT};
 pub use identity::{fresh_random, IdentityStore, PcKey, StoreError};
 pub use stick_note::StickNote;
-pub use tries::{drive_mark, LastFiles};
+pub use tries::{drive_mark, drive_with, LastFiles};
 #[cfg(any(windows, hackbook_check_windows))]
 pub use windows::own_setting;
 

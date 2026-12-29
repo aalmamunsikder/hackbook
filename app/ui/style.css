@@ -385,12 +385,12 @@ details p { color: var(--soft); line-height: 18px; margin: 7px 0 0 17px; }
 .parts { display: grid; } .parts > .part { grid-area: 1 / 1; min-width: 0; }
 .panel .part.away { visibility: hidden; }
 .panel .how { font-size: 12px; color: var(--soft); margin-top: 2px; }
-.agents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.agents { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
 /* The logos stay as their owners made them, on the light ground that they are made for, also in the dark. */
-.agents label > span { position: relative; display: grid; place-items: center; height: 76px; border-radius: 12px; background: #f9f9f9; color: #141413; overflow: hidden; }
+.agents label > span { position: relative; display: grid; place-items: center; height: 60px; border-radius: 12px; background: #f9f9f9; color: #141413; overflow: hidden; }
 .agents label > span::after { content: ""; position: absolute; inset: 0; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--edge); } .agents :checked ~ span::after { box-shadow: inset 0 0 0 2.5px var(--accent); }
 .panel .safe { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 12px; font-weight: 500; } .safe .i { color: var(--accent-text, var(--accent)); flex: none; }
-.agents img { height: 76px; } .agents img[src$=".svg"] { height: 22px; } .agents b { font-size: 14px; }
+.agents img { height: 60px; } .agents img[src$=".svg"] { height: 19px; } .agents b { font-size: 13.5px; }
 .agents + .parts { margin-top: 2px; } .agents + .parts h3 { margin-top: 14px; }
 .command { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--fill); }
 .command code { flex: 1; min-width: 0; font: 500 12px/17px ui-monospace, "Cascadia Mono", "Ubuntu Mono", "DejaVu Sans Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; } .command .btn { min-width: 84px; }

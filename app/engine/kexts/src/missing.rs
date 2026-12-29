@@ -101,7 +101,7 @@ impl<'a> Missing<'a> {
 
 fn purpose(facts: &Facts, pick: &Pick) -> Purpose {
     match pick.row.id.as_str() {
-        "WhateverGreen" | "WhateverXe" | "NootedRed" | "AMFIAnchor" | "AMFIAnchorInjector" | "AMFIPass" => return Purpose::Graphics,
+        "WhateverGreen" | "WhateverXe" | "NootedRed" | "HackbookRadeon" | "AMFIAnchor" | "AMFIAnchorInjector" | "AMFIPass" => return Purpose::Graphics,
         "USBToolBox" => return Purpose::Usb,
         "SMCBatteryManager" => return Purpose::Battery,
         "BrightnessKeys" => return Purpose::Brightness,

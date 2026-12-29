@@ -198,7 +198,7 @@ pub struct Now {
 /// Drivers and tables by the part of the PC that they are for. The beginning of the name is enough.
 const FOR: [(&str, &[&str]); 6] = [
     ("sound", &["AppleALC", "VoodooHDA", "SimpleHDA"]),
-    ("gpu", &["WhateverGreen", "WhateverXe", "NootedRed", "NootRX", "SSDT-PNLF", "SSDT-GPU"]),
+    ("gpu", &["WhateverGreen", "WhateverXe", "NootedRed", "HackbookRadeon", "SSDT-PNLF", "SSDT-GPU"]),
     ("cable", &["IntelMausi", "RealtekRTL", "LucyRTL", "RTL812xLucy", "AppleIGB", "AppleIGC", "AtherosE2200", "AtherosL1c", "NullEthernet", "IntelLucy", "CatalinaBCM5701", "HoRNDIS", "aquantia", "SSDT-NETWORK"]),
     ("wifi", &["AirportItlwm", "itlwm", "AirportBrcm", "IntelBluetooth", "IntelBTPatcher", "BlueToolFixup", "BrcmPatchRAM", "BrcmFirmware", "BrcmBluetooth", "AMFIPass", "IOSkywalk", "IO80211", "LegacyWiFi", "corecapture", "AirPort", "ForbiddenItlwm", "BTLEAdvFixup", "SimpleBCM", "Ath3kBT", "RealtekBluetooth", "RealtekBTPatcher", "rtw88", "Feixiao"]),
     ("drive", &["NVMeFix", "HfsPlus", "OpenHfsPlus", "SATA-unsupported", "CtlnaAHCI", "PC711Probe"]),

@@ -128,10 +128,17 @@ fn t05_kaby_lake_laptop() {
     assert_eq!(properties(&output, IGPU), pairs(&expected));
     assert!(output.config.UEFI.Quirks.ReleaseUsbOwnership && output.config.Booter.Quirks.EnableWriteUnprotector);
     assert!(!args(&output).contains("igfxonln"));
-    // Before macOS 13.4 the older setting is the right one.
-    let older = kaby_lake_laptop().release(MacRelease::Monterey, 6).ok();
-    assert_eq!(has(&older, IGPU, "enable-backlight-registers-fix").as_deref(), Some("01000000"));
-    assert_eq!(has(&older, IGPU, "enable-backlight-registers-alternative-fix"), None);
+    // Which repair of the screen light works depends on the version of macOS. The other one can be tried, and never are both there.
+    let light = |case: &Case| {
+        let output = case.ok();
+        ["enable-backlight-registers-fix", "enable-backlight-registers-alternative-fix"].map(|name| has(&output, IGPU, name).is_some())
+    };
+    for (release, minor, second) in [(MacRelease::Monterey, 6, false), (MacRelease::Ventura, 6, true), (MacRelease::Sonoma, 6, true), (MacRelease::Sequoia, 6, false)] {
+        let mut case = kaby_lake_laptop().release(release, minor);
+        assert_eq!(light(&case), [!second, second], "{release:?}");
+        case.variants = vec![VariantId::OtherBacklight];
+        assert_eq!(light(&case), [second, !second], "{release:?}");
+    }
 }
 
 #[test]
@@ -1148,6 +1155,8 @@ fn every_alternative_has_a_name_that_stays() {
         (V::NoIsolationTable, "noIsolationTable"),
         (V::PlainTouchpad, "plainTouchpad"),
         (V::TouchpadInterrupts, "touchpadInterrupts"),
+        (V::OtherBacklight, "otherBacklight"),
+        (V::PlainRadeon, "plainRadeon"),
     ];
     let mut changes = std::collections::BTreeSet::new();
     for (id, name) in names {
@@ -1188,6 +1197,47 @@ fn the_picture_menu_is_only_used_when_it_has_pictures() {
     assert_eq!(pictures.config.Misc.Boot.PickerMode, PickerMode::External);
     assert_eq!(drivers(&pictures), ["OpenRuntime.efi", "OpenHfsPlus.efi", "OpenCanopy.efi", "ResetNvramEntry.efi"]);
     assert!(pictures.files.contains(&"Drivers/OpenCanopy.efi".parse().unwrap()));
+}
+
+/// OpenCore finds Windows by itself, and Linux only with help.
+#[test]
+fn linux_on_another_drive_is_in_the_menu() {
+    let drive = |number, linux, start| Drive { holds_linux: linux, has_start_area: start, external: Tri::No, ..Drive::new(DeviceKey::imported(number), "Example") };
+    let tools = |drives: Vec<Drive>| {
+        let mut case = comet_lake_desktop();
+        case.profile.drives = drives;
+        case.ok()
+    };
+    // Drive 1 gets macOS.
+    let linux = tools(vec![drive(1, Tri::No, Tri::Yes), drive(2, Tri::Yes, Tri::Yes)]);
+    let [entry] = linux.config.Misc.Tools.as_slice() else { panic!("{:?}", linux.config.Misc.Tools) };
+    assert_eq!((entry.Name.as_str(), entry.Path.as_str(), entry.Enabled, entry.Auxiliary, entry.RealPath), ("Linux", SHELL, true, false, true));
+    assert!(entry.Arguments.ends_with(&format!(r"-delay 0 \EFI\OC\Tools\{}", LINUX.0)) && entry.Arguments.len() < 128);
+    assert!(linux.files.contains(&format!("Tools/{SHELL}").parse().unwrap()));
+    // The start files can be on a third drive.
+    assert_eq!(tools(vec![drive(1, Tri::No, Tri::Yes), drive(2, Tri::Yes, Tri::No), drive(3, Tri::No, Tri::Yes)]).config.Misc.Tools.len(), 1);
+    let none = [
+        vec![],
+        vec![drive(1, Tri::Yes, Tri::Yes)],
+        vec![drive(1, Tri::Yes, Tri::Yes), drive(2, Tri::No, Tri::Yes)],
+        vec![drive(1, Tri::No, Tri::Yes), drive(2, Tri::Unknown, Tri::Unknown)],
+        // Only files on it.
+        vec![drive(1, Tri::No, Tri::Yes), drive(2, Tri::Yes, Tri::No)],
+        vec![drive(1, Tri::No, Tri::Yes), Drive { external: Tri::Yes, ..drive(2, Tri::Yes, Tri::Yes) }],
+    ];
+    for drives in none {
+        assert_eq!(tools(drives.clone()).config.Misc.Tools, [], "{drives:?}");
+    }
+}
+
+/// OpenCore's shell reads only lines that end like those of Windows or Linux, and no letters outside ASCII.
+#[test]
+fn the_file_for_linux_is_one_that_the_shell_reads() {
+    let text = std::str::from_utf8(LINUX.1).unwrap();
+    assert!(text.is_ascii() && text.lines().all(|line| line.len() < 1024));
+    let count = |word: &str| text.lines().filter(|line| line.trim() == word || line.trim().starts_with(&format!("{word} "))).count();
+    assert_eq!((count("for"), count("if")), (count("endfor"), count("endif")));
+    assert!(text.lines().last() == Some("exit") && text.contains("ubuntu\\shimx64"));
 }
 
 #[test]
@@ -1329,7 +1379,7 @@ fn every_need_is_carried_out_or_refused() {
     };
     let (intel, amd) = (comet_lake_with_card(), ryzen_desktop());
     // Nothing in these two PCs answers any of them, except the AMD patches.
-    let drivers = [GraphicsDriver::WhateverXe, GraphicsDriver::NootedRed, GraphicsDriver::NootRx, GraphicsDriver::NullMoth];
+    let drivers = [GraphicsDriver::WhateverXe, GraphicsDriver::NootedRed, GraphicsDriver::HackbookRadeon, GraphicsDriver::NullMoth];
     let plain = [
         Need::AmdKernelPatches, Need::CometLakeCpuIdentity, Need::CryptexFixup, Need::KabyLakeIdentity, Need::GpuIdentity,
         Need::NvmeFix, Need::SkHynixDrive, Need::RootPatcher,

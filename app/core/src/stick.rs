@@ -469,6 +469,8 @@ pub struct Done {
     pub notes: Vec<Question>,
     /// The person can take it out. If not, the first note says what to do.
     pub released: bool,
+    /// All of macOS is on it. New startup files change nothing about that.
+    pub whole: bool,
     /// The files on it are not the ones of this job, although nothing is wrong with the stick. Says what to do. The page
     /// must not go on to the guide with it.
     #[serde(skip)]
@@ -524,7 +526,15 @@ pub fn write(desk: &Desk, order: Order<'_>, files: &Files<'_>, show: &dyn Fn(Now
         };
         Done { older, ..done(&made, files.macos.note.as_ref()) }
     })
-    .map_err(failure)
+    .map_err(|error| with_place(failure(error), desk.sticks.where_it_stopped()))
+}
+
+/// The code alone does not say which step of the system failed. For a report it has to be there.
+fn with_place(mut failure: Failure, at: Option<String>) -> Failure {
+    if let (Some(at), Some(before)) = (at, failure.body.strip_suffix(')')) {
+        failure.body = format!("{before}, {at})");
+    }
+    failure
 }
 
 /// The stick is good, but not what the person wanted. `but`: what it is instead. `again`: why to choose it once more.
@@ -551,7 +561,7 @@ fn done(made: &Made, note: Option<&Question>) -> Done {
         true => format!("{} But its connection was not steady. Use another cable or another USB socket before you start from it.", words.body),
         false => words.body,
     };
-    Done { title: words.title, body, notes, released: made.released, older: None }
+    Done { title: words.title, body, notes, released: made.released, whole: made.whole, older: None }
 }
 
 /// Every text ends with what the stick is good for now.
@@ -596,4 +606,17 @@ pub fn interrupted() -> Question {
 /// The page if there is no list.
 pub fn no_page(problem: Failure) -> Page {
     Page { title: problem.title.clone(), body: problem.body.clone(), list: Vec::new(), hidden: None, problem: Some(problem) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_says_which_step_failed() {
+        let error = || failure(UsbError { problem: Problem::Format, state: StickState::Erased });
+        assert!(error().body.ends_with("(Code US-FORMAT)"));
+        assert!(with_place(error(), Some("partitions 87".into())).body.ends_with("(Code US-FORMAT, partitions 87)"));
+        assert_eq!(with_place(error(), None).body, error().body);
+    }
 }

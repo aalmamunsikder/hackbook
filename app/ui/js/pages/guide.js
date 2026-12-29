@@ -26,7 +26,8 @@ export const known = (app) => {
 export async function load(app, again = false) {
   const { choice, drive } = subject(app), from = source(app);
   const guide = (!again && known(app)) || await core.guide(app.state.pc.id, choice.id, drive, whole(app));
-  if (real(app)) await wayIn(app);
+  // It is only for the button that restarts the PC. Without it the keys are there, and the files are not to blame.
+  if (real(app)) await wayIn(app).catch(() => Object.assign(app.state.bios, { open: { possible: false, way: guide.way }, of: app.state.pc.id }));
   if (from) cache.set(from, { ...cache.get(from), [`${choice.id} ${drive} ${whole(app)}`]: guide });
   return guide;
 }
@@ -83,7 +84,7 @@ export const intoBios = single(async (app, one = null) => {
       body: "Save your work first. Your PC restarts now and opens its settings.",
       html: `<p class="then">This window closes. ${one
         ? `In the BIOS, ${esc(inside(one.title))}, save, and start from the ${one.on}. Take a photo of this first. Open Hackbook again if macOS stops.`
-        : "Take a photo of the settings list with your phone, or print the guide. Open Hackbook again afterwards."}${open.asks ? ` ${esc(open.asks)}` : ""}</p>${open.key ? `<div class="group lines tell"><div class="row"><span class="sign">${icon("lock", 18, 1.8)}</span>${words(open.key.title, open.key.detail)}</div></div>` : ""}`,
+        : `Take a photo of the settings list with your phone, or print the guide. ${known(app)?.way?.direct ? `Your usual system may not start with these settings, so start from the stick right afterwards. ${esc(known(app).way.start)}` : "Open Hackbook again afterwards."}`}${open.asks ? ` ${esc(open.asks)}` : ""}</p>${open.key ? `<div class="group lines tell"><div class="row"><span class="sign">${icon("lock", 18, 1.8)}</span>${words(open.key.title, open.key.detail)}</div></div>` : ""}`,
       buttons: [...(one ? [] : [{ label: "Print the Guide...", kind: "apart", value: "print" }]), { label: "Not Now", value: null }, { label: "Restart", kind: "primary", value: "restart" }],
     });
     if (answer === "print") await app.printGuide();
@@ -230,7 +231,7 @@ async function byHand(app) {
   const g = await load(app);
   if (await app.sheet({
     title: "Restart when you are ready",
-    body: `Save your work and leave the USB stick plugged in. Then restart this PC. ${g.bios}\n\nFollow the guide from there. It is in START HERE.html on the stick, for another computer or your phone, or on paper.`,
+    body: `Save your work and leave the USB stick plugged in. Then restart this PC. ${seen(app, g) === "off" || !(g.must.length || g.good.length) ? g.way.start : g.bios}\n\nFollow the guide from there. It is in START HERE.html on the stick, for another computer or your phone, or on paper.`,
     buttons: [{ label: "Print the Guide...", value: true }, { label: "Done", kind: "primary", value: false }],
     cancel: false,
   })) await app.printGuide();

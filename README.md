@@ -65,7 +65,7 @@ The app gives the real answer for your exact parts, and the check changes nothin
 |---|---|
 | Processor | **Good:** Intel Core of the 1st to 14th generation. In desktops also AMD Ryzen, AMD FX and Core Ultra 200<br>**Experiment:** AMD Ryzen in laptops, and small Intel processors such as the N100. Ventura and newer on Intel Core before the 4th generation and on AMD FX. High Sierra on the last Core 2 processors, if the PC starts with UEFI<br>**Not in Hackbook:** anything older, and new Intel Xeon processors (from Sapphire Rapids on) |
 | Intel graphics | **Good:** up to the 10th generation. The older ones only in older versions of macOS, or with extra steps<br>**Experiment:** laptops of the 11th generation, and the 12th to 14th generation<br>**Not in Hackbook:** the graphics inside desktop processors of the 11th generation, inside Core Ultra and inside most Pentium and Celeron processors. Intel Arc cards |
-| AMD graphics | **Good:** most Radeon RX 400 to RX 6900. Many cards from the HD 7000 to the R9 series, in older versions of macOS or with extra steps<br>**Experiment:** Radeon graphics inside a Ryzen processor up to the 5000 series and its 7030 relatives<br>**Not in Hackbook:** Radeon RX 6300, 6400, 6500 XT, 6700 and 6750, RX 7000 and newer, and the graphics inside newer Ryzen processors |
+| AMD graphics | **Good:** most Radeon RX 400 to RX 6900. Many cards from the HD 7000 to the R9 series, in older versions of macOS or with extra steps<br>**Experiment:** Radeon graphics inside a Ryzen processor up to the 5000 series and its 7030 relatives. Radeon RX 6300, 6400, 6500 XT, 6700 and 6750, only in macOS Sequoia: Hackbook adds [our own test driver](https://github.com/aalmamunsikder/hackbook-radeon), and no real card has been reported running yet<br>**Not in Hackbook:** Radeon RX 7000 and newer, and the graphics inside newer Ryzen processors |
 | NVIDIA | **Good:** older cards up to GTX 10, in old versions of macOS or with extra steps<br>**Experiment:** most GTX 16 and RTX cards, in macOS Sequoia and Tahoe<br>**Not in Hackbook:** the same cards in older versions, and some models that the driver does not list, for example a few GTX 1650 and RTX 3060 for laptops |
 | Laptop | **Good:** the screen runs on Intel graphics up to the 10th generation<br>**Experiment:** AMD Ryzen, Intel of the 11th to 14th generation, Microsoft Surface, and laptops whose screen runs on the graphics card<br>**Not in Hackbook:** laptops with only the graphics of a Core Ultra or a newer Ryzen |
 | Wi-Fi | **Good:** most Intel cards. Many Broadcom cards up to Ventura<br>**Experiment:** newer Realtek cards and some Atheros cards. Some Broadcom cards from Sonoma on, with a driver that Hackbook offers after installing<br>**Not in Hackbook:** MediaTek and Qualcomm cards, and Wi-Fi sticks for USB. Other Broadcom cards from Sonoma on, unless your graphics need the tool OpenCore Legacy Patcher, which can bring them back in Sonoma and Sequoia |
@@ -160,7 +160,7 @@ Nobody has tried this part on a real hackintosh yet. The picture shows a made-up
 
 ## Let an AI agent help
 
-You can connect Hackbook to Claude, ChatGPT or another AI agent (through MCP). The agent can then read what happened at the start, find the fault and repair the files, and it is told to ask you before it saves anything.
+You can connect Hackbook to Claude, ChatGPT, OpenCode or another AI agent (through MCP). The agent can then read what happened at the start, find the fault and repair the files, and it is told to ask you before it saves anything.
 
 <p>
 <picture>
@@ -173,7 +173,7 @@ You can connect Hackbook to Claude, ChatGPT or another AI agent (through MCP). T
 
 <sub>An illustration with an example conversation, not a recording. The log, the two faults and the repair are what Hackbook really answers on a made-up PC in <a href="app/tests/agent.py">our tests</a>. <a href="docs/ai-agents.md#an-example-with-chatgpt">The same with ChatGPT</a></sub>
 
-Connect it once, for Claude or for ChatGPT:
+Connect it once, for Claude, ChatGPT or OpenCode:
 
 ```bash
 claude mcp add --scope user hackbook -- hackbook-cli mcp
@@ -181,6 +181,10 @@ claude mcp add --scope user hackbook -- hackbook-cli mcp
 
 ```bash
 codex mcp add hackbook -- hackbook-cli mcp
+```
+
+```bash
+opencode mcp add hackbook --global -- hackbook-cli mcp
 ```
 
 Through Hackbook, an agent can't erase a drive and never sees your serial numbers. [How it works, and how to set up other agents](docs/ai-agents.md)
@@ -198,9 +202,9 @@ Through Hackbook, an agent can't erase a drive and never sees your serial number
 <img alt="Coming in 1.6: our own driver for AMD graphics. Radeon RX 6000: written, but no real card has run it yet. Radeon RX 7000: just begun. Radeon RX 9000: after the RX 7000. The goal of 1.6: stable, from end to end" src="docs/images/next.webp" width="100%">
 </p>
 
-macOS has no driver for many newer Radeon cards. We are writing one for all of them, free and open source like the rest. Version 1.6.0 brings the driver, and the versions after it, still in 1.6, make it stable. This is a plan, without a date, so please don't buy a card because of it yet. The graphics inside newer Ryzen processors are a goal for later.
+macOS has no driver for many newer Radeon cards. We are writing one for all of them, free and open source like the rest. The first part, for the RX 6000, is in 1.5.1 as a test. Version 1.6.0 brings the driver for the others, and the versions after it, still in 1.6, make it stable. This is a plan, without a date, so please don't buy a card because of it yet. The graphics inside newer Ryzen processors are a goal for later.
 
-Do you have one of the RX 6000 cards that macOS leaves out, such as the RX 6400, 6500 XT, 6700 XT or 6750 XT? [Test the driver](https://github.com/aalmamunsikder/hackbook-radeon) and tell us what you see. A black screen helps too.
+Do you have one of the RX 6000 cards that macOS leaves out, such as the RX 6400, 6500 XT, 6700 XT or 6750 XT? Hackbook adds our test driver for them. [Tell us what you see](https://github.com/aalmamunsikder/hackbook-radeon/issues/new/choose). A black screen helps too.
 
 ## Take part
 

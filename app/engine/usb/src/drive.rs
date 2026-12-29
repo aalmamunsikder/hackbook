@@ -336,6 +336,17 @@ pub trait Drives: Send + Sync {
         None
     }
 
+    /// [`Self::make_volume`] itself waits until the drive is ready after the erase, and knows better than a look from outside
+    /// when that is.
+    fn waits_after_erase(&self) -> bool {
+        false
+    }
+
+    /// Where the last job stopped, with the number that the system gave. For a report, not for the person.
+    fn where_it_stopped(&self) -> Option<String> {
+        None
+    }
+
     /// The job is over, in whatever way. Gives back everything that was taken for it.
     fn done(&self) {}
 

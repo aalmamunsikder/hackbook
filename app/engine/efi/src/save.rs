@@ -50,6 +50,17 @@ pub enum Goal {
     Drive,
 }
 
+/// A stick whose own settings are gone or damaged can't say what is right there. It must never write itself into the list of
+/// a PC, so it does not get that from the drive.
+fn never_first(bytes: Vec<u8>) -> Vec<u8> {
+    let Some(mut doc) = read(&bytes) else { return bytes };
+    let path = crate::way(OF_THE_PLACE[0]);
+    if matches!(doc.get(&path).ok().flatten().map(|entry| entry.value()), Some(Value::Text(text)) if text != "Disabled") {
+        let _ = doc.apply(&[Change::Set { path, value: NewValue::Text("Disabled".into()) }]);
+    }
+    doc.bytes().to_vec()
+}
+
 fn read(bytes: &[u8]) -> Option<Document> {
     Document::read(bytes.to_vec()).ok()
 }
@@ -407,6 +418,9 @@ impl<'h> Copies<'h> {
             // With a seal, OpenCore stops after any change.
             if *path == from.config && !from.sealed() {
                 bytes = for_place(&bytes, there.as_deref(), goal);
+                if goal == Goal::Stick && there.as_deref().and_then(read).is_none() {
+                    bytes = never_first(bytes);
+                }
             }
             if there.as_deref() != Some(&bytes[..]) {
                 puts.push((name.clone(), bytes));

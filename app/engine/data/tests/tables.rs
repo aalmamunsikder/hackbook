@@ -598,7 +598,10 @@ fn the_support_matrix_has_the_first_ring() {
         assert_eq!(reason(&ryzen, GpuFamily::Polaris10, release), "support.notTested", "{release}");
     }
     assert_eq!(reason(&coffee, GpuFamily::CoffeeLake, Tahoe), "support.tahoeExperimental");
-    assert_eq!(reason(&ryzen, GpuFamily::Navi22, Sequoia), "support.needsCommunityDriver");
+    for family in [GpuFamily::Navi22, GpuFamily::Navi24] {
+        assert_eq!(reason(&ryzen, family, Sequoia), "support.notTested");
+        assert_eq!(reason(&ryzen, family, Sonoma), "support.notListed");
+    }
     assert_eq!(reason(&ryzen, GpuFamily::Navi3x, Sequoia), "support.notListed");
     assert_eq!(reason(&PlatformFacts::default(), GpuFamily::CoffeeLake, Sequoia), "support.notListed");
 }

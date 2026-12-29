@@ -315,7 +315,11 @@ pub const TEXTS: &[Text] = &[
     t(
         "usb.error.format",
         "We could not prepare the stick",
-        "Something went wrong while the stick was being erased.",
+        if cfg!(windows) {
+            "Something went wrong right after it was erased. The stick is not broken, but Windows may not open it until it is made again."
+        } else {
+            "Something went wrong while the stick was being erased."
+        },
         "Take it out, put it back in and try again. If it fails again, use another stick.",
     ),
     t(

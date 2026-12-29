@@ -263,8 +263,6 @@ fn every_refusal_without_tables_is_foretold() {
     for (pc, key) in [
         (no_cores, "prepare.factMissing"),
         (nameless_amd, "prepare.processorNotKnown"),
-        // Drivers that volunteers wrote.
-        (card(TestPc::intel_desktop(), "1002-73DF"), "kexts.gpuDriverNotYet"),
         // Cards of the family Polaris 12 without an id that fits.
         (card(TestPc::intel_desktop(), "1002-6986"), "prepare.noGraphicsSettings"),
         // Settings for the memory.

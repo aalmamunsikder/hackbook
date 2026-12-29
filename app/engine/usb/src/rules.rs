@@ -31,6 +31,9 @@ pub(crate) mod kinds {
     pub const CORE_STORAGE: &str = "53746f72-6167-11aa-aa11-00306543ecac";
     pub const APFS: &str = "7c3457ef-0000-11aa-aa11-00306543ecac";
     /// Partition types of Windows: its recovery tools, and disks that belong together.
+    /// Windows may make this one by itself in a new table. No volume is ever on it, and it holds nothing of anybody.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub const WINDOWS_RESERVED: &str = "e3c9e316-0b5c-4db8-817d-f92df00215ae";
     pub const WINDOWS_RECOVERY: &str = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
     pub const WINDOWS_SHARED: [&str; 4] = [
         "5808c8aa-7e8f-42e0-85d2-e1e90434cfb3",

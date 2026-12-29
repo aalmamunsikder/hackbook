@@ -199,7 +199,7 @@ impl Home {
         }
         match &plan.step {
             Step::Change(problem, change) => self.change(*problem, change.clone()).map(drop),
-            Step::OnDrive(problem) => self.change_drive(*problem).and_then(|()| self.solved(*problem, true)),
+            Step::OnDrive(problem) => self.change_drive(*problem).and_then(|_| self.solved(*problem, true)),
             Step::Sleep(answer) => self.hibernation(*answer),
             Step::Solved(problem, works) => self.solved(*problem, *works),
             Step::Told(id, works) => self.tell(*id, *works).map(drop),
@@ -247,12 +247,14 @@ impl Home {
                 if changes.is_empty() {
                     return Err(has_it(&area.drive.name));
                 }
-                let know = if area.drive.usb {
-                    "It goes on the USB stick. The drive keeps its files, so macOS starts from it whatever happens."
-                } else {
-                    "It goes on the drive with macOS. Have your USB stick ready. macOS starts from it if something goes wrong."
-                };
-                Ok(Plan { know: vec![know.into()], place: Some(area.drive.name), stick: Some(area.drive.usb), changes, ..self.planned(Step::Change(problem, change.clone()), title, text, &state) })
+                let back = view.goes.as_ref().map(|goes| goes.back).unwrap_or_default();
+                let know = format!("It goes on {}. {back}", area.drive.name);
+                Ok(Plan { know: vec![know], place: Some(area.drive.name), stick: Some(area.drive.usb), changes, ..self.planned(Step::Change(problem, change.clone()), title, text, &state) })
+            }
+            // Nobody could know it before the password. The answer counts all the same.
+            Do::Drive if self.used()?.0.drive.usb => {
+                let know = vec!["The drive has no startup files yet, so nothing is changed there. The person opens the file Start without the stick on the stick later, and the change comes with it.".into()];
+                Ok(Plan { know, ..self.planned(Step::Solved(problem, true), "The change helped", "Hackbook remembers it.", &tries) })
             }
             Do::Drive => {
                 let (area, folder, change, plan) = self.last_for_drive(problem)?;

@@ -344,6 +344,9 @@ fn file_texts(config: &OcConfig) -> Vec<(String, String)> {
     for (at, driver) in config.UEFI.Drivers.iter().enumerate() {
         files.push((format!("UEFI/Drivers/{at}"), format!("Drivers/{}", driver.Path)));
     }
+    for (at, tool) in config.Misc.Tools.iter().enumerate() {
+        files.push((format!("Misc/Tools/{at}"), format!("Tools/{}", tool.Path)));
+    }
     files
 }
 

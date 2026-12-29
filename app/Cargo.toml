@@ -25,6 +25,7 @@ members = [
     "engine/plist",
     "engine/efi",
     "engine/startlog",
+    "engine/knowledge",
     # What a real build needs from this computer. See host/src/lib.rs.
     "host",
     # For maintainers only, never part of the app.
@@ -33,7 +34,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "1.5.0"
+version = "1.5.1"
 edition = "2021"
 license = "BSD-3-Clause"
 

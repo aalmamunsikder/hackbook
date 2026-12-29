@@ -58,11 +58,27 @@ fn saved_in<F: DeserializeOwned>(file: &Path) -> Option<F> {
     Some(saved.files)
 }
 
-/// Recognises a drive of this PC without its name, place or serial number.
+fn short_hash(parts: &[String]) -> String {
+    Sha256::digest(parts.join("\n")).iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Recognises a drive of this PC without its name, place or serial number: a mark with its place in the PC, a dot, and one
+/// without. Hackbook up to 1.5.0 has written only the first one.
 pub fn drive_mark(drive: &Drive) -> String {
-    let parts = [drive.key.as_str().to_owned(), drive.model.clone(), format!("{:?}", drive.bytes)];
-    let hash = Sha256::digest(parts.join("\n"));
-    hash.iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+    let [key, model, bytes] = [drive.key.as_str().to_owned(), drive.model.clone(), format!("{:?}", drive.bytes)];
+    format!("{}.{}", short_hash(&[key, model.clone(), bytes.clone()]), short_hash(&[model, bytes]))
+}
+
+/// The drive that has this mark. After RAID or Intel VMD was turned off in the BIOS, as Hackbook itself asks for, every drive
+/// has another place. Then it is the only one of this kind and size, or nobody knows.
+pub fn drive_with<'a>(drives: &'a [Drive], mark: &str) -> Option<&'a Drive> {
+    let (exact, alike) = mark.split_once('.').map_or((mark, None), |(exact, alike)| (exact, Some(alike)));
+    let of = |drive: &Drive| drive_mark(drive).split_once('.').map(|(exact, alike)| (exact.to_owned(), alike.to_owned())).unwrap_or_default();
+    drives.iter().find(|drive| of(drive).0 == exact).or_else(|| {
+        // Without a size, two different drives can look the same.
+        let mut same = drives.iter().filter(|drive| drive.bytes.is_some() && Some(of(drive).1.as_str()) == alike);
+        same.next().filter(|_| same.next().is_none())
+    })
 }
 
 impl IdentityStore {

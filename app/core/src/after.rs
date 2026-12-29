@@ -455,6 +455,8 @@ pub struct Case<'a> {
     /// The system that runs now, if the start list of this PC can be changed from it.
     pub here: Option<&'a str>,
     pub windows: bool,
+    /// Another system that is on this PC for sure.
+    pub also: Option<&'static str>,
 }
 
 pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
@@ -583,7 +585,7 @@ pub fn fix(check: &Check, answers: &Answers, case: &Case<'_>) -> Fix {
             ])
         }
         Id::Start => {
-            let page = first::Case { listed: answers.listed.as_ref(), here: case.here, key: case.key, windows: case.windows }.page();
+            let page = first::Case { listed: answers.listed.as_ref(), here: case.here, key: case.key, windows: case.windows, also: case.also }.page();
             (cards, start) = (page.cards, page.start);
             (page.title, page.text, page.steps)
         }
@@ -605,6 +607,7 @@ impl Pc {
             ports,
             here,
             windows: self.windows() != Tri::No,
+            also: self.other_system(),
         })
     }
 }
@@ -631,6 +634,7 @@ pub fn sample_fix(report: &Report, release: Release, check: &Check, answers: &An
         ports: false,
         here: Some("Windows"),
         windows: true,
+        also: None,
     })
 }
 
@@ -735,7 +739,7 @@ mod tests {
             id: id.into(), title: id.into(), body: String::new(), purpose: String::new(), symptom: String::new(), symptom_text: String::new(), used: false,
         });
         let cards = |id, release| {
-            let case = Case { release, chip: None, key: None, sounds: &[], sound: None, tries: &tries, monitor: Vec::new(), ports: false, here: None, windows: false };
+            let case = Case { release, chip: None, key: None, sounds: &[], sound: None, tries: &tries, monitor: Vec::new(), ports: false, here: None, windows: false, also: None };
             fix(&one(id, release), &Answers::default(), &case).cards.into_iter().map(|card| card.title).collect::<Vec<_>>()
         };
         assert_eq!(cards(Id::Sound, Release::Sequoia), ["hdmiSockets"]);

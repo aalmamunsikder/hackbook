@@ -7,7 +7,7 @@ use hackbook_types::{ChildKind, DeviceKey, Drive, Fact, PciAddress, StorageContr
 
 use super::nodes::Pci;
 use super::{upwards, Disk, Snapshot};
-use crate::linux::{behind_vmd_or_raid, mode, windows_in, Node, Part, EFI, JOINED};
+use crate::linux::{behind_vmd_or_raid, linux_in, mode, start_area_in, windows_in, Node, Part, EFI, JOINED};
 use crate::{clean, facts};
 
 /// `STORAGE_BUS_TYPE`. Microsoft added numbers at the end over the years, and never changed one.
@@ -207,6 +207,8 @@ pub(super) fn scan(snapshot: &Snapshot, pci: &Pci, data: &HardwareData) -> (Vec<
             Tri::Yes => Tri::Yes,
             _ => parts.as_deref().map_or(Tri::Unknown, windows_in),
         };
+        drive.holds_linux = parts.as_deref().map_or(Tri::Unknown, linux_in);
+        drive.has_start_area = parts.as_deref().map_or(Tri::Unknown, start_area_in);
         drive.behind_vmd_or_raid = behind_vmd_or_raid(mode, found.node, found.on_usb || found.chip.is_some());
         drives.push(drive);
     }

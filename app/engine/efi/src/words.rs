@@ -153,7 +153,7 @@ pub(crate) const WORDS: &[(&str, &str, &str)] = &[
     ("Kernel/Quirks/PanicNoKextDump", "Shorter crash text", "Leaves out the list of drivers, so that the reason of a crash stays on screen. While it is on, no crash report of macOS 10.15 and newer is saved."),
     ("Kernel/Quirks/PowerTimeoutKernelPanic", "Forgive slow parts", "macOS does not crash if a part, often the sound, takes too long to change its power."),
     ("Kernel/Quirks/ProvideCurrentCpuInfo", "Tell the processor's speed", "For virtual machines, AMD, and processors with fast and slow cores such as Alder Lake."),
-    ("Kernel/Quirks/SetApfsTrimTimeout", "Time for cleaning up the drive", "In millionths of a second. -1 leaves it to macOS. 0 skips it, for drives that make the start slow."),
+    ("Kernel/Quirks/SetApfsTrimTimeout", "Time for cleaning up the drive", "0 skips it, for drives that make the start slow. -1 leaves it to macOS. Other numbers are millionths of a second and count only up to macOS 11."),
     ("Kernel/Quirks/ThirdPartyDrives", "Clean up SATA SSDs", "Turns on TRIM for SATA drives that are not from Apple. NVMe drives don't need it."),
     ("Kernel/Quirks/XhciPortLimit", "More than 15 USB ports", "Only for the time until a USB map is made. Leave it off from macOS 11.3 on."),
     ("Kernel/Scheme", "Form of the system core", "Which form of macOS's core is started. Matters only for very old versions."),
@@ -163,7 +163,7 @@ pub(crate) const WORDS: &[(&str, &str, &str)] = &[
     ("Kernel/Scheme/KernelCache", "Kind of cache", "Auto fits nearly always."),
 
     ("Misc", "OpenCore itself", "Start menu, log, security and tools."),
-    ("Misc/BlessOverride", "Other places to look", "Extra files that OpenCore looks for, such as the starter of Windows."),
+    ("Misc/BlessOverride", "Other places to look", "Best left empty. A file that is named here hides the other systems on the same start area."),
     ("Misc/Boot", "Start menu", "What you see before macOS starts."),
     ("Misc/Boot/ConsoleAttributes", "Text colours", "Colours of the text menu, as a number. 0 leaves them."),
     ("Misc/Boot/HibernateMode", "Wake up from hibernation", "How OpenCore notices that the PC was in deep sleep. None ignores it."),
@@ -425,7 +425,8 @@ pub(crate) const DEVICE: &[(&str, &str, &str)] = &[
     ("framebuffer-unifiedmem", "Shown graphics memory", "How much memory macOS thinks the graphics has."),
     ("enable-hdmi20", "4K over HDMI", "01000000 allows 60 pictures a second."),
     ("enable-backlight-smoother", "Smooth brightness", "For laptops."),
-    ("enable-backlight-registers-fix", "Repair the brightness", "For laptops whose screen stays dark."),
+    ("enable-backlight-registers-fix", "Repair the brightness", "For laptops whose screen stays dark. Up to macOS 13.3, and again from about 15.8 and 26.7 on. Never together with the other one."),
+    ("enable-backlight-registers-alternative-fix", "Repair the brightness, second way", "From macOS 13.4 on. Since about 15.8 and 26.7 it does nothing any more. Never together with the other one."),
     ("force-online", "Always show a screen", "For sockets that macOS does not notice."),
     ("igfxfw", "Load Apple's graphics firmware", "02000000 can make the built-in graphics faster. It can also stop the start."),
     ("rps-control", "Higher graphics speed", "01000000 turns it on."),
@@ -479,6 +480,7 @@ pub(crate) const DRIVERS: &[(&str, &str)] = &[
     ("AMDRyzenCPUPowerManagement", "Power control for AMD Ryzen."),
     ("WhateverGreen", "Repairs the graphics."),
     ("NootRX", "For Radeon cards of the 6700 kind."),
+    ("HackbookRadeon", "For Radeon RX 6000 cards that Apple left out. A test driver."),
     ("NootedRed", "For the graphics that is built into AMD processors."),
     ("AppleALC", "Makes the sound work."),
     ("AppleALCU", "Sound over the screen cable only."),
@@ -533,7 +535,7 @@ pub(crate) const DRIVERS: &[(&str, &str)] = &[
     ("NullEthernet", "Pretends a network cable. For PCs without one."),
     ("AirportItlwm", "Wi-Fi from Intel. It has to fit the version of macOS."),
     ("itlwm", "Wi-Fi from Intel. Needs the program HeliPort."),
-    ("ForbiddenItlwm", "Wi-Fi from Intel in the menu of macOS. An experiment."),
+    ("ForbiddenItlwm", "Wi-Fi from Intel in the menu of macOS. An experiment. It knows only certain versions of macOS, so Wi-Fi can be gone after a small update."),
     ("BTLEAdvFixup", "Belongs to ForbiddenItlwm. Repairs AirDrop and Handoff."),
     ("SimpleBCM", "Wi-Fi from Broadcom on newer versions of macOS. An experiment."),
     ("AirPort_RTW89", "Wi-Fi from Realtek, for newer cards. An experiment."),
@@ -776,6 +778,11 @@ pub(crate) const CHOICES: &[(&str, &[&str])] = &[
 /// Our words for a place, with `*` for each number.
 pub(crate) fn of(place: &str) -> Option<(&'static str, &'static str)> {
     WORDS.iter().find(|(name, ..)| *name == place).map(|(_, title, text)| (*title, *text))
+}
+
+/// Every setting that OpenCore has, for a check of texts.
+pub fn paths() -> impl Iterator<Item = &'static str> {
+    WORDS.iter().map(|(path, ..)| *path)
 }
 
 pub fn driver(file: &str) -> Option<&'static str> {

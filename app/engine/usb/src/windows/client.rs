@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::facts::{reading, Files};
-use super::pipe::{Answer, Ask, Second, ARGUMENT, LONGEST, PIPE};
+use super::facts::{reading, still_the_same, Files};
+use super::pipe::{Answer, Ask, Reply, Second, ARGUMENT, LONGEST, PIPE};
 use super::system::{self, Closed, Handle, Listener};
-use crate::drive::{Area, Drive, DriveError, Drives, Identity, Mounted, NewArea, NewVolume, Reading, Watch};
+use crate::drive::{Area, Drive, DriveError, Drives, Hardware, Identity, Mounted, NewArea, NewVolume, Reading, Watch};
 use crate::sticks::random_uuid;
 
 /// The writer connects as soon as it runs. The time in which Windows asks the person does not count.
@@ -30,11 +30,16 @@ pub(crate) struct WindowsDrives {
     there: Mutex<Vec<u16>>,
     /// The drive was let go, with everything on it closed.
     leaving: AtomicBool,
+    /// The drive that this job has erased.
+    erased: Mutex<Option<Hardware>>,
+    stopped: Mutex<Option<String>>,
 }
 
 struct Writer {
     process: Handle,
     pipe: BufReader<Connection>,
+    /// See [`Reply::at`].
+    at: Option<String>,
 }
 
 /// `Read` is only there for a borrowed handle.
@@ -65,7 +70,7 @@ impl Writer {
         let _ = images;
         let process = system::start_as_administrator(&arguments)?;
         let pipe = listener.wait_for(&process, START_LIMIT)?;
-        Ok(Writer { process, pipe: BufReader::new(Connection(pipe)) })
+        Ok(Writer { process, pipe: BufReader::new(Connection(pipe)), at: None })
     }
 
     fn ask(&mut self, ask: &Ask) -> Answer {
@@ -80,7 +85,11 @@ impl Writer {
         pipe.write_all(&line).and_then(|()| pipe.write_all(more)).map_err(|_| DriveError::NoService)?;
         let mut answer = String::new();
         (&mut self.pipe).take(LONGEST).read_line(&mut answer).map_err(|_| DriveError::NoService)?;
-        serde_json::from_str(&answer).unwrap_or(Err(DriveError::NoService))
+        let reply: Reply = serde_json::from_str(&answer).map_err(|_| DriveError::NoService)?;
+        if reply.done.is_err() {
+            self.at = reply.at;
+        }
+        reply.done
     }
 }
 
@@ -94,6 +103,8 @@ impl WindowsDrives {
             closed: Mutex::default(),
             there: Mutex::default(),
             leaving: AtomicBool::new(false),
+            erased: Mutex::default(),
+            stopped: Mutex::default(),
         }
     }
 
@@ -107,6 +118,7 @@ impl WindowsDrives {
     fn writer(&self) -> Result<MutexGuard<'_, Option<Writer>>, DriveError> {
         let mut writer = lock(&self.writer);
         if writer.is_none() {
+            *lock(&self.stopped) = None;
             *writer = Some(Writer::start(self.images)?);
         }
         Ok(writer)
@@ -118,7 +130,8 @@ impl WindowsDrives {
     }
 
     fn end_writer(&self) {
-        if let Some(Writer { process, pipe }) = lock(&self.writer).take() {
+        if let Some(Writer { process, pipe, at }) = lock(&self.writer).take() {
+            *lock(&self.stopped) = at;
             drop(pipe);
             system::wait_for_end(&process, Duration::from_secs(10));
         }
@@ -138,7 +151,11 @@ impl Drives for WindowsDrives {
     fn read(&self) -> Result<Reading, DriveError> {
         let closed = lock(&self.closed).clone();
         *lock(&self.there) = system::everything_there();
-        Ok(reading(&system::snapshot(&self.ours, &closed, self.images)?, self.images))
+        let mut now = reading(&system::snapshot(&self.ours, &closed, self.images)?, self.images);
+        if let Some(erased) = &*lock(&self.erased) {
+            still_the_same(&mut now, erased);
+        }
+        Ok(now)
     }
 
     fn wait_for_change(&self, limit: Duration) {
@@ -206,6 +223,7 @@ impl Drives for WindowsDrives {
         if answer.is_ok() {
             // They are gone.
             lock(&self.closed).clear();
+            *lock(&self.erased) = Some(drive.hardware.clone());
         }
         answer.map(drop)
     }
@@ -244,8 +262,17 @@ impl Drives for WindowsDrives {
         system::keep_awake("Making a USB stick").map(|awake| Box::new(awake) as Box<dyn Any + Send>)
     }
 
+    fn waits_after_erase(&self) -> bool {
+        true
+    }
+
+    fn where_it_stopped(&self) -> Option<String> {
+        lock(&self.stopped).clone()
+    }
+
     fn done(&self) {
         self.end_writer();
+        *lock(&self.erased) = None;
         self.leaving.store(false, Ordering::SeqCst);
     }
 

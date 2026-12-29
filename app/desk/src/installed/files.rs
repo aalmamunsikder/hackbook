@@ -13,7 +13,7 @@ use hackbook_host::mac::{self, disks, Area, Denied};
 use hackbook_types::AcpiPlan;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::PoisonError;
+use std::sync::{Mutex, PoisonError};
 
 /// One change that a repair makes. Always only one at a time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +94,8 @@ pub struct Backups {
     pub stick: Option<Stick>,
     /// The files that are in use are on the stick themselves.
     pub on_stick: bool,
+    /// There are two or more sticks with startup files, and nobody knows which one is meant.
+    pub several: bool,
 }
 
 /// The name of the copy that Hackbook makes when it sees the files for the first time.
@@ -142,9 +144,48 @@ impl Home {
         disks::areas(self.programs.as_ref())
     }
 
-    /// The stick or drive with a cable that has startup files, if it is plugged in.
+    /// The stick or drive with a cable that has startup files, if it is plugged in. Of two, the one that has started this
+    /// macOS. Otherwise nobody knows which one is meant, and it must not be a guess.
+    fn one_stick(&self) -> Result<Option<Area>, Failure> {
+        let mut sticks: Vec<Area> = self.areas().into_iter().filter(|area| area.drive.usb && area.folder.as_deref().is_some_and(has_files)).collect();
+        if let Some(at) = sticks.iter().position(|area| area.started) {
+            return Ok(Some(sticks.swap_remove(at)));
+        }
+        if sticks.len() > 1 {
+            let names: Vec<_> = sticks.iter().map(|area| area.drive.name.as_str()).collect();
+            return Err(failed("There are two USB sticks with startup files", &format!("Hackbook sees {}. Take out the one that you don't mean, and try again. Nothing was changed.", names.join(" and "))));
+        }
+        Ok(sticks.pop())
+    }
+
     pub(super) fn stick(&self) -> Option<Area> {
-        self.areas().into_iter().find(|area| area.drive.usb && area.folder.as_deref().is_some_and(has_files))
+        self.one_stick().ok().flatten()
+    }
+
+    /// Every start with the drive tells where its files are. That can be the drive of Windows, and not the one of macOS.
+    fn last_start(&self, areas: &[Area]) -> Option<String> {
+        self.known().boots.iter().rev().filter_map(|boot| boot.place.clone()).find(|place| areas.iter().any(|area| !area.drive.usb && area.uuid.eq_ignore_ascii_case(place)))
+    }
+
+    /// Nobody has to look at the drives any more: startup files are only on a stick.
+    pub(super) fn only_stick(&self) -> bool {
+        self.candidates().iter().find(|area| area.folder.as_deref().is_none_or(has_files)).is_some_and(|area| area.drive.usb)
+    }
+
+    /// The drive with the startup files of every day, as far as somebody can say it without a password.
+    pub(super) fn drive_name(&self) -> Option<String> {
+        self.candidates().into_iter().find(|area| !area.drive.usb && area.folder.as_deref().is_none_or(has_files)).map(|area| area.drive.name)
+    }
+
+    /// Whether macOS starts without the stick, whatever happens to that. Hackbook has seen the files on the drive, or a
+    /// start with them.
+    pub(super) fn starts_alone(&self) -> bool {
+        let areas = self.areas();
+        let last = self.last_start(&areas);
+        areas.iter().any(|area| !area.drive.usb && match area.folder.as_deref() {
+            Some(folder) => has_files(folder),
+            None => last.as_deref().is_some_and(|last| area.uuid.eq_ignore_ascii_case(last)),
+        })
     }
 
     fn folder(&self, area: &Area) -> Result<PathBuf, Failure> {
@@ -166,13 +207,17 @@ impl Home {
     fn candidates(&self) -> Vec<Area> {
         let empty = self.empty.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let mut areas = self.areas();
+        // After a start from the stick this is what the last one without it has told.
+        let last = self.last_start(&areas);
+        let before = |area: &Area| last.as_deref().is_some_and(|last| area.uuid.eq_ignore_ascii_case(last));
         // Nobody is asked for a password for a drive that has nothing to do with this macOS.
-        areas.retain(|area| (area.folder.is_some() || area.started || area.home) && !empty.contains(&area.partition));
+        areas.retain(|area| (area.folder.is_some() || area.started || area.home || before(area)) && !empty.contains(&area.partition));
         areas.sort_by_key(|area| match (area.drive.usb, area.started, area.home) {
             (false, true, _) => 0,
-            (false, _, true) => 1,
-            (true, true, _) => 2,
-            _ => 3,
+            (false, ..) if before(area) => 1,
+            (false, _, true) => 2,
+            (true, true, _) => 3,
+            _ => 4,
         });
         areas
     }
@@ -183,7 +228,7 @@ impl Home {
     }
 
     /// Where the files are that this macOS starts with every day. After a try from the stick these are the ones on the drive.
-    fn used(&self) -> Result<(Area, PathBuf), Failure> {
+    pub(super) fn used(&self) -> Result<(Area, PathBuf), Failure> {
         for area in self.candidates() {
             let closed = area.folder.is_none();
             let folder = self.folder(&area)?;
@@ -254,7 +299,9 @@ impl Home {
         // The first copy came without a change, so the files of the time before it are still the same.
         let changes: Vec<u64> = copies.iter().filter(|copy| copy.reason.as_deref() != Some(FIRST)).map(|copy| copy.made_at).collect();
         let last = changes.first().copied();
-        let mut list = vec![Kept { id: None, title: "In use now".into(), at: last, started: started(last, None) }];
+        // After a start from the stick, this macOS does not run with them.
+        let elsewhere = self.last().place.is_some_and(|place| !place.eq_ignore_ascii_case(&opened.place));
+        let mut list = vec![Kept { id: None, title: if elsewhere && !opened.usb { "On the drive now" } else { "In use now" }.into(), at: last, started: started(last, None) }];
         for copy in &copies {
             let before = changes.iter().copied().find(|change| *change < copy.made_at);
             let after = changes.iter().rev().copied().find(|change| *change >= copy.made_at);
@@ -265,12 +312,16 @@ impl Home {
             };
             list.push(Kept { id: Some(copy.id.clone()), title, at: Some(copy.made_at), started: started(before, after) });
         }
-        let stick = self.stick().filter(|_| !opened.usb).and_then(|area| {
+        let one = self.one_stick();
+        let several = one.is_err();
+        let one = one.ok().flatten();
+        *self.compared.lock().unwrap_or_else(PoisonError::into_inner) = Some(offered(one.as_ref()));
+        let stick = one.filter(|_| !opened.usb).and_then(|area| {
             let there = find(&RealHost, area.folder.as_deref()?).ok()?;
             let started = if self.changed_since_start(&area, &there) { Some(false) } else { self.last().place.map(|_| area.started) };
             Some(Stick { same: self.copies().same(&spot, &there), started, name: area.drive.name })
         });
-        Ok(Backups { drive: opened.drive, list, stick, on_stick: opened.usb })
+        Ok(Backups { drive: opened.drive, list, stick, on_stick: opened.usb, several })
     }
 
     /// Something was changed in the files of the stick after macOS started, so nobody knows if they work.
@@ -286,7 +337,7 @@ impl Home {
     /// drive are off on the stick too.
     pub fn update_stick(&self, desk: &Desk) -> Result<(), Failure> {
         let from = spot(&desk.folder()?)?;
-        let to = self.stick().ok_or_else(no_stick)?;
+        let to = self.stick_as(&self.compared)?.ok_or_else(no_stick)?;
         let to = spot(&to.folder.ok_or_else(no_stick)?)?;
         self.copies().over(&from, &to, Goal::Stick, "Before the files of the drive").map_err(copy_failed)?;
         self.forget_gone();
@@ -304,7 +355,7 @@ impl Home {
     /// The files of the stick go on the drive, which keeps a copy of its own ones on this PC. Only files that have started
     /// this macOS. The start programs of other systems on the drive stay. Its menu does not wait for ever, and it writes no log.
     pub fn update_drive(&self) -> Result<(), Failure> {
-        let stick = self.stick().ok_or_else(no_stick)?;
+        let stick = self.stick_as(&self.compared)?.ok_or_else(no_stick)?;
         let from = spot(stick.folder.as_deref().ok_or_else(no_stick)?)?;
         if !stick.started && self.last().place.is_some() || self.changed_since_start(&stick, &from) {
             return Err(failed("Start macOS from the stick first", "Then you know that its files work. Nothing was changed."));
@@ -374,7 +425,7 @@ impl Home {
     /// Where a change goes, and the table that it needs.
     pub(super) fn place_for(&self, change: &Change) -> Result<(Area, PathBuf, Option<AcpiPlan>), Failure> {
         // OpenCore puts the drive in front that it was started from, and that must never be a stick.
-        let stick = if *change == Change::First { None } else { self.stick_as_offered()? };
+        let stick = if *change == Change::First { None } else { self.stick_as(&self.offered)? };
         let (area, folder) = match stick {
             Some(area) => (area.clone(), area.folder.ok_or_else(no_stick)?),
             None => self.used()?,
@@ -386,10 +437,10 @@ impl Home {
         Ok((area, folder, plan))
     }
 
-    /// The stick that is plugged in, if the last page of a repair has named the same one.
-    fn stick_as_offered(&self) -> Result<Option<Area>, Failure> {
-        let stick = self.stick();
-        let named = self.offered.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    /// The stick that is plugged in, if the last page has named the same one.
+    fn stick_as(&self, page: &Mutex<Option<Offered>>) -> Result<Option<Area>, Failure> {
+        let stick = self.one_stick()?;
+        let named = page.lock().unwrap_or_else(PoisonError::into_inner).clone();
         match named {
             Some(Some(named)) if offered(stick.as_ref()) != Some(named.clone()) => Err(failed(&format!("{} is not there any more", named.1), "Nothing was changed. The page now shows where the change would go.")),
             Some(None) if stick.is_some() => Err(failed("There is a USB stick now", "It was not there when Hackbook asked you, so nothing was changed. The page now shows where the change would go.")),
@@ -397,10 +448,15 @@ impl Home {
         }
     }
 
-    /// The change that helped goes on the drive too.
-    pub fn change_drive(&self, id: super::repairs::Problem) -> Result<(), Failure> {
+    /// The change that helped goes on the drive too. False if the drive has no startup files: then there is nothing more to
+    /// do, because they come from the stick later, and the change with them.
+    pub fn change_drive(&self, id: super::repairs::Problem) -> Result<bool, Failure> {
+        if self.used()?.0.drive.usb {
+            return Ok(false);
+        }
         let (area, folder, change, plan) = self.last_for_drive(id)?;
-        self.put(&folder, &area.drive.name, &change, plan.as_ref()).map(drop)
+        self.put(&folder, &area.drive.name, &change, plan.as_ref())?;
+        Ok(true)
     }
 
     /// The last change that was tried, for the drive.
@@ -434,6 +490,12 @@ impl Home {
 
     /// Where the files are that have this change.
     pub(super) fn place_of(&self, last: &Try) -> Result<PathBuf, Failure> {
+        // An older Hackbook has not written down the partition.
+        if !last.place.is_empty() {
+            let area = self.areas().into_iter().find(|area| area.uuid.eq_ignore_ascii_case(&last.place));
+            let area = area.ok_or_else(|| failed(&format!("{} is not there", last.drive), "The change is on it. Plug it in, and try again. Nothing was changed."))?;
+            return self.folder(&area);
+        }
         if last.stick { self.stick().and_then(|area| area.folder).ok_or_else(no_stick) } else { self.folder_of_files() }
     }
 

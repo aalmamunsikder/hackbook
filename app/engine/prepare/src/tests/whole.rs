@@ -310,6 +310,19 @@ fn the_menu_with_pictures_has_our_look_and_no_download() {
     assert_eq!(fs::read(folder.join("com.apple.recovery.boot/.contentFlavour")).unwrap(), b"AppleRecv14:AppleRecv");
 }
 
+#[test]
+fn linux_in_the_menu_brings_its_files() {
+    let (mut pc, net) = (TestPc::intel_desktop(), Net::new());
+    let mut other = pc.profile.drives[0].clone();
+    other.key = DeviceKey::child(&pc.profile.storage[0].key, ChildKind::Drive, 1);
+    (other.holds_linux, other.has_start_area, other.controller) = (Tri::Yes, Tri::Yes, None);
+    pc.profile.drives.push(other);
+    let prepared = pc.plan(&net).unwrap();
+    let folder = net.build(&prepared, &Run::quiet()).unwrap().build.folder.join("EFI/OC/Tools");
+    assert!(folder.join(hackbook_config::SHELL).is_file());
+    assert_eq!(fs::read(folder.join(hackbook_config::LINUX.0)).unwrap(), hackbook_config::LINUX.1);
+}
+
 /// The name that the menu looks for is the name of a picture that is there.
 #[test]
 fn the_installer_of_every_macos_has_a_picture() {

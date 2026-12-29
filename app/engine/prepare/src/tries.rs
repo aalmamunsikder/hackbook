@@ -49,6 +49,7 @@ const PURPOSES: &[(&str, &str)] = &[
     ("config.symptom.stripes", "Against glitches in the picture."),
     ("config.symptom.touchpadDead", "Against a touchpad or red stick that does not work."),
     ("config.symptom.touchpadRough", "Against a touchpad that is not smooth."),
+    ("config.symptom.darkPanel", "Against a dark laptop screen."),
 ];
 
 /// Texts that only [`try_words`] needs. The others are in [`crate::texts::TEXTS`].
@@ -118,6 +119,18 @@ pub(crate) const WORDS: &[Text] = &[
         title: "Let the touchpad report by itself",
         body: "macOS no longer asks it again and again. This saves some battery.",
         next: "If the touchpad or the touch screen stops working, undo this change.",
+    },
+    Text {
+        key: "config.symptom.darkPanel",
+        title: "The laptop screen is dark, or its brightness can't be changed",
+        body: "Hold a lamp to the screen. If you can see a faint picture, only the light is off.",
+        next: "",
+    },
+    Text {
+        key: "config.change.otherBacklight",
+        title: "Another repair for the screen light",
+        body: "There are two, and which one works depends on the version of macOS.",
+        next: "If the screen gets darker, undo this change.",
     },
     Text {
         key: "config.change.driverSynaptics",

@@ -447,6 +447,7 @@ fn device_message(category: DeviceCategory, name: &str, known: bool, support: &S
         Message::info("compat.device.some").with("releases", spans(&easy))
     } else {
         let key = match category {
+            DeviceCategory::Graphics if support.values().all(gpu::is_unproven) => "compat.device.radeonTest",
             DeviceCategory::Graphics => "compat.device.graphicsHard",
             DeviceCategory::CardReader => "compat.device.cardReaderBeta",
             DeviceCategory::Bluetooth => "compat.device.bluetoothYoung",
@@ -671,6 +672,9 @@ fn problems(
             SupportPath::PostInstall => {
                 found.push(Message::warning("compat.release.driverPackage").with("gpu", &name));
             }
+            SupportPath::InjectedKext if gpu::is_unproven(display) => {
+                found.push(Message::warning("compat.release.radeonTest").with("gpu", &name));
+            }
             SupportPath::InjectedKext => {
                 found.push(Message::warning("compat.release.communityGraphics").with("gpu", &name));
             }
@@ -679,7 +683,8 @@ fn problems(
         if display.renderer_limited {
             found.push(Message::warning("compat.release.slowGraphics").with("gpu", &name));
         }
-        if untried(Some(display)) {
+        // The words about our own driver say it already.
+        if untried(Some(display)) && !gpu::is_unproven(display) {
             found.push(Message::warning("compat.release.graphicsUntried").with("gpu", &name));
         }
         if let Some(minimum) = display.minimum.filter(|minimum| *minimum > release.version()) {

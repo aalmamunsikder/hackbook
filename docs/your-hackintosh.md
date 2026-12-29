@@ -26,7 +26,7 @@ You can also get `Hackbook-…-macos-x64.zip` from the [releases](https://github
 
 The [editor](getting-started.md) is there too, for everything else.
 
-An AI agent can help you here as well. **Repairs, Connect an AI Agent...** shows how to connect Claude, ChatGPT or another one. It has the same repairs as the window and is told to ask you before every change. [What it can do](ai-agents.md#on-your-hackintosh)
+An AI agent can help you here as well. **Repairs, Connect an AI Agent...** shows how to connect Claude, ChatGPT, OpenCode or another one. It has the same repairs as the window and is told to ask you before every change. [What it can do](ai-agents.md#on-your-hackintosh)
 
 ![Updates that fit the PC, and a newer macOS where it is better to wait](images/app/updates-light.webp)
 

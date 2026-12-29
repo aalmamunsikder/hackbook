@@ -148,6 +148,12 @@ def session(binary, home):
             text = agent.call(name, **given)
             check(f"{name} says where it works", isinstance(text, str) and "only on a running hackintosh" in text, text)
 
+    known = agent.call("look_up", question="OCB: StartImage failed - Already started")
+    check("what is known needs no search on the web", known["facts"][0]["id"] == "already-started-windows" and known["facts"][0]["source"].startswith("https://") and known["facts"][0]["sure"], known)
+    check("and the answer is short", len(json.dumps(known)) < 6000 and len(known["facts"]) <= 3, len(json.dumps(known)))
+    check("a question about something else finds nothing", agent.call("look_up", question="best pizza recipe in Naples")["found"] is False)
+    check("a step that can erase something is marked", "backup" in agent.call("look_up", ids=["remove-macos-separate-drive"])["facts"][0]["careful"])
+
     # A new installation begins in Windows or Linux. In macOS the agent has to hear that, and nothing may break.
     if sys.platform == "darwin":
         for name, given in (("check_pc", {}), ("build_files", {"release": "sequoia", "drive": "x"})):
@@ -385,7 +391,7 @@ def hackintosh(binary, home):
     agent = Patient(binary, env)
     check("on a hackintosh the agent hears where to begin", "Begin with check_hackintosh" in agent.ask("server/discover")["result"]["instructions"])
     tools = {tool["name"]: tool for tool in agent.ask("tools/list")["result"]["tools"]}
-    check("the tools for a running hackintosh are there", len(tools) == 19 and tools["find_repair"]["annotations"]["readOnlyHint"] and tools["make_repair"]["annotations"]["destructiveHint"], list(tools))
+    check("the tools for a running hackintosh are there", len(tools) == 20 and tools["find_repair"]["annotations"]["readOnlyHint"] and tools["make_repair"]["annotations"]["destructiveHint"], list(tools))
     look = agent.call("check_hackintosh")
     check("the overview needs no password", part(look, "picture")["state"] == "works" and part(look, "sleep")["state"] == "does not work" and opened() is None, look)
     check("it says what the person has to be asked", "Do you hear it" in part(look, "sound")["ask_the_person"] and "Messages" in part(look, "account")["ask_the_person"] and "ask_the_person" not in part(look, "usb"), look["parts"])
@@ -453,7 +459,7 @@ def hackintosh(binary, home):
 
     # One repair, on the stick first.
     found = agent.call("find_repair", problem="sleep")
-    check("the reason is found, with one thing to try", found["result"] == "Something on USB wakes this PC" and found["next"]["what"] == "stayAsleep" and found["next"]["goes_on"] == "the USB stick" and len(found["last_sleep"]) == 8, found)
+    check("the reason is found, with one thing to try", found["result"] == "Something on USB wakes this PC" and found["next"]["what"] == "stayAsleep" and found["next"]["goes_on"] == "the USB stick SanDisk Ultra" and len(found["last_sleep"]) == 8, found)
     repair = {"problem": "sleep", "what": "stayAsleep"}
     ask = agent.call("make_repair", **repair)
     check("a repair is shown first", ask["done"] is False and ask["goes_on"] == "SanDisk Ultra" and ask["changes"] and prints(stick) == kept, ask)

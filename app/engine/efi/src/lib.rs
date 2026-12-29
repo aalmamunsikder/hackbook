@@ -19,7 +19,7 @@ mod words;
 mod writing;
 
 /// What a driver does, by the name of its file.
-pub use words::driver as driver_words;
+pub use words::{driver as driver_words, paths as setting_paths};
 
 pub use changes::ChangeLine;
 pub use edit::{Edit, EditError, List, NewFile, To};

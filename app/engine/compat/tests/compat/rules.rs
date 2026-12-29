@@ -241,7 +241,7 @@ fn b01_nothing_is_offered_without_the_support_list() {
     let report = assess(&pc.0, generous_data()).unwrap();
     assert!(report.release(Sequoia).unwrap().can_build());
     // An offered release that is not possible still can't be built.
-    let report = assess(&desktop().card("1002-743F").0, generous_data()).unwrap();
+    let report = assess(&desktop().card("1002-7480").0, generous_data()).unwrap();
     assert!(report.releases.iter().all(|verdict| !verdict.can_build()));
 }
 

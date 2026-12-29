@@ -102,6 +102,21 @@ const RULES: &[Rule] = &[
         settings: &["Misc/Security/SecureBootModel"], fixes: &[], tries: &[],
     },
     Rule {
+        id: "startRefused", sure: Sure::Certain, any: &[&["OCB: LoadImage failed - Security Violation"]],
+        title: "Apple's secure start refuses this system", text: "What was chosen in the menu is not signed for the Mac model in the files. Set Misc/Security/SecureBootModel to Disabled. If it was Windows or Linux, look if Secure Boot is on in the BIOS.",
+        settings: &["Misc/Security/SecureBootModel"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "startsItself", sure: Sure::Likely, any: &[&["OCB: StartImage failed - Already started"]],
+        title: "The entry starts OpenCore again", text: "The start file of this entry is OpenCore's own, and not the one of the system. Choose the entry with the name of the system. If Windows is meant, its file EFI/Microsoft/Boot/bootmgfw.efi was replaced and needs a repair from a Windows stick. Misc/BlessOverride should be empty.",
+        settings: &["Misc/BlessOverride"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "oldMemoryDriver", sure: Sure::Certain, any: &[&["OCABC: Found legacy AptioMemoryFix driver!"]],
+        title: "An old driver from Clover is in the files", text: "AptioMemoryFix.efi does the same work as OpenRuntime.efi, and both together stop the start. Take AptioMemoryFix.efi out of EFI/OC/Drivers and out of the settings.",
+        settings: &["UEFI/Drivers"], fixes: &[], tries: &[],
+    },
+    Rule {
         id: "runtime", sure: Sure::Certain, any: &[&["OCABC: Incompatible OpenRuntime r"]],
         title: "Parts of OpenCore come from different versions", text: "OpenRuntime.efi is from another version than OpenCore.efi. All files of OpenCore have to come from the same download.",
         settings: &["UEFI/Drivers"], fixes: &[], tries: &[],
@@ -225,9 +240,35 @@ const CRASH: &[Rule] = &[
         settings: &["Kernel/Add", "ACPI/Add"], fixes: &["needs"], tries: &[],
     },
     Rule {
-        id: "crashClock", sure: Sure::Certain, any: &[&["Wrong CD clock frequency"], &["Wrong CD Clock Frequency"]],
+        id: "crashClock", sure: Sure::Certain, any: &[&["Wrong CD clock frequency"], &["Wrong CD Clock Frequency"], &["Unsupported CD clock decimal frequency"]],
         title: "The graphics unit runs with another clock than macOS wants", text: "Add the start option -igfxcdc. It belongs to the driver WhateverGreen.",
         settings: &["NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82/boot-args"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "crashGraphicsMemory", sure: Sure::Certain, any: &[&["Unsupported ICL SKU"]],
+        title: "The BIOS keeps an unusual amount of memory for the graphics", text: "Apple's driver for Ice Lake counts 60 MB wrongly. Set DVMT to 64 MB in the BIOS, or add the start option -igfxdvmt. It belongs to the driver WhateverGreen.",
+        settings: &["NVRAM/Add/7C436110-AB2A-4BBB-A880-FE41995C9F82/boot-args"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "crashThreads", sure: Sure::Likely, any: &[&["x86_validate_topology"]],
+        title: "macOS counts another number of cores than the PC has", text: "On an AMD processor the number of cores in Kernel/Patch has to be the real one, and ProvideCurrentCpuInfo has to be on. Build the files again on this very PC.",
+        settings: &["Kernel/Patch", "Kernel/Quirks/ProvideCurrentCpuInfo"], fixes: &[], tries: &[],
+    },
+    Rule {
+        id: "crashTime", sure: Sure::Likely, any: &[&["Non-monotonic time"]],
+        title: "The clocks of the processor don't agree", text: "Each core of the processor counts the time by itself, and the BIOS did not set them alike. The driver CpuTscSync.kext does that on Intel processors.",
+        settings: &["Kernel/Add"], fixes: &[], tries: &["clockDriver"],
+    },
+    Rule {
+        id: "crashSystem", sure: Sure::Possible, any: &[&["initproc failed to start"], &["initproc exited"]],
+        title: "macOS itself could not start", text: "The core of macOS runs, but its first program does not. Processors without AVX2 need the driver CryptexFixup from macOS 13 on. On others the installed macOS is often damaged: install it again over the old one, which keeps the files.",
+        settings: &["Kernel/Add"], fixes: &[], tries: &[],
+    },
+    // The word in quotes is what macOS waits for.
+    Rule {
+        id: "waitsForSmc", sure: Sure::Likely, any: &[&["stall[", "AppleACPICPU"], &["busy timeout[", "AppleACPICPU"]],
+        title: "macOS waits for a chip that only a Mac has", text: "The driver VirtualSMC plays this chip. Lilu has to be first in Kernel/Add and VirtualSMC second, both on and both new enough for this macOS. FakeSMC must not be there.",
+        settings: &["Kernel/Add"], fixes: &["needs", "order"], tries: &[],
     },
 ];
 

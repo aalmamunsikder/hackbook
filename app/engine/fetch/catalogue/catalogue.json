@@ -1,8 +1,8 @@
 {
   "format": 1,
   "status": "published",
-  "sequence": 15,
-  "publishedUtc": "2026-12-27T18:38:00Z",
+  "sequence": 17,
+  "publishedUtc": "2026-12-29T01:38:48Z",
   "minAppVersion": "0.1.0",
   "opencoreVersion": "1.0.8",
   "configSchema": "1.0.8",
@@ -65,6 +65,13 @@
             "output": "ResetNvramEntry.efi",
             "isDir": false,
             "treeSha256": "9b2a106803f172101dbd4ac3ca86489abcf05b727c929bf96bdab0956bc55f6d"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Tools/OpenShell.efi",
+            "output": "OpenShell.efi",
+            "isDir": false,
+            "treeSha256": "6dab2a182d01fc13038f80a005a38be693f14342a573f79a7c454e5f6e1bdac7"
           },
           {
             "nestedZip": null,
@@ -158,6 +165,13 @@
             "output": "ResetNvramEntry.efi",
             "isDir": false,
             "treeSha256": "cdbcb67b030b3703fdf8a7f7c496d2d81fb05211daa475fd4826355b92527989"
+          },
+          {
+            "nestedZip": null,
+            "source": "X64/EFI/OC/Tools/OpenShell.efi",
+            "output": "OpenShell.efi",
+            "isDir": false,
+            "treeSha256": "22d154566f8867369a8dad6688ea9fbedfc3bfc04596991d41be079ffdfa7c6a"
           },
           {
             "nestedZip": null,
@@ -6886,6 +6900,96 @@
       },
       "notes": [
         "From the release that came with the Thou Shalt Not Profit License 1.5. The author changed the licence on 10 October 2026, and the new one forbids any use with artificial intelligence. So never take a newer version without reading its licence."
+      ]
+    },
+    {
+      "id": "hackbookradeon",
+      "displayName": "HackbookRadeon",
+      "version": "0.2.2",
+      "origin": {
+        "kind": "officialRelease",
+        "repo": "aalmamunsikder/hackbook-radeon",
+        "tag": "v0.2.2"
+      },
+      "urls": [
+        "https://github.com/aalmamunsikder/hackbook-radeon/releases/download/v0.2.2/HackbookRadeon-0.2.2-RELEASE.zip"
+      ],
+      "size": 738891,
+      "sha256": "23f1d55b5dfd2a2c5db7a29a01b2d574dae15916a2a10681757fa03ecd61c2f4",
+      "payload": {
+        "kind": "zipArchive",
+        "extract": [
+          {
+            "nestedZip": null,
+            "source": "HackbookRadeon.kext",
+            "output": "HackbookRadeon.kext",
+            "isDir": true,
+            "treeSha256": "59ab8bcebc73401f25af3263f5fd11793028f4cca674703d469f5798f8bfedca"
+          }
+        ],
+        "kexts": [
+          {
+            "path": "HackbookRadeon.kext",
+            "identifier": "io.github.gethackbook.radeon",
+            "bundleVersion": "0.2.2",
+            "executable": "Contents/MacOS/HackbookRadeon",
+            "libraries": {
+              "as.vit9696.Lilu": "1.2.0",
+              "com.apple.iokit.IOPCIFamily": "1.0.0b1",
+              "com.apple.kpi.bsd": "12.0.0",
+              "com.apple.kpi.dsep": "12.0.0",
+              "com.apple.kpi.iokit": "12.0.0",
+              "com.apple.kpi.libkern": "12.0.0",
+              "com.apple.kpi.mach": "12.0.0",
+              "com.apple.kpi.unsupported": "12.0.0"
+            },
+            "lowestKernel": "12.0.0",
+            "pciMatches": [
+              "0x73a01002",
+              "0x73a11002",
+              "0x73a51002",
+              "0x73a81002",
+              "0x73a91002",
+              "0x73ac1002",
+              "0x73ad1002",
+              "0x73ae1002",
+              "0x73af1002",
+              "0x73c01002",
+              "0x73c11002",
+              "0x73c31002",
+              "0x73da1002",
+              "0x73db1002",
+              "0x73dc1002",
+              "0x73dd1002",
+              "0x73de1002",
+              "0x73df1002",
+              "0x73e11002",
+              "0x73e21002",
+              "0x73e81002",
+              "0x73e91002",
+              "0x73ea1002",
+              "0x73eb1002",
+              "0x73ec1002",
+              "0x73ed1002",
+              "0x73ef1002",
+              "0x74201002",
+              "0x74211002",
+              "0x74221002",
+              "0x74231002",
+              "0x74241002",
+              "0x743f1002"
+            ]
+          }
+        ]
+      },
+      "licence": {
+        "spdx": "BSD-3-Clause",
+        "textUrl": "https://github.com/aalmamunsikder/hackbook-radeon/blob/v0.2.2/LICENSE",
+        "mayMirror": false,
+        "notice": "Holds unchanged firmware of AMD, with its licence in the kext."
+      },
+      "notes": [
+        "Our own driver for the Radeon RX 6000 cards that Apple left out. Only for macOS Sequoia. No real card has run it yet."
       ]
     },
     {

@@ -64,7 +64,6 @@ fn tahoe_is_an_experiment_on_an_amd_processor() {
 fn graphics_with_a_driver_from_volunteers_do_not_simply_work() {
     let cards = [
         (Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638"), Sonoma),
-        (Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("1002-73DF"), Sequoia),
         (Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("10DE-2503"), Sequoia),
     ];
     for (pc, release) in cards {
@@ -79,8 +78,8 @@ fn graphics_with_a_driver_from_volunteers_do_not_simply_work() {
             assert!(!report.suggestion_reasons.iter().any(|reason| reason.as_str() == key), "{key}");
         }
     }
-    let report = Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("1002-73DF").assess();
-    assert!(has_problem(&report, Sequoia, "compat.release.communityGraphics"));
+    let report = Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638").assess();
+    assert!(has_problem(&report, Sonoma, "compat.release.communityGraphics"));
     // Apple has a driver for these up to some release, and the text names only those.
     for (pc, last) in [
         (Pc::desktop(C::Haswell, "Intel Core i5-4590").igpu("8086-0412"), "Monterey"),
@@ -388,13 +387,11 @@ fn an_rx_580_with_another_chip_is_explained() {
     assert!(words(&message("1002-6FDF")).contains("RX 580"));
     assert_ne!(message("1002-67DF").key.as_str(), "compat.device.radeonOtherChip");
     // A card with nearly the same name works, or an older one of the same maker does.
-    assert_eq!(message("1002-743F").key.as_str(), "compat.device.radeonNavi24");
-    assert!(words(&message("1002-743F")).contains("RX 6500 XT") && words(&message("1002-743F")).contains("RX 6600"));
     for id in ["1002-7480", "1002-744C"] {
         assert_eq!(message(id).key.as_str(), "compat.device.radeonTooNew", "{id}");
     }
     // Only what Hackbook knows, and nothing about other apps.
-    for id in ["1002-743F", "1002-7480"] {
+    for id in ["1002-7480", "1002-744C"] {
         let words = words(&message(id));
         assert!(words.contains("Hackbook knows no setting and no driver that changes that.") && !words.contains("other app"), "{words}");
     }
@@ -404,9 +401,44 @@ fn an_rx_580_with_another_chip_is_explained() {
         assert!(words.contains("Volunteers are writing a driver for this card. It is new, and Hackbook does not add it yet.") && !words.contains("knows no"), "{words}");
     }
     // The last two have experimental drivers, so "never" would be wrong.
-    for id in ["1002-73FF", "10DE-1C03", "1002-73DF", "10DE-2503"] {
+    for id in ["1002-73FF", "10DE-1C03", "1002-73DF", "1002-743F", "10DE-2503"] {
         assert!(!hackbook_compat::WHY_NEVER.contains(&message(id).key.as_str()), "{id}");
     }
+}
+
+/// The Radeon RX 6000 cards that Apple left out run with our own driver, only in Sequoia, and nobody promises a picture.
+#[test]
+fn radeon_cards_that_apple_left_out_get_our_driver() {
+    let ryzen = || Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X");
+    let need = Need::GraphicsDriver(GraphicsDriver::HackbookRadeon);
+    let with_revision = |revision| ryzen().card("1002-73FF").edit(|p| {
+        p.pci.iter_mut().filter(|function| function.id.device == 0x73ff).for_each(|function| function.revision = Some(revision));
+    });
+    let cards = ["1002-73DF", "1002-73C3", "1002-743F", "1002-7422", "1002-7424", "1002-73A1"].map(|id| ryzen().card(id));
+    // The RX 6600 LE, and the RX 6750 GRE 10GB with the chip of the RX 6700. Both say that they are an RX 6600.
+    for pc in cards.into_iter().chain([with_revision(0xcf), with_revision(0xdf)]) {
+        let report = pc.assess();
+        let device = verdict(&report, DeviceCategory::Graphics);
+        assert_eq!(device.support.keys().collect::<Vec<_>>(), [&Sequoia]);
+        let cell = &device.support[&Sequoia];
+        assert!(cell.needs == [need].into() && cell.stability == Stability::Experimental && cell.minimum == Some(MacVersion::new(15, 8, 5)));
+        assert_eq!(device.message.key.as_str(), "compat.device.radeonTest");
+        assert!(words(&device.message).contains("nobody has reported a picture on a real card yet"));
+        assert!(has_problem(&report, Sequoia, "compat.release.radeonTest") && !has_problem(&report, Sequoia, "compat.release.communityGraphics"));
+        assert_eq!(report.outcome, Outcome::ExperimentalOnly);
+        // It runs with every protection on, so nobody is asked to give one up.
+        assert_eq!(pc.resolve(Sequoia, &[Consent::ExperimentalRelease]).unwrap().needs.contains(&need), true);
+    }
+    // The other ones run with Apple's drivers, as before.
+    for pc in [with_revision(0xc1), with_revision(0xc7), ryzen().card("1002-73EF"), ryzen().card("1002-73A5"), ryzen().card("1002-73BF")] {
+        let report = pc.assess();
+        let device = verdict(&report, DeviceCategory::Graphics);
+        assert!(device.support.values().all(|cell| !cell.needs.contains(&need)) && device.support.contains_key(&Sonoma));
+    }
+    // Apple's drivers in Sequoia need AVX2.
+    let old = Pc::desktop(C::IvyBridge, "Intel Core i5-3570").no_avx2().card("1002-73DF").assess();
+    let card = old.devices.iter().find(|device| device.device == card()).unwrap();
+    assert!(card.support.is_empty() && card.message.key.as_str() == "compat.device.radeonNeedsNewerPc", "{:?}", card.message);
 }
 
 /// Volunteers have test drivers for these. Nobody gets a date or an advice to buy something.
@@ -446,7 +478,7 @@ fn cards_named_by_dortania_work_where_it_says() {
             assert!((first..=last).all(|major| found.contains(&major)) && found[0] == first, "{id}: {found:?}");
         }
     }
-    for id in ["1002-743F", "1002-7422", "1002-6FDF", "1002-744C", "1002-7550", "10DE-1D81"] {
+    for id in ["1002-7480", "1002-6FDF", "1002-744C", "1002-7550", "10DE-1D81"] {
         assert!(device(&desktop().card(id).assess(), &card()).support.is_empty(), "{id}");
     }
 }

@@ -145,6 +145,9 @@ impl Editor {
         if on("NootedRed") && on("WhateverGreen") {
             add("graphics", Level::Stop, "Two drivers for the graphics".into(), "NootedRed and WhateverGreen change the same parts of macOS. For the graphics of an AMD processor, use only NootedRed.".into(), Some("Switch WhateverGreen Off"), way("Kernel/Add"));
         }
+        if on("HackbookRadeon") && on("NootRX") {
+            add("graphics", Level::Stop, "Two drivers for the graphics".into(), "HackbookRadeon and NootRX change the same parts of macOS. Use only one of them.".into(), None, way("Kernel/Add"));
+        }
 
         // Drivers of OpenCore.
         let efi_on = |name: &str| {

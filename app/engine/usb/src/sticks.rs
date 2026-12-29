@@ -246,6 +246,11 @@ impl Sticks {
         Self::with_clock(drives, needed, allowed, Box::new(RealClock))
     }
 
+    /// Where the last job stopped, for a report. `None` if the system did not say.
+    pub fn where_it_stopped(&self) -> Option<String> {
+        self.drives.where_it_stopped()
+    }
+
     pub(crate) fn with_clock(drives: Box<dyn Drives>, needed: impl Into<Room>, allowed: Allowed, clock: Box<dyn Clock>) -> Result<Self, UsbError> {
         let reading = drives.read()?;
         let now = clock.now();

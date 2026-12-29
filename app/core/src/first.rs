@@ -2,6 +2,7 @@
 //! Linux may start from the same one. The work is in `hackbook_usb::start_list`, and here are the words.
 
 use crate::after::{Act, Card};
+use crate::drives::{names, WINDOWS};
 use crate::guide::{line, Line};
 use crate::make::{Failure, FailureKind};
 use hackbook_usb::start_list::{Answer, Fault, Place, Step};
@@ -24,6 +25,8 @@ pub(crate) struct Case<'a> {
     pub key: Option<&'static str>,
     /// Windows is on this PC, or nobody knows.
     pub windows: bool,
+    /// Another system that is on this PC for sure.
+    pub also: Option<&'static str>,
 }
 
 /// A symbol and two lines.
@@ -66,7 +69,6 @@ pub(crate) struct Page {
 }
 
 const PROGRAM: &str = "Start without the stick";
-const WINDOWS: &str = "Windows";
 
 fn told(icon: &'static str, title: impl Into<String>, text: impl Into<String>) -> Told {
     Told { icon, title: title.into(), text: text.into(), when: None }
@@ -74,15 +76,6 @@ fn told(icon: &'static str, title: impl Into<String>, text: impl Into<String>) -
 
 fn system(name: &str) -> &'static str {
     if name.contains(WINDOWS) { "window" } else { "layers" }
-}
-
-/// "Windows and Ubuntu"
-fn names(systems: &[&str]) -> String {
-    match systems {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [all @ .., last] => format!("{} and {last}", all.join(", ")),
-    }
 }
 
 fn from(place: &Place) -> String {
@@ -93,7 +86,7 @@ impl Case<'_> {
     fn card(&self, now: Step, icon: &'static str, title: String, text: String, button: &'static str, here: &str) -> Card {
         let rights = if here == WINDOWS { "Windows asks if Hackbook may make changes. Choose Yes." } else { "Your system asks for your password." };
         // BitLocker looks at how the PC starts.
-        let recovery = self.windows.then(|| told("lock", "Have your Windows recovery key ready", "Windows may ask for it once. See aka.ms/myrecoverykey"));
+        let recovery = self.windows.then(|| told("lock", "Have your Windows recovery key ready", "Windows may ask for it, also after an update of the startup files. See aka.ms/myrecoverykey"));
         let (question, rows, yes) = match now {
             Step::Once => ("Try macOS at the next start?", vec![
                 told("power", "Only the next start is different", format!("If it goes wrong, turn the PC off and on. {here} starts.")),
@@ -112,11 +105,14 @@ impl Case<'_> {
         match self.listed {
             None => Page {
                 title: "Let's start without the stick",
-                text: format!("This PC does not know yet where macOS is. Hackbook can tell it, and {here} stays."),
+                text: {
+                    let all = self.all(here);
+                    format!("This PC does not know yet where macOS is. Hackbook can tell it, and {all} {}.", if self.also.is_some() { "stay" } else { "stays" })
+                },
                 cards: vec![self.card(Step::Once, "drive", "Here, let the PC try macOS once".into(), format!("Only the next start is different. After that, {here} starts as before."), "Try Once...", here)],
                 steps: vec![line(format!("In macOS, open {PROGRAM}"), "It is on the USB stick. It copies the startup files to the drive, and says Done at the end.", None)],
                 start: Some(Start {
-                    order: vec![told(system(here), here, "Every time"), macos("Only with the USB stick".into())],
+                    order: vec![told(system(here), self.all(here), "As before"), macos("Only with the USB stick".into())],
                     note: told("shield", format!("{here} on the same drive is fine"), format!("Hackbook adds macOS beside it. It changes no file of {here}, and you can take macOS out of the list again.")),
                     status: "Hackbook changes nothing without asking you.",
                     settled: false,
@@ -138,7 +134,7 @@ impl Case<'_> {
                 }),
             },
             Some(Listed { place, .. }) => {
-                // OpenCore shows Linux only with another driver.
+                // Linux is there only if it was on another drive when the files were made.
                 let menu = if here == WINDOWS {
                     "Then the start menu comes up every time, and you choose macOS or Windows.".into()
                 } else {
@@ -163,6 +159,10 @@ impl Case<'_> {
                 }
             }
         }
+    }
+
+    fn all(&self, here: &str) -> String {
+        names(&[here].into_iter().chain(self.also.filter(|name| *name != here)).collect::<Vec<_>>())
     }
 
     /// All systems that the menu may show beside macOS.
@@ -234,6 +234,7 @@ pub fn outcome(step: Step, answer: Answer) -> Result<(Outcome, Option<Option<Lis
             Fault::Strange => fail("Hackbook does not know this start list", "It is not in the usual form, so Hackbook left it alone.\n\nNothing was changed."),
             Fault::Drives => fail("The drives could not be read", "Restart the PC and try again.\n\nNothing was changed."),
             Fault::Twins => fail("Two drives are exact copies", "This PC can't tell them apart, so it could start from the wrong one. Turn the PC off, take one of the two drives out and try again.\n\nNothing was changed."),
+            Fault::Menu => fail("Start this system without the start menu", "It was started from the menu of OpenCore. From there, it can't reach the start list of the PC.\n\nRestart, tap the key for the list of drives, and choose this system there. Then open this page again.\n\nNothing was changed."),
             Fault::Half => fail("The start list may have changed", "The PC did not take all of the change, and Hackbook could not take it back. If the wrong system starts, open the BIOS and choose the right one on the page Boot."),
         },
     }
@@ -252,7 +253,7 @@ mod tests {
     use super::*;
 
     fn case<'a>(listed: Option<&'a Listed>, here: &'a str) -> Case<'a> {
-        Case { listed, here: Some(here), key: Some("F12"), windows: here == WINDOWS }
+        Case { listed, here: Some(here), key: Some("F12"), windows: here == WINDOWS, also: None }
     }
 
     fn steps(page: &Page) -> Vec<Step> {
@@ -293,6 +294,9 @@ mod tests {
         let (windows, ubuntu) = (ask(WINDOWS), ask("Ubuntu"));
         assert!(windows.text.contains("Choose Yes") && windows.rows.len() == 3 && windows.rows[2].title.contains("recovery key"));
         assert!(ubuntu.text.contains("password") && ubuntu.rows.len() == 2 && ubuntu.rows[1].title == "Ubuntu stays as it is");
+        // Three systems.
+        let page = Case { also: Some(WINDOWS), ..case(None, "Ubuntu") }.page();
+        assert!(page.text.ends_with("and Ubuntu and Windows stay.") && order(&page)[0].0 == "Ubuntu and Windows", "{page:?}", page = page.text);
         // Nobody knows if Windows is there.
         assert_eq!(Case { windows: true, ..case(None, "Ubuntu") }.page().cards.len(), 1);
         let once = Listed { step: Step::Once, place };
@@ -304,7 +308,7 @@ mod tests {
 
     #[test]
     fn every_fault_says_how_the_pc_is_now() {
-        for why in [Fault::Old, Fault::Refused, Fault::Strange, Fault::Drives, Fault::Twins] {
+        for why in [Fault::Old, Fault::Refused, Fault::Strange, Fault::Drives, Fault::Twins, Fault::Menu] {
             let failure = outcome(Step::Once, Answer::Failed { why }).unwrap_err();
             assert!(failure.body.ends_with("Nothing was changed.") || failure.body.ends_with("The start list is as before."), "{failure:?}");
         }

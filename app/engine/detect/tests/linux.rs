@@ -316,6 +316,7 @@ fn an_intel_desktop_with_an_amd_card() {
     assert_eq!((main.model.as_str(), main.bytes), ("EXAMPLE SOLID STATE DISK 500", Some(gb_disk(500))));
     assert_eq!((main.holds_running_os, main.holds_windows, main.external, main.behind_vmd_or_raid), (Tri::Yes, Tri::Yes, Tri::No, Tri::No));
     assert_eq!((second.holds_running_os, second.holds_windows, second.rotational), (Tri::No, Tri::No, Tri::No));
+    assert_eq!([main, second, stick].map(|d| (d.holds_linux, d.has_start_area)), [(Tri::Yes, Tri::Yes), (Tri::Yes, Tri::No), (Tri::No, Tri::No)]);
     assert_eq!((stick.model.as_str(), stick.external, stick.rotational), ("SanDisk Ultra", Tri::Yes, Tri::Unknown));
     assert_eq!(stick.controller.as_ref(), Some(&p.usb[0].key));
     assert_eq!(main.key.as_str(), "pci:0000:00:17.0/drive.0");

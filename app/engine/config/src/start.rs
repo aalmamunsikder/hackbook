@@ -5,9 +5,9 @@ use hackbook_types::{needs_processor_name, BuildProfile, CpuGeneration, Evidence
 use crate::draft::{why, Draft, APPLE_NVRAM, OPENCORE_NVRAM, RESTRICT_EVENTS_NVRAM};
 use crate::pc::Pc;
 use crate::plist::Value;
-use crate::schema::{Driver, PickerMode, SecureBootModel};
+use crate::schema::{Driver, MenuTool, PickerMode, SecureBootModel};
 use crate::tables::{Maker, Tables};
-use crate::{has_bundle, plain_text, ConfigError, ConfigInput, HfsDriver, StartLogs, StartMenu, LOG_TO_FILE, LOG_TO_SCREEN, MENU_LOOK, MENU_THEME};
+use crate::{has_bundle, plain_text, ConfigError, ConfigInput, HfsDriver, StartLogs, StartMenu, LOG_TO_FILE, LOG_TO_SCREEN, LINUX, MENU_LOOK, MENU_THEME, SHELL};
 
 /// The longest processor name that RestrictEvents accepts: 48 bytes with the ending zero.
 const MAX_CPU_NAME: usize = 47;
@@ -56,6 +56,27 @@ pub(crate) fn misc(draft: &mut Draft, input: &ConfigInput) {
     draft.note("Kernel/Quirks/PanicNoKextDump", why("05.KQ-11", "config.startLogs", Evidence::Verified));
     let reason = why("05.3.10.1", "config.appleSecureBoot", Evidence::Verified);
     draft.note("Misc/Security/SecureBootModel", reason);
+    linux(draft, input);
+}
+
+/// Puts Linux into the start menu. OpenCore finds Windows by itself, but no Linux.
+fn linux(draft: &mut Draft, input: &ConfigInput) {
+    // What is on the drive for macOS will be gone.
+    let others = || input.profile.drives.iter().filter(|drive| drive.key != input.plan.install_drive && !drive.external.is_yes());
+    if !others().any(|drive| drive.holds_linux.is_yes()) || others().all(|drive| drive.has_start_area.is_no()) {
+        return;
+    }
+    draft.config.Misc.Tools.push(MenuTool {
+        Name: "Linux".into(),
+        Path: SHELL.into(),
+        Arguments: format!("-nostartup -noversion -nomap -delay 0 \\EFI\\OC\\Tools\\{}", LINUX.0),
+        Flavour: "Linux:HardDrive".into(),
+        Auxiliary: false,
+        // The shell finds its file only if it knows where it is itself.
+        RealPath: true,
+        ..MenuTool::default()
+    });
+    draft.note("Misc/Tools", why("05.3.10.2", "config.linuxInMenu", Evidence::Verified));
 }
 
 pub(crate) fn uefi(draft: &mut Draft, input: &ConfigInput, pc: &Pc, tables: &Tables) {
@@ -153,6 +174,10 @@ pub(crate) fn nvram(draft: &mut Draft, input: &ConfigInput, pc: &Pc) -> Result<(
     if input.build == BuildProfile::Install {
         for argument in ["-v", "debug=0x100", "keepsyms=1"] {
             draft.argument(argument, why("05.BA-01", "config.showStartText", Evidence::Verified))?;
+        }
+        // It keeps a log of its own in macOS, because OpenCore's log ends before the driver begins.
+        if has_bundle(input.kexts, "HackbookRadeon") {
+            draft.argument("-radeondbg", why("05.BA-01", "config.showStartText", Evidence::ReferenceOnly))?;
         }
         draft.notice(Message::info("config.whiteText"));
     }

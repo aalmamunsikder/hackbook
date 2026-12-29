@@ -738,7 +738,6 @@ fn a_blocked_card_is_explained_by_its_chip() {
         card.kind = Fact::measured(GpuKind::Discrete, "test");
         pc(|d| d.profile.gpus = vec![card]).view().words.unwrap().body
     };
-    assert!(words(PciId::new(0x1002, 0x743f)).contains("share a chip called Navi 24"));
     assert!(words(PciId::new(0x1002, 0x7480)).contains("end with the RX 6000 series"));
 }
 
@@ -848,12 +847,13 @@ fn the_person_chooses_between_two_graphics() {
     assert!(pc(built_in_graphics).view().displays.is_empty());
 }
 
-/// The reason is the driver, and not a built-in screen that a desktop doesn't have.
+/// Our driver for it is only a test, so the other graphics show macOS. The reason is not a built-in screen that a desktop
+/// doesn't have, and graphics without a name leave no hole in the sentence.
 #[test]
-fn a_card_with_a_closed_driver_gets_the_true_reason() {
+fn a_card_with_a_test_driver_gets_the_true_reason() {
     let view = pc(two_graphics(PciId::new(0x1002, 0x73df), "AMD Radeon RX 6700 XT")).view();
     let missing = view.missing.unwrap();
     assert_eq!(missing.off, ["the AMD Radeon RX 6700 XT"]);
-    assert!(missing.body.contains("because the licence of its driver does not let Hackbook use it."), "{}", missing.body);
+    assert!(missing.body.contains("because macOS uses the other graphics for the screen."), "{}", missing.body);
     assert!(!missing.body.contains("built-in screen"));
 }

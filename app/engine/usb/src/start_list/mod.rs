@@ -75,6 +75,9 @@ pub enum Fault {
     Drives,
     /// Two drives are copies of each other, and nobody can say which one the PC would take. Nothing was changed.
     Twins,
+    /// The running system was started from OpenCore's own menu. OpenCore then shows it another list, so that no system can
+    /// push itself in front, and a change would never reach the PC. Nothing was changed.
+    Menu,
     /// A change stayed, although it should have been taken back.
     Half,
 }
@@ -117,19 +120,32 @@ impl Area {
         for name in &self.names {
             systems.extend(system(name).filter(|name| !systems.contains(name)));
         }
+        // systemd's program is beside the folder of the Linux that uses it.
+        if systems.iter().any(|name| name != OTHER && name != SYSTEMS[0].1) {
+            systems.retain(|name| name != OTHER);
+        }
         Place { id: guid_text(&self.part.guid), drive: self.drive.clone(), systems }
     }
 }
 
+/// The folders of the systems beside `BOOT`, and their names. The program that copies the startup files in macOS
+/// (`without_stick.sh`) has the same list.
+pub const SYSTEMS: [(&str, &str); 34] = [
+    ("microsoft", "Windows"), ("ubuntu", "Ubuntu"), ("fedora", "Fedora"), ("debian", "Debian"), ("opensuse", "openSUSE"), ("arch", "Arch Linux"),
+    ("manjaro", "Manjaro"), ("linuxmint", "Linux Mint"), ("pop_os", "Pop!_OS"), ("pop", "Pop!_OS"), ("nixos", "NixOS"), ("endeavouros", "EndeavourOS"),
+    ("centos", "CentOS"), ("redhat", "Red Hat"), ("rocky", "Rocky Linux"), ("almalinux", "AlmaLinux"), ("kali", "Kali Linux"), ("zorin", "Zorin OS"),
+    ("elementary", "elementary OS"), ("neon", "KDE neon"), ("tuxedo", "TUXEDO OS"), ("parrot", "Parrot OS"), ("garuda", "Garuda Linux"),
+    ("cachyos", "CachyOS"), ("void", "Void Linux"), ("gentoo", "Gentoo"), ("steamos", "SteamOS"), ("mageia", "Mageia"),
+    // Start programs of a Linux that says no more about itself.
+    ("linux", OTHER), ("grub", OTHER), ("systemd", OTHER), ("refind", OTHER), ("limine", OTHER), ("arch_grub", "Arch Linux"),
+];
+const OTHER: &str = "Linux";
+
 /// The system that has this folder. The folders of PC makers and of start menus have no name here.
 fn system(folder: &str) -> Option<String> {
-    const KNOWN: [(&str, &str); 17] = [
-        ("microsoft", "Windows"), ("ubuntu", "Ubuntu"), ("fedora", "Fedora"), ("debian", "Debian"), ("opensuse", "openSUSE"), ("arch", "Arch Linux"),
-        ("manjaro", "Manjaro"), ("linuxmint", "Linux Mint"), ("pop_os", "Pop!_OS"), ("nixos", "NixOS"), ("endeavouros", "EndeavourOS"), ("centos", "CentOS"),
-        ("redhat", "Red Hat"), ("kali", "Kali Linux"), ("zorin", "Zorin OS"), ("elementary", "elementary OS"), ("gentoo", "Gentoo"),
-    ];
     let folder = folder.to_ascii_lowercase();
-    KNOWN.iter().find(|(name, _)| folder == *name || folder.strip_prefix(name).is_some_and(|rest| rest.starts_with(['-', '_', ' ']))).map(|(_, name)| (*name).to_owned())
+    let fits = |name: &str| folder == name || folder.strip_prefix(name).is_some_and(|rest| rest.starts_with(['-', '_', ' ']));
+    SYSTEMS.iter().find(|(name, _)| fits(name)).map(|(_, name)| (*name).to_owned())
 }
 
 /// `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`, small, from the bytes on the drive.
@@ -151,7 +167,12 @@ pub(crate) trait Firmware {
     fn get(&self, name: &str) -> Result<Option<Vec<u8>>, ()>;
     fn set(&mut self, name: &str, value: &[u8]) -> Result<(), ()>;
     fn remove(&mut self, name: &str) -> Result<(), ()>;
+    /// OpenCore says its version to the system that it starts, until the PC is turned off.
+    fn is_below_opencore(&self) -> bool;
 }
+
+/// The variable with that version, and its owner.
+const VERSION: (&str, &str) = ("opencore-version", "4d1fda02-38c7-4a6a-9cc6-4bcca8b30102");
 
 const ORDER: &str = "BootOrder";
 const NEXT: &str = "BootNext";
@@ -223,6 +244,9 @@ const TWINS: Answer = Answer::Failed { why: Fault::Twins };
 
 /// Does the step for one of `areas`. `wanted` is the id of a [`Place`].
 pub(crate) fn change(step: Step, wanted: Option<&str>, firmware: &mut dyn Firmware, areas: &[Area]) -> Answer {
+    if firmware.is_below_opencore() {
+        return Answer::Failed { why: Fault::Menu };
+    }
     let ours: Vec<&Area> = areas.iter().filter(|area| area.is_ours() && wanted.is_none_or(|id| guid_text(&area.part.guid) == id)).collect();
     // For Out: the partition whose entry may have been moved to the front, if only one can be meant.
     let left = wanted.map(str::to_owned).or_else(|| match ours[..] {

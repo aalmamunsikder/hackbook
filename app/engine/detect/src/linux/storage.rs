@@ -69,6 +69,7 @@ pub(super) fn scan(tree: &Tree, nodes: &[Node], data: &HardwareData) -> (Vec<Sto
         drive.holds_running_os = running.uses(&disk.name, &parts);
         drive.in_use = used.answer(tree, &disk.name, &parts);
         drive.holds_windows = holds_windows(tree, &disk.name, &parts);
+        (drive.holds_linux, drive.has_start_area) = (linux_in(&parts), start_area_in(&parts));
         drive.behind_vmd_or_raid = behind_vmd_or_raid(mode, node, disk.on_usb || disk.is_mmc);
         drives.push(drive);
     }
@@ -696,6 +697,31 @@ pub(crate) fn windows_in(parts: &[Part]) -> Tri {
     if big_data && (helper || active || (efi && reserved)) {
         Tri::Yes
     } else if all_known && !any_microsoft {
+        Tri::No
+    } else {
+        Tri::Unknown
+    }
+}
+
+/// The partitions of Linux have types of their own, and Windows never makes one of them.
+pub(crate) fn linux_in(parts: &[Part]) -> Tri {
+    // Files, the root of a PC with 64 bits, home, joined, encrypted, and the part that systemd reads the kernel from.
+    const KINDS: [&str; 8] = [
+        "0fc63daf-8483-4772-8e79-3d69d8477de4", "4f68bce3-e8cd-4db1-96e7-fbcaf984b709", "933ac7e1-2eb4-4f13-b844-0e14e2aef915",
+        "e6d6d379-f507-44c2-a23c-238f2a3df928", "ca7d7ccb-63ed-4c53-861c-1742536059cc", "bc13c2ff-59e6-4262-a352-b275fd6f7172", "0x83", "0x8e",
+    ];
+    any_kind(parts, &KINDS)
+}
+
+pub(crate) fn start_area_in(parts: &[Part]) -> Tri {
+    any_kind(parts, &[EFI, "0xef"])
+}
+
+/// "No" needs the type of every partition.
+fn any_kind(parts: &[Part], kinds: &[&str]) -> Tri {
+    if parts.iter().any(|part| part.kind.as_deref().is_some_and(|kind| kinds.contains(&kind))) {
+        Tri::Yes
+    } else if !parts.is_empty() && parts.iter().all(|part| part.kind.is_some()) {
         Tri::No
     } else {
         Tri::Unknown

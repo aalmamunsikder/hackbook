@@ -12,6 +12,7 @@ In the window, **Settings, Get help from an AI agent, Set Up** shows these texts
 | Claude app | Settings, Developer, Edit Config. Add the JSON below and start the app again |
 | ChatGPT app | Settings, MCP servers, Add server, STDIO. The command is `hackbook-cli mcp`. The ChatGPT website can't start a program on your PC |
 | Codex | `codex mcp add hackbook -- hackbook-cli mcp`. It counts for the ChatGPT app too |
+| OpenCode | `opencode mcp add hackbook --global -- hackbook-cli mcp`. It counts for the OpenCode app too. Start it again afterwards. OpenCode may use a tool without asking you first, so read what it shows. Its settings have permissions for that |
 | Others | A local (STDIO) server with the command `hackbook-cli mcp`, or the JSON below |
 
 ```json
@@ -39,6 +40,7 @@ Plug the installer drive in and write in your own words:
 | `list_drivers` | `list-drivers` | Drivers that can be added |
 | `read_start_logs` | `read-start-logs` | How far the start came, and what stopped it |
 | `what_to_try` | `what-to-try` | Other ways for this PC. With `seen`, what to try after a start that stopped, in order |
+| `look_up` | `look-up` | What is known about a problem: the cause, the steps, how sure it is and the source. No internet needed |
 | `check_usb_ports` | `check-usb-ports` | The USB sockets, and which of them macOS will use. With `watch` it sees what is plugged in. It says if you have chosen them by hand, and if that choice does not fit any more. Only you can change that, in the window |
 | `read_guide` | `read-guide` | BIOS settings and the steps |
 | `prepare_report` | `prepare-report` | Writes a short report about how it went. It sends nothing |
@@ -47,6 +49,17 @@ Plug the installer drive in and write in your own words:
 | `build_files` | `build-files` | Builds new files for this PC |
 
 `hackbook-cli <command> --help` shows everything a command takes. `--json` gives an answer for scripts.
+
+### Knowledge without a web search
+
+An agent that searches the web for every error line is slow, and it uses up your plan. So Hackbook brings about 670 facts with it: error lines and what they mean, BIOS settings by maker, graphics, sound, Wi-Fi, sleep, two and three systems on one PC, and what changed in macOS 26. An answer has at most three facts in full and only the titles of others.
+
+```bash
+hackbook-cli look-up --question "OCB: StartImage failed - Already started"
+hackbook-cli look-up --topic usb
+```
+
+The facts are in our own words and come from the manual of OpenCore, from guides and from reports of other people. We have not tried them all, so each one says how sure it is (`certain`, `likely` or `possible`) and names its source. Steps that can erase something are marked. Your question stays on your PC. The state is December 2026.
 
 ### On your hackintosh
 

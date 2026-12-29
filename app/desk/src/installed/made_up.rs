@@ -98,6 +98,28 @@ impl Pc {
         write(&self.root.join("mac.json"), serde_json::to_vec(&answers).unwrap());
     }
 
+    /// Any drives: name, on a cable, partition, and its folder if it is open. macOS itself is on the one with the number `home`.
+    fn drives(&self, home: usize, from: Option<&str>, all: &[(&str, bool, &str, Option<&Path>)]) {
+        let disks: String = all.iter().enumerate().map(|(at, (_, _, uuid, folder))| {
+            let open = folder.map(|folder| format!("<key>MountPoint</key><string>{}</string>", folder.display())).unwrap_or_default();
+            format!("<dict><key>DeviceIdentifier</key><string>disk{at}</string><key>Partitions</key><array><dict><key>DeviceIdentifier</key><string>disk{at}s1</string><key>Content</key><string>EFI</string><key>DiskUUID</key><string>{uuid}</string>{open}</dict></array></dict>")
+        }).collect();
+        let mut answers = BTreeMap::from([
+            ("diskutil list -plist".to_owned(), plist(&format!("<dict><key>AllDisksAndPartitions</key><array>{disks}</array></dict>"))),
+            ("pmset -g log".to_owned(), WOKE.to_owned()),
+            ("diskutil info -plist /".to_owned(), plist(&format!("<dict><key>DeviceIdentifier</key><string>disk{home}s2</string></dict>"))),
+            ("sysctl -n kern.boottime".to_owned(), format!("{{ sec = {}, usec = 1 }} Thu", RealHost.now() + 60)),
+            (TABLES.to_owned(), plist(&format!("<array><dict><key>ACPI Tables</key><dict><key>DSDT</key><data>{}</data></dict></dict></array>", base64(&table(b"GPRW"))))),
+        ]);
+        for (at, (name, cable, ..)) in all.iter().enumerate() {
+            answers.insert(format!("diskutil info -plist disk{at}"), plist(&format!("<dict><key>MediaName</key><string>{name}</string><key>BusProtocol</key><string>{}</string></dict>", if *cable { "USB" } else { "PCI-Express" })));
+        }
+        if let Some(from) = from {
+            answers.insert("nvram 4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:boot-path".into(), format!("x\tPciRoot(0x0)/HD(1,GPT,{from},0x28,0x64000)/x"));
+        }
+        write(&self.root.join("mac.json"), serde_json::to_vec(&answers).unwrap());
+    }
+
     /// Both have startup files, and macOS was started from the drive.
     fn ready(self) -> (Pc, Home) {
         self.files(&self.drive(), "of the drive");
@@ -1043,4 +1065,130 @@ fn damaged_files_can_be_repaired_after_a_moment() {
     drop(busy);
     desk.repair(&first).unwrap();
     assert_eq!(pc.config(&pc.drive()), good);
+}
+
+const OTHER: &str = "1A1A1A1A-A334-4E4E-A7D7-B8D79450E169";
+
+/// Nobody can say which of two sticks is meant, so nothing is written to one of them, and nothing to the drive instead.
+#[test]
+fn two_sticks_are_no_guess() {
+    let Some(pc) = pc("two_sticks_are_no_guess") else { return };
+    let other = pc.root.join("other");
+    pc.files(&other, "of the other stick");
+    let (pc, home) = pc.ready();
+    let all = [pc.all(&pc.drive()), pc.all(&pc.stick()), pc.all(&other)];
+    let now = || [pc.all(&pc.drive()), pc.all(&pc.stick()), pc.all(&other)];
+    let start = |from: &str| pc.drives(0, Some(from), &[("WD Blue SN570", false, DRIVE, Some(&pc.drive())), ("SanDisk Ultra", true, STICK, Some(&pc.stick())), ("Kingston DT", true, OTHER, Some(&other))]);
+    start(DRIVE);
+    home.look();
+    home.repair(Problem::Sleep);
+    let refused = home.change(Problem::Sleep, Change::StayAsleep).unwrap_err();
+    assert!(refused.title == "There are two USB sticks with startup files" && refused.body.contains("SanDisk Ultra and Kingston DT"), "{}", refused.body);
+    let desk = Desk::default();
+    home.open_files(&desk).unwrap();
+    let view = home.backups(&desk).unwrap();
+    assert!(view.several && view.stick.is_none());
+    assert_eq!(home.update_stick(&desk).unwrap_err().title, refused.title);
+    assert_eq!(now(), all);
+    // The one that has started macOS is meant.
+    start(OTHER);
+    home.look();
+    let view = home.repair(Problem::Sleep);
+    assert_eq!(view.goes.unwrap(), super::repairs::Goes { name: Some("Kingston DT".into()), stick: true, back: "The drive keeps its files, so macOS starts from it whatever happens." });
+    let done = home.change(Problem::Sleep, Change::StayAsleep).unwrap();
+    assert!(done.drive == "Kingston DT" && pc.sleeps(&other) && pc.all(&pc.stick()) == all[1]);
+    // It is taken back there, and not on the stick that is alone now.
+    pc.macos(true, Some(DRIVE), &[]);
+    home.look();
+    assert_eq!(home.solved(Problem::Sleep, false).unwrap_err().title, "Kingston DT is not there");
+    assert!(pc.sleeps(&other) && pc.all(&pc.stick()) == all[1]);
+    start(DRIVE);
+    home.solved(Problem::Sleep, false).unwrap();
+    assert_eq!(now(), all);
+}
+
+/// The page Backups has named one stick, and another one is there when the person presses the button.
+#[test]
+fn files_go_only_to_the_stick_that_was_named() {
+    let Some(pc) = pc("files_go_only_to_the_stick_that_was_named") else { return };
+    let (pc, home) = pc.ready();
+    let desk = Desk::default();
+    home.look();
+    home.open_files(&desk).unwrap();
+    assert_eq!(home.backups(&desk).unwrap().stick.unwrap().name, "SanDisk Ultra");
+    let before = pc.all(&pc.stick());
+    pc.drives(0, Some(OTHER), &[("WD Blue SN570", false, DRIVE, Some(&pc.drive())), ("Kingston DT", true, OTHER, Some(&pc.stick()))]);
+    home.look();
+    assert_eq!(home.update_stick(&desk).unwrap_err().title, "SanDisk Ultra is not there any more");
+    assert_eq!(home.update_drive().unwrap_err().title, "SanDisk Ultra is not there any more");
+    assert_eq!(pc.all(&pc.stick()), before);
+}
+
+/// Windows is on a drive of its own, and OpenCore is there and not beside macOS.
+#[test]
+fn opencore_is_on_the_drive_of_windows() {
+    let Some(pc) = pc("opencore_is_on_the_drive_of_windows") else { return };
+    let (pc, home) = pc.ready();
+    let windows = pc.root.join("windows");
+    pc.files(&windows, "of every day");
+    let empty = pc.root.join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    let start = |from: &str, open: bool| pc.drives(0, Some(from), &[("WD Blue SN570", false, DRIVE, Some(&empty)), ("Samsung SSD 870", false, OTHER, open.then_some(windows.as_path())), ("SanDisk Ultra", true, STICK, Some(&pc.stick()))]);
+    start(OTHER, true);
+    home.look();
+    // After a start from the stick, Hackbook still knows where the files of every day are, also if they are closed.
+    start(STICK, false);
+    home.change_known(|known| known.boots[0].at -= 1000).unwrap();
+    home.look();
+    assert!(!home.only_stick() && home.starts_alone() && home.drive_name().as_deref() == Some("Samsung SSD 870"));
+    start(STICK, true);
+    let desk = Desk::default();
+    home.open_files(&desk).unwrap();
+    let view = home.backups(&desk).unwrap();
+    assert_eq!((view.drive.as_str(), view.on_stick, view.list[0].title.as_str()), ("Samsung SSD 870", false, "On the drive now"));
+    home.change(Problem::Windows, Change::First).unwrap();
+    assert!(pc.config(&windows).contains("<string>Full</string>") && !empty.join("EFI").exists());
+}
+
+/// Nobody has used "Start without the stick" yet. The change helped, and that must be an end.
+#[test]
+fn a_change_that_helped_when_only_the_stick_starts_macos() {
+    let Some(pc) = pc("a_change_that_helped_when_only_the_stick_starts_macos") else { return };
+    let (pc, home) = pc.ready();
+    fs::remove_dir_all(pc.drive().join("EFI")).unwrap();
+    let start = |open: bool| pc.drives(0, Some(STICK), &[("WD Blue SN570", false, DRIVE, open.then_some(pc.drive()).as_deref()), ("SanDisk Ultra", true, STICK, Some(&pc.stick()))]);
+    start(true);
+    home.look();
+    let goes = home.repair(Problem::Sleep).goes.unwrap();
+    assert!(goes.stick && goes.back.contains("no other place"), "{}", goes.back);
+    home.change(Problem::Sleep, Change::StayAsleep).unwrap();
+    home.look();
+    let view = home.repair(Problem::Sleep);
+    assert!(view.asks && !view.drive && view.cards.iter().all(|card| card.act != Do::Drive), "{}", view.title);
+    let known = home.known();
+    // The window opens the drive only after the password, and finds nothing there. An agent hears the same.
+    assert!(!home.change_drive(Problem::Sleep).unwrap());
+    home.solved(Problem::Sleep, true).unwrap();
+    assert!(home.known().tries.is_empty() && !pc.drive().join("EFI").exists());
+    home.keep(&known).unwrap();
+    home.act(&home.plan(&Wish::Tell { about: About::Sleep, works: true }).unwrap()).unwrap();
+    assert!(home.known().tries.is_empty() && pc.sleeps(&pc.stick()));
+}
+
+/// macOS is on an external SSD. That is the drive of this PC, and no rescue stick.
+#[test]
+fn macos_on_a_drive_with_a_cable() {
+    let Some(pc) = pc("macos_on_a_drive_with_a_cable") else { return };
+    let (pc, home) = pc.ready();
+    let ssd = [("Samsung T7", true, DRIVE, Some(pc.drive())), ("SanDisk Ultra", true, STICK, Some(pc.stick()))];
+    let ssd: Vec<_> = ssd.iter().map(|(name, cable, uuid, folder)| (*name, *cable, *uuid, folder.as_deref())).collect();
+    pc.drives(0, Some(DRIVE), &ssd);
+    home.look();
+    let desk = Desk::default();
+    home.open_files(&desk).unwrap();
+    let view = home.backups(&desk).unwrap();
+    assert_eq!((view.drive.as_str(), view.on_stick, view.stick.unwrap().name.as_str()), ("Samsung T7", false, "SanDisk Ultra"));
+    assert!(home.known().rescue.is_none() && home.stick().unwrap().drive.name == "SanDisk Ultra");
+    pc.drives(0, Some(DRIVE), &ssd[..1]);
+    assert!(home.stick().is_none() && home.starts_alone());
 }

@@ -343,12 +343,12 @@ fn extras_and_removals() {
 
 #[test]
 fn graphics_messages() {
-    let mut pc = Pc::desktop(Monterey);
-    pc.plan.needs.insert(Need::GraphicsDriver(GraphicsDriver::NootRx));
+    // Our own driver takes the place of WhateverGreen, and nothing says that something is missing.
+    let mut pc = Pc::desktop(Sequoia);
+    pc.plan.needs.insert(Need::GraphicsDriver(GraphicsDriver::HackbookRadeon));
     let plan = pc.plan();
-    assert!(has(&plan, "WhateverGreen"));
-    assert_eq!(plan.notices[0].key.as_str(), "kexts.gpuDriverNotYet");
-    assert_eq!(plan.notices[0].severity, Severity::Blocker);
+    assert!(has(&plan, "HackbookRadeon") && has(&plan, "Lilu") && !has(&plan, "WhateverGreen"));
+    assert!(plan.notices.iter().all(|notice| notice.severity != Severity::Blocker));
     // Tahoe with an AMD card: a warning, and the one known way out is open.
     let mut pc = Pc::desktop(Tahoe);
     pc.profile.gpus[0].id = pci("1002-73BF");

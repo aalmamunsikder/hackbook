@@ -6,8 +6,8 @@ use std::str::FromStr;
 
 use hackbook_kexts::{synaptics_over_smbus, OverSmbus};
 use hackbook_types::{
-    Bytes, CpuGeneration, CpuVendor, Evidence, Gpu, GpuFamily, GpuRole, GpuVendor, KextId, MacRelease, Message, MessageKey,
-    ParseError, RuleId,
+    Bytes, CpuGeneration, CpuVendor, Evidence, Gpu, GpuFamily, GpuRole, GpuVendor, GraphicsDriver, KextId, MacRelease, Message, MessageKey,
+    Need, ParseError, RuleId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -127,12 +127,16 @@ pub enum VariantId {
     PlainTouchpad,
     /// V-19: a touchpad beside a second touch device uses its interrupt after all.
     TouchpadInterrupts,
+    /// V-20: the other one of the two repairs for the light of a laptop's panel.
+    OtherBacklight,
+    /// V-21: macOS without our driver for the Radeon RX 6000 cards that Apple left out.
+    PlainRadeon,
     /// V-11: a driver that is only offered. The kext plan adds it, so nothing changes here.
     Driver(Extra),
 }
 
 /// All without a number. Only used to read a name.
-const PLAIN: [VariantId; 18] = [
+const PLAIN: [VariantId; 20] = [
     VariantId::OtherMemorySettings,
     VariantId::FlipVirtualMap,
     VariantId::PciAddresses,
@@ -151,6 +155,8 @@ const PLAIN: [VariantId; 18] = [
     VariantId::NoIsolationTable,
     VariantId::PlainTouchpad,
     VariantId::TouchpadInterrupts,
+    VariantId::OtherBacklight,
+    VariantId::PlainRadeon,
 ];
 
 /// The name outside the engine, such as `noStartText` or `soundLayout:7`. Apps save it, so it
@@ -178,6 +184,8 @@ impl fmt::Display for VariantId {
             VariantId::NoIsolationTable => "noIsolationTable",
             VariantId::PlainTouchpad => "plainTouchpad",
             VariantId::TouchpadInterrupts => "touchpadInterrupts",
+            VariantId::OtherBacklight => "otherBacklight",
+            VariantId::PlainRadeon => "plainRadeon",
         })
     }
 }
@@ -218,6 +226,8 @@ impl VariantId {
             VariantId::NoIsolationTable => Message::info("config.change.noIsolationTable"),
             VariantId::PlainTouchpad => Message::info("config.change.plainTouchpad"),
             VariantId::TouchpadInterrupts => Message::info("config.change.touchpadInterrupts"),
+            VariantId::OtherBacklight => Message::info("config.change.otherBacklight"),
+            VariantId::PlainRadeon => Message::info("config.change.plainRadeon"),
         }
     }
 }
@@ -274,6 +284,9 @@ pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Ta
     if draft.igpu.is_some() && family == GpuFamily::Skylake && input.plan.target.release >= MacRelease::Ventura {
         add(V::GraphicsTiles, "05.V-15", "config.symptom.stripes", ReferenceOnly);
     }
+    if draft.igpu.as_ref().is_some_and(|igpu| backlight(draft, &igpu.path).is_some()) {
+        add(V::OtherBacklight, "05.V-20", "config.symptom.darkPanel", ReferenceOnly);
+    }
     if graphics::display_port_places(draft, input, pc, tables).iter().any(|(_, measured)| !measured) {
         // Apple's driver for this sound is not in Tahoe any more, so there it can only be about the picture.
         let tahoe = input.plan.target.release >= MacRelease::Tahoe;
@@ -282,6 +295,9 @@ pub(crate) fn available(draft: &Draft, input: &ConfigInput, pc: &Pc, tables: &Ta
     }
     if matches!(family, GpuFamily::Navi21 | GpuFamily::Navi23) && draft.args.iter().any(|arg| arg == "-v") {
         add(V::NoStartText, "05.V-05", "config.symptom.blackRadeon", ReferenceOnly);
+    }
+    if input.plan.needs.contains(&Need::GraphicsDriver(GraphicsDriver::HackbookRadeon)) {
+        add(V::PlainRadeon, "05.V-21", "config.symptom.blackRadeon", ReferenceOnly);
     }
     for layout in input.kexts.audio.iter().flat_map(|audio| &audio.alternatives) {
         add(V::SoundLayout(*layout), "05.V-06", "config.symptom.noSound", Verified);
@@ -409,6 +425,17 @@ fn change(draft: &mut Draft, input: &ConfigInput, pc: &Pc, variant: &Variant) ->
             draft.args.retain(|argument| argument != TOUCHPAD_ASKED);
             draft.notes.retain(|note| note.value.as_deref() != Some(TOUCHPAD_ASKED));
         }
+        VariantId::OtherBacklight => {
+            let path = draft.igpu.as_ref().map(|igpu| igpu.path.clone()).unwrap_or_default();
+            if let Some(now) = backlight(draft, &path) {
+                if let Some(properties) = draft.config.DeviceProperties.Add.get_mut(&path) {
+                    properties.remove(graphics::BACKLIGHT[now]);
+                }
+                draft.notes.retain(|note| note.rule.as_str() != "05.IG-30");
+                draft.property(&path, graphics::BACKLIGHT[1 - now], Value::Data(u32_bytes(1)), reason())?;
+            }
+        }
+        VariantId::PlainRadeon => draft.argument("-radeonoff", reason())?,
         // Fitting means that the plan of the tables has it.
         VariantId::StayAsleep | VariantId::FreshUsb => {}
         // Done after all variants, by `graphics::hdmi_sockets`.
@@ -451,6 +478,12 @@ fn change(draft: &mut Draft, input: &ConfigInput, pc: &Pc, variant: &Variant) ->
         }
     }
     Ok(())
+}
+
+/// Which one of [`graphics::BACKLIGHT`] is in the files.
+fn backlight(draft: &Draft, path: &str) -> Option<usize> {
+    let properties = draft.config.DeviceProperties.Add.get(path)?;
+    graphics::BACKLIGHT.iter().position(|name| properties.contains_key(*name))
 }
 
 fn second_screen(draft: &mut Draft, port: &str, reason: crate::draft::Why) -> Result<(), ConfigError> {

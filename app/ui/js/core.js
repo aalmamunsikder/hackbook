@@ -42,20 +42,23 @@ export const home = {
   /** [{id, icon, title, detail, found}] */
   tiles: () => invoke("home_tiles"),
   /** {id, name, icon, title, text, night: [{at, title, detail, icon, alone}], slept, cards: [{icon, title, text, button, act}], steps, asks,
-   * said_no, drive}. `drive`: a yes has to put the change on the drive too, because only the stick has it.
+   * said_no, drive, goes}. `drive`: a yes has to put the change on the drive too, because only the stick has it.
+   * `goes`: {name or null, stick, back} = where a change of the startup files goes, and what helps if it was wrong.
    * Mostly for sleep: `night_title`, `steps_title`, `status` and `notes: [{icon, title, text}]` are words of the page, `no_wake` = the
    * person can say that the PC does not wake up, `settings` = the change is one of macOS, so `hibernation` takes the answer,
    * `waits` = there is nothing to answer yet, `no_yes` = macOS has written down that it did not help. */
   repair: (id) => invoke("home_repair", { id }),
   change: (id, change) => invoke("home_change", { id, change }),
+  /** False if the drive has no startup files yet, so that there is nothing to change on it. */
   changeDrive: (id) => invoke("home_change_drive", { id }),
   solved: (id, works) => invoke("home_solved", { id, works }),
   /** The person says that the PC does not wake up: a page like the one of `repair`. */
   noWake: () => invoke("home_no_wake"),
   /** `answer`: turnOff, undo, helped or didNotHelp. Two of them ask for the password. */
   hibernation: (answer) => invoke("home_hibernation", { answer }),
-  /** {drive, list: [{id, title, at, started}], stick: {name, same, started} or null, on_stick}. The first one is in use and has
-   * no id. `started` is null if OpenCore does not tell where it was started from. */
+  /** {drive, list: [{id, title, at, started}], stick: {name, same, started} or null, on_stick, several}. The first one is in use and has
+   * no id. `started` is null if OpenCore does not tell where it was started from. `several`: two sticks,
+   * and nobody knows which one is meant. */
   backups: () => invoke("home_backups"),
   updateStick: () => invoke("home_update_stick"),
   /** The other way round. It fails if macOS was not started from the stick. The files have to be opened again after it. */
@@ -130,6 +133,8 @@ export const sticks = (pc, release, drive, external) => invoke("sticks", { pc, r
 export const waitForSticks = () => invoke("wait_for_sticks");
 export const closeSticks = () => invoke("close_sticks");
 /** What is on one stick. Comes before every confirmation. It fails with {kind, title, body}. */
+/** The person has made the stick without Hackbook. It is remembered for the question after the restart. */
+export const madeByHand = (pc, release, drive) => invoke("made_by_hand", { pc, release, drive });
 export const lookAtStick = (id) => invoke("look_at_stick", { id });
 export const mayErase = (id, typed, saved) => invoke("may_erase", { id, typed, saved });
 /** What to say if Hackbook ended while it made a stick: {title, body} or null. Only once. */
@@ -138,7 +143,7 @@ export const lastStick = () => invoke("last_stick");
 export const stop = () => invoke("stop");
 /** What the Settings sheet shows: {version, downloads: "859 MB" or null, busy, files, serial}. `busy`: a job uses the downloads now. */
 export const keptHere = (pc) => invoke("kept_here", { pc });
-/** How an AI agent gets to Hackbook: {claude_code, codex, command, json, passing}, texts to copy. `passing`: macOS runs Hackbook from a place that is gone later. Null if the program for it is not here. */
+/** How an AI agent gets to Hackbook: {claude_code, codex, opencode, opencode_json, command, json, passing}, texts to copy. `passing`: macOS runs Hackbook from a place that is gone later. Null if the program for it is not here. */
 export const forAgents = () => invoke("for_agents");
 /** The number of a newer Hackbook, or null. `known` is the last answer. `ask`: ask GitHub, not only compare. */
 export const newerVersion = (known, ask) => invoke("newer_version", { known, ask });

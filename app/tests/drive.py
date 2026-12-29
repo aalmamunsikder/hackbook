@@ -488,7 +488,7 @@ def start_list(a, stays=False):
     """The PC tries its drive once, then every time, then not any more. The picture shows what it starts."""
     buttons = "$$('.side .told button').map((b) => b.textContent).join()"
     order = "$$('.turn-on .row').map((r) => r.querySelector('b').textContent + (r.querySelector('.when')?.textContent ?? '')).join()"
-    a.expect("first the PC only tries it once", f"{buttons} === 'Try Once...' && $$('.steps-here .num').length === 2 && $$('.turn-on .row').length === 2 && /^(Windows|Ubuntu|Linux),macOS$/.test({order})")
+    a.expect("first the PC only tries it once", f"{buttons} === 'Try Once...' && $$('.steps-here .num').length === 2 && $$('.turn-on .row').length === 2 && /^(Windows|Ubuntu|Linux)( and Windows)?,macOS$/.test({order})")
     fits_window(a, "start list")
     a.press("Try Once...", "sheet")
     a.expect("it says what changes and what stays", "/one more entry in its start list/.test(text('.panel')) && /(Windows|Ubuntu|Linux) stays as it is/.test(text('.panel')) && /turn the PC off and on/.test(text('.panel'))")
@@ -516,7 +516,7 @@ def start_list(a, stays=False):
     fits_window(a, "take out", ("usual",))
     a.press("Take Out")
     a.wait(f"!sheet() && {buttons} === 'Try Once...'")
-    a.expect("all is as before", f"/^(Windows|Ubuntu|Linux),macOS$/.test({order})")
+    a.expect("all is as before", f"/^(Windows|Ubuntu|Linux)( and Windows)?,macOS$/.test({order})")
 
 
 def after_installing(a):
@@ -823,7 +823,7 @@ def real_desktop(a):
     a.pick("EXAMPLE DATA 1TB")
     a.expect("the warning speaks of the chosen drive", "/SATA port of EXAMPLE DATA 1TB/.test(text('.remarks')) && !/SSD 500/.test(text('.remarks')) && !buttons('1 More...').length")
     a.pick("macOS 26")
-    a.expect("the version has its own notes", "/crash in Tahoe/.test(text('.remarks')) && on('2 More...')")
+    a.expect("the version has its own notes", "/still have problems in Tahoe/.test(text('.remarks')) && on('2 More...')")
     fits_window(a, "notes of a version")
     a.press("2 More...", "sheet")
     a.expect("all notes are in one list", "$$('.panel details').length === 3 && /EXAMPLE DATA/.test(text('.panel'))", "all notes")
@@ -1446,7 +1446,7 @@ def real_settings(a):
     if cli.is_file():
         a.expect("the command for Claude Code names the program", f"$('.command code').textContent === 'claude mcp add --scope user hackbook -- {cli} mcp'")
         a.expect("the text for other agents is right", f"JSON.parse($$('.command code')[1].textContent).mcpServers.hackbook.command === '{cli}'")
-        a.wait("$$('.agents label').length === 3 && $$('.agents img').length === 2 && $$('.agents img').every((i) => i.complete && i.naturalWidth > 0)")
+        a.wait("$$('.agents label').length === 4 && $$('.agents img').length === 2 && $$('.agents img').every((i) => i.complete && i.naturalWidth > 0)")
         fits_window(a, "agent")
         a.click(".command [data-copy]")
         a.expect("it can be copied", "$('.command [data-copy]').textContent === 'Copied' && getSelection().toString().startsWith('claude mcp add')")
@@ -1454,7 +1454,10 @@ def real_settings(a):
         a.expect("ChatGPT has its own steps", f"!$('#how-claude').checkVisibility({{ visibilityProperty: true }}) && $('#how-chatgpt').checkVisibility({{ visibilityProperty: true }}) && $$('#how-chatgpt code')[0].textContent === '{cli} mcp' && $$('#how-chatgpt code')[1].textContent === 'codex mcp add hackbook -- {cli} mcp'")
         fits_window(a, "agent ChatGPT")
         a.click(".agents label:nth-child(3)")
-        a.expect("every other agent has a general guide", f"$('#how-others').checkVisibility({{ visibilityProperty: true }}) && !$('#how-chatgpt').checkVisibility({{ visibilityProperty: true }}) && $$('#how-others code')[0].textContent === '{cli} mcp' && JSON.parse($$('#how-others code')[1].textContent).mcpServers.hackbook.args[0] === 'mcp'")
+        a.expect("OpenCode has its own steps", f"$('#how-opencode').checkVisibility({{ visibilityProperty: true }}) && !$('#how-chatgpt').checkVisibility({{ visibilityProperty: true }}) && $$('#how-opencode code')[0].textContent === 'opencode mcp add hackbook --global -- {cli} mcp' && JSON.parse($$('#how-opencode code')[1].textContent).mcp.servers.hackbook.command[0] === '{cli}'")
+        fits_window(a, "agent OpenCode")
+        a.click(".agents label:nth-child(4)")
+        a.expect("every other agent has a general guide", f"$('#how-others').checkVisibility({{ visibilityProperty: true }}) && !$('#how-opencode').checkVisibility({{ visibilityProperty: true }}) && $$('#how-others code')[0].textContent === '{cli} mcp' && JSON.parse($$('#how-others code')[1].textContent).mcpServers.hackbook.args[0] === 'mcp'")
         fits_window(a, "agent others")
     else:
         a.expect("without the program it says so", "/program for agents is missing/.test(text('.panel'))", "agent missing")
@@ -1767,8 +1770,8 @@ def real_blocked(a):
     result(a)
     fits_window(a, "blocked")
     a.expect("there is no Continue", "buttons('Continue').length === 0")
-    a.expect("the part in the way is selected and marked in the picture", "/RX 6500 XT/.test(plain($('.parts :checked').closest('.row').textContent)) && $$('.marks i').length === 1 && parseFloat($('.marks i').style.width) > 150")
-    a.expect("the graphics are named as the reason", "/graphics/.test(text('.head h2')) && /RX 6500 XT/.test(text('#page'))")
+    a.expect("the part in the way is selected and marked in the picture", "/RX 7600/.test(plain($('.parts :checked').closest('.row').textContent)) && $$('.marks i').length === 1 && parseFloat($('.marks i').style.width) > 150")
+    a.expect("the graphics are named as the reason", "/graphics/.test(text('.head h2')) && /RX 7600/.test(text('#page'))")
 
 
 def real_other_chip(a):
@@ -1779,12 +1782,19 @@ def real_other_chip(a):
     fits_window(a, "other chip")
 
 
-def real_navi_24(a):
-    """Cards with nearly the same name work, so the page says why this one does not."""
+def real_radeon_test(a):
+    """A card that Apple left out runs with our own test driver, in one version of macOS."""
     a.press("Check This PC", "check")
     result(a)
-    a.expect("the chip is named as the reason", "/RX 6500 XT/.test(text('.head')) && /Navi 24/.test(text('.head')) && !buttons('Continue').length")
-    fits_window(a, "Navi 24")
+    a.expect("it is an experiment, and one can go on", "/experiment/.test(text('.head h2')) && buttons('Continue').length === 1")
+    a.expect("the card says what is not proven", "/RX 6700/.test(text('#page')) && /Nobody has reported a picture on a real card yet/.test(text('#page'))")
+    fits_window(a, "test driver")
+    a.press("Continue", "terms")
+    a.pick("I understand")
+    a.press("Continue", "choose")
+    a.expect("only Sequoia can be chosen", "$$('[name=version]').length === 1 && $('[name=version]:checked').value === 'sequoia' && /Experimental/.test(text('.cards5'))")
+    a.expect("the caution is beside it", "/test driver/.test(text('.remarks'))")
+    fits_window(a, "test driver, versions")
 
 
 def real_opencore(a):
@@ -3870,12 +3880,12 @@ OFFLINE = (*STICKS, *EDITS, "real-ports", "real-ports-known", "real-ports-many",
 REAL = {**{name: lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723") for name in STICKS}, "real-desktop": made_up_pc.desktop, "real-build": lambda root: made_up_pc.desktop(root, skylake=True, wifi="8086:2723"), "real-raid": lambda root: made_up_pc.desktop(root, raid=True), "this-pc": "/",
         "real-questions": lambda root: made_up_pc.desktop(root, chassis=2, uefi=False),
         "real-cores": lambda root: made_up_pc.desktop(root, amd=True, count=False),
-        "real-blocked": lambda root: made_up_pc.desktop(root, "1002:743f", "Navi 24 [Radeon RX 6500 XT]"),
-        "real-later": lambda root: made_up_pc.desktop(root, "1002:73df", "Navi 22 [Radeon RX 6700 XT]"),
+        "real-blocked": lambda root: made_up_pc.desktop(root, "1002:7480", "Navi 33 [Radeon RX 7600]"),
+        "real-later": lambda root: made_up_pc.desktop(root, "1002:6986", "Polaris 12 [Radeon Example]"),
         "real-graphics": lambda root: made_up_pc.desktop(root, "10de:1184", "GK104 [GeForce GTX 770]", skylake=True),
         "real-not-yet": lambda root: made_up_pc.desktop(root, "10de:11c0", "GK106 [GeForce GTX 660]"),
         "real-other-chip": lambda root: made_up_pc.desktop(root, "1002:6fdf", "Polaris 20 XL [Radeon RX 580 2048SP]"),
-        "real-navi-24": lambda root: made_up_pc.desktop(root, "1002:743f", "Navi 24 [Radeon RX 6400/6500 XT/6500M]"),
+        "real-radeon-test": lambda root: made_up_pc.desktop(root, "1002:73df", "Navi 22 [Radeon RX 6700/6700 XT/6750 XT / 6800M/6850M XT]"),
         "real-opencore": lambda root: made_up_pc.desktop(root, seller="Acidanthera"),
         "real-three": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]", third=True),
         "real-many": lambda root: made_up_pc.desktop(root, "1002:73a5", "Navi 21 [Radeon RX 6950 XT]"),
@@ -5060,7 +5070,7 @@ def mac_files(a):
     a.on("repair")
     fits_window(a, "windows")
     a.press("Change the Files...", "sheet")
-    a.expect("the question names the drive", "/It goes on the drive with macOS/.test(text('.panel'))", "the question before a change of the drive")
+    a.expect("the question names the drive", "/It goes on WD Blue SN570/.test(text('.panel'))", "the question before a change of the drive")
     a.press("Change the Files")
     a.wait("text('.head h2') === 'The change is ready. Start with it'", 20)
     a.check("OpenCore puts itself in front, on the drive", config(efi)["Misc"]["Boot"]["LauncherOption"] == "Full" and config(efi)["UEFI"]["Quirks"]["RequestBootVarRouting"] is True and files_of(stick) == on_stick_first)
@@ -5536,7 +5546,7 @@ def real_tell(a):
     a.check("a network address is taken out, and nothing else can be put into the address", form.get("last") == "en0 [taken out] <b>&title=x" and form.get("title", "").startswith("[PC] "), form)
 
 
-SCENARIOS = {f.__name__.replace("_", "-"): f for f in (tell, real_tell, mac, mac_files, mac_repairs, mac_sleep, mac_agent, real_light_sleep, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_known, real_ports_many, real_ports_by_hand, real_ports_old_files, real_ports_closing, real_ports_two_controllers, real_ports_unknown, real_blocked, real_other_chip, real_navi_24, real_opencore, real_later, real_not_yet, real_many, real_three, real_bluetooth, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_seen, real_return, real_again, real_bios, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
+SCENARIOS = {f.__name__.replace("_", "-"): f for f in (tell, real_tell, mac, mac_files, mac_repairs, mac_sleep, mac_agent, real_light_sleep, happy, layout, after_installing, erase, windows_drive, onechange, held, keyboard, blocked, memory, opened, real_desktop, real_build, real_ports, real_ports_known, real_ports_many, real_ports_by_hand, real_ports_old_files, real_ports_closing, real_ports_two_controllers, real_ports_unknown, real_blocked, real_other_chip, real_radeon_test, real_opencore, real_later, real_not_yet, real_many, real_three, real_bluetooth, real_missing, real_raid, real_questions, real_cores, real_stick, real_offline, real_stick_choice, real_settings, real_two_sticks, real_no_way_around, real_quick_hands, real_editor, real_editor_stick, real_editor_care, real_editor_damaged, real_editor_folder, real_editor_update, real_graphics, guide_install, real_stick_faults, real_stick_stops, real_by_hand, real_gone, no_check, this_pc, real_why, real_seen, real_return, real_again, real_bios, real_tower, real_laptop, real_laptop_new, real_two_chips, real_report, real_laptop_screen, setup_window)}
 
 
 def run(name, out, binary):

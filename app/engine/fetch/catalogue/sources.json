@@ -52,6 +52,10 @@
             "output": "ResetNvramEntry.efi"
           },
           {
+            "source": "X64/EFI/OC/Tools/OpenShell.efi",
+            "output": "OpenShell.efi"
+          },
+          {
             "source": "Utilities/ocvalidate/ocvalidate.linux",
             "output": "ocvalidate"
           },
@@ -111,6 +115,10 @@
           {
             "source": "X64/EFI/OC/Drivers/ResetNvramEntry.efi",
             "output": "ResetNvramEntry.efi"
+          },
+          {
+            "source": "X64/EFI/OC/Tools/OpenShell.efi",
+            "output": "OpenShell.efi"
           },
           {
             "source": "Utilities/ocvalidate/ocvalidate.linux",
@@ -1742,6 +1750,13 @@
       "take": {"kind": "zip", "files": [{"source": "NootedRed.kext", "output": "NootedRed.kext", "identifier": "org.ChefKiss.NootedRed"}]},
       "licence": {"spdx": null, "textUrl": "https://github.com/ChefKissInc/NootedRed/blob/v0.8.10/LICENSE", "mayMirror": false, "notice": "Thou Shalt Not Profit License 1.5. Not for commercial use."},
       "notes": ["From the release that came with the Thou Shalt Not Profit License 1.5. The author changed the licence on 10 October 2026, and the new one forbids any use with artificial intelligence. So never take a newer version without reading its licence."]
+    },
+    {
+      "id": "hackbookradeon", "displayName": "HackbookRadeon", "version": "0.2.2",
+      "from": {"kind": "release", "repo": "aalmamunsikder/hackbook-radeon", "tag": "v0.2.2", "asset": "HackbookRadeon-0.2.2-RELEASE.zip"},
+      "take": {"kind": "zip", "files": [{"source": "HackbookRadeon.kext", "output": "HackbookRadeon.kext", "identifier": "io.github.gethackbook.radeon"}]},
+      "licence": {"spdx": "BSD-3-Clause", "textUrl": "https://github.com/aalmamunsikder/hackbook-radeon/blob/v0.2.2/LICENSE", "mayMirror": false, "notice": "Holds unchanged firmware of AMD, with its licence in the kext."},
+      "notes": ["Our own driver for the Radeon RX 6000 cards that Apple left out. Only for macOS Sequoia. No real card has run it yet."]
     },
     {
       "id": "forgedinvariant", "displayName": "ForgedInvariant", "version": "1.5.0",

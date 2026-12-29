@@ -65,6 +65,7 @@ The guide lists the BIOS settings for your PC. The same guide is on the stick as
 
 1. Change the BIOS settings. **Restart into the BIOS...** brings you right there, if your PC allows it. If not, Hackbook shows the key to press. Take a photo of each setting before you change it.
 2. Start the PC from the stick: turn it on and tap the key for the list of drives again and again, until the list appears. The guide names the key for your PC if Hackbook knows its maker. Often it is F12, F11, F9, F8 or Esc. Choose the stick, and then the macOS installer.
+   If you had to turn off RAID or Intel VMD, Windows may not start with the new setting. So start from the stick right after you save the BIOS, and don't go back to Windows in between.
 3. In Disk Utility, choose **View**, then **Show All Devices**, so that you see every drive. Erase **only** the one for macOS. Compare the name and the size with the drive that you chose in step 2 of this page. If you are not sure, stop and turn the PC off: nothing is lost until you erase. It is safest to unplug the other drives before, if you can.
 4. Install. The PC restarts a few times. Each time, choose the stick again. In the menu, take **macOS Installer**, and when it is gone, **macOS**. Hackbook's menu has usually chosen the right one already, so you only press Enter. Don't take **Install macOS** again.
 

@@ -41,11 +41,16 @@ fn a_card_without_an_id_leaves_the_picture_to_another_device() {
     assert_eq!(listed.gpu.display, card());
 }
 
-/// Navi 22 needs a driver that Hackbook can't use. With another device in the PC, it must not cost any version.
+/// Navi 22 has only our own driver, which no real card has run yet. So the other device in the PC shows the picture, and
+/// the person can choose the card.
 #[test]
-fn a_device_that_nobody_can_set_up_leaves_the_picture_to_another_one() {
+fn a_card_with_our_test_driver_leaves_the_picture_to_another_one() {
     let alder = Pc::desktop(C::AlderLakeS, "Intel Core i5-12400").igpu("8086-4692").card("1002-73DF");
     let apu = Pc::desktop(C::Cezanne, "AMD Ryzen 7 5700G").igpu("1002-1638").card("1002-73DF");
+    let mut chosen = alder.clone();
+    chosen.0.chosen_display = Some(card());
+    let shows = |release| chosen.assess().release(release).unwrap().gpu_plan.as_ref().unwrap().display.clone();
+    assert_eq!((shows(Sequoia), shows(Sonoma)), (card(), igpu()));
     for pc in [alder, apu] {
         let (display, other) = (igpu(), card());
         let report = pc.assess();

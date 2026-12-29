@@ -203,8 +203,12 @@ pub fn look(programs: &dyn Programs) -> Seen {
         rest,
         missed,
         hibernation: hibernation(programs),
+        started: place.as_ref().and_then(|uuid| read::disk_with(&disks?, uuid)).and_then(|disk| {
+            let own = home.as_ref().and_then(|partition| read::whole_disk(partition)) == Some(disk.clone());
+            // As in [`disks::areas`]: the drive with macOS is no stick, also on a cable.
+            drive_of(&disk).map(|drive| Drive { usb: drive.usb && !own, ..drive })
+        }),
         home: home.and_then(|partition| drive_of(&read::whole_disk(&partition)?)),
-        started: place.as_ref().and_then(|uuid| read::disk_with(&disks?, uuid)).and_then(|disk| drive_of(&disk)),
         place,
         booted: text("/usr/sbin/sysctl", &["-n", "kern.boottime"]).and_then(|line| read::boot_time(&line)),
         offset: text("/bin/date", &["+%z"]).and_then(|line| read::offset(&line)),

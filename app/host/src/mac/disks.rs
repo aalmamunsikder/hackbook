@@ -33,8 +33,11 @@ pub fn areas(programs: &dyn Programs) -> Vec<Area> {
         if !part.efi && !open {
             return None;
         }
-        let drive = read::drive(&info(&disk)?)?;
-        Some(Area { home: home.as_ref() == Some(&disk), started: started.as_ref().is_some_and(|uuid| uuid.eq_ignore_ascii_case(&part.uuid)), partition: part.id, uuid: part.uuid, folder: part.folder, drive })
+        let mut drive = read::drive(&info(&disk)?)?;
+        let home = home.as_ref() == Some(&disk);
+        // A drive on a cable that has macOS itself is no rescue stick. It is the drive of this PC.
+        drive.usb &= !home;
+        Some(Area { home, started: started.as_ref().is_some_and(|uuid| uuid.eq_ignore_ascii_case(&part.uuid)), partition: part.id, uuid: part.uuid, folder: part.folder, drive })
     }).collect();
     found.sort_by_key(|area| (!area.started, !area.home, area.drive.usb));
     found

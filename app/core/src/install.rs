@@ -2,14 +2,14 @@
 //! rules or from the finished files. What nobody could find out is said as open.
 
 use crate::advice::Advice;
-use crate::drives::{name, size};
+use crate::drives::{name, names, size, LINUX, WINDOWS};
 use crate::graphics::Driver;
-use crate::guide::{has_os_type, how_to_open, keys_for, line, other_list_keys, save, secure_boot, trouble, way, Guide, Keys, Line, Way, ERASED, SECURE_BOOT};
+use crate::guide::{THINKPAD, has_os_type, how_to_open, keys_for, line, other_list_keys, save, save_and_start, secure_boot, trouble, way, Guide, Keys, Line, Way, ERASED, SECURE_BOOT};
 use crate::pc::{data, mac, Pc};
 use crate::rows::{NO_INTERNET, OLD_SOUND, WIFI};
 use crate::versions::Release;
 use hackbook_data::PciGroup;
-use hackbook_types::{DeviceCategory, Drive, GpuKind, GpuVendor, Message, NetKind, SecureBoot, StorageMode, Tri};
+use hackbook_types::{DeviceCategory, Drive, GpuKind, GpuVendor, Message, NetKind, Origin, SecureBoot, StorageMode, Tri};
 
 /// These hide a drive from macOS, and Windows needs them as they were.
 pub(crate) const SATA: &str = "SATA mode";
@@ -36,19 +36,26 @@ impl Pc {
         let drives = &self.profile().drives;
         let target = drives.iter().find(|d| d.key.as_str() == drive).ok_or("That drive is not in this PC.")?;
         let others: Vec<&Drive> = drives.iter().filter(|d| d.key != target.key).collect();
+        let must = self.must(target, &advice.bios.must);
+        let mut way = self.way_into_the_bios().0;
+        way.direct = must.iter().any(|line| [SATA, VMD].contains(&line.title.as_str()));
+        if way.direct {
+            way.save = save_and_start(&way);
+        }
         Ok(Guide {
-            must: self.must(target, &advice.bios.must),
+            must,
             good: advice.bios.check.clone(),
             trouble: self.trouble(release, target, advice),
-            save: save(),
+            save: if way.direct { way.save.clone() } else { save() },
             install: self.install(release, target, &others, whole),
             after: self.after(release, target, &others, advice),
             target: full(target),
-            keep: others.iter().map(|d| line(full(d), why_keep(d), None)).collect(),
+            keep: others.iter().map(|d| line(full(d), self.why_keep(d, target), None)).collect(),
             undo: self.undo(target),
             bios: self.how_to_open(),
             key: self.windows_key(),
-            way: Some(self.way_into_the_bios().0),
+            way: Some(way),
+            gone: target.holds_running_os == Tri::Yes,
         })
     }
 
@@ -89,8 +96,10 @@ impl Pc {
 
     /// Some laptops name the maker of the board, and nobody knows it.
     fn keys(&self) -> Option<Keys> {
-        let system = self.profile().board.system_manufacturer.clone().unwrap_or_default();
-        [self.maker(), system].iter().find_map(|maker| keys_for(maker, self.is_laptop()))
+        let board = &self.profile().board;
+        let system = board.system_manufacturer.clone().unwrap_or_default();
+        let thinkpad = if board.display_name.contains(THINKPAD) { THINKPAD.to_owned() } else { String::new() };
+        [thinkpad, self.maker(), system].iter().find_map(|maker| keys_for(maker, self.is_laptop()))
     }
 
     pub(crate) fn how_to_open(&self) -> String {
@@ -163,6 +172,11 @@ impl Pc {
     /// The installer can't use any network of this PC, as far as we know.
     pub fn needs_adapter(&self, release: Release) -> bool {
         self.problem_of(release, &NO_INTERNET).is_some_and(|problem| problem.key.as_str() != "compat.release.internetNotSure")
+    }
+
+    /// Without a cable that works in the installer, a stick with all of macOS is the surer way. Wi-Fi often goes wrong there.
+    pub fn better_offline(&self, release: Release) -> bool {
+        !self.installs_with(NetKind::Ethernet, release)
     }
 
     /// The installer gets most of macOS from Apple, so this comes first.
@@ -254,9 +268,16 @@ impl Pc {
 
     fn after(&self, release: Release, target: &Drive, others: &[&Drive], advice: &Advice) -> Vec<Line> {
         let key = self.start_key();
+        let needs = self.plan(mac(release), &target.key).ok().map(|(plan, _)| plan.needs);
+        let driver = needs.and_then(|needs| Driver::of(&needs, mac(release)));
+        // OpenCore Legacy Patcher refuses a system in which a loaded update waits (its FAQ, "SystemVersion.plist build version mismatch").
+        let loaded = match driver {
+            Some(Driver::Patches { .. }) => "For updates, turn off the automatic download too, because a downloaded update gets in the way of the repair for your graphics.",
+            _ => "For updates, choose Only Download Automatically.",
+        };
         let mut after = vec![
             line("Keep the USB stick in this PC", format!("To start macOS, tap {key}, choose the stick, and then macOS.{}", self.slow_start(target)), None),
-            line("Skip three things at first", "Choose Set Up Later for the Apple Account, and leave FileVault off. For updates, choose Only Download Automatically.", None),
+            line("Skip three things at first", format!("Choose Set Up Later for the Apple Account, and leave FileVault off. {loaded}"), None),
         ];
         if !others.is_empty() {
             after.push(line(
@@ -273,21 +294,45 @@ impl Pc {
             self.told(release, &WIFI)
         });
         after.extend(self.told(release, &["compat.release.tahoeSound", "compat.release.tahoeSoundPatched", OLD_SOUND]));
-        let needs = self.plan(mac(release), &target.key).ok().map(|(plan, _)| plan.needs);
-        let driver = needs.and_then(|needs| Driver::of(&needs, mac(release)));
+        if release == Release::Tahoe {
+            // Several reports in github.com/acidanthera/bugtracker/issues/2499.
+            after.push(line("Look at FileVault again after you sign in", "Tahoe can turn it on by itself with an Apple Account, and then the start may refuse the right password. In System Settings, open Privacy & Security and turn FileVault off.", None));
+        }
         after.extend(driver.into_iter().flat_map(Driver::steps));
         after.push(updates(release));
         after.push(line("Start macOS without the stick", "Once everything works, open the file Start without the stick on the stick.", None));
-        let holds = |is: &dyn Fn(&Drive) -> bool| others.iter().any(|d| is(d));
-        let system = if holds(&|d| d.holds_windows == Tri::Yes) {
-            Some(("Going back to Windows", "Windows"))
-        } else if holds(&|d| d.holds_running_os == Tri::Yes) {
-            Some(("Going back to the system you use now", "the drive with it"))
-        } else {
-            None
+        let stays = |is: &dyn Fn(&Drive) -> bool| others.iter().any(|d| is(d));
+        let windows = stays(&|d| d.holds_windows == Tri::Yes);
+        // The running system can be the Windows from above.
+        let running = stays(&|d| d.holds_running_os == Tri::Yes && !(windows && self.profile().collection.origin == Origin::LiveWindows));
+        let system = match (windows, running) {
+            (true, true) => Some(("Going back to Windows or the system you use now", "Windows or the drive with your system")),
+            (true, false) => Some(("Going back to Windows", WINDOWS)),
+            (false, true) => Some(("Going back to the system you use now", "the drive with it")),
+            (false, false) => None,
         };
         after.extend(system.map(|(title, what)| line(title, format!("{}Restart, tap {key} and choose {what} from the list.", change_back(advice)), None)));
         after
+    }
+
+    fn why_keep(&self, drive: &Drive, target: &Drive) -> String {
+        let systems = self.systems_on(drive);
+        let what = match (systems.is_empty(), drive.holds_running_os) {
+            (false, Tri::Yes) => format!("It holds the system you use now, {} and your files.", systems.join(", ")),
+            (false, _) => format!("It holds {} and your files.", names(&systems)),
+            (true, Tri::Yes) => "It holds the system you use now.".into(),
+            (true, _) if drive.holds_windows == Tri::Unknown || drive.holds_running_os == Tri::Unknown => "We could not see what is on it.".into(),
+            (true, _) => "Its files stay as they are.".into(),
+        };
+        let lost = self.starts_from(target);
+        let hit = drive.has_start_area == Tri::No && ((lost.contains(&WINDOWS) && drive.holds_windows == Tri::Yes) || (lost.contains(&LINUX) && drive.holds_running_os == Tri::Yes));
+        if hit { format!("{what} But it starts from the drive that you erase, so it needs a repair afterwards.") } else { what }
+    }
+
+    /// Beside the one that runs now.
+    pub(crate) fn other_system(&self) -> Option<&'static str> {
+        let known = self.profile().drives.iter().flat_map(|d| self.systems_on(d)).collect::<Vec<_>>();
+        [WINDOWS, LINUX].into_iter().find(|name| known.contains(name))
     }
 
     /// macOS cleans up these drives while it starts, and they take long for it.
@@ -298,10 +343,18 @@ impl Pc {
     }
 
     fn undo(&self, target: &Drive) -> String {
-        let lost = match (target.holds_windows, target.holds_running_os) {
-            (Tri::Yes, _) => "After you erase it, Windows and everything else on that drive is gone.",
-            (_, Tri::Yes) => "After you erase it, the system you use now and everything else on that drive is gone.",
-            _ => "After you erase it, everything that was on that drive is gone.",
+        // The system that runs now can be the Windows that is on this drive.
+        let runs_windows = target.holds_windows == Tri::Yes && self.profile().collection.origin == Origin::LiveWindows;
+        let mut gone = self.systems_on(target);
+        match target.holds_running_os {
+            Tri::Yes if runs_windows => gone.insert(0, WINDOWS),
+            Tri::Yes => gone.push("the system you use now"),
+            _ => {}
+        }
+        let lost = if gone.is_empty() {
+            "After you erase it, everything that was on that drive is gone.".to_owned()
+        } else {
+            format!("After you erase it, {} and everything else on that drive is gone.", gone.join(", "))
         };
         let key = match self.windows() {
             Tri::Yes => " If Windows asks for a key, type your recovery key.",
@@ -323,15 +376,6 @@ pub(crate) fn from_the_stick(os: &str) -> [Line; 2] {
             None,
         ),
     ]
-}
-
-fn why_keep(drive: &Drive) -> &'static str {
-    match (drive.holds_windows, drive.holds_running_os) {
-        (Tri::Yes, _) => "It holds Windows and your files.",
-        (_, Tri::Yes) => "It holds the system you use now.",
-        (Tri::Unknown, _) | (_, Tri::Unknown) => "We could not see what is on it.",
-        (Tri::No, Tri::No) => "Its files stay as they are.",
-    }
 }
 
 fn updates(release: Release) -> Line {

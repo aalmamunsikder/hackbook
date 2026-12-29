@@ -26,7 +26,7 @@ fn help() -> String {
             text += &format!("  {:<18}{}\n", shown(tool.name), tool.title);
         }
     }
-    text + "\nTo connect an AI agent, give the full path of this program:\n  Claude    claude mcp add --scope user hackbook -- hackbook-cli mcp\n  ChatGPT   codex mcp add hackbook -- hackbook-cli mcp\n"
+    text + "\nTo connect an AI agent, give the full path of this program:\n  Claude    claude mcp add --scope user hackbook -- hackbook-cli mcp\n  ChatGPT   codex mcp add hackbook -- hackbook-cli mcp\n  OpenCode  opencode mcp add hackbook --global -- hackbook-cli mcp\n"
 }
 
 fn help_of(tool: &Tool) -> String {

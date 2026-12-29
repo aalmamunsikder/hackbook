@@ -50,7 +50,7 @@ body:
     attributes: { label: Tried so far, description: Only if it stopped, placeholder: Another USB socket }
   - type: input
     id: hackbook
-    attributes: { label: Hackbook, description: "The version, from Settings", placeholder: 1.5.0 }
+    attributes: { label: Hackbook, description: "The version, from Settings", placeholder: 1.5.1 }
   - type: textarea
     id: changed
     attributes: { label: "Did you change something by hand?", description: A driver or setting that you had to add helps us most }

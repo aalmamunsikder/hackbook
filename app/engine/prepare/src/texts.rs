@@ -522,12 +522,6 @@ pub const TEXTS: &[Text] = &[
         "Go back and choose another way to get online, for example a USB network adapter made for Mac.",
     ),
     t(
-        "kexts.gpuDriverNotYet",
-        "Your graphics need a driver that Hackbook does not have yet",
-        "macOS might run on this PC, but without this driver {device} would not show a usable picture.",
-        "Choose another macOS, or look for a newer version of Hackbook later.",
-    ),
-    t(
         "kexts.surfaceUntried",
         "A Surface is an experiment",
         "One driver runs its keyboard, touchpad, battery and buttons. Its author names Surface Pro 4 to 7, Laptop 1 to 3, Laptop Go and Book 2 and 3. The cameras do not work.",
@@ -1026,8 +1020,8 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "kexts.tahoeAmdGraphics",
-        "Radeon graphics can crash in Tahoe",
-        "Some PCs with a Radeon card crash while macOS Tahoe starts. {device} may be affected.",
+        "Radeon graphics can still have problems in Tahoe",
+        "The drivers that Hackbook adds repair a known crash at the start of macOS Tahoe. On some PCs, {device} may still show no picture.",
         "macOS Sequoia is the safer choice.",
     ),
     t(
@@ -1225,8 +1219,8 @@ pub const TEXTS: &[Text] = &[
     ),
     t(
         "config.naviOnTahoe",
-        "Your Radeon card can have problems in Tahoe",
-        "Some cards of this kind show no picture or crash in macOS Tahoe.",
+        "Radeon graphics can still have problems in Tahoe",
+        "The drivers that Hackbook adds repair a known crash at the start of macOS Tahoe. On some PCs, {device} may still show no picture.",
         "macOS Sequoia is the safer choice.",
     ),
     t(
@@ -1360,6 +1354,12 @@ pub const TEXTS: &[Text] = &[
         "config.change.noStartText",
         "No white text",
         "Starts macOS without the white text. This helps with some Radeon cards.",
+        "",
+    ),
+    t(
+        "config.change.plainRadeon",
+        "A plain picture, without the Radeon driver",
+        "Starts macOS without the test driver for your card. The picture is slow, but you can finish the installation and get to your files.",
         "",
     ),
     t(

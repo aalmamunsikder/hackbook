@@ -78,8 +78,8 @@ impl Bench {
     fn about(&self, system: Option<&System>, pc: Option<&Pc>, release: Release) -> Result<AboutMacos, String> {
         let catalogue = pc::catalogue().ok_or("Hackbook's own list of downloads can't be read.")?;
         let (here, whole) = system.map(|system| system.macos_here(release)).unwrap_or_default();
-        let no_network = pc.is_some_and(|pc| pc.needs_adapter(release));
-        Ok(AboutMacos { notice: macos::notice(release, catalogue, here, whole, no_network), agreed: self.agreed.load(Ordering::SeqCst) })
+        let [no_network, offline] = pc.map(|pc| [pc.needs_adapter(release), pc.better_offline(release)]).unwrap_or_default();
+        Ok(AboutMacos { notice: macos::notice(release, catalogue, here, whole, no_network, offline), agreed: self.agreed.load(Ordering::SeqCst) })
     }
 
     /// Checks macOS on this PC or downloads it, and keeps it for the stick.
@@ -180,11 +180,11 @@ fn work(place: &Place, system: &System, order: Order<'_>, show: &dyn Fn(hackbook
     let (drive, size) = place.desk.page().ok().and_then(|page| page.list.into_iter().find(|entry| entry.id == order.id)).map(|entry| (entry.name, entry.size)).unwrap_or_default();
     let result = stick::write(&place.desk, order, &files, show, stop, &began);
     // The old files can be on it after a repair, and then it is no installer for this choice.
-    let is_new = matches!(&result, Ok(done) if done.older.is_none());
-    if is_new {
-        let (pc, key, laptop) = &place.pc;
-        let made_at = RealHost.now();
-        why::made_installer(&system.folders, Installer { build: place.build.info.id.clone(), release: place.of.1, pc: pc.clone(), drive, size, key: key.map(str::to_owned), laptop: *laptop, made_at, runs: false, whole: place.macos.whole.is_some() });
+    let new = result.as_ref().ok().filter(|done| done.older.is_none());
+    let is_new = new.is_some();
+    if let Some(done) = new {
+        // Also after an update of a stick for a macOS that runs already: nobody knows yet if it starts with the new files.
+        remember(system, &place.build, place.of.1, &place.pc, (drive, size), done.whole);
     }
     // The last checks come after `began`, and they can refuse without a change.
     let untouched = matches!(&result, Err(failure) if failure.stick == Some(hackbook_usb::StickState::NothingChanged));
@@ -197,6 +197,11 @@ fn work(place: &Place, system: &System, order: Order<'_>, show: &dyn Fn(hackbook
         note.end();
     }
     result
+}
+
+/// For the question after a restart: "Did macOS start?"
+fn remember(system: &System, build: &FinishedBuild, release: Release, (pc, key, laptop): &(String, Option<&'static str>, bool), (drive, size): (String, String), whole: bool) {
+    why::made_installer(&system.folders, Installer { build: build.info.id.clone(), release, pc: pc.clone(), drive, size, key: key.map(str::to_owned), laptop: *laptop, made_at: RealHost.now(), runs: false, whole });
 }
 
 /// How the job ended, for the page. With older files on the stick it does not go on to the guide.
@@ -285,6 +290,18 @@ pub async fn wait_for_sticks(bench: Shared<'_>) -> Result<Option<Page>, String> 
 #[tauri::command]
 pub fn close_sticks(bench: Shared<'_>) {
     bench.close();
+}
+
+/// The person has made the stick without Hackbook and says that it is ready. The next start asks how it went, as always.
+#[tauri::command(async)]
+pub fn made_by_hand(pcs: State<Pcs>, pc: usize, release: Release, drive: &str) -> Result<(), Failure> {
+    let of_ours = |words: String| Failure::new(FailureKind::Other, "Something went wrong on our side", words);
+    let source = pcs.get(pc).map_err(of_ours)?;
+    let pc = real(&source).map_err(of_ours)?;
+    let system = System::of_this_computer()?;
+    let ready = system.ready(pc, release, drive)?;
+    remember(&system, &ready.build, release, &(pc.view().report.pc, pc.list_key(), pc.is_laptop()), ("a USB stick".into(), String::new()), false);
+    Ok(())
 }
 
 /// The numbers of real sticks are digits. The made-up ones have names.

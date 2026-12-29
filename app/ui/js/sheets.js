@@ -140,12 +140,15 @@ const AGENTS = {
   chatgpt: ["ChatGPT", "art/brands/chatgpt.png", [
     ["ChatGPT app", "Open Settings, MCP servers, Add server. Choose STDIO, name it hackbook and enter this command. It can't work on the ChatGPT website.", "command"],
     ["Codex", "Or enter this in a terminal. It counts for the ChatGPT app too.", "codex"]]],
+  opencode: ["OpenCode", null, [
+    ["In a terminal", "Enter this. It counts for the OpenCode app too. Then start OpenCode again.", "opencode"],
+    ["Only the app", "Add this to the file .config/opencode/opencode.json in your home folder.", "opencode_json"]]],
   others: ["Other agents", null, [
     ["In its settings", "Look for MCP servers and add a local one (STDIO) with this command. If the agent has no MCP but can use a terminal, tell it to run the program with --help.", "command"],
     ["In its settings file", "Many agents keep their MCP servers in a JSON file. Add this to it, and start the agent again.", "json"]]],
 };
 
-/** How Claude, ChatGPT and other agents get to the same tools that this window uses. */
+/** How Claude, ChatGPT, OpenCode and other agents get to the same tools that this window uses. */
 export async function connectAgent(app) {
   const texts = await core.forAgents().catch(() => null), { mac } = app.state;
   const steps = (id, list) => `<div class="part" id="how-${id}">${list.map(([title, how, key]) => `<h3 id="${id}-${key}">${title}</h3><p class="how">${how}</p>
@@ -463,7 +466,7 @@ const ANSWERS = [
   ["Can I install without internet?", "Yes, from macOS Big Sur on. After the startup files are finished, choose Without internet. All of macOS then goes on the USB stick, which has to have 16 or 32 GB."],
   ["Do I always need the USB stick?", "At first, yes. When macOS runs well, open the stick in macOS and double-click the file Start without the stick. It copies the startup files to the drive with macOS. If the file is not on your stick, build again and update the stick."],
   ["Can I go back to Windows?", "Yes, if macOS goes on a separate drive. Windows stays on its own drive, and the guide shows how to undo the settings you changed. If you erase the drive with Windows on it, you have to install Windows again."],
-  ["Can an AI agent help me?", "Yes. Claude, ChatGPT and other agents can read the start logs, find out why macOS does not start and repair the startup files. Choose Settings, then Set Up next to AI agents."],
+  ["Can an AI agent help me?", "Yes. Claude, ChatGPT, OpenCode and other agents can read the start logs, find out why macOS does not start and repair the startup files. Choose Settings, then Set Up next to AI agents."],
   ["Is this allowed?", "Apple's licence allows macOS only on Apple computers, so going ahead is your own decision. Hackbook is not connected to Apple."],
 ];
 

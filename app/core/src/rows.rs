@@ -6,7 +6,7 @@ use crate::report::{Note, Part, PartKind, Tone};
 use crate::versions::Release;
 use crate::words::{listed, short, Question};
 use hackbook_types::{
-    AudioRole, DeviceCategory, DeviceKey, DeviceVerdict, DeepSleep, FormFactor, GpuKind, GpuRole, GraphicsDriver, Message, Need, NetKind, NetworkDevice, Stability, SupportCell, SupportPath, Tri,
+    AudioRole, DeviceCategory, DeviceKey, DeviceVerdict, DeepSleep, FormFactor, GpuKind, GpuRole, Message, NetKind, NetworkDevice, Stability, SupportCell, SupportPath, Tri,
 };
 use serde::Serialize;
 
@@ -122,7 +122,7 @@ impl Pc {
         };
         let mut part = self.device(PartKind::Gpu, "Graphics", short(&gpu.name), &gpu.key, main);
         // What to do with the screen matters more than the general words.
-        let about = ["compat.release.cableMove", "compat.release.plugMonitor", "compat.release.secondScreenDark", "compat.release.vgaOnly", "compat.release.rootPatch", "compat.release.driverPackage", "compat.release.slowGraphics", "compat.release.graphicsUntried", "compat.release.communityGraphics"];
+        let about = ["compat.release.cableMove", "compat.release.plugMonitor", "compat.release.secondScreenDark", "compat.release.vgaOnly", "compat.release.rootPatch", "compat.release.driverPackage", "compat.release.slowGraphics", "compat.release.graphicsUntried", "compat.release.radeonTest", "compat.release.communityGraphics"];
         if let Some(problem) = self.problem(main, &about) {
             part.note = note(self.says(problem, main));
         }
@@ -268,12 +268,6 @@ impl Pc {
         self.verdict_of(key, DeviceCategory::Graphics).is_some_and(|verdict| verdict.support.contains_key(&mac(release)))
     }
 
-    /// The only driver has a licence that forbids what Hackbook does.
-    fn has_closed_driver(&self, key: &DeviceKey, release: Release) -> bool {
-        let cell = self.verdict_of(key, DeviceCategory::Graphics).and_then(|verdict| verdict.support.get(&mac(release)));
-        cell.is_some_and(|cell| cell.needs.contains(&Need::GraphicsDriver(GraphicsDriver::NootRx)))
-    }
-
     fn has_built_in_screen(&self) -> bool {
         let profile = self.profile();
         profile.has_internal_panel.is_yes() || matches!(profile.form_factor.or_unknown(), FormFactor::Laptop | FormFactor::Tablet | FormFactor::AllInOne)
@@ -307,7 +301,7 @@ impl Pc {
         };
         // A card that macOS could use in this version, but leaves alone, has its own reason.
         let (able, not): (Vec<_>, Vec<_>) = self.profile().gpus.iter().filter(off).partition(|gpu| self.could_show(&gpu.key, release));
-        let called = |gpu: &&hackbook_types::Gpu| format!("the {}", short(&gpu.name));
+        let called = |gpu: &&hackbook_types::Gpu| if gpu.name.trim().is_empty() { "the graphics card".to_owned() } else { format!("the {}", short(&gpu.name)) };
         names.extend(not.iter().map(called));
         let off: Vec<String> = able.iter().map(called).collect();
         let mut body = Vec::new();
@@ -316,11 +310,9 @@ impl Pc {
         }
         if !off.is_empty() {
             let stays = if off.len() == 1 { "stays" } else { "stay" };
-            let shows = self.display(main).map(|gpu| short(&gpu.name)).unwrap_or_default();
+            let shows = self.display(main).map(|gpu| short(&gpu.name)).filter(|name| !name.is_empty()).unwrap_or_else(|| "other graphics".into());
             let why = if self.displays.len() > 1 {
                 format!("because macOS uses the {shows} for the screen.")
-            } else if able.iter().all(|gpu| self.has_closed_driver(&gpu.key, release)) {
-                format!("because the licence of {} driver does not let Hackbook use it. macOS uses the {shows} for the screen.", if off.len() == 1 { "its" } else { "their" })
             } else if self.has_built_in_screen() {
                 format!("because the built-in screen hangs on the {shows}, and macOS can't switch between the two.")
             } else {

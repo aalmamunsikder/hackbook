@@ -308,7 +308,8 @@ export const write = working({
   after: ({ state: { result } }) => (result ? [result.title, result.body] : ["Your USB stick is ready", "Every file was read back and checked."]),
   picture: ({ state }) => usbStick(stickTone(state.look)),
   rest: ({ state }) => [state.look.name, state.look.size],
-  extra: ({ state, state: { pc, written, result } }) => (written && result?.notes.length ? result.notes.map((n, i) => ({ ...n, caution: !result.released && !i }))
+  extra: (app, { state, state: { pc, written, result } } = app) => (written && result?.notes.length ? result.notes.map((n, i) => ({ ...n, caution: !result.released && !i }))
+    : state.order.how !== "erase" ? [{ glyph: "shield", title: `${called(state, "The rest of the stick stays")}`, body: `The installer and your files on it are not changed.${app.runs() ? " Start macOS once with the new files, and then open Start without the stick on it, so that the drive has them too." : ""}` }]
     : state.gotWhole ? [{ glyph: "shield", title: "No internet needed to install", body: `All of macOS goes on ${called(state, "the stick")}. This takes longer than usual, and longer still on an older stick.` }]
     : [{ glyph: "cable", title: "You need internet to install", body: `${called(state, "The stick starts")} the installation. The full macOS is downloaded from Apple while it installs${pc.demo ? ", so keep the network cable connected." : ". The guide says how to connect this PC."}` }]),
   start: ({ state }, on) => core.write(state.look.id, state.order, state.look.external ? (event) => on(JSON.parse(called(state, JSON.stringify(event)))) : on),

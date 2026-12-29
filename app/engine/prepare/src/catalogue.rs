@@ -11,8 +11,8 @@ use crate::run::Step;
 
 const INFO_PLIST: &str = "Contents/Info.plist";
 /// Parts of OpenCore. They must have its version, so they never come from anywhere else.
-const OPENCORE_FILES: [&str; 6] =
-    ["BOOTx64.efi", "OpenCore.efi", "OpenRuntime.efi", "OpenCanopy.efi", "OpenHfsPlus.efi", "ResetNvramEntry.efi"];
+const OPENCORE_FILES: [&str; 7] =
+    ["BOOTx64.efi", "OpenCore.efi", "OpenRuntime.efi", "OpenCanopy.efi", "OpenHfsPlus.efi", "ResetNvramEntry.efi", "OpenShell.efi"];
 
 /// The catalogue, and files that were compared with its hashes. Planning reads one small
 /// file at most: the kernel patches for AMD processors.

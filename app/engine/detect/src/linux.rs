@@ -20,7 +20,7 @@ pub(crate) use devices::{
     codec_role, is_hid, is_usb_host, is_usb_wifi, other_radio, pci_net_kind, readers, usb_controller, usb_radios, usb_sound, UsbDevice,
 };
 pub(crate) use pci::{maker_name, Node};
-pub(crate) use storage::{behind_vmd_or_raid, mode, windows_in, Part, EFI, JOINED};
+pub(crate) use storage::{behind_vmd_or_raid, linux_in, mode, start_area_in, windows_in, Part, EFI, JOINED};
 pub(crate) use system::{chipset, display_name, gpus};
 pub(crate) use tree::natural;
 pub(crate) use unplug::is_thunderbolt;

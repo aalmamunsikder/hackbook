@@ -79,6 +79,12 @@ pub struct Drive {
     /// It may hold Windows or a running system. The scan could not tell.
     #[serde(default)]
     pub unsure: bool,
+    /// "Windows", "Linux": what is known to be on it beside the system that is running now.
+    #[serde(default)]
+    pub systems: Vec<String>,
+    /// These are on another drive, but the PC starts them from this one.
+    #[serde(default)]
+    pub starts: Vec<String>,
     /// Something to know about this drive before macOS goes on it.
     #[serde(default)]
     pub note: Option<Note>,

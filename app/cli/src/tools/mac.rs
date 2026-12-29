@@ -322,8 +322,8 @@ fn said(home: &Home, view: &Repair) -> Value {
         let warning = if let Do::Hibernation { warning, .. } = &card.act { *warning } else { None };
         // Two buttons have only one word, and the page around them says the rest.
         let on = match card.button {
-            "Put on the Stick..." => Some("the USB stick"),
-            "Change the Files..." => Some("the drive with macOS"),
+            "Put on the Stick..." => Some(view.goes.as_ref().and_then(|goes| goes.name.clone()).map_or("the USB stick".to_owned(), |name| format!("the USB stick {name}"))),
+            "Change the Files..." => Some(view.goes.as_ref().and_then(|goes| goes.name.clone()).map_or("the drive with macOS".to_owned(), |name| format!("the drive {name}"))),
             _ => None,
         };
         json!({ "what": card.act.id(), "title": card.title, "text": card.text, "goes_on": on, "warning": warning, "by_the_person": place })

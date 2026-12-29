@@ -73,7 +73,7 @@ pub(crate) fn view<'a>(
         };
         let cells = match gpu.vendor() {
             GpuVendor::Intel => intel(gpu.id, family, kind, cpu, data),
-            GpuVendor::Amd => amd(gpu.id, family, cpu, data),
+            GpuVendor::Amd => amd(gpu.id, profile.pci_function(&gpu.key).and_then(|function| function.revision), family, cpu, data),
             GpuVendor::Nvidia => nvidia(gpu.id, family, data),
             GpuVendor::Other => None,
         };
@@ -176,9 +176,9 @@ pub(crate) fn is_other_chip(id: PciId) -> bool {
 
 /// The texts that say more about graphics than "no driver": a card with nearly the same name works, or volunteers work
 /// on a driver.
-pub const WHY_NEVER: [&str; 5] = [OTHER_CHIP, NAVI_24, RADEON_TOO_NEW, RADEON_NEWEST, VOLUNTEERS];
+pub const WHY_NEVER: [&str; 5] = [OTHER_CHIP, RADEON_OLD_PC, RADEON_TOO_NEW, RADEON_NEWEST, VOLUNTEERS];
 const OTHER_CHIP: &str = "compat.device.radeonOtherChip";
-const NAVI_24: &str = "compat.device.radeonNavi24";
+const RADEON_OLD_PC: &str = "compat.device.radeonNeedsNewerPc";
 const RADEON_TOO_NEW: &str = "compat.device.radeonTooNew";
 const RADEON_NEWEST: &str = "compat.device.radeonNewest";
 const VOLUNTEERS: &str = "compat.device.graphicsVolunteers";
@@ -196,14 +196,29 @@ pub(crate) fn why_never(view: &GpuView) -> Option<&'static str> {
     }
     match view.family {
         _ if is_other_chip(view.gpu.id) => Some(OTHER_CHIP),
-        F::Navi24 => Some(NAVI_24),
+        F::Navi22 | F::Navi24 => Some(RADEON_OLD_PC),
         F::Navi3x => Some(RADEON_TOO_NEW),
         F::Navi4x => Some(RADEON_NEWEST),
         _ => None,
     }
 }
 
-fn amd(id: PciId, family: GpuFamily, cpu: CpuFacts, data: &HardwareData) -> Option<Cells> {
+/// Radeon RX 6000 cards that Apple's drivers leave out, and that no other card's number helps.
+/// 73A1 is the Pro V620. Two cards share the number of the RX 6600 and differ only in the revision: the RX 6600 LE, whose
+/// board Apple's list lacks, and the RX 6750 GRE 10GB, which has the chip of the RX 6700. Source: our driver's check
+/// against Apple's code of 15.8.5 (github.com/aalmamunsikder/hackbook-radeon).
+fn left_out_by_apple(id: PciId, revision: Option<u8>, family: GpuFamily) -> bool {
+    matches!(family, GpuFamily::Navi22 | GpuFamily::Navi24)
+        || id.device == 0x73a1
+        || (id.device == 0x73ff && matches!(revision, Some(0xcf | 0xdf)))
+}
+
+/// The driver for them is new, and nobody has reported a picture on a real card yet. So anything else comes first.
+pub(crate) fn is_unproven(cell: &SupportCell) -> bool {
+    cell.needs.contains(&Need::GraphicsDriver(GraphicsDriver::HackbookRadeon))
+}
+
+fn amd(id: PciId, revision: Option<u8>, family: GpuFamily, cpu: CpuFacts, data: &HardwareData) -> Option<Cells> {
     use GpuFamily as F;
     match id.device {
         0x15d8 | 0x15dd | 0x15e7 | 0x1636 | 0x1638 | 0x164c => {
@@ -211,6 +226,12 @@ fn amd(id: PciId, family: GpuFamily, cpu: CpuFacts, data: &HardwareData) -> Opti
             return Some(cells.need(ALL, Need::GraphicsDriver(GraphicsDriver::NootedRed)));
         }
         _ if is_other_chip(id) => return Some(Cells::none()),
+        // The driver compares every place that it changes and was checked with 15.8.5 only. Apple's drivers of that
+        // version need AVX2.
+        _ if left_out_by_apple(id, revision, family) => {
+            let cells = if cpu.avx2.is_yes() { Cells::new("02.A5", Uncertain, &[(24..=24, KX)]) } else { Cells::none() };
+            return Some(cells.need(ALL, Need::GraphicsDriver(GraphicsDriver::HackbookRadeon)).minimum(15, 8, 5));
+        }
         _ => {}
     }
     // Ventura and newer drivers need AVX2. Sources disagree about the way around it.
@@ -227,10 +248,6 @@ fn amd(id: PciId, family: GpuFamily, cpu: CpuFacts, data: &HardwareData) -> Opti
         // Sources say nothing about Vega 12, so we do not either.
         F::Unknown | F::Vega12 => return None,
         F::Navi23 => native("02.A4", 21, Verified).minimum(12, 1, 0),
-        F::Navi22 => {
-            let last = if cpu.avx2.is_yes() { 25 } else { 21 };
-            Cells::new("02.A5", Uncertain, &[(21..=last, KC)]).need(ALL, Need::GraphicsDriver(GraphicsDriver::NootRx))
-        }
         F::Navi21 => native("02.A6", 20, Verified).minimum(11, 4, 0),
         F::Navi10 | F::Navi12 | F::Navi14 => native("02.A7", 19, Verified).minimum(10, 15, 1),
         F::Vega20 => native("02.A8", 18, Verified).minimum(10, 14, 5),
@@ -326,13 +343,10 @@ pub(crate) fn panel(profile: &HardwareProfile, gpus: &[GpuView], screen: Screen)
 }
 
 /// Nobody can make files that use one of these: some Lexa cards need another id, and we know none for them (05, DP-02).
-/// Navi 22 needs a driver whose licence forbids what Hackbook does. So any other device comes first, and this one is off
-/// beside it.
+/// So any other device comes first, and this one is off beside it.
 fn can_not_be_set_up(view: &GpuView, release: MacRelease) -> bool {
     let open = |cell: &SupportCell| cell.needs.contains(&Need::GpuIdentity) && cell.evidence == Uncertain;
-    let closed = |need: &Need| matches!(need, Need::GraphicsDriver(GraphicsDriver::NootRx));
-    let hopeless = |cell: &SupportCell| open(cell) || cell.needs.iter().any(closed);
-    view.gpu.vendor() == GpuVendor::Amd && view.cell(release).is_some_and(hopeless)
+    view.gpu.vendor() == GpuVendor::Amd && view.cell(release).is_some_and(open)
 }
 
 /// Higher shows the better picture in this release. Without a cell, it shows none.
@@ -345,7 +359,7 @@ fn rank(view: &GpuView, release: MacRelease) -> impl Ord {
     // Between two devices of the same tier, one that can use Metal shows the better picture,
     // also if the other one is a card.
     let metal = view.cell(release).is_some_and(|cell| !cell.renderer_limited);
-    (view.cell(release).map(|cell| (!can_not_be_set_up(view, release), tier(cell))), metal, discrete, view.has_monitor, std::cmp::Reverse(view.order))
+    (view.cell(release).map(|cell| (!can_not_be_set_up(view, release), !is_unproven(cell), tier(cell))), metal, discrete, view.has_monitor, std::cmp::Reverse(view.order))
 }
 
 /// More devices than any real PC has. A damaged report must not cost minutes.

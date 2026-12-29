@@ -291,12 +291,9 @@ fn follow(pc: &HardwareProfile, plan: &ResolvedPlan) -> Vec<String> {
 
 /// What compat calls possible although the app can't build it yet. Compat was asked to say so.
 /// Each of these ends in a plain message, never in a half finished stick.
-const NOT_YET: [&str; 5] = [
+const NOT_YET: [&str; 3] = [
     // Boards for high-end desktops and servers.
     "acpi.reason.highEndDesktop",
-    // The licence of NootRX forbids what Hackbook does.
-    "kexts.gpuDriverNotYet",
-    "config: NeedNotMet { need: GraphicsDriver(Noot",
     // Polaris 12 cards that no table lists, and Coffee Lake graphics other than UHD 630 on
     // High Sierra.
     "config: NoGraphicsIdentity",

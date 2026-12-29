@@ -232,6 +232,30 @@ fn graphics_that_need_a_driver_in_macos_bring_the_program_for_it() {
     }
 }
 
+/// A Radeon that Apple left out: our own driver in place of WhateverGreen, its log, and a way back to a plain picture.
+#[test]
+fn a_radeon_that_apple_left_out_gets_our_driver() {
+    let mut made_up = TestPc::intel_desktop();
+    made_up.profile.gpus.clear();
+    made_up.profile.monitors.clear();
+    made_up.profile.pci.retain(|function| !function.key.as_str().contains("0000:01:"));
+    made_up.graphics((1, 0, 0), GpuKind::Discrete, "1002-73DF");
+    let job = Job { release: Release::Sequoia, ..Job::new(made_up) };
+    for tries in [&[][..], &["plainRadeon"]] {
+        let made = job.run(tries).unwrap_or_else(|error| panic!("{tries:?}: {error:?}"));
+        let config = std::fs::read_to_string(made.folder.join("EFI/OC/config.plist")).unwrap();
+        let args = config.split_once("<key>boot-args</key>").unwrap().1.split_once("</").unwrap().0;
+        let has = |word: &str| args.split([' ', '>']).any(|own| own.trim() == word);
+        assert!(has("-radeondbg") && has("-radeonoff") == !tries.is_empty() && !args.contains("agdpmod") && !has("-radvesa"), "{args}");
+        let kext = |name: &str| made.folder.join("EFI/OC/Kexts").join(name).exists();
+        assert!(kext("HackbookRadeon.kext") && kext("Lilu.kext") && !kext("WhateverGreen.kext"));
+        let place = |name: &str| config.find(&format!("<string>{name}</string>")).unwrap_or_else(|| panic!("{name}"));
+        assert!(place("Lilu.kext") < place("HackbookRadeon.kext"));
+        // The driver reads the number of the real card.
+        assert!(!config.contains("<key>device-id</key>"));
+    }
+}
+
 #[test]
 fn the_page_holds_no_serial_number() {
     let job = Job::new(TestPc::intel_desktop());
@@ -327,6 +351,18 @@ fn raid_and_vmd_are_a_change_only_when_they_were_seen() {
     let vmd = bios(Some(StorageMode::Vmd));
     assert_eq!((titles(&vmd.must)[0], vmd.must[0].value.as_deref()), ("Intel VMD", Some("Set to Off")));
     assert!(vmd.must[0].detail.contains("Windows may stop starting"));
+}
+
+/// "Open Hackbook on this PC" helps nobody whose system is erased with it.
+#[test]
+fn the_page_says_where_hackbook_is_when_macos_does_not_start() {
+    for (running, there) in [(Tri::Yes, "put Hackbook on another computer before you begin"), (Tri::No, "open Hackbook on this PC")] {
+        let mut made_up = TestPc::intel_desktop();
+        made_up.profile.drives[0].holds_running_os = running;
+        let page = Job::page(&Job::new(made_up).run(&[]).unwrap());
+        assert!(page.contains(there), "{running:?}");
+        assert_eq!(page.contains("open Hackbook on this PC and choose Check"), running == Tri::No);
+    }
 }
 
 /// The report has no row for a camera, so it stands with the finished files.

@@ -82,9 +82,10 @@ fn t05_ryzen_with_navi_23() {
 }
 
 #[test]
-fn t06_navi_24_has_no_driver() {
+fn t06_navi_24_has_only_our_test_driver() {
     let pc = Pc::desktop(C::Vermeer, "AMD Ryzen 5 5600X").card("1002-743F");
-    let report = check("T6", &pc, "---------", None, Outcome::NotPossible);
+    check("T6", &pc, "-------X-", Some(Sequoia), Outcome::ExperimentalOnly);
+    let report = check("T6", &pc.no_avx2(), "---------", None, Outcome::NotPossible);
     assert_eq!(codes(&report), [BlockerCode::NoSupportedGpu]);
 }
 
@@ -101,7 +102,7 @@ fn t08_ryzen_apu_with_navi_22() {
         .igpu("1002-1638")
         .card("1002-73DF")
         .monitor(card(), Connector::Hdmi);
-    // Hackbook can't use the driver for the card, so the graphics in the processor take over everywhere.
+    // Our driver for the card is only a test, so the graphics in the processor take over everywhere.
     let report = check("T8", &pc, "--XXXXXXX", Some(Sonoma), Outcome::ExperimentalOnly);
     for release in [Catalina, BigSur, Monterey, Sequoia, Tahoe] {
         let plan = report.release(release).unwrap().gpu_plan.clone().unwrap();

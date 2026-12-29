@@ -8,7 +8,7 @@ use hackbook_core::make::{self, Failure, FailureKind, Made, Now, Order, Tools};
 use hackbook_core::{advice, pc, pc::Pc, pc::Question, versions::Release};
 use hackbook_build::{BuildFolder, Host, RealHost};
 use hackbook_fetch::{Cache, Catalogue, DiskSpace, FetchFailure, Fetcher, SystemClock, UreqHttp};
-use hackbook_host::{drive_mark, AdminTables, Folders, FoldersError, IdentityStore, LastFiles, PcKey, SettingsChecker};
+use hackbook_host::{drive_mark, drive_with, AdminTables, Folders, FoldersError, IdentityStore, LastFiles, PcKey, SettingsChecker};
 use hackbook_prepare::{AcpiTables, PcTables, PrepareError, Stop, TableFolder};
 use hackbook_ports::{Scan, UsbMap, Used};
 use hackbook_types::{PciAddress, Tri, UserError};
@@ -351,7 +351,7 @@ fn find_last(store: &IdentityStore, builds: &Path, pc: &Pc, wanted: Which<'_>, r
         Which::Of(release) => of(release),
     }?;
     let release = Release::PREFERRED.into_iter().find(|r| pc::mac(*r) == build.info.release)?;
-    let drive = pc.detection.profile.drives.iter().find(|d| drive_mark(d) == last.drive).map(|d| d.key.as_str().to_owned());
+    let drive = drive_with(&pc.detection.profile.drives, &last.drive).map(|d| d.key.as_str().to_owned());
     let old = Old { app: &build.info.app_version, opencore: &build.info.opencore_version, parts: &build.info.components, tries: last.advice.tries.iter().any(|one| one.used) };
     // Files from before 1.4.0 have them only if the person had checked the sockets.
     let sockets = || SOCKETS.iter().all(|kext| !build.folder.join("EFI/OC/Kexts").join(kext).exists()) && usb_map(store, pc, root).is_some();

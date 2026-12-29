@@ -249,7 +249,7 @@ fn found(mut drives: Vec<Place>) -> Found {
     Found { one, drives }
 }
 
-pub(crate) fn name_of(folder: &Path) -> String {
+pub fn name_of(folder: &Path) -> String {
     let last = || folder.file_name().map(|name| name.to_string_lossy().into_owned());
     RealHost.drive_name(folder).filter(|_| !made_up()).or_else(last).unwrap_or_else(|| {
         // The top of a drive on Windows: `E:\`
@@ -264,7 +264,7 @@ fn made_up() -> bool {
 }
 
 /// A USB stick or another drive with a cable.
-pub(crate) fn is_outside(folder: &Path) -> bool {
+pub fn is_outside(folder: &Path) -> bool {
     #[cfg(debug_assertions)]
     if let Some(folders) = std::env::var_os("HACKBOOK_DRIVES") {
         return std::env::split_paths(&folders).any(|drive| !drive.as_os_str().is_empty() && folder.starts_with(hackbook_host::real_place(&drive)));
@@ -277,6 +277,11 @@ pub(crate) fn try_update(folder: &Path, name: &str, stick: bool) -> (Vec<Step>, 
     let memory = memory();
     let copies = folder.join(hackbook_build::COPY_FILE).is_file();
     words::try_update(&words::About { name, key: memory.installer.as_ref().and_then(|installer| installer.key.as_deref()) }, stick, copies)
+}
+
+/// The same for files in a folder, from which no PC starts.
+pub(crate) fn copy_update() -> (Vec<Step>, String) {
+    words::copy_update()
 }
 
 fn place(folder: &Path) -> Place {
@@ -442,6 +447,10 @@ fn usb_by_hand(folder: &Path) -> bool {
 
 impl Files {
     fn read(desk: &Desk, folder: &Path) -> Files {
+        // A PC looks for them only at the top. A copy in another folder of the drive starts nothing.
+        if !folder.join("EFI/OC").is_dir() {
+            return Files::default();
+        }
         let opened = match desk.open_folder(folder) {
             Ok(opened) => opened,
             Err(_) => return Files::default(),

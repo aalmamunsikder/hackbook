@@ -1,7 +1,7 @@
 //! A newer OpenCore for the files that are open: downloaded, put in, checked by OpenCore's own program and saved.
 
 use super::*;
-use crate::why;
+use crate::{logs, why};
 use hackbook_efi::START_FILE;
 
 /// Where the files are, because an update is not the same everywhere.
@@ -13,6 +13,8 @@ pub enum Where {
     Stick,
     /// macOS may start from them every day.
     Drive,
+    /// Somewhere on this computer. Nobody knows if a PC starts from it.
+    Folder,
 }
 
 pub(super) fn place_of(open: &Open) -> Where {
@@ -21,7 +23,8 @@ pub(super) fn place_of(open: &Open) -> Where {
         _ if open.used.is_some() => Where::Drive,
         Some(_) => Where::Own,
         None if why::is_outside(&open.editor.spot.efi) => Where::Stick,
-        None => Where::Drive,
+        None if logs::places().iter().any(|drive| open.editor.spot.efi.starts_with(hackbook_host::real_place(drive))) => Where::Drive,
+        None => Where::Folder,
     }
 }
 
@@ -99,9 +102,13 @@ impl Desk {
         let review = self.review()?;
         let folder = efi.parent().unwrap_or(&efi);
         let drive = used.as_ref().map(|(name, _)| name.clone()).unwrap_or_else(|| why::name_of(folder));
-        let (mut steps, restart) = why::try_update(folder, &drive, place == Where::Stick);
-        if let (Some(_), Where::Drive, Some(last)) = (&used, place, steps.last_mut()) {
-            last.detail = "Then open Hackbook and choose Backups. It goes back to the version from before.".into();
+        let (mut steps, restart) = if place == Where::Folder { why::copy_update() } else { why::try_update(folder, &drive, place == Where::Stick) };
+        if let (Some(_), Where::Drive) = (&used, place) {
+            if let Some(last) = steps.last_mut() {
+                last.detail = "Then open Hackbook and choose Backups. It goes back to the version from before.".into();
+            }
+            // Otherwise the stick stays behind for ever, and one day it is too old for the macOS on the drive.
+            steps.insert(2, why::Step { title: "If all is well, update the stick too".into(), detail: "After a day or two, open Backups with the stick plugged in and choose Update the Stick.".into() });
         }
         let mut updated = Updated { from: newer.from, to: newer.to, place, drive, saved: None, before: None, steps, restart, left: newer.left };
         if !review.stops.is_empty() || matches!(review.check, Check::Problems { .. }) {

@@ -4,7 +4,7 @@ use crate::pc::{mac, Pc};
 use crate::report::{Drive, Note, StorageMode};
 use crate::rows::note;
 use crate::versions::Release;
-use hackbook_types::Tri;
+use hackbook_types::{Origin, Tri};
 use std::collections::BTreeMap;
 
 /// Its text says that it is about Big Sur and newer.
@@ -39,7 +39,55 @@ pub(crate) fn name(drive: &hackbook_types::Drive) -> String {
     if drive.model.trim().is_empty() { "Drive without a name".into() } else { drive.model.clone() }
 }
 
+/// "Windows and Linux"
+pub(crate) fn names<T: AsRef<str>>(systems: &[T]) -> String {
+    match systems {
+        [] => String::new(),
+        [one] => one.as_ref().to_owned(),
+        [all @ .., last] => format!("{} and {}", all.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(", "), last.as_ref()),
+    }
+}
+
+pub(crate) const WINDOWS: &str = "Windows";
+pub(crate) const LINUX: &str = "Linux";
+
+/// A drive with only files of Linux has no start area.
+fn has_linux(drive: &hackbook_types::Drive) -> bool {
+    drive.holds_linux == Tri::Yes && drive.has_start_area == Tri::Yes
+}
+
 impl Pc {
+    /// What is known to be on this drive, without the system that runs now: that one has words of its own.
+    pub(crate) fn systems_on(&self, drive: &hackbook_types::Drive) -> Vec<&'static str> {
+        let runs = |origin| drive.holds_running_os == Tri::Yes && self.profile().collection.origin == origin;
+        let mut systems = Vec::new();
+        if drive.holds_windows == Tri::Yes && !runs(Origin::LiveWindows) {
+            systems.push(WINDOWS);
+        }
+        if has_linux(drive) && !runs(Origin::LiveLinux) {
+            systems.push(LINUX);
+        }
+        systems
+    }
+
+    /// A system of another drive that has no start area there, while this one has one. Its installer has put the start
+    /// files here, and they go when this drive is erased.
+    pub(crate) fn starts_from(&self, drive: &hackbook_types::Drive) -> Vec<&'static str> {
+        if drive.has_start_area != Tri::Yes || drive.external == Tri::Yes {
+            return Vec::new();
+        }
+        let others = || self.profile().drives.iter().filter(|d| d.key != drive.key && d.has_start_area == Tri::No && d.external != Tri::Yes);
+        let mut systems = Vec::new();
+        if others().any(|d| d.holds_windows == Tri::Yes) {
+            systems.push(WINDOWS);
+        }
+        // Linux often has a drive with only files, so this needs the one that runs now.
+        if self.profile().collection.origin == Origin::LiveLinux && others().any(|d| d.holds_running_os == Tri::Yes) {
+            systems.push(LINUX);
+        }
+        systems
+    }
+
     /// The drives that at least one version can use.
     pub(crate) fn usable(&self) -> Vec<&hackbook_types::Drive> {
         let works = |d: &&hackbook_types::Drive| Release::PREFERRED.into_iter().any(|r| self.goes_on(r, d));
@@ -91,6 +139,8 @@ impl Pc {
             running: d.holds_running_os == Tri::Yes,
             in_use: d.in_use == Tri::Yes,
             unsure: d.holds_windows == Tri::Unknown || d.holds_running_os == Tri::Unknown,
+            systems: self.systems_on(d).into_iter().map(Into::into).collect(),
+            starts: self.starts_from(d).into_iter().map(Into::into).collect(),
             note: self.drive_note(d, main),
         };
         self.usable().into_iter().map(drive).collect()
