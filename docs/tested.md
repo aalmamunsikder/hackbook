@@ -9,9 +9,10 @@ Hackbook has more than a thousand automatic tests. They run on Linux, Windows an
 | Build the files, Linux and Windows | Yes | Yes, with real downloads and OpenCore's checking program |
 | Write a USB stick, Linux | Yes | Yes |
 | Write a USB stick, Windows | **Not yet** | Yes, on a whole disk in a file |
-| Start the macOS installer | One Intel laptop | |
+| Start the macOS installer | Yes, three laptops | |
+| Install macOS, and use it | Yes, two laptops. On an HP EliteBook 9480m (Core i7-4600U, macOS Ventura 13.7.8, Hackbook 1.5.0) picture, sound, Wi-Fi, Bluetooth, USB, sleep and the Apple Account work ([report](https://github.com/aalmamunsikder/hackbook/issues/6)). The other one starts with the stick, and without it only shows a blue screen of Windows | Yes, macOS Sequoia in a virtual PC |
 | Install macOS without internet | **Not yet**. With 1.3.0 and older, macOS says that the installer is damaged | Yes, in a virtual PC without any network: from the start menu to the desktop of macOS Sequoia in 50 minutes |
-| Start macOS without the stick | **Not yet** | Yes, in a virtual PC: the file on the stick copied the startup files in macOS Sequoia, and macOS then started from its own drive |
+| Start macOS without the stick | Yes, on the HP EliteBook 9480m. Not on the other laptop: the PC still starts an old Windows first | Yes, in a virtual PC: the file on the stick copied the startup files in macOS Sequoia, and macOS then started from its own drive |
 | Windows or Linux on the same drive, and macOS in the start list of the PC | **Not yet**. Only the search for the startup files, on a laptop with Windows | Yes, with a made-up start list and made-up drives |
 | Hackbook inside macOS | **Not yet**. It opens on GitHub's Macs | Yes, in a virtual PC: Hackbook 1.4.0 got itself with the file on the stick, checked macOS Sequoia, looked for updates and changed the start menu. The rest, and everything new in 1.5.0, only with a stand-in for macOS |
 | Update OpenCore, and repair sleep and sound in macOS | **Not yet** | The changes of the files, but not their effect. The repair for a PC that wakes up at once was never switched on in a real macOS |
@@ -30,7 +31,7 @@ Hackbook has more than a thousand automatic tests. They run on Linux, Windows an
 | Say before the installation that a laptop has no deep sleep | **Not yet** | Yes, with made-up laptops |
 | AMD PCs | **Not yet** | Yes, made-up ones |
 | Workstations, the last Core 2 and the first Core processors, the newest Intel processors and Microsoft Surface | **Not yet** | Yes, made-up ones |
-| "Tell Others How It Went..." | **Not yet**. Nobody has opened the filled-in form on GitHub | Yes, the lines, and that made-up private data stays out |
+| "Tell Others How It Went..." | Yes, a first report has arrived | Yes, the lines, and that made-up private data stays out |
 | Every driver that Hackbook calls an experiment | **Not yet** | Only that it gets into the files with the right settings |
 
 If you try one of these, choose **Tell Others How It Went...** in Hackbook, or [fill in the form](https://github.com/aalmamunsikder/hackbook/issues/new?template=real-pc.yml). It helps the next person, whether it worked or not. **Never post** your `EFI` folder, `config.plist` or a full log: they hold serial numbers.

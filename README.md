@@ -34,7 +34,7 @@
 
 </div>
 
-**Proof so far:** the macOS installer has started with Hackbook on one real PC, an Intel laptop. In a virtual PC, Hackbook's stick installed all of macOS Sequoia without internet in 50 minutes, and macOS then started without the stick. Nobody has confirmed a finished installation on a real PC yet. [What was tried and what was not](docs/tested.md)
+**Proof so far:** two people have installed macOS with Hackbook on their laptops. On an HP EliteBook 9480m with macOS Ventura, everything works, also the start without the stick ([report](https://github.com/aalmamunsikder/hackbook/issues/6)). Nobody has reported a desktop PC or an AMD PC yet. [What was tried and what was not](docs/tested.md)
 
 > [!IMPORTANT]
 > **Make a backup before you install anything**, on a drive that you then unplug. Every PC is different, and the wrong drive in the installer can cost you your files.
